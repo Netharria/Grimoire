@@ -82,8 +82,6 @@ public static class WarnUser<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>,
     Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IAlertIO>
 {
-    public const string Action = "warn";
-
     public static Eff<RT, Reply> Run(WarnRequest request) =>
         from member in Membership(request)
         from sin in Db<RT>.WriteReturning<SinId>(SinSql.Insert(NewSin.Warn(
@@ -103,6 +101,8 @@ public static class WarnUser<RT>
         request.Target.IsBot
             ? Eff<RT, Option<MemberSnapshot>>.Pure(None)
             : Discord<RT>.FindMember(request.Call.Guild, request.Target.Id);
+
+    public const string Action = "warn";
 }
 
 public static class WarnUser

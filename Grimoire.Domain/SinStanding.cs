@@ -9,43 +9,6 @@ using JetBrains.Annotations;
 
 namespace Grimoire.Domain;
 
-/// <summary>How long a sin counts. A guild with no setting gets <see cref="Default" />, about 30 years.</summary>
-public readonly record struct AutoPardonWindow
-{
-    /// <summary>The longest window a server may set, in days: 100 years.</summary>
-    public const int MaxDays = 36_500;
-
-    public const string TooLong = "Auto pardon can't be longer than 100 years.";
-
-    private AutoPardonWindow(TimeSpan length)
-    {
-        Length = length;
-    }
-
-    /// <summary>30 years: in practice, sins never lapse unless a guild sets a window.</summary>
-    public static AutoPardonWindow Default { get; } = new(TimeSpan.FromDays(10_950));
-
-    public TimeSpan Length { get; }
-
-    /// <summary>A window of at least a day and at most <see cref="MaxDays" />; <c>Invalid</c> otherwise.</summary>
-    [Pure]
-    public static Validation<Error, AutoPardonWindow> Create(TimeSpan length) =>
-        length < TimeSpan.FromDays(1) ? new Invalid("Auto pardon must be at least a day.")
-        : length > TimeSpan.FromDays(MaxDays) ? new Invalid(TooLong)
-        : new AutoPardonWindow(length);
-
-    /// <summary>Wraps a stored window without checking today's limits.</summary>
-    internal static AutoPardonWindow FromDatabase(TimeSpan length) => new(length);
-
-    /// <summary>When a sin committed at <paramref name="at" /> stops counting.</summary>
-    [Pure]
-    public DateTimeOffset LapsesAt(DateTimeOffset at) => at + Length;
-
-    /// <summary>Inside the window at <paramref name="now" />: it lapses only once its time plus the window has come.</summary>
-    [Pure]
-    public bool Covers(DateTimeOffset at, DateTimeOffset now) => LapsesAt(at) > now;
-}
-
 /// <summary>Where a sin stands now. Computed, never stored: a change to the window moves it.</summary>
 public closed record SinStanding
 {
@@ -67,6 +30,43 @@ public closed record SinStanding
 
     /// <summary>Pardoned by a moderator: the first pardon's moderator and time, the newest reason.</summary>
     public sealed record Pardoned(ModeratorId By, DateTimeOffset At, Option<ModerationReason> Reason) : SinStanding;
+}
+
+/// <summary>How long a sin counts. A guild with no setting gets <see cref="Default" />, about 30 years.</summary>
+public readonly record struct AutoPardonWindow
+{
+    /// <summary>A window of at least a day and at most <see cref="MaxDays" />; <c>Invalid</c> otherwise.</summary>
+    [Pure]
+    public static Validation<Error, AutoPardonWindow> Create(TimeSpan length) =>
+        length < TimeSpan.FromDays(1) ? new Invalid("Auto pardon must be at least a day.")
+        : length > TimeSpan.FromDays(MaxDays) ? new Invalid(TooLong)
+        : new AutoPardonWindow(length);
+
+    /// <summary>The longest window a server may set, in days: 100 years.</summary>
+    public const int MaxDays = 36_500;
+
+    private AutoPardonWindow(TimeSpan length)
+    {
+        Length = length;
+    }
+
+    /// <summary>30 years: in practice, sins never lapse unless a guild sets a window.</summary>
+    public static AutoPardonWindow Default { get; } = new(TimeSpan.FromDays(10_950));
+
+    public TimeSpan Length { get; }
+
+    public const string TooLong = "Auto pardon can't be longer than 100 years.";
+
+    /// <summary>Wraps a stored window without checking today's limits.</summary>
+    internal static AutoPardonWindow FromDatabase(TimeSpan length) => new(length);
+
+    /// <summary>Inside the window at <paramref name="now" />: it lapses only once its time plus the window has come.</summary>
+    [Pure]
+    public bool Covers(DateTimeOffset at, DateTimeOffset now) => LapsesAt(at) > now;
+
+    /// <summary>When a sin committed at <paramref name="at" /> stops counting.</summary>
+    [Pure]
+    public DateTimeOffset LapsesAt(DateTimeOffset at) => at + Length;
 }
 
 /// <summary>How many sins of each type. The callers choose which sins; this only counts.</summary>

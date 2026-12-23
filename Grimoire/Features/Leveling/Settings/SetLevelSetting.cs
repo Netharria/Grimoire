@@ -40,6 +40,9 @@ internal partial class LevelSettingsCommands
             SetLevelSetting<CommandRuntime>.Run);
 }
 
+/// <summary>The command's arguments, as the shell copied them. Unchecked.</summary>
+public sealed record SetLevelSettingInput(ModeratorCallInput Call, LevelSettingsOptions Setting, int Value);
+
 /// <summary>The setting <c>/LevelSettings Set</c> changes: the slash choices, by display name.</summary>
 public enum LevelSettingsOptions
 {
@@ -55,9 +58,6 @@ public enum LevelSettingsOptions
     [ChoiceDisplayName("Amount per xp gain.")]
     Amount
 }
-
-/// <summary>The command's arguments, as the shell copied them. Unchecked.</summary>
-public sealed record SetLevelSettingInput(ModeratorCallInput Call, LevelSettingsOptions Setting, int Value);
 
 /// <summary>A setting change that may be stored. Only <see cref="Validate" /> makes one.</summary>
 public sealed record SetLevelSettingRequest

@@ -13,31 +13,6 @@ using LanguageExt;
 
 namespace Grimoire.Features.Shared.ChannelRules;
 
-/// <summary>A channel's rule in a setting that follows the channel hierarchy. No rule means it follows its parent.</summary>
-/// <summary>How a setting's rules read: "✖ Never log", "logged", and so on.</summary>
-/// <param name="Noun">What the setting is, mid-sentence: "message log".</param>
-/// <param name="Never">A Never rule's label: "✖ Never log".</param>
-/// <param name="Always">An Always rule's label: "✔ Always log".</param>
-/// <param name="Applies">What a channel the setting covers is: "logged".</param>
-/// <param name="Skipped">What a channel the setting leaves out is: "not logged".</param>
-/// <param name="NeverMenu">The Never menu's placeholder: "✖ Never log these channels…".</param>
-/// <param name="AlwaysMenu">The Always menu's placeholder: "✔ Always log these channels…".</param>
-public sealed record RuleWords(
-    string Noun,
-    string Never,
-    string Always,
-    string Applies,
-    string Skipped,
-    string NeverMenu,
-    string AlwaysMenu)
-{
-    [Pure]
-    public string Label(ChannelRule option) => option is ChannelRule.Always ? Always : Never;
-
-    [Pure]
-    public string Effect(ChannelRule option) => option is ChannelRule.Always ? Applies : Skipped;
-}
-
 /// <summary>
 ///     One setting shown by the channel rules editor: its custom id prefix, telemetry name, wording, module and
 ///     permission, and how to read and change its rules in its document.
@@ -64,6 +39,31 @@ public sealed record ChannelRuleSet<TDoc>(
     /// <summary>The launcher's button: opens the editor on its first page.</summary>
     [Pure]
     public InteractionId Open => SettingsEditorIds.Of(Feature, SettingsEditorIds.Open, 0);
+}
+
+/// <summary>A channel's rule in a setting that follows the channel hierarchy. No rule means it follows its parent.</summary>
+/// <summary>How a setting's rules read: "✖ Never log", "logged", and so on.</summary>
+/// <param name="Noun">What the setting is, mid-sentence: "message log".</param>
+/// <param name="Never">A Never rule's label: "✖ Never log".</param>
+/// <param name="Always">An Always rule's label: "✔ Always log".</param>
+/// <param name="Applies">What a channel the setting covers is: "logged".</param>
+/// <param name="Skipped">What a channel the setting leaves out is: "not logged".</param>
+/// <param name="NeverMenu">The Never menu's placeholder: "✖ Never log these channels…".</param>
+/// <param name="AlwaysMenu">The Always menu's placeholder: "✔ Always log these channels…".</param>
+public sealed record RuleWords(
+    string Noun,
+    string Never,
+    string Always,
+    string Applies,
+    string Skipped,
+    string NeverMenu,
+    string AlwaysMenu)
+{
+    [Pure]
+    public string Label(ChannelRule option) => option is ChannelRule.Always ? Always : Never;
+
+    [Pure]
+    public string Effect(ChannelRule option) => option is ChannelRule.Always ? Applies : Skipped;
 }
 
 /// <summary>The channel rule editor's own actions; the rest of its ids are <see cref="SettingsEditorIds" />.</summary>

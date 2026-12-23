@@ -11,16 +11,6 @@ using Grimoire.Settings.Enums;
 
 namespace Grimoire.Settings.Domain.Documents;
 
-/// <summary>Something that can be left out of XP gain: a channel, a member or a role.</summary>
-public closed record XpTarget
-{
-    public sealed record Channel(ChannelId Id) : XpTarget;
-
-    public sealed record Member(UserId Id) : XpTarget;
-
-    public sealed record Role(RoleId Id) : XpTarget;
-}
-
 /// <summary>
 ///     The channel rules, members and roles a guild leaves out of XP gain. A channel's rule also covers its threads,
 ///     and a category's every channel in it without a rule of its own.
@@ -47,8 +37,6 @@ public sealed record XpExclusions : IModuleDocument<XpExclusions>
     public IEnumerable<ChannelId> NeverEarning()
         => Channels.Pairs.Where(pair => pair.Value is ChannelRule.Never).Select(pair => pair.Key);
 
-    public Option<ChannelRule> For(ChannelId channel) => Channels.Find(channel);
-
     /// <summary>Sets the channel's rule, or with <c>None</c> clears it.</summary>
     public XpExclusions With(ChannelId channel, Option<ChannelRule> rule)
         => this with { Channels = ChannelRules.With(Channels, channel, rule) };
@@ -61,9 +49,7 @@ public sealed record XpExclusions : IModuleDocument<XpExclusions>
             XpTarget.Role role => Roles.Contains(role.Id)
         };
 
-    /// <summary>Whether a member, by themselves or one of their roles, is left out. Channels don't count.</summary>
-    public bool ExcludesMember(UserId member, IEnumerable<RoleId> roles)
-        => Members.Contains(member) || roles.Any(Roles.Contains);
+    public Option<ChannelRule> For(ChannelId channel) => Channels.Find(channel);
 
     /// <summary>
     ///     Whether the message is left out: its channel or any channel above it (a thread's channel, a channel's
@@ -81,6 +67,10 @@ public sealed record XpExclusions : IModuleDocument<XpExclusions>
     public bool ExcludesChannel(ChannelId channel, IReadOnlyDictionary<ChannelId, ChannelId?> parents)
         => ChannelRules.Nearest(Channels, channel, parents)
             .Exists(rule => rule is ChannelRule.Never);
+
+    /// <summary>Whether a member, by themselves or one of their roles, is left out. Channels don't count.</summary>
+    public bool ExcludesMember(UserId member, IEnumerable<RoleId> roles)
+        => Members.Contains(member) || roles.Any(Roles.Contains);
 
     /// <summary>Leaves the targets out. Returns only the ones that weren't already left out.</summary>
     public (XpExclusions Document, IReadOnlySet<XpTarget> Added) Add(IEnumerable<XpTarget> targets)
@@ -107,4 +97,14 @@ public sealed record XpExclusions : IModuleDocument<XpExclusions>
             },
             XpTarget.Role role => this with { Roles = excluded ? Roles.AddOrUpdate(role.Id) : Roles.Remove(role.Id) }
         };
+}
+
+/// <summary>Something that can be left out of XP gain: a channel, a member or a role.</summary>
+public closed record XpTarget
+{
+    public sealed record Channel(ChannelId Id) : XpTarget;
+
+    public sealed record Member(UserId Id) : XpTarget;
+
+    public sealed record Role(RoleId Id) : XpTarget;
 }

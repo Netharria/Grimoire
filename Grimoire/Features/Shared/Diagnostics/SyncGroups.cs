@@ -10,6 +10,25 @@ using LanguageExt;
 
 namespace Grimoire.Features.Shared.Diagnostics;
 
+/// <summary>A layout's sync groups, as members of the layout.</summary>
+public static class LayoutSync
+{
+    extension(GuildLayout layout)
+    {
+        /// <summary>Which channels are synced with which category, worked out once for the whole layout.</summary>
+        [Pure]
+        public SyncGroups Groups() => SyncGroups.Of(layout);
+
+        /// <summary>The channel's category, when the channel is synced with it (<see cref="SyncGroups" />).</summary>
+        [Pure]
+        public Option<ChannelLayout> SyncedCategory(ChannelLayout channel) => layout.Groups().CategoryOf(channel);
+
+        /// <summary>Where a change to this channel's overwrites is made (<see cref="SyncGroups.For" />).</summary>
+        [Pure]
+        public Seq<ChannelLayout> FixedTogether(ChannelLayout channel) => layout.Groups().For(channel);
+    }
+}
+
 /// <summary>
 ///     The channels synced with each category: those that hold exactly the category's overwrites, in any order.
 ///     Discord's API has no sync flag; its client shows a channel as synced by the same comparison.
@@ -36,14 +55,6 @@ public sealed record SyncGroups(
         return new SyncGroups(categories, synced);
     }
 
-    /// <summary>The channel's category, when the channel is synced with it.</summary>
-    [Pure]
-    public Option<ChannelLayout> CategoryOf(ChannelLayout channel) =>
-        channel.Channel.Parent
-            .Filter(parent => Synced.Find(parent).Exists(members =>
-                members.Exists(member => member.Channel.Id == channel.Channel.Id)))
-            .Bind(Categories.Find);
-
     /// <summary>
     ///     Where a change to this channel's overwrites is made: the channel alone, or, for a category or a channel
     ///     synced with one, the category and then every channel synced with it.
@@ -53,23 +64,12 @@ public sealed record SyncGroups(
         channel.Channel.Type is DiscordChannelType.Category
             ? channel.Cons(Synced.Find(channel.Channel.Id).IfNone([]))
             : CategoryOf(channel).Match(For, () => [channel]);
-}
 
-/// <summary>A layout's sync groups, as members of the layout.</summary>
-public static class LayoutSync
-{
-    extension(GuildLayout layout)
-    {
-        /// <summary>Which channels are synced with which category, worked out once for the whole layout.</summary>
-        [Pure]
-        public SyncGroups Groups() => SyncGroups.Of(layout);
-
-        /// <summary>The channel's category, when the channel is synced with it (<see cref="SyncGroups" />).</summary>
-        [Pure]
-        public Option<ChannelLayout> SyncedCategory(ChannelLayout channel) => layout.Groups().CategoryOf(channel);
-
-        /// <summary>Where a change to this channel's overwrites is made (<see cref="SyncGroups.For" />).</summary>
-        [Pure]
-        public Seq<ChannelLayout> FixedTogether(ChannelLayout channel) => layout.Groups().For(channel);
-    }
+    /// <summary>The channel's category, when the channel is synced with it.</summary>
+    [Pure]
+    public Option<ChannelLayout> CategoryOf(ChannelLayout channel) =>
+        channel.Channel.Parent
+            .Filter(parent => Synced.Find(parent).Exists(members =>
+                members.Exists(member => member.Channel.Id == channel.Channel.Id)))
+            .Bind(Categories.Find);
 }

@@ -69,9 +69,9 @@ public static class EditorRoutes<RT>
                 _ => None
             };
 
-    private static bool IsPageEntry(string value) => value is EditorIds.Older or EditorIds.Newer;
-
     private static Option<InteractionRoute<RT>> Route(string name,
         Func<Interaction, ModeratorCall, Eff<RT, Answer>> act) =>
         new InteractionRoute<RT>(name, Module.Commands, DiscordPermission.ManageGuild, act);
+
+    private static bool IsPageEntry(string value) => value is EditorIds.Older or EditorIds.Newer;
 }

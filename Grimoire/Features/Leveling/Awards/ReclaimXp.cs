@@ -50,6 +50,46 @@ internal sealed class ReclaimXpCommand(CommandRunner runner)
 /// <summary>The command's arguments, as the shell copied them. Unchecked.</summary>
 public sealed record ReclaimInput(ModeratorCallInput Call, UserSnapshot User, ReclaimLead Lead, long Amount);
 
+/// <summary>A reclaim that may run. Only <see cref="Validate" /> makes one.</summary>
+public sealed record ReclaimRequest
+{
+    /// <summary>
+    ///     Pure. All ignores the amount; Amount needs one above 0, from text's number or slash's option.
+    /// </summary>
+    [Pure]
+    public static Validation<Error, ReclaimRequest> Validate(Invocation invocation, ReclaimInput input) =>
+        ModeratorCall.Of(invocation, input.Call).Bind(call =>
+            AmountOf(input.Lead, input.Amount).Map(amount => new ReclaimRequest(call, input.User, amount)));
+
+    private ReclaimRequest(ModeratorCall call, UserSnapshot user, ReclaimAmount amount)
+    {
+        Call = call;
+        User = user;
+        Amount = amount;
+    }
+
+    public ModeratorCall Call { get; }
+    public UserSnapshot User { get; }
+    public ReclaimAmount Amount { get; }
+
+    [Pure]
+    public static Validation<Error, ReclaimAmount> AmountOf(ReclaimLead lead, long amount) =>
+        lead.Unreadable
+            ? Fail<Error, ReclaimAmount>(new Invalid(Unreadable))
+            : AmountOf(lead.Option, lead.Amount.IfNone(amount));
+
+    public const string AmountMissing = "Specify an amount greater than 0";
+    public const string Unreadable = "Use `!reclaim @user all` or `!reclaim @user <amount>`.";
+
+    [Pure]
+    public static Validation<Error, ReclaimAmount> AmountOf(XpOption option, long amount) =>
+        option == XpOption.All
+            ? Success<Error, ReclaimAmount>(new ReclaimAmount.All())
+            : amount <= 0
+                ? Fail<Error, ReclaimAmount>(new Invalid(AmountMissing))
+                : PositiveXpAmount.Create(amount).Map(ReclaimAmount (xp) => new ReclaimAmount.UpTo(xp));
+}
+
 /// <summary>How much <c>/Reclaim</c> takes: everything, or up to an amount.</summary>
 public closed record ReclaimAmount
 {
@@ -63,46 +103,6 @@ public closed record ReclaimAmount
     public sealed record All : ReclaimAmount;
 
     public sealed record UpTo(PositiveXpAmount Amount) : ReclaimAmount;
-}
-
-/// <summary>A reclaim that may run. Only <see cref="Validate" /> makes one.</summary>
-public sealed record ReclaimRequest
-{
-    public const string AmountMissing = "Specify an amount greater than 0";
-    public const string Unreadable = "Use `!reclaim @user all` or `!reclaim @user <amount>`.";
-
-    private ReclaimRequest(ModeratorCall call, UserSnapshot user, ReclaimAmount amount)
-    {
-        Call = call;
-        User = user;
-        Amount = amount;
-    }
-
-    public ModeratorCall Call { get; }
-    public UserSnapshot User { get; }
-    public ReclaimAmount Amount { get; }
-
-    /// <summary>
-    ///     Pure. All ignores the amount; Amount needs one above 0, from text's number or slash's option.
-    /// </summary>
-    [Pure]
-    public static Validation<Error, ReclaimRequest> Validate(Invocation invocation, ReclaimInput input) =>
-        ModeratorCall.Of(invocation, input.Call).Bind(call =>
-            AmountOf(input.Lead, input.Amount).Map(amount => new ReclaimRequest(call, input.User, amount)));
-
-    [Pure]
-    public static Validation<Error, ReclaimAmount> AmountOf(ReclaimLead lead, long amount) =>
-        lead.Unreadable
-            ? Fail<Error, ReclaimAmount>(new Invalid(Unreadable))
-            : AmountOf(lead.Option, lead.Amount.IfNone(amount));
-
-    [Pure]
-    public static Validation<Error, ReclaimAmount> AmountOf(XpOption option, long amount) =>
-        option == XpOption.All
-            ? Success<Error, ReclaimAmount>(new ReclaimAmount.All())
-            : amount <= 0
-                ? Fail<Error, ReclaimAmount>(new Invalid(AmountMissing))
-                : PositiveXpAmount.Create(amount).Map(ReclaimAmount (xp) => new ReclaimAmount.UpTo(xp));
 }
 
 /// <summary>

@@ -19,6 +19,22 @@ using LanguageExt.Traits;
 
 namespace Grimoire.Features.Leveling.Ignores;
 
+/// <summary>Answers the XP editors' menus and buttons.</summary>
+public sealed class XpIgnoreEditorEvents(InteractionRunner runner) : IEventHandler<ComponentInteractionCreatedEventArgs>
+{
+    public Task HandleEventAsync(DiscordClient sender, ComponentInteractionCreatedEventArgs eventArgs) =>
+        runner.Run(eventArgs, (id, _) => XpIgnoreRoutes<GrimoireRuntime>.Of(id));
+}
+
+public static class XpIgnoreRoutes<RT>
+    where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
+{
+    /// <summary>The channel rules' route, else the members and roles' route, for <paramref name="id" />. Pure.</summary>
+    [Pure]
+    public static Option<InteractionRoute<RT>> Of(InteractionId id) =>
+        ChannelRuleRoutes<RT>.Of(XpIgnoreEditors.Channels, id) | ListEditorRoutes<RT>.Of(XpIgnoreEditors.Members, id);
+}
+
 /// <summary>
 ///     XP's two editors, one message with two tabs: the channel rules (Never earn, Always earn) and the ignored members
 ///     and roles.
@@ -87,20 +103,4 @@ public static class XpIgnoreEditors
             SettingsEditorIds.Of(MembersFeature, onChannels ? SettingsEditorIds.Page : Tab, 0).ToString(),
             "Members & roles", !onChannels)
     ];
-}
-
-/// <summary>Answers the XP editors' menus and buttons.</summary>
-public sealed class XpIgnoreEditorEvents(InteractionRunner runner) : IEventHandler<ComponentInteractionCreatedEventArgs>
-{
-    public Task HandleEventAsync(DiscordClient sender, ComponentInteractionCreatedEventArgs eventArgs) =>
-        runner.Run(eventArgs, (id, _) => XpIgnoreRoutes<GrimoireRuntime>.Of(id));
-}
-
-public static class XpIgnoreRoutes<RT>
-    where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
-{
-    /// <summary>The channel rules' route, else the members and roles' route, for <paramref name="id" />. Pure.</summary>
-    [Pure]
-    public static Option<InteractionRoute<RT>> Of(InteractionId id) =>
-        ChannelRuleRoutes<RT>.Of(XpIgnoreEditors.Channels, id) | ListEditorRoutes<RT>.Of(XpIgnoreEditors.Members, id);
 }

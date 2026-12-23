@@ -24,31 +24,13 @@ internal sealed class ReactionClearEvents(EventRunner runner)
     public Task HandleEventAsync(DiscordClient sender, MessageReactionRemovedEmojiEventArgs args) =>
         Run(ClearReactions<GrimoireRuntime>.EmojiHandler, ClearedReactions.From(args));
 
-    public Task HandleEventAsync(DiscordClient sender, MessageReactionsClearedEventArgs args) =>
-        Run(ClearReactions<GrimoireRuntime>.AllHandler, ClearedReactions.From(args));
-
     private Task Run(string handler, Option<ClearedReactions> cleared) =>
         cleared.Match(
             found => runner.Run(handler, found.Guild, () => ClearReactions<GrimoireRuntime>.Run(found)),
             () => Task.CompletedTask);
-}
 
-/// <summary>A moderator's "remove this emoji" or "remove all", copied from the event.</summary>
-/// <param name="Emoji">None: every reaction on the message.</param>
-public sealed record ClearedReactions(GuildId Guild, MessageId Message, Option<ReactionEmoji> Emoji)
-{
-    /// <summary>None outside a server, or for an emoji Grimoire can't store.</summary>
-    public static Option<ClearedReactions> From(MessageReactionRemovedEmojiEventArgs args) =>
-        args.Guild is null
-            ? None
-            : args.Emoji.ToReactionEmoji().ToOption().Map(emoji =>
-                new ClearedReactions(args.Guild.GetGuildId(), args.Message.GetMessageId(), emoji));
-
-    /// <summary>None outside a server. The guild is the event's, not the cached channel's.</summary>
-    public static Option<ClearedReactions> From(MessageReactionsClearedEventArgs args) =>
-        args.Guild is null
-            ? None
-            : new ClearedReactions(args.Guild.GetGuildId(), args.Message.GetMessageId(), None);
+    public Task HandleEventAsync(DiscordClient sender, MessageReactionsClearedEventArgs args) =>
+        Run(ClearReactions<GrimoireRuntime>.AllHandler, ClearedReactions.From(args));
 }
 
 public static class ClearReactions<RT>
@@ -68,4 +50,22 @@ public static class ClearReactions<RT>
         from count in Db<RT>.Execute(MessageLogSql.ClearReactions(cleared.Message, cleared.Emoji, now))
         from _ in MessageLogTelemetry<RT>.Cleared(count)
         select unit;
+}
+
+/// <summary>A moderator's "remove this emoji" or "remove all", copied from the event.</summary>
+/// <param name="Emoji">None: every reaction on the message.</param>
+public sealed record ClearedReactions(GuildId Guild, MessageId Message, Option<ReactionEmoji> Emoji)
+{
+    /// <summary>None outside a server, or for an emoji Grimoire can't store.</summary>
+    public static Option<ClearedReactions> From(MessageReactionRemovedEmojiEventArgs args) =>
+        args.Guild is null
+            ? None
+            : args.Emoji.ToReactionEmoji().ToOption().Map(emoji =>
+                new ClearedReactions(args.Guild.GetGuildId(), args.Message.GetMessageId(), emoji));
+
+    /// <summary>None outside a server. The guild is the event's, not the cached channel's.</summary>
+    public static Option<ClearedReactions> From(MessageReactionsClearedEventArgs args) =>
+        args.Guild is null
+            ? None
+            : new ClearedReactions(args.Guild.GetGuildId(), args.Message.GetMessageId(), None);
 }

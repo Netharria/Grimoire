@@ -62,9 +62,6 @@ internal sealed class UsageCompaction(GrimoireEnv env) : EffectBackgroundService
 public static class CompactUsage<RT>
     where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, IAlertIO>, Has<Eff<RT>, ILogIO>
 {
-    /// <summary>The most keys one batch folds.</summary>
-    public const int KeyBatch = 200;
-
     /// <summary>One batch: how many keys it folded, 0 when none were left.</summary>
     public static Eff<RT, int> Batch(DateTimeOffset cutoff) =>
         from result in Boundary<RT>.Attempt(Db<RT>.Transaction(session => Fold(session, cutoff),
@@ -78,13 +75,6 @@ public static class CompactUsage<RT>
             CustomCommandSql.CompactionCandidates(cutoff, KeyBatch))
         from result in Fold(session, candidates.Map(candidate => candidate.Key), cutoff)
         select result;
-
-    /// <summary>Nothing to fold without candidates.</summary>
-    private static IO<(CustomCommandSql.Folded Folded, CompactionCheck Check)> Fold(IDatabaseSession session,
-        Seq<UsageKey> keys, DateTimeOffset cutoff) =>
-        keys.IsEmpty
-            ? IO.pure((new CustomCommandSql.Folded(0, 0), (CompactionCheck)new CompactionCheck.Matched(0)))
-            : Folded(session, keys, cutoff);
 
     private static IO<(CustomCommandSql.Folded Folded, CompactionCheck Check)> Folded(IDatabaseSession session,
         Seq<UsageKey> keys, DateTimeOffset cutoff) =>
@@ -105,6 +95,16 @@ public static class CompactUsage<RT>
     [Pure]
     private static HashMap<UsageKey, long> ByKey(Seq<CustomCommandSql.KeyTotal> totals) =>
         toHashMap(totals.Map(total => (total.Key, total.Total)));
+
+    /// <summary>The most keys one batch folds.</summary>
+    public const int KeyBatch = 200;
+
+    /// <summary>Nothing to fold without candidates.</summary>
+    private static IO<(CustomCommandSql.Folded Folded, CompactionCheck Check)> Fold(IDatabaseSession session,
+        Seq<UsageKey> keys, DateTimeOffset cutoff) =>
+        keys.IsEmpty
+            ? IO.pure((new CustomCommandSql.Folded(0, 0), (CompactionCheck)new CompactionCheck.Matched(0)))
+            : Folded(session, keys, cutoff);
 
     /// <summary>The check on the span; a committed batch counted, a mismatch alerted and failed.</summary>
     private static Eff<RT, int> Reported(Fin<(CustomCommandSql.Folded Folded, CompactionCheck Check)> result) =>

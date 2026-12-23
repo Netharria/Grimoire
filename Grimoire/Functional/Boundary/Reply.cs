@@ -11,9 +11,6 @@ using LanguageExt;
 
 namespace Grimoire.Functional.Boundary;
 
-/// <summary>A text file sent with a command's reply, as its name and its text.</summary>
-public sealed record ReplyFile(string Name, string Text);
-
 /// <summary>
 ///     What a command shows on success. Later pages go out as follow-ups with the reply's visibility.
 ///     <see cref="Log" />, if set, is posted after the reply.
@@ -37,13 +34,6 @@ public sealed record Reply(DiscordEmbed Embed, Seq<DiscordEmbed> FollowUps, Opti
     [Pure]
     public Reply WithFile(string name, string text) => this with { File = new ReplyFile(name, text) };
 
-    [Pure]
-    public static Reply Of(DiscordEmbed embed) => new(embed, [], None);
-
-    [Pure]
-    public static Reply Of(DiscordColor colour, string message, string title = "") =>
-        Of(Replies.Embed(colour, message, title));
-
     /// <summary>The first page is the reply; each later page is a follow-up.</summary>
     [Pure]
     public static Reply Pages(DiscordColor colour, string title, Seq<string> pages) =>
@@ -51,6 +41,13 @@ public sealed record Reply(DiscordEmbed Embed, Seq<DiscordEmbed> FollowUps, Opti
             first => new Reply(Replies.Embed(colour, first, title),
                 pages.Tail.Map(page => Replies.Embed(colour, page, title)), None),
             () => Of(colour, string.Empty, title));
+
+    [Pure]
+    public static Reply Of(DiscordEmbed embed) => new(embed, [], None);
+
+    [Pure]
+    public static Reply Of(DiscordColor colour, string message, string title = "") =>
+        Of(Replies.Embed(colour, message, title));
 
     /// <summary>
     ///     Posts the same embed to the guild's log of <paramref name="type" />, timestamped <paramref name="at" />, the
@@ -64,6 +61,9 @@ public sealed record Reply(DiscordEmbed Embed, Seq<DiscordEmbed> FollowUps, Opti
     [Pure]
     public Reply Logged(GuildLogMessage log) => this with { Log = Optional(log) };
 }
+
+/// <summary>A text file sent with a command's reply, as its name and its text.</summary>
+public sealed record ReplyFile(string Name, string Text);
 
 /// <summary>A reply's own message: text, or one embed, and the only mentions that may ping.</summary>
 public sealed record ReplyMessage(string Content, Option<DiscordEmbed> Embed, Seq<IMention> Mentions)

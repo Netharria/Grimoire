@@ -24,9 +24,6 @@ public static class PickVersion<RT>
     where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ICommandCatalogIO>, Has<Eff<RT>, ICommandDraftsIO>,
     Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>
 {
-    public const string Expired = "This version picker expired. Run /Commands History again.";
-    public const string AlreadyCurrent = "That's already the current version.";
-
     /// <summary>A version picked in the menu: read whole and previewed. A value not on the page is not found.</summary>
     public static Eff<RT, Answer> Pick(Interaction interaction, ModeratorCall call) =>
         Picking(interaction, call, pick =>
@@ -35,6 +32,19 @@ public static class PickVersion<RT>
                     version => Keep(pick.WithPicked(version, call.At), call),
                     () => Gone(pick))),
                 () => Gone(pick)));
+
+    private static Eff<RT, Answer> Picking(Interaction interaction, ModeratorCall call,
+        Func<VersionPick, Eff<RT, Answer>> act) =>
+        CommandDrafts<RT>.Get(call.Guild, interaction.Invocation.User, SessionAnswers<RT>.TokenOf(interaction), call.At)
+            .Bind(found => found.Bind(session => session is EditorSession.Browsing(var pick) ? Some(pick) : None)
+                .Match(act, () => Eff<RT, Answer>.Pure(SessionAnswers<RT>.Close(Expired))));
+
+    public const string Expired = "This version picker expired. Run /Commands History again.";
+    public const string AlreadyCurrent = "That's already the current version.";
+
+    private static Eff<RT, Answer> Keep(VersionPick pick, ModeratorCall call) =>
+        CommandDrafts<RT>.Put(new EditorSession.Browsing(pick), call.At)
+            .Map(Answer (_) => new Answer.Update(VersionPicker.Of(pick)));
 
     /// <summary>The picked version isn't there: forgotten meanwhile, or a value no menu holds. The picker closes.</summary>
     private static Eff<RT, Answer> Gone(VersionPick pick) =>
@@ -52,17 +62,6 @@ public static class PickVersion<RT>
 
     public static Eff<RT, Answer> Restore(Interaction interaction, ModeratorCall call) =>
         Picking(interaction, call, pick => Restoring(pick, call, false));
-
-    public static Eff<RT, Answer> RestoreAnyway(Interaction interaction, ModeratorCall call) =>
-        Picking(interaction, call, pick => Restoring(pick, call, true));
-
-    /// <summary>Edit this version: the picker becomes an editor draft of the picked version, with the same token.</summary>
-    public static Eff<RT, Answer> Edit(Interaction interaction, ModeratorCall call) =>
-        Picking(interaction, call, pick =>
-            from current in CommandCatalog<RT>.Find(call.Guild, pick.Name)
-            from roles in ExistingRoles<RT>.Of(call.Guild, Some(pick.Picked.Command.Access))
-            from answer in SessionAnswers<RT>.Redraw(CommandDraft.From(pick, current, roles, call.At), call)
-            select answer);
 
     /// <summary>The picked version written as the newest, by this moderator now; never a copy of the current one.</summary>
     private static Eff<RT, Answer> Restoring(VersionPick pick, ModeratorCall call, bool force) =>
@@ -90,15 +89,16 @@ public static class PickVersion<RT>
         from answer in Keep(pick.WithConflict(new SaveConflict(Optional(saving.Newest)), call.At), call)
         select answer;
 
-    private static Eff<RT, Answer> Keep(VersionPick pick, ModeratorCall call) =>
-        CommandDrafts<RT>.Put(new EditorSession.Browsing(pick), call.At)
-            .Map(Answer (_) => new Answer.Update(VersionPicker.Of(pick)));
+    public static Eff<RT, Answer> RestoreAnyway(Interaction interaction, ModeratorCall call) =>
+        Picking(interaction, call, pick => Restoring(pick, call, true));
 
-    private static Eff<RT, Answer> Picking(Interaction interaction, ModeratorCall call,
-        Func<VersionPick, Eff<RT, Answer>> act) =>
-        CommandDrafts<RT>.Get(call.Guild, interaction.Invocation.User, SessionAnswers<RT>.TokenOf(interaction), call.At)
-            .Bind(found => found.Bind(session => session is EditorSession.Browsing(var pick) ? Some(pick) : None)
-                .Match(act, () => Eff<RT, Answer>.Pure(SessionAnswers<RT>.Close(Expired))));
+    /// <summary>Edit this version: the picker becomes an editor draft of the picked version, with the same token.</summary>
+    public static Eff<RT, Answer> Edit(Interaction interaction, ModeratorCall call) =>
+        Picking(interaction, call, pick =>
+            from current in CommandCatalog<RT>.Find(call.Guild, pick.Name)
+            from roles in ExistingRoles<RT>.Of(call.Guild, Some(pick.Picked.Command.Access))
+            from answer in SessionAnswers<RT>.Redraw(CommandDraft.From(pick, current, roles, call.At), call)
+            select answer);
 }
 
 public static class PickVersion

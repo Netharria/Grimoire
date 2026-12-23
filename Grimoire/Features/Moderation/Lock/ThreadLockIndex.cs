@@ -17,8 +17,6 @@ namespace Grimoire.Features.Moderation.Lock;
 public static class ThreadLocks<RT>
     where RT : Has<Eff<RT>, IThreadLockIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>
 {
-    private static Eff<RT, IThreadLockIO> Trait => Has<Eff<RT>, RT, IThreadLockIO>.ask.As();
-
     /// <summary>
     ///     Answers from memory; the guild's first ask since startup loads its locks once. A failed load is
     ///     <c>Unavailable</c>, and the next message tries again.
@@ -33,6 +31,8 @@ public static class ThreadLocks<RT>
                 from loaded in Trait.Bind(index => index.Enforces(guild, thread, now).As())
                 select loaded.IfNone(false))
         select answer;
+
+    private static Eff<RT, IThreadLockIO> Trait => Has<Eff<RT>, RT, IThreadLockIO>.ask.As();
 
     public static Eff<RT, Unit> Add(GuildId guild, ChannelId thread, DateTimeOffset end) =>
         Trait.Bind(index => index.Add(guild, thread, end).As());
@@ -69,18 +69,18 @@ public sealed class LiveThreadLockIO : IThreadLockIO
     public IO<Unit> Load(GuildId guild, Seq<(ChannelId Thread, DateTimeOffset End)> locks) =>
         Change(guild, entry => GuildThreadLocks.Load(entry, locks));
 
-    public IO<Unit> Add(GuildId guild, ChannelId thread, DateTimeOffset end) =>
-        Change(guild, entry => GuildThreadLocks.Add(entry, thread, end));
-
-    public IO<Unit> Remove(GuildId guild, ChannelId thread) =>
-        Change(guild, entry => GuildThreadLocks.Remove(entry, thread));
-
     private IO<Unit> Change(GuildId guild, Func<Option<GuildThreadLocks>, GuildThreadLocks> change) =>
         IO.lift(() =>
         {
             this._guilds.AddOrUpdate(guild, existing => change(Some(existing)), () => change(None));
             return unit;
         });
+
+    public IO<Unit> Add(GuildId guild, ChannelId thread, DateTimeOffset end) =>
+        Change(guild, entry => GuildThreadLocks.Add(entry, thread, end));
+
+    public IO<Unit> Remove(GuildId guild, ChannelId thread) =>
+        Change(guild, entry => GuildThreadLocks.Remove(entry, thread));
 }
 
 /// <summary>

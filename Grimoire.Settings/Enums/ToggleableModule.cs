@@ -7,17 +7,6 @@
 
 namespace Grimoire.Settings.Enums;
 
-/// <summary>The modules a server can turn on and off: every <see cref="Module" /> but General, which is always on.</summary>
-public enum ToggleableModule
-{
-    Leveling,
-    UserLog,
-    Moderation,
-    MessageLog,
-    Commands,
-    AntiSpam
-}
-
 public static class ToggleableModuleExtensions
 {
     extension(ToggleableModule module)
@@ -34,4 +23,15 @@ public static class ToggleableModuleExtensions
             _ => throw new ArgumentOutOfRangeException(nameof(module), module, null)
         };
     }
+}
+
+/// <summary>The modules a server can turn on and off: every <see cref="Module" /> but General, which is always on.</summary>
+public enum ToggleableModule
+{
+    Leveling,
+    UserLog,
+    Moderation,
+    MessageLog,
+    Commands,
+    AntiSpam
 }

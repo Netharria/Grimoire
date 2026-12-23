@@ -11,97 +11,11 @@ using LanguageExt;
 
 namespace Grimoire.Features.Logging.MessageLogging;
 
-/// <summary>The kinds of rows in a message's history, by the name the <c>Discriminator</c> column stores.</summary>
-public enum MessageHistoryKind
-{
-    Created,
-    Edited,
-    Deleted,
-    DeletedByModerator
-}
-
-/// <summary>A saved message as the edit, delete and bulk delete logs read it.</summary>
-/// <param name="Author">Who posted it: a webhook's own id for a PluralKit proxy.</param>
-/// <param name="Proxy">The member behind a proxy, from its stored link.</param>
-/// <param name="Avatar">The shown author's newest stored avatar in the guild.</param>
-/// <param name="Username">The shown author's newest stored username.</param>
-public sealed record StoredMessage(
-    MessageId Id,
-    UserId Author,
-    ChannelId Channel,
-    DateTimeOffset CreatedAt,
-    Option<MessageId> ReplyTo,
-    Option<ProxyAuthor> Proxy,
-    Option<string> Avatar,
-    Option<Username> Username,
-    Seq<string> Attachments,
-    Seq<MessageHistoryRow> History)
-{
-    public MessageState State => MessageState.Of(History);
-
-    /// <summary>The account the logs name: the member behind a proxy, else the poster.</summary>
-    public UserId ShownAuthor => Proxy.Map(proxy => proxy.OriginalUserId).IfNone(Author);
-}
-
-/// <summary>A recorded reaction as the delete logs read it.</summary>
-/// <param name="Username">The reactor's newest stored username.</param>
-public sealed record StoredReaction(
-    MessageId Message,
-    UserId User,
-    ReactionEmoji Emoji,
-    DateTimeOffset ReactedAt,
-    ReactionState State,
-    Option<Username> Username);
-
 /// <summary>A reactor's newest stored username, and newest stored avatar in the guild.</summary>
 public sealed record StoredReactor(Option<Username> Username, Option<AvatarUrl> Avatar);
 
 public static class MessageLogSql
 {
-    public const string SaveName = "MessageLog.Save";
-    public const string ForEditName = "MessageLog.ForEdit";
-    public const string ForDeleteName = "MessageLog.ForDelete";
-    public const string ForBulkName = "MessageLog.ForBulk";
-    public const string RecordEditName = "MessageLog.RecordEdit";
-    public const string RecordDeleteName = "MessageLog.RecordDelete";
-    public const string RecordDeletesName = "MessageLog.RecordDeletes";
-    public const string LinkProxyName = "MessageLog.LinkProxy";
-    public const string AddReactionName = "MessageLog.AddReaction";
-    public const string RemoveReactionName = "MessageLog.RemoveReaction";
-    public const string ClearReactionsName = "MessageLog.ClearReactions";
-    public const string ReactionsOfName = "MessageLog.ReactionsOf";
-    public const string ReactorName = "MessageLog.Reactor";
-
-    /// <summary>
-    ///     A message with its proxy link, the shown author's avatar and username, its attachments and its whole
-    ///     history as four parallel arrays in time order.
-    /// </summary>
-    private const string StoredSelect = """
-                                        SELECT m."Id", m."UserId" AS "Author", m."ChannelId", m."CreatedTimestamp" AS "CreatedAt",
-                                               m."ReferencedMessageId" AS "ReplyTo",
-                                               original."UserId" AS "ProxyAuthor", link."SystemId", link."MemberId",
-                                               avatar."FileName" AS "Avatar", username."Username",
-                                               ARRAY(SELECT a."AttachmentUrl" FROM "Attachments" a
-                                                     WHERE a."MessageId" = m."Id" ORDER BY a."Id") AS "Attachments",
-                                               ARRAY(SELECT h."TimeStamp" FROM "MessageHistory" h
-                                                     WHERE h."MessageId" = m."Id" ORDER BY h."TimeStamp") AS "HistoryAt",
-                                               ARRAY(SELECT h."Discriminator" FROM "MessageHistory" h
-                                                     WHERE h."MessageId" = m."Id" ORDER BY h."TimeStamp") AS "HistoryKind",
-                                               ARRAY(SELECT h."Content" FROM "MessageHistory" h
-                                                     WHERE h."MessageId" = m."Id" ORDER BY h."TimeStamp") AS "HistoryContent",
-                                               ARRAY(SELECT COALESCE(h."ModeratorId", 0) FROM "MessageHistory" h
-                                                     WHERE h."MessageId" = m."Id" ORDER BY h."TimeStamp") AS "HistoryModerator"
-                                        FROM "Messages" m
-                                        LEFT JOIN "ProxiedMessages" link ON link."ProxyMessageId" = m."Id"
-                                        LEFT JOIN "Messages" original ON original."Id" = link."OriginalMessageId"
-                                        LEFT JOIN LATERAL (SELECT "FileName" FROM "Avatars"
-                                                           WHERE "UserId" = COALESCE(original."UserId", m."UserId") AND "GuildId" = m."GuildId"
-                                                           ORDER BY "Timestamp" DESC LIMIT 1) avatar ON true
-                                        LEFT JOIN LATERAL (SELECT "Username" FROM "UsernameHistory"
-                                                           WHERE "UserId" = COALESCE(original."UserId", m."UserId")
-                                                           ORDER BY "Timestamp" DESC LIMIT 1) username ON true
-                                        """;
-
     /// <summary>
     ///     Saves the message, its first text and its attachments in one statement.
     ///     A message already saved (a replay) writes nothing. Returns the messages saved, 0 or 1: run it with
@@ -137,12 +51,56 @@ public static class MessageLogSql
             AttachmentUrls = record.Attachments.Map(file => file.Url.Value).ToArray()
         });
 
+    public const string SaveName = "MessageLog.Save";
+    public const string ForEditName = "MessageLog.ForEdit";
+    public const string ForDeleteName = "MessageLog.ForDelete";
+    public const string ForBulkName = "MessageLog.ForBulk";
+    public const string RecordEditName = "MessageLog.RecordEdit";
+    public const string RecordDeleteName = "MessageLog.RecordDelete";
+    public const string RecordDeletesName = "MessageLog.RecordDeletes";
+    public const string LinkProxyName = "MessageLog.LinkProxy";
+    public const string AddReactionName = "MessageLog.AddReaction";
+    public const string RemoveReactionName = "MessageLog.RemoveReaction";
+    public const string ClearReactionsName = "MessageLog.ClearReactions";
+    public const string ReactionsOfName = "MessageLog.ReactionsOf";
+    public const string ReactorName = "MessageLog.Reactor";
+
     /// <summary>The message in this guild, for an edit. A read, so it's retried.</summary>
     public static Sql ForEdit(GuildId guild, MessageId message) =>
         Sql.Read(ForEditName, $"""
                                {StoredSelect}
                                WHERE m."GuildId" = @Guild AND m."Id" = @Message
                                """, new { Guild = guild, Message = message });
+
+    /// <summary>
+    ///     A message with its proxy link, the shown author's avatar and username, its attachments and its whole
+    ///     history as four parallel arrays in time order.
+    /// </summary>
+    private const string StoredSelect = """
+                                        SELECT m."Id", m."UserId" AS "Author", m."ChannelId", m."CreatedTimestamp" AS "CreatedAt",
+                                               m."ReferencedMessageId" AS "ReplyTo",
+                                               original."UserId" AS "ProxyAuthor", link."SystemId", link."MemberId",
+                                               avatar."FileName" AS "Avatar", username."Username",
+                                               ARRAY(SELECT a."AttachmentUrl" FROM "Attachments" a
+                                                     WHERE a."MessageId" = m."Id" ORDER BY a."Id") AS "Attachments",
+                                               ARRAY(SELECT h."TimeStamp" FROM "MessageHistory" h
+                                                     WHERE h."MessageId" = m."Id" ORDER BY h."TimeStamp") AS "HistoryAt",
+                                               ARRAY(SELECT h."Discriminator" FROM "MessageHistory" h
+                                                     WHERE h."MessageId" = m."Id" ORDER BY h."TimeStamp") AS "HistoryKind",
+                                               ARRAY(SELECT h."Content" FROM "MessageHistory" h
+                                                     WHERE h."MessageId" = m."Id" ORDER BY h."TimeStamp") AS "HistoryContent",
+                                               ARRAY(SELECT COALESCE(h."ModeratorId", 0) FROM "MessageHistory" h
+                                                     WHERE h."MessageId" = m."Id" ORDER BY h."TimeStamp") AS "HistoryModerator"
+                                        FROM "Messages" m
+                                        LEFT JOIN "ProxiedMessages" link ON link."ProxyMessageId" = m."Id"
+                                        LEFT JOIN "Messages" original ON original."Id" = link."OriginalMessageId"
+                                        LEFT JOIN LATERAL (SELECT "FileName" FROM "Avatars"
+                                                           WHERE "UserId" = COALESCE(original."UserId", m."UserId") AND "GuildId" = m."GuildId"
+                                                           ORDER BY "Timestamp" DESC LIMIT 1) avatar ON true
+                                        LEFT JOIN LATERAL (SELECT "Username" FROM "UsernameHistory"
+                                                           WHERE "UserId" = COALESCE(original."UserId", m."UserId")
+                                                           ORDER BY "Timestamp" DESC LIMIT 1) username ON true
+                                        """;
 
     /// <summary>The message in this guild, for a delete. A read, so it's retried.</summary>
     public static Sql ForDelete(GuildId guild, MessageId message) =>
@@ -372,4 +330,49 @@ public static class MessageLogSql
                 _ => throw new InvariantViolationException($"A stored message history row has an unknown kind, {kind}.")
             };
     }
+}
+
+/// <summary>The kinds of rows in a message's history, by the name the <c>Discriminator</c> column stores.</summary>
+public enum MessageHistoryKind
+{
+    Created,
+    Edited,
+    Deleted,
+    DeletedByModerator
+}
+
+/// <summary>The member behind a PluralKit proxy, from its stored link.</summary>
+public sealed record ProxyAuthor(UserId OriginalUserId, PluralKitSystemId SystemId, PluralKitMemberId MemberId);
+
+/// <summary>A recorded reaction as the delete logs read it.</summary>
+/// <param name="Username">The reactor's newest stored username.</param>
+public sealed record StoredReaction(
+    MessageId Message,
+    UserId User,
+    ReactionEmoji Emoji,
+    DateTimeOffset ReactedAt,
+    ReactionState State,
+    Option<Username> Username);
+
+/// <summary>A saved message as the edit, delete and bulk delete logs read it.</summary>
+/// <param name="Author">Who posted it: a webhook's own id for a PluralKit proxy.</param>
+/// <param name="Proxy">The member behind a proxy, from its stored link.</param>
+/// <param name="Avatar">The shown author's newest stored avatar in the guild.</param>
+/// <param name="Username">The shown author's newest stored username.</param>
+public sealed record StoredMessage(
+    MessageId Id,
+    UserId Author,
+    ChannelId Channel,
+    DateTimeOffset CreatedAt,
+    Option<MessageId> ReplyTo,
+    Option<ProxyAuthor> Proxy,
+    Option<string> Avatar,
+    Option<Username> Username,
+    Seq<string> Attachments,
+    Seq<MessageHistoryRow> History)
+{
+    public MessageState State => MessageState.Of(History);
+
+    /// <summary>The account the logs name: the member behind a proxy, else the poster.</summary>
+    public UserId ShownAuthor => Proxy.Map(proxy => proxy.OriginalUserId).IfNone(Author);
 }

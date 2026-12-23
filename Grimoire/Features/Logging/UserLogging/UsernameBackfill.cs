@@ -41,22 +41,6 @@ internal sealed class UsernameBackfill(GrimoireEnv env) : EffectBackgroundServic
         });
 }
 
-/// <summary>What came of asking for one user: the <c>grimoire.user.backfill.outcome</c> tag.</summary>
-public enum BackfillOutcome
-{
-    /// <summary>Their username was recorded.</summary>
-    Recorded,
-
-    /// <summary>The account was deleted; its placeholder username was recorded.</summary>
-    Deleted,
-
-    /// <summary>A username was recorded for them meanwhile, by a join, an update or the startup sync.</summary>
-    Unchanged,
-
-    /// <summary>Discord doesn't know the id; asked again on the next start.</summary>
-    Unknown
-}
-
 /// <summary>
 ///     The backfill, one page at a time: unnamed users in id order after a cursor, each asked for in turn. A user
 ///     Discord doesn't know is skipped; any other failure fails the page, which the next tick starts again.
@@ -64,13 +48,13 @@ public enum BackfillOutcome
 public static class BackfillUsernames<RT>
     where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
 {
-    public const int Batch = 50;
-
     /// <summary>The page of users after <paramref name="after" />; the cursor for the next page, or None after the last.</summary>
     public static Eff<RT, Option<UserId>> Page(UserId after) =>
         from users in Db<RT>.Query<UserId>(UserLogSql.Unnamed(after, Batch))
         from _ in users.Traverse(Ask).As()
         select BackfillUsernames.Next(users, Batch);
+
+    public const int Batch = 50;
 
     private static Eff<RT, BackfillOutcome> Ask(UserId user) =>
         from found in Effect.OrNone(Discord<RT>.GetUser(user))
@@ -103,4 +87,20 @@ public static class BackfillUsernames
     [Pure]
     public static Option<UserId> Next(Seq<UserId> page, int batch) =>
         page.Count < batch ? None : page.Last;
+}
+
+/// <summary>What came of asking for one user: the <c>grimoire.user.backfill.outcome</c> tag.</summary>
+public enum BackfillOutcome
+{
+    /// <summary>Their username was recorded.</summary>
+    Recorded,
+
+    /// <summary>The account was deleted; its placeholder username was recorded.</summary>
+    Deleted,
+
+    /// <summary>A username was recorded for them meanwhile, by a join, an update or the startup sync.</summary>
+    Unchanged,
+
+    /// <summary>Discord doesn't know the id; asked again on the next start.</summary>
+    Unknown
 }

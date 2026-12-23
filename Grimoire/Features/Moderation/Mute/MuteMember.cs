@@ -93,14 +93,6 @@ public static class MuteMember<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
     Has<Eff<RT>, IAlertIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>
 {
-    public const string Action = "mute";
-
-    public const string NotConfigured =
-        "The mute role is not configured. Please configure it before using this command.";
-
-    public const string RoleDeleted =
-        "The configured mute role does not exist. Please configure it again before using this command.";
-
     public static Eff<RT, Reply> Run(MuteRequest request) =>
         from config in Settings<RT>.Read<ModerationConfig>(request.Call.Guild)
         from muteRole in Effect.Require<RT, RoleId>(Optional(config.MuteRole), new NotFound(NotConfigured))
@@ -128,6 +120,14 @@ public static class MuteMember<RT>
         from ____ in MuteTelemetry<RT>.Applied(application, MuteTelemetry.ViaCommand)
         select Reply.Of(MuteEmbeds.Muted(request, mute.Sin, dm, application))
             .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
+
+    public const string NotConfigured =
+        "The mute role is not configured. Please configure it before using this command.";
+
+    public const string Action = "mute";
+
+    public const string RoleDeleted =
+        "The configured mute role does not exist. Please configure it again before using this command.";
 
     /// <summary>
     ///     The mute role at or above the bot's highest role: nothing is recorded.

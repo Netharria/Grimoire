@@ -9,6 +9,45 @@ using JetBrains.Annotations;
 
 namespace Grimoire.Domain;
 
+/// <summary>Where a saved message stands, from its history. Never stored.</summary>
+public closed record MessageState
+{
+    /// <summary>
+    ///     The state after every row, by time. The first delete is final: no later row revives the message or moves
+    ///     its delete. Pure.
+    /// </summary>
+    [Pure]
+    public static MessageState Of(Seq<MessageHistoryRow> history) =>
+        history.OrderBy(row => row.At).Aggregate((MessageState)new Live(None), Next);
+
+    private static MessageState Next(MessageState state, MessageHistoryRow row) =>
+        (state, row) switch
+        {
+            (Deleted, _) => state,
+            (Live, MessageHistoryRow.Created(_, var content)) => new Live(content),
+            (Live, MessageHistoryRow.Edited(_, var content)) => new Live(content),
+            (Live, MessageHistoryRow.Deleted(var at)) => new Deleted(at, None),
+            (Live, MessageHistoryRow.DeletedByModerator(var at, var by)) => new Deleted(at, by)
+        };
+
+    /// <summary>The text versions in order, the first being the original: Created and Edited rows, by time. Pure.</summary>
+    [Pure]
+    public static Seq<(DateTimeOffset At, MessageContent Content)> Versions(Seq<MessageHistoryRow> history) =>
+        toSeq(history.OrderBy(row => row.At))
+            .Choose(row => row switch
+            {
+                MessageHistoryRow.Created(var at, var content) => Some((at, content)),
+                MessageHistoryRow.Edited(var at, var content) => Some((at, content)),
+                MessageHistoryRow.Deleted or MessageHistoryRow.DeletedByModerator => None
+            });
+
+    /// <summary>Not deleted. The latest text from a Created or Edited row; None when it has no such row.</summary>
+    public sealed record Live(Option<MessageContent> Content) : MessageState;
+
+    /// <summary>Deleted. <paramref name="By" /> is the moderator or bot recorded as the deleter, if any.</summary>
+    public sealed record Deleted(DateTimeOffset At, Option<ModeratorId> By) : MessageState;
+}
+
 /// <summary>One row of a message's history, as read: each kind with exactly the fields it has.</summary>
 public closed record MessageHistoryRow(DateTimeOffset At)
 {
@@ -23,43 +62,4 @@ public closed record MessageHistoryRow(DateTimeOffset At)
 
     /// <summary>A delete by a moderator or the bot.</summary>
     public sealed record DeletedByModerator(DateTimeOffset At, ModeratorId By) : MessageHistoryRow(At);
-}
-
-/// <summary>Where a saved message stands, from its history. Never stored.</summary>
-public closed record MessageState
-{
-    /// <summary>
-    ///     The state after every row, by time. The first delete is final: no later row revives the message or moves
-    ///     its delete. Pure.
-    /// </summary>
-    [Pure]
-    public static MessageState Of(Seq<MessageHistoryRow> history) =>
-        history.OrderBy(row => row.At).Aggregate((MessageState)new Live(None), Next);
-
-    /// <summary>The text versions in order, the first being the original: Created and Edited rows, by time. Pure.</summary>
-    [Pure]
-    public static Seq<(DateTimeOffset At, MessageContent Content)> Versions(Seq<MessageHistoryRow> history) =>
-        toSeq(history.OrderBy(row => row.At))
-            .Choose(row => row switch
-            {
-                MessageHistoryRow.Created(var at, var content) => Some((at, content)),
-                MessageHistoryRow.Edited(var at, var content) => Some((at, content)),
-                MessageHistoryRow.Deleted or MessageHistoryRow.DeletedByModerator => None
-            });
-
-    private static MessageState Next(MessageState state, MessageHistoryRow row) =>
-        (state, row) switch
-        {
-            (Deleted, _) => state,
-            (Live, MessageHistoryRow.Created(_, var content)) => new Live(content),
-            (Live, MessageHistoryRow.Edited(_, var content)) => new Live(content),
-            (Live, MessageHistoryRow.Deleted(var at)) => new Deleted(at, None),
-            (Live, MessageHistoryRow.DeletedByModerator(var at, var by)) => new Deleted(at, by)
-        };
-
-    /// <summary>Not deleted. The latest text from a Created or Edited row; None when it has no such row.</summary>
-    public sealed record Live(Option<MessageContent> Content) : MessageState;
-
-    /// <summary>Deleted. <paramref name="By" /> is the moderator or bot recorded as the deleter, if any.</summary>
-    public sealed record Deleted(DateTimeOffset At, Option<ModeratorId> By) : MessageState;
 }

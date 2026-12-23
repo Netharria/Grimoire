@@ -58,17 +58,6 @@ public sealed partial class LiveGuildIssueIO(IServiceProvider services, ILogger<
     private static partial void LogReportFailure(ILogger logger, Exception exception, GuildId guildId, string code);
 }
 
-/// <summary>What came of a guild issue's mod log post, for <c>grimoire.issue.post</c>.</summary>
-public enum IssuePost
-{
-    Posted,
-    Held,
-    NoLog,
-    NotFound,
-    Refused,
-    Failed
-}
-
 /// <summary>
 ///     Reports a guild issue: logs it, records it for the guild for a week, counts it in the daily warning report, and
 ///     posts it to the moderation log at most once a day per problem. The day is taken only when the post went out. A
@@ -78,8 +67,6 @@ public static class ReportIssue<RT>
     where RT : Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>,
     Has<Eff<RT>, IAlertIO>, Has<Eff<RT>, IIssueThrottleIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>
 {
-    private const string Category = "Grimoire.Features.Shared.GuildIssues.ReportIssue";
-
     /// <summary>The report in its root span, counted by what came of the post.</summary>
     public static Eff<RT, IssuePost> Traced(GuildIssue issue, Option<ActivityContext> origin) =>
         Telemetry<RT>.Span(
@@ -119,6 +106,8 @@ public static class ReportIssue<RT>
         })
         select unit;
 
+    private const string Category = "Grimoire.Features.Shared.GuildIssues.ReportIssue";
+
     private static Eff<RT, Unit> Counted(string outcome) =>
         Telemetry<RT>.Count(Counter.GuildIssuesRecorded, Tags.Of((TelemetryNames.GuildIssueOutcome, outcome)));
 
@@ -132,12 +121,6 @@ public static class ReportIssue<RT>
                 select post,
             IssueClaim.Hold => Eff<RT, IssuePost>.Pure(IssuePost.Held)
         };
-
-    /// <summary>The claim taken for good when the post went out, given back otherwise.</summary>
-    private static Eff<RT, Unit> Settle(GuildIssue issue, IssuePost post, DateTimeOffset now) =>
-        post is IssuePost.Posted
-            ? IssueThrottles<RT>.Shown(issue.GuildId, issue.Code, now)
-            : IssueThrottles<RT>.Release(issue.GuildId, issue.Code);
 
     private static Eff<RT, IssuePost> Post(GuildIssue issue, int repeats, DateTimeOffset now) =>
         from channel in LogChannels<RT>.Of(issue.GuildId, GuildLogType.Moderation)
@@ -177,6 +160,23 @@ public static class ReportIssue<RT>
                 "Could not post setup problem {Code} for guild {GuildId} to its moderation log: {Reason}",
                 issue.Code, issue.GuildId, error.Message)
             .Map(_ => IssuePost.Failed);
+
+    /// <summary>The claim taken for good when the post went out, given back otherwise.</summary>
+    private static Eff<RT, Unit> Settle(GuildIssue issue, IssuePost post, DateTimeOffset now) =>
+        post is IssuePost.Posted
+            ? IssueThrottles<RT>.Shown(issue.GuildId, issue.Code, now)
+            : IssueThrottles<RT>.Release(issue.GuildId, issue.Code);
+}
+
+/// <summary>What came of a guild issue's mod log post, for <c>grimoire.issue.post</c>.</summary>
+public enum IssuePost
+{
+    Posted,
+    Held,
+    NoLog,
+    NotFound,
+    Refused,
+    Failed
 }
 
 public static class ReportIssue
@@ -194,11 +194,6 @@ public static class ReportIssue
         _ => throw new UnreachableException($"Unhandled issue fix {issue.Fix}.")
     };
 
-    /// <summary>The post's footer, for every issue.</summary>
-    public const string Footer =
-        "Shown at most once a day for each problem. /Diagnostics Check lists every problem; /Diagnostics Fix fixes "
-        + "what I can.";
-
     /// <summary>The problem, who fixes it, how often it happened since it was last shown, and the footer.</summary>
     [Pure]
     public static DiscordMessageBuilder Post(GuildIssue issue, int repeats, DateTimeOffset at) =>
@@ -215,6 +210,11 @@ public static class ReportIssue
         repeats > 0
             ? $"\nThis happened {repeats} more {(repeats == 1 ? "time" : "times")} since it was last shown."
             : string.Empty;
+
+    /// <summary>The post's footer, for every issue.</summary>
+    public const string Footer =
+        "Shown at most once a day for each problem. /Diagnostics Check lists every problem; /Diagnostics Fix fixes "
+        + "what I can.";
 
     [Pure]
     private static string Uncapitalised(string text) =>

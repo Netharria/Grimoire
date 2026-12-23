@@ -7,6 +7,16 @@
 
 namespace Grimoire.Domain;
 
+/// <summary>A custom command as its newest version has it.</summary>
+/// <param name="Author">Who saved this version: <c>System</c> for a version that recorded no moderator.</param>
+public sealed record LearnedCommand(
+    CustomCommandName Name,
+    CommandFormat Format,
+    CustomCommandContent Content,
+    CommandAccess Access,
+    ModerationActor Author,
+    DateTimeOffset CreatedAt);
+
 /// <summary>How a custom command is posted.</summary>
 public closed record CommandFormat
 {
@@ -18,13 +28,3 @@ public closed record CommandFormat
     /// <summary>As the description of one embed, in its colour or Discord's default.</summary>
     public sealed record Embed(Option<CustomCommandEmbedColor> Colour) : CommandFormat;
 }
-
-/// <summary>A custom command as its newest version has it.</summary>
-/// <param name="Author">Who saved this version: <c>System</c> for a version that recorded no moderator.</param>
-public sealed record LearnedCommand(
-    CustomCommandName Name,
-    CommandFormat Format,
-    CustomCommandContent Content,
-    CommandAccess Access,
-    ModerationActor Author,
-    DateTimeOffset CreatedAt);

@@ -19,8 +19,79 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.CustomCommands.Use;
 
-/// <summary>A message that names a custom command: the name, and the text after it as typed.</summary>
-public sealed record TextUse(CustomCommandName Name, string Rest);
+public static class RunTextCommand<RT>
+    where RT : Has<Eff<RT>, ICommandCatalogIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>,
+    Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IGuildIssueIO>
+{
+    /// <summary>
+    ///     Runs the custom command a member's message names: posts it in the channel and counts the use. A name that
+    ///     isn't a command, or one the member may not use, gets the ❓ reaction, the same for both. A post Discord
+    ///     refuses is a guild issue, not a failure.
+    /// </summary>
+    public static Eff<RT, Unit> Run(MessageContext message, MemberSnapshot member, Func<string, bool> isBuiltIn) =>
+        Effect.ForSome(TextTrigger.Parse(message.Copy.Content, isBuiltIn), use => Named(message, member, use));
+
+    private static Eff<RT, Unit> Named(MessageContext message, MemberSnapshot member, TextUse use) =>
+        CommandCatalog<RT>.Find(message.Guild, use.Name).Bind(found => found.Match(
+            command => command.Access.Allows(member.Roles)
+                ? Allowed(message, member, command, use)
+                : Unanswered(message, CommandUse.NotAllowed),
+            () => Unanswered(message, CommandUse.Unknown)));
+
+    private static Eff<RT, Unit> Allowed(MessageContext message, MemberSnapshot member, LearnedCommand command,
+        TextUse use) =>
+        CommandMessage.Build(command, TextTrigger.Arguments(command, use.Rest, message.Copy.Mentions), message.Guild)
+            switch
+            {
+                BuiltMessage.Empty => CustomCommandTelemetry<RT>.Used(CommandTrigger.Text, CommandUse.Empty),
+                (BuiltMessage.Text or BuiltMessage.Embed) and var built => Post(message, member, command, built)
+            };
+
+    private static Eff<RT, Unit> Post(MessageContext message, MemberSnapshot member, LearnedCommand command,
+        BuiltMessage built) =>
+        Boundary<RT>.Attempt(Discord<RT>.SendMessage(message.Channel, CommandMessage.ToMessage(built)))
+            .Bind(sent => sent.Match(
+                _ => Counted(message, member, command),
+                error => Refused(message, built, error)));
+
+    private static Eff<RT, Unit> Counted(MessageContext message, MemberSnapshot member, LearnedCommand command) =>
+        from _ in CustomCommandTelemetry<RT>.Used(CommandTrigger.Text, CommandUse.Ran)
+        from __ in Db<RT>.Execute(CustomCommandSql.RecordUse(
+            new UsageKey(message.Guild, command.Name, member.User.Id), message.Copy.CreatedAt))
+        select unit;
+
+    /// <summary>
+    ///     The bot can't post in the channel, or (for an embed, which Discord refuses as an empty message) can't embed
+    ///     there: a guild issue, and the use isn't counted. Any other failure fails the step.
+    /// </summary>
+    private static Eff<RT, Unit> Refused(MessageContext message, BuiltMessage built, Error error) =>
+        (error, built) switch
+        {
+            (Forbidden, _) => Issue(GuildIssueCatalog.CannotSendInChannel(message.Guild, message.Channel)),
+            (Invalid, BuiltMessage.Embed) => Issue(GuildIssueCatalog.CannotEmbedInChannel(message.Guild,
+                message.Channel)),
+            _ => Eff<RT, Unit>.Fail(error)
+        };
+
+    private static Eff<RT, Unit> Issue(GuildIssue issue) =>
+        from _ in CustomCommandTelemetry<RT>.Used(CommandTrigger.Text, CommandUse.Refused)
+        from __ in GuildIssues<RT>.Report(issue)
+        select unit;
+
+    /// <summary>The ❓ reaction; a refused reaction is only a debug line.</summary>
+    private static Eff<RT, Unit> Unanswered(MessageContext message, CommandUse use) =>
+        from _ in CustomCommandTelemetry<RT>.Used(CommandTrigger.Text, use)
+        from __ in Boundary<RT>.Attempt(Discord<RT>.AddReaction(message.Guild, message.Channel, message.Message,
+                TextTrigger.UnknownEmoji))
+            .Bind(reacted => reacted.Match(
+                _ => Effect.Done<RT>(),
+                error => Log<RT>.Debug(Category,
+                    "Could not react to an unknown custom command in guild {GuildId}: {Reason}",
+                    message.Guild.Value, error.Message)))
+        select unit;
+
+    private const string Category = "Grimoire.CustomCommands";
+}
 
 public static partial class TextTrigger
 {
@@ -79,76 +150,5 @@ public static partial class TextTrigger
     }
 }
 
-public static class RunTextCommand<RT>
-    where RT : Has<Eff<RT>, ICommandCatalogIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>,
-    Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IGuildIssueIO>
-{
-    private const string Category = "Grimoire.CustomCommands";
-
-    /// <summary>
-    ///     Runs the custom command a member's message names: posts it in the channel and counts the use. A name that
-    ///     isn't a command, or one the member may not use, gets the ❓ reaction, the same for both. A post Discord
-    ///     refuses is a guild issue, not a failure.
-    /// </summary>
-    public static Eff<RT, Unit> Run(MessageContext message, MemberSnapshot member, Func<string, bool> isBuiltIn) =>
-        Effect.ForSome(TextTrigger.Parse(message.Copy.Content, isBuiltIn), use => Named(message, member, use));
-
-    private static Eff<RT, Unit> Named(MessageContext message, MemberSnapshot member, TextUse use) =>
-        CommandCatalog<RT>.Find(message.Guild, use.Name).Bind(found => found.Match(
-            command => command.Access.Allows(member.Roles)
-                ? Allowed(message, member, command, use)
-                : Unanswered(message, CommandUse.NotAllowed),
-            () => Unanswered(message, CommandUse.Unknown)));
-
-    /// <summary>The ❓ reaction; a refused reaction is only a debug line.</summary>
-    private static Eff<RT, Unit> Unanswered(MessageContext message, CommandUse use) =>
-        from _ in CustomCommandTelemetry<RT>.Used(CommandTrigger.Text, use)
-        from __ in Boundary<RT>.Attempt(Discord<RT>.AddReaction(message.Guild, message.Channel, message.Message,
-                TextTrigger.UnknownEmoji))
-            .Bind(reacted => reacted.Match(
-                _ => Effect.Done<RT>(),
-                error => Log<RT>.Debug(Category,
-                    "Could not react to an unknown custom command in guild {GuildId}: {Reason}",
-                    message.Guild.Value, error.Message)))
-        select unit;
-
-    private static Eff<RT, Unit> Allowed(MessageContext message, MemberSnapshot member, LearnedCommand command,
-        TextUse use) =>
-        CommandMessage.Build(command, TextTrigger.Arguments(command, use.Rest, message.Copy.Mentions), message.Guild)
-            switch
-            {
-                BuiltMessage.Empty => CustomCommandTelemetry<RT>.Used(CommandTrigger.Text, CommandUse.Empty),
-                (BuiltMessage.Text or BuiltMessage.Embed) and var built => Post(message, member, command, built)
-            };
-
-    private static Eff<RT, Unit> Post(MessageContext message, MemberSnapshot member, LearnedCommand command,
-        BuiltMessage built) =>
-        Boundary<RT>.Attempt(Discord<RT>.SendMessage(message.Channel, CommandMessage.ToMessage(built)))
-            .Bind(sent => sent.Match(
-                _ => Counted(message, member, command),
-                error => Refused(message, built, error)));
-
-    private static Eff<RT, Unit> Counted(MessageContext message, MemberSnapshot member, LearnedCommand command) =>
-        from _ in CustomCommandTelemetry<RT>.Used(CommandTrigger.Text, CommandUse.Ran)
-        from __ in Db<RT>.Execute(CustomCommandSql.RecordUse(
-            new UsageKey(message.Guild, command.Name, member.User.Id), message.Copy.CreatedAt))
-        select unit;
-
-    /// <summary>
-    ///     The bot can't post in the channel, or (for an embed, which Discord refuses as an empty message) can't embed
-    ///     there: a guild issue, and the use isn't counted. Any other failure fails the step.
-    /// </summary>
-    private static Eff<RT, Unit> Refused(MessageContext message, BuiltMessage built, Error error) =>
-        (error, built) switch
-        {
-            (Forbidden, _) => Issue(GuildIssueCatalog.CannotSendInChannel(message.Guild, message.Channel)),
-            (Invalid, BuiltMessage.Embed) => Issue(GuildIssueCatalog.CannotEmbedInChannel(message.Guild,
-                message.Channel)),
-            _ => Eff<RT, Unit>.Fail(error)
-        };
-
-    private static Eff<RT, Unit> Issue(GuildIssue issue) =>
-        from _ in CustomCommandTelemetry<RT>.Used(CommandTrigger.Text, CommandUse.Refused)
-        from __ in GuildIssues<RT>.Report(issue)
-        select unit;
-}
+/// <summary>A message that names a custom command: the name, and the text after it as typed.</summary>
+public sealed record TextUse(CustomCommandName Name, string Rest);

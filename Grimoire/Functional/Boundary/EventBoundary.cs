@@ -23,14 +23,61 @@ namespace Grimoire.Functional.Boundary;
 public static class EventBoundary<RT>
     where RT : Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IAlertIO>, Has<Eff<RT>, IGuildIssueIO>, Has<Eff<RT>, ITelemetryIO>
 {
-    private const string Category = "Grimoire.Events";
-
     /// <summary>The handler's effect inside its root span; a failure is reported inside it too.</summary>
     public static Eff<RT, CommandOutcome> Run(string handler, Option<GuildId> guild, Eff<RT, Unit> effect) =>
         Telemetry<RT>.Root(Operation.Event(handler, guild),
             Boundary<RT>.Attempt(effect).Bind(result => result.Match(
                 _ => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success),
                 error => Failed(handler, guild, error))));
+
+    private static Eff<RT, CommandOutcome> Failed(string handler, Option<GuildId> guild, Error error) =>
+        from shuttingDown in Boundary<RT>.ShuttingDown
+        let outcome = Outcome.Classify(error, shuttingDown)
+        from _ in LogOrReport(handler, guild, error, outcome)
+        from __ in BotRefusals<RT>.Report(error, Category)
+        select outcome;
+
+    /// <summary>A missing thing or a shutdown is only logged; anything else is reported, by how bad it is.</summary>
+    private static Eff<RT, Unit> LogOrReport(string handler, Option<GuildId> guild, Error error,
+        CommandOutcome outcome) =>
+        outcome switch
+        {
+            CommandOutcome.NotFound => Log<RT>.Debug(Category,
+                "Event handler {HandlerName} found nothing to act on in guild {GuildId}: {Reason}",
+                handler, GuildOf(guild), error.Messages),
+            CommandOutcome.Cancelled => Log<RT>.Information(Category,
+                "Event handler {HandlerName} was cancelled by shutdown", handler),
+            CommandOutcome.Invalid or CommandOutcome.Forbidden => Report(handler, guild, error, outcome,
+                LogLevel.Warning, AlertSeverity.Warning),
+            _ => Report(handler, guild, error, outcome, LogLevel.Error, AlertSeverity.Urgent)
+        };
+
+    private const string Category = "Grimoire.Events";
+
+    private static ulong? GuildOf(Option<GuildId> guild) => guild.Map(id => id.Value).ToNullable();
+
+    private static Eff<RT, Unit> Report(string handler, Option<GuildId> guild, Error error, CommandOutcome outcome,
+        LogLevel level, AlertSeverity severity) =>
+        from errorId in Telemetry<RT>.ErrorId
+        from _ in Log<RT>.Write(new LogEntry(level, Category,
+            "Event handler {HandlerName} failed ({Outcome}) in guild {GuildId}: {Reason}",
+            [handler, outcome, GuildOf(guild), error.Messages], Boundary<RT>.ExceptionOf(error)))
+        from __ in Alerts<RT>.Send(new Alert
+        {
+            Severity = severity,
+            Type = outcome switch
+            {
+                CommandOutcome.Defect => AlertType.UnhandledException,
+                CommandOutcome.Unavailable => AlertType.Unavailable,
+                _ => AlertType.EventHandlerFailure
+            },
+            Discriminator = handler,
+            Message = $"{handler} failed ({outcome}) [Id `{errorId}`]: {error.Messages}",
+            Exception = Boundary<RT>.ExceptionOf(error),
+            Guild = guild,
+            TraceId = errorId
+        })
+        select unit;
 
     /// <summary>
     ///     A handler made of steps, inside its root span. Each failed step is reported under
@@ -70,53 +117,6 @@ public static class EventBoundary<RT>
         from ___ in LogOrReport($"{handler}.{failure.Step}", guild, failure.Error, outcome)
         from ____ in BotRefusals<RT>.Report(failure.Error, Category)
         select unit;
-
-    private static Eff<RT, CommandOutcome> Failed(string handler, Option<GuildId> guild, Error error) =>
-        from shuttingDown in Boundary<RT>.ShuttingDown
-        let outcome = Outcome.Classify(error, shuttingDown)
-        from _ in LogOrReport(handler, guild, error, outcome)
-        from __ in BotRefusals<RT>.Report(error, Category)
-        select outcome;
-
-    /// <summary>A missing thing or a shutdown is only logged; anything else is reported, by how bad it is.</summary>
-    private static Eff<RT, Unit> LogOrReport(string handler, Option<GuildId> guild, Error error,
-        CommandOutcome outcome) =>
-        outcome switch
-        {
-            CommandOutcome.NotFound => Log<RT>.Debug(Category,
-                "Event handler {HandlerName} found nothing to act on in guild {GuildId}: {Reason}",
-                handler, GuildOf(guild), error.Messages),
-            CommandOutcome.Cancelled => Log<RT>.Information(Category,
-                "Event handler {HandlerName} was cancelled by shutdown", handler),
-            CommandOutcome.Invalid or CommandOutcome.Forbidden => Report(handler, guild, error, outcome,
-                LogLevel.Warning, AlertSeverity.Warning),
-            _ => Report(handler, guild, error, outcome, LogLevel.Error, AlertSeverity.Urgent)
-        };
-
-    private static Eff<RT, Unit> Report(string handler, Option<GuildId> guild, Error error, CommandOutcome outcome,
-        LogLevel level, AlertSeverity severity) =>
-        from errorId in Telemetry<RT>.ErrorId
-        from _ in Log<RT>.Write(new LogEntry(level, Category,
-            "Event handler {HandlerName} failed ({Outcome}) in guild {GuildId}: {Reason}",
-            [handler, outcome, GuildOf(guild), error.Messages], Boundary<RT>.ExceptionOf(error)))
-        from __ in Alerts<RT>.Send(new Alert
-        {
-            Severity = severity,
-            Type = outcome switch
-            {
-                CommandOutcome.Defect => AlertType.UnhandledException,
-                CommandOutcome.Unavailable => AlertType.Unavailable,
-                _ => AlertType.EventHandlerFailure
-            },
-            Discriminator = handler,
-            Message = $"{handler} failed ({outcome}) [Id `{errorId}`]: {error.Messages}",
-            Exception = Boundary<RT>.ExceptionOf(error),
-            Guild = guild,
-            TraceId = errorId
-        })
-        select unit;
-
-    private static ulong? GuildOf(Option<GuildId> guild) => guild.Map(id => id.Value).ToNullable();
 }
 
 /// <summary>

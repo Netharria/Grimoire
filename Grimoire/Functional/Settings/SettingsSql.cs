@@ -18,18 +18,6 @@ namespace Grimoire.Functional.Settings;
 /// </summary>
 public static class SettingsSql
 {
-    public const string LatestDocumentName = "Settings.LatestDocument";
-    public const string InsertNextVersionName = "Settings.InsertNextVersion";
-    public const string HistoryName = "Settings.History";
-
-    /// <summary>Every settings document type: every <c>ISettingsDocument</c> in Grimoire.Settings.</summary>
-    internal static readonly Type[] _documentTypes =
-    [
-        typeof(ModuleStates), typeof(GeneralConfig), typeof(LevelingConfig), typeof(MessageLogConfig),
-        typeof(ModerationConfig), typeof(UserLogConfig), typeof(LevelRewards), typeof(XpExclusions),
-        typeof(MessageLogOverrides), typeof(SpamFilterOverrides), typeof(DiagnosticsIgnoreList)
-    ];
-
     /// <summary>The latest version of one document, or no row.</summary>
     public static Sql LatestDocument(GuildId guild, SettingsDocument document) =>
         Sql.Read(LatestDocumentName, """
@@ -39,6 +27,18 @@ public static class SettingsSql
                                      ORDER BY "Version" DESC
                                      LIMIT 1
                                      """, new { Guild = guild, Document = document.ToString() });
+
+    /// <summary>Every settings document type: every <c>ISettingsDocument</c> in Grimoire.Settings.</summary>
+    internal static readonly Type[] _documentTypes =
+    [
+        typeof(ModuleStates), typeof(GeneralConfig), typeof(LevelingConfig), typeof(MessageLogConfig),
+        typeof(ModerationConfig), typeof(UserLogConfig), typeof(LevelRewards), typeof(XpExclusions),
+        typeof(MessageLogOverrides), typeof(SpamFilterOverrides), typeof(DiagnosticsIgnoreList)
+    ];
+
+    public const string LatestDocumentName = "Settings.LatestDocument";
+    public const string InsertNextVersionName = "Settings.InsertNextVersion";
+    public const string HistoryName = "Settings.History";
 
     /// <summary>
     ///     Inserts version <paramref name="expected" /> + 1, only if <paramref name="expected" /> is still the

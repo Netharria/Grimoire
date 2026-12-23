@@ -45,8 +45,6 @@ public static class CreateMuteRole<RT>
     where RT : Has<Eff<RT>, ICommandIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, ITelemetryIO>,
     Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IGuildLogIO>
 {
-    private const string Category = "Grimoire.Moderation.Mute";
-
     public static Eff<RT, Reply> Run(ModeratorCall call) =>
         from _ in Command<RT>.Progress(MuteEmbeds.CreateTitle, CreateMuteRole.Creating)
         from config in Settings<RT>.Read<ModerationConfig>(call.Guild)
@@ -76,6 +74,8 @@ public static class CreateMuteRole<RT>
                             role.Id.Value, error.Message)
                         .Map(_ => false)
                     : Eff<RT, bool>.Fail(error)));
+
+    private const string Category = "Grimoire.Moderation.Mute";
 
     /// <summary>Once saved: the mod log line, then Fix with the new role. Not saved: the reply that says so.</summary>
     private static Eff<RT, Reply> Saved(ModeratorCall call, GuildLayout layout, RoleSnapshot role, bool saved) =>

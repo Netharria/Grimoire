@@ -10,28 +10,6 @@ using JetBrains.Annotations;
 
 namespace Grimoire.Domain;
 
-public readonly record struct AvatarUrl
-{
-    private AvatarUrl(string value)
-    {
-        Value = value;
-    }
-
-    public string Value { get; }
-
-    /// <summary>The value Discord sent, as it is.</summary>
-    public static AvatarUrl FromDiscord(string value) => new(value);
-
-    /// <summary>Wraps a stored value as it is.</summary>
-    internal static AvatarUrl FromDatabase(string value) => new(value);
-
-    [Pure]
-    public bool Equals(AvatarUrl other, StringComparison comparison)
-        => string.Equals(Value, other.Value, comparison);
-
-    public override string ToString() => Value;
-}
-
 /// <summary>What Discord identifies an avatar by, whatever its URL's size or format.</summary>
 public closed record AvatarKey
 {
@@ -66,4 +44,26 @@ public closed record AvatarKey
 
     /// <summary>Discord's default avatar: <c>embed/avatars/{number}.png</c>.</summary>
     public sealed record Default(int Number) : AvatarKey;
+}
+
+public readonly record struct AvatarUrl
+{
+    private AvatarUrl(string value)
+    {
+        Value = value;
+    }
+
+    public string Value { get; }
+
+    /// <summary>The value Discord sent, as it is.</summary>
+    public static AvatarUrl FromDiscord(string value) => new(value);
+
+    /// <summary>Wraps a stored value as it is.</summary>
+    internal static AvatarUrl FromDatabase(string value) => new(value);
+
+    [Pure]
+    public bool Equals(AvatarUrl other, StringComparison comparison)
+        => string.Equals(Value, other.Value, comparison);
+
+    public override string ToString() => Value;
 }

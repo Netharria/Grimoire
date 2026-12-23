@@ -48,19 +48,14 @@ public static class SettingReferences
                                             + Entries(SettingsCollection.XpExclusions, leveling.Exclusions.Roles))
             .IfNone([]);
 
-    /// <summary>The log types a document holds the channels of, in <see cref="LogOrder" />.</summary>
-    [Pure]
-    public static Seq<GuildLogType> LogTypes<T>() where T : class, ILogChannelDocument<T> =>
-        LogOrder.Filter(type => type.Document() == T.Kind);
-
     private static Seq<SettingReference> Logs<T>(T document) where T : class, ILogChannelDocument<T> =>
         LogTypes<T>().Choose(type => Optional(document.LogChannel(type))
             .Map(SettingReference (channel) => new SettingReference.Log(type, channel)));
 
-    private static Seq<SettingReference> Rewards(LevelRewards rewards) =>
-        toSeq(rewards.Roles.Pairs
-            .OrderBy(pair => pair.Value.Level).ThenBy(pair => pair.Key.Value)
-            .Select(SettingReference (pair) => new SettingReference.Reward(pair.Key, pair.Value.Level.Value)));
+    /// <summary>The log types a document holds the channels of, in <see cref="LogOrder" />.</summary>
+    [Pure]
+    public static Seq<GuildLogType> LogTypes<T>() where T : class, ILogChannelDocument<T> =>
+        LogOrder.Filter(type => type.Document() == T.Kind);
 
     private static Seq<SettingReference> Entries(SettingsCollection collection, IEnumerable<ChannelId> channels) =>
         toSeq(channels.Order().Select(SettingReference (channel) =>
@@ -69,6 +64,11 @@ public static class SettingReferences
     private static Seq<SettingReference> Entries(SettingsCollection collection, IEnumerable<RoleId> roles) =>
         toSeq(roles.Order().Select(SettingReference (role) =>
             new SettingReference.Entry(collection, new EntryTarget.Role(role))));
+
+    private static Seq<SettingReference> Rewards(LevelRewards rewards) =>
+        toSeq(rewards.Roles.Pairs
+            .OrderBy(pair => pair.Value.Level).ThenBy(pair => pair.Key.Value)
+            .Select(SettingReference (pair) => new SettingReference.Reward(pair.Key, pair.Value.Level.Value)));
 }
 
 /// <summary>A settings collection whose entries name channels or roles.</summary>
@@ -78,14 +78,6 @@ public enum SettingsCollection
     SpamFilterOverrides,
     XpExclusions,
     DiagnosticsIgnores
-}
-
-/// <summary>A channel or role a collection entry names. Members aren't here: a member who left can come back.</summary>
-public closed record EntryTarget
-{
-    public sealed record Channel(ChannelId Id) : EntryTarget;
-
-    public sealed record Role(RoleId Id) : EntryTarget;
 }
 
 /// <summary>One place a guild's settings point at a channel or role, and so what it needs from it.</summary>
@@ -122,4 +114,12 @@ public closed record SettingReference
 
     /// <summary>A collection entry. It does nothing once its channel or role is gone.</summary>
     public sealed record Entry(SettingsCollection Collection, EntryTarget Target) : SettingReference;
+}
+
+/// <summary>A channel or role a collection entry names. Members aren't here: a member who left can come back.</summary>
+public closed record EntryTarget
+{
+    public sealed record Channel(ChannelId Id) : EntryTarget;
+
+    public sealed record Role(RoleId Id) : EntryTarget;
 }

@@ -24,13 +24,8 @@ public static class SaveDraft<RT>
     where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ICommandCatalogIO>, Has<Eff<RT>, ICommandDraftsIO>,
     Has<Eff<RT>, ITelemetryIO>
 {
-    public const string NothingToSave = "Nothing to save.";
-
     public static Eff<RT, Answer> Save(Interaction interaction, ModeratorCall call) =>
         Run(interaction, call, false);
-
-    public static Eff<RT, Answer> SaveAnyway(Interaction interaction, ModeratorCall call) =>
-        Run(interaction, call, true);
 
     private static Eff<RT, Answer> Run(Interaction interaction, ModeratorCall call, bool force) =>
         EditDraft<RT>.DraftOf(interaction, call).Bind(found => found.Match(
@@ -48,6 +43,8 @@ public static class SaveDraft<RT>
                     .Map(_ => SessionAnswers<RT>.Close(NothingToSave))
                 : Write(draft, version, call, force),
             Fail: _ => SessionAnswers<RT>.Redraw(draft, call));
+
+    public const string NothingToSave = "Nothing to save.";
 
     private static Eff<RT, Answer> Write(CommandDraft draft, LearnedCommand version, ModeratorCall call,
         bool force) =>
@@ -72,16 +69,19 @@ public static class SaveDraft<RT>
         from answer in SessionAnswers<RT>.Redraw(
             draft.WithConflict(new SaveConflict(Optional(saving.Newest)), call.At), call)
         select answer;
+
+    public static Eff<RT, Answer> SaveAnyway(Interaction interaction, ModeratorCall call) =>
+        Run(interaction, call, true);
 }
 
 public static class SaveDraft
 {
-    /// <summary>How much of a saved command's text the mod log shows.</summary>
-    public const int LoggedTextLength = 300;
-
     /// <summary>The text cut to <see cref="LoggedTextLength" />, in a code block that it can't close.</summary>
     private static string Quoted(string text) =>
         $"```\n{CommandMessage.Truncate(text.Replace("```", "`\u200b``", StringComparison.Ordinal), LoggedTextLength)}\n```";
+
+    /// <summary>How much of a saved command's text the mod log shows.</summary>
+    public const int LoggedTextLength = 300;
 
     /// <summary>
     ///     The mod-log line for a save from the editor, naming the moderator and the bot, with the start of the text.

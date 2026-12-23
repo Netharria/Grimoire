@@ -13,10 +13,10 @@ namespace Grimoire.Features.Logging.UserLogging;
 
 public static class KnownProfiles<RT> where RT : Has<Eff<RT>, IKnownProfilesIO>
 {
-    private static Eff<RT, IKnownProfilesIO> Trait => Has<Eff<RT>, RT, IKnownProfilesIO>.ask.As();
-
     public static Eff<RT, Option<StoredProfile>> Find(GuildId guild, UserId user) =>
         Trait.Bind(profiles => profiles.Find(guild, user).As());
+
+    private static Eff<RT, IKnownProfilesIO> Trait => Has<Eff<RT>, RT, IKnownProfilesIO>.ask.As();
 
     public static Eff<RT, bool> Claim(GuildId guild, UserId user, Option<StoredProfile> expected,
         StoredProfile recorded) =>

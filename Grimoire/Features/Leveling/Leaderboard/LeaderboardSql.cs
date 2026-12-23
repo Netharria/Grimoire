@@ -14,10 +14,6 @@ namespace Grimoire.Features.Leveling.Leaderboard;
 /// <summary>The leaderboard's statements, over the ranked view. Pure: each builds a <see cref="Sql" /> value.</summary>
 public static class LeaderboardSql
 {
-    public const string FindName = "Leaderboard.Find";
-    public const string PageName = "Leaderboard.Page";
-    public const string RefreshName = "Leaderboard.Refresh";
-
     /// <summary>
     ///     How many members the guild ranks, <paramref name="user" />'s rank (<c>null</c> when they aren't ranked or none
     ///     is asked for), and when the ranks were computed (<c>null</c> when the guild ranks no one).
@@ -30,6 +26,10 @@ public static class LeaderboardSql
                            FROM leaderboard_view
                            WHERE "GuildId" = @Guild
                            """, new { Guild = guild, User = user.Map(id => (UserId?)id).IfNone((UserId?)null) });
+
+    public const string FindName = "Leaderboard.Find";
+    public const string PageName = "Leaderboard.Page";
+    public const string RefreshName = "Leaderboard.Refresh";
 
     /// <summary>
     ///     The guild's ranks <paramref name="first" /> to <paramref name="first" /> + <paramref name="count" /> − 1, in

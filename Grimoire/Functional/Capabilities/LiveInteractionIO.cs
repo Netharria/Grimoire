@@ -42,6 +42,15 @@ internal sealed class LiveInteractionIO(DiscordInteraction interaction) : IInter
             }
         });
 
+    private static IO<Unit> Call(string name, Func<Task> call) =>
+        LiveDiscordIO.Attempt(new DiscordOperation(name, "answer this interaction", "this interaction's response"),
+                async _ =>
+                {
+                    await call();
+                    return unit;
+                })
+            .Bind(result => result.Match(IO.pure, IO.fail<Unit>));
+
     public IO<Unit> Refuse(DiscordEmbed embed) =>
         Call("Discord.Refuse", async () =>
         {
@@ -52,13 +61,4 @@ internal sealed class LiveInteractionIO(DiscordInteraction interaction) : IInter
                 await interaction.CreateFollowupMessageAsync(
                     new DiscordFollowupMessageBuilder().AddEmbed(embed).AsEphemeral());
         });
-
-    private static IO<Unit> Call(string name, Func<Task> call) =>
-        LiveDiscordIO.Attempt(new DiscordOperation(name, "answer this interaction", "this interaction's response"),
-                async _ =>
-                {
-                    await call();
-                    return unit;
-                })
-            .Bind(result => result.Match(IO.pure, IO.fail<Unit>));
 }

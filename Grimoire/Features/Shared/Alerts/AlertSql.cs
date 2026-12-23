@@ -10,43 +10,12 @@ using LanguageExt;
 
 namespace Grimoire.Features.Shared.Alerts;
 
-/// <summary>Whether a stored warning was shown in a daily report.</summary>
-public closed record AlertState
-{
-    public sealed record Unreported : AlertState;
-
-    public sealed record Reported(DateTimeOffset At) : AlertState;
-}
-
-/// <summary>A stored warning: one key's occurrences, until a report shows them.</summary>
-public sealed record WarningOccurrence(
-    long Id,
-    AlertKey Key,
-    AlertType Type,
-    Option<string> Discriminator,
-    Option<ExceptionTypeName> ExceptionType,
-    OccurrenceCount Count,
-    DateTimeOffset FirstSeen,
-    DateTimeOffset LastSeen,
-    string Sample,
-    Seq<GuildId> Guilds,
-    AlertState State);
-
 /// <summary>
 ///     The stored warning statements. Pure: each builds a <see cref="Sql" /> value. A key has at most one unreported
 ///     row; times are stored to the microsecond.
 /// </summary>
 public static class AlertSql
 {
-    public const string AddName = "Alerts.Add";
-    public const string OpenName = "Alerts.Open";
-    public const string MarkReportedName = "Alerts.MarkReported";
-    public const string ReportedSinceName = "Alerts.ReportedSince";
-    public const string PruneName = "Alerts.Prune";
-
-    /// <summary>How long a stored warning is kept after it was last seen.</summary>
-    public static readonly TimeSpan Kept = TimeSpan.FromDays(30);
-
     /// <summary>
     ///     Adds a batch's warnings of one key to the key's unreported row, or starts one: counts add, the earlier first
     ///     and later last time win, the row's sample stays, and the row's guilds come first, then the batch's new ones,
@@ -80,6 +49,15 @@ public static class AlertSql
                 Guilds = warning.Guilds.Map(guild => unchecked((long)guild.Value)).ToArray(),
                 PendingWarning.MaxGuilds
             });
+
+    /// <summary>How long a stored warning is kept after it was last seen.</summary>
+    public static readonly TimeSpan Kept = TimeSpan.FromDays(30);
+
+    public const string AddName = "Alerts.Add";
+    public const string OpenName = "Alerts.Open";
+    public const string MarkReportedName = "Alerts.MarkReported";
+    public const string ReportedSinceName = "Alerts.ReportedSince";
+    public const string PruneName = "Alerts.Prune";
 
     /// <summary>The unreported warnings, most frequent first, then the most recent.</summary>
     public static Sql Open() =>
@@ -141,4 +119,12 @@ public static class AlertSql
                 toSeq(GuildIds).Map(id => new GuildId(unchecked((ulong)id))),
                 ReportedAt is { } at ? new AlertState.Reported(at) : new AlertState.Unreported());
     }
+}
+
+/// <summary>Whether a stored warning was shown in a daily report.</summary>
+public closed record AlertState
+{
+    public sealed record Unreported : AlertState;
+
+    public sealed record Reported(DateTimeOffset At) : AlertState;
 }

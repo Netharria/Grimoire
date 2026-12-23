@@ -29,29 +29,36 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
     public IO<Seq<A>> Query<A>(Sql sql) =>
         WithConnection(sql, (connection, token) => Statements.Query<A>(connection, null, sql, token));
 
+    private IO<A> WithConnection<A>(Sql sql, Func<NpgsqlConnection, CancellationToken, Task<A>> work) =>
+        Attempt(sql, false, async token =>
+        {
+            await using var connection = await dataSource.OpenConnectionAsync(token);
+            return await work(connection, token);
+        });
+
+    private IO<A> Attempt<A>(Sql sql, bool inTransaction, Func<CancellationToken, Task<A>> work) =>
+        Attempt(sql, inTransaction, this._server, work);
+
+    /// <summary>Runs the work, and turns any exception into a value through <see cref="DatabaseErrors" />.</summary>
+    internal static IO<A> Attempt<A>(Sql sql, bool inTransaction, string server,
+        Func<CancellationToken, Task<A>> work) =>
+        IO.liftAsync(async env =>
+        {
+            try
+            {
+                return Fin.Succ(await work(env.Token));
+            }
+            catch (Exception exception)
+            {
+                return Fin.Fail<A>(DatabaseErrors.Classify(exception, sql, inTransaction, server, env.Token));
+            }
+        }).Bind(result => result.Match(IO.pure, IO.fail<A>));
+
     public IO<Option<A>> QueryOptional<A>(Sql sql) =>
         WithConnection(sql, (connection, token) => Statements.QueryOptional<A>(connection, null, sql, token));
 
     public IO<A> QuerySingle<A>(Sql sql) =>
         WithConnection(sql, (connection, token) => Statements.QuerySingle<A>(connection, null, sql, token));
-
-    public IO<int> Execute(Sql sql) =>
-        WithConnection(sql, (connection, token) => Statements.Execute(connection, null, sql, token));
-
-    public IO<A> Transaction<A>(Func<IDatabaseSession, IO<A>> body,
-        IsolationLevel isolation = IsolationLevel.ReadCommitted) where A : notnull =>
-        IO.liftAsync(env => InTransaction(body, isolation, env))
-            .Bind(result => result.Match(IO.pure, IO.fail<A>));
-
-    public IO<S> Fold<A, S>(Sql sql, S seed, Func<S, A, S> step) =>
-        WithConnection(sql, async (connection, token) =>
-        {
-            var state = seed;
-            await foreach (var row in connection.QueryUnbufferedAsync<A>(sql.Text, sql.Parameters)
-                               .WithCancellation(token))
-                state = step(state, row);
-            return state;
-        });
 
     /// <summary>
     ///     Begins, runs the body, commits on success, and always disposes the session, which rolls back an
@@ -94,30 +101,23 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
         }
     }
 
-    private IO<A> WithConnection<A>(Sql sql, Func<NpgsqlConnection, CancellationToken, Task<A>> work) =>
-        Attempt(sql, false, async token =>
+    public IO<int> Execute(Sql sql) =>
+        WithConnection(sql, (connection, token) => Statements.Execute(connection, null, sql, token));
+
+    public IO<A> Transaction<A>(Func<IDatabaseSession, IO<A>> body,
+        IsolationLevel isolation = IsolationLevel.ReadCommitted) where A : notnull =>
+        IO.liftAsync(env => InTransaction(body, isolation, env))
+            .Bind(result => result.Match(IO.pure, IO.fail<A>));
+
+    public IO<S> Fold<A, S>(Sql sql, S seed, Func<S, A, S> step) =>
+        WithConnection(sql, async (connection, token) =>
         {
-            await using var connection = await dataSource.OpenConnectionAsync(token);
-            return await work(connection, token);
+            var state = seed;
+            await foreach (var row in connection.QueryUnbufferedAsync<A>(sql.Text, sql.Parameters)
+                               .WithCancellation(token))
+                state = step(state, row);
+            return state;
         });
-
-    private IO<A> Attempt<A>(Sql sql, bool inTransaction, Func<CancellationToken, Task<A>> work) =>
-        Attempt(sql, inTransaction, this._server, work);
-
-    /// <summary>Runs the work, and turns any exception into a value through <see cref="DatabaseErrors" />.</summary>
-    internal static IO<A> Attempt<A>(Sql sql, bool inTransaction, string server,
-        Func<CancellationToken, Task<A>> work) =>
-        IO.liftAsync(async env =>
-        {
-            try
-            {
-                return Fin.Succ(await work(env.Token));
-            }
-            catch (Exception exception)
-            {
-                return Fin.Fail<A>(DatabaseErrors.Classify(exception, sql, inTransaction, server, env.Token));
-            }
-        }).Bind(result => result.Match(IO.pure, IO.fail<A>));
 
     /// <summary>"host:port" for the error log. Never the connection string, which holds the password.</summary>
     internal static string Server(string connectionString)

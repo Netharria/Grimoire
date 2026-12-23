@@ -35,14 +35,6 @@ public static class LogChannels<RT>
     }
 }
 
-/// <summary>Reads a log's channel from one settings document type, in some effect.</summary>
-public interface ILogChannelReader<out R>
-{
-    R Read<T>(GuildLogType type) where T : class, ILogChannelDocument<T>;
-
-    R Fail(Error error);
-}
-
 /// <summary>Which settings document holds each log's channel.</summary>
 public static class LogChannelDocument
 {
@@ -59,4 +51,12 @@ public static class LogChannelDocument
             var document => reader.Fail(Error.New(
                 new InvariantViolationException($"The {type} log has no channel in the {document} document.")))
         };
+}
+
+/// <summary>Reads a log's channel from one settings document type, in some effect.</summary>
+public interface ILogChannelReader<out R>
+{
+    R Read<T>(GuildLogType type) where T : class, ILogChannelDocument<T>;
+
+    R Fail(Error error);
 }

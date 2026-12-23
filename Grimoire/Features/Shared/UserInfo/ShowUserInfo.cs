@@ -59,26 +59,6 @@ public sealed record UserInfoRequest
             .Map(call => new UserInfoRequest(call, input.Target, input.BannerColour));
 }
 
-/// <summary>What the embed's header shows. A member's comes from the guild; anyone else's from their account.</summary>
-public sealed record Profile(
-    DiscordColor Colour,
-    string Name,
-    string AvatarUrl,
-    Option<DateTimeOffset> JoinedAt,
-    Seq<RoleId> Roles)
-{
-    [Pure]
-    public static Profile Of(UserSnapshot user, Option<DiscordColor> bannerColour, Option<MemberSnapshot> member) =>
-        member.Match(
-            found => new Profile(found.Colour, found.DisplayName, AvatarOr(found.AvatarUrl, user),
-                found.JoinedAt, found.Roles),
-            () => new Profile(bannerColour.IfNone(DiscordColor.Blurple), user.Username.Value,
-                user.AvatarUrl, None, []));
-
-    private static string AvatarOr(string avatar, UserSnapshot user) =>
-        string.IsNullOrEmpty(avatar) ? user.AvatarUrl : avatar;
-}
-
 /// <summary>The profile, then each module's part while it's on, in the parts' order.</summary>
 public static class ShowUserInfo<RT>
     where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>,
@@ -115,4 +95,24 @@ public static class ShowUserInfo
     }
 
     public const string NotOnServer = "Not On Server";
+}
+
+/// <summary>What the embed's header shows. A member's comes from the guild; anyone else's from their account.</summary>
+public sealed record Profile(
+    DiscordColor Colour,
+    string Name,
+    string AvatarUrl,
+    Option<DateTimeOffset> JoinedAt,
+    Seq<RoleId> Roles)
+{
+    [Pure]
+    public static Profile Of(UserSnapshot user, Option<DiscordColor> bannerColour, Option<MemberSnapshot> member) =>
+        member.Match(
+            found => new Profile(found.Colour, found.DisplayName, AvatarOr(found.AvatarUrl, user),
+                found.JoinedAt, found.Roles),
+            () => new Profile(bannerColour.IfNone(DiscordColor.Blurple), user.Username.Value,
+                user.AvatarUrl, None, []));
+
+    private static string AvatarOr(string avatar, UserSnapshot user) =>
+        string.IsNullOrEmpty(avatar) ? user.AvatarUrl : avatar;
 }

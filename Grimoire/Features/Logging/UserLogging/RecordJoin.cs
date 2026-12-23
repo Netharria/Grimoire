@@ -76,8 +76,6 @@ public static class Invites<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>,
     Has<Eff<RT>, IInviteTrackerIO>
 {
-    private const string Category = "Grimoire.UserLog";
-
     /// <summary>
     ///     Never fails: a refused listing forgets the guild's invites and is CannotSee; any other failure is logged
     ///     and Unknown, with the state untouched.
@@ -98,6 +96,8 @@ public static class Invites<RT>
                         "Could not tell which invite a join used in guild {GuildId}: {Reason}", guild.Value,
                         error.Message)
                     .Map(_ => InviteUsed.Of(error, false)));
+
+    private const string Category = "Grimoire.UserLog";
 }
 
 public static class RecordJoin

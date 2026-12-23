@@ -17,140 +17,6 @@ using LanguageExt.Traits;
 
 namespace Grimoire.Features.Shared.Commands;
 
-/// <summary>A channel setter's arguments, as the shell copied them. Unchecked.</summary>
-public sealed record LogChannelInput(ModeratorCallInput Call, ChannelPick Pick, Option<ChannelSnapshot> Picked);
-
-/// <summary>
-///     Where a channel setting should point: off, a channel by id (the one the command ran in), a channel text named,
-///     or the picked one.
-/// </summary>
-public closed record ChannelChoice
-{
-    public const string NoChannel = "Select a channel when using the Select Channel option.";
-    public const string NotFound = "I couldn't find that channel in this server.";
-
-    /// <summary>The option read with the picked channel and the channel the command ran in. Pure.</summary>
-    [Pure]
-    public static Validation<Error, ChannelChoice> Of(ChannelOption option, Option<ChannelSnapshot> picked,
-        ChannelId current) =>
-        Of(new ChannelPick(option, None), picked, current);
-
-    /// <summary>
-    ///     The pick read with the picked channel and the channel the command ran in: a picked channel wins over one text
-    ///     named. Pure.
-    /// </summary>
-    [Pure]
-    public static Validation<Error, ChannelChoice> Of(ChannelPick pick, Option<ChannelSnapshot> picked,
-        ChannelId current) =>
-        pick.Option switch
-        {
-            ChannelOption.Off => Success<Error, ChannelChoice>(new Off()),
-            ChannelOption.CurrentChannel => Success<Error, ChannelChoice>(new ById(current)),
-            ChannelOption.SelectChannel => picked.Match(
-                channel => Success<Error, ChannelChoice>(new Picked(channel)),
-                () => pick.Named.Match(
-                    named => Success<Error, ChannelChoice>(new Named(named)),
-                    () => Fail<Error, ChannelChoice>(new Invalid(NoChannel)))),
-            _ => throw new InvariantViolationException($"Unknown channel option {pick.Option}.")
-        };
-
-    /// <summary>The channel when it can hold messages; <c>Invalid</c> otherwise. Pure.</summary>
-    [Pure]
-    public static Validation<Error, ChannelSnapshot> HoldsMessages(ChannelSnapshot channel) =>
-        LogChannelRules.HoldsMessages(channel.Type)
-            ? Success<Error, ChannelSnapshot>(channel)
-            : new Invalid($"{MentionText.Of(channel.Id)} can't hold messages. Pick a text channel.");
-
-    public sealed record Off : ChannelChoice;
-
-    /// <summary>The channel the command ran in.</summary>
-    public sealed record ById(ChannelId Channel) : ChannelChoice;
-
-    /// <summary>A channel a text command named by mention, link or id: not looked up yet.</summary>
-    public sealed record Named(ChannelId Channel) : ChannelChoice;
-
-    public sealed record Picked(ChannelSnapshot Channel) : ChannelChoice;
-}
-
-/// <summary>A log-channel change that may be made. Only <see cref="Validate" /> makes one.</summary>
-public sealed record LogChannelRequest
-{
-    private LogChannelRequest(ModeratorCall call, ChannelChoice choice, LogChannelKind log)
-    {
-        Call = call;
-        Choice = choice;
-        Log = log;
-    }
-
-    public ModeratorCall Call { get; }
-    public ChannelChoice Choice { get; }
-    public LogChannelKind Log { get; }
-
-    /// <summary>Pure and applicative: the call, and the option read with its channel.</summary>
-    [Pure]
-    public static Validation<Error, LogChannelRequest> Validate(Invocation invocation, LogChannelInput input,
-        LogChannelKind log) =>
-        (ModeratorCall.Of(invocation, input.Call),
-            ChannelChoice.Of(input.Pick, input.Picked, invocation.Channel))
-        .Apply((call, choice) => new LogChannelRequest(call, choice, log))
-        .As();
-}
-
-/// <summary>
-///     Which log a command sets: its type, its name in replies ("the level-up log"), what the bot needs in its channel
-///     besides sending, and the colour of the reply and the mod log line.
-/// </summary>
-public sealed record LogChannelKind(GuildLogType Type, string Name, Seq<DiscordPermission> Needs, DiscordColor Color)
-{
-    /// <summary>What every log needs besides sending: each one is an embed.</summary>
-    public static Seq<DiscordPermission> EmbedNeeds => [DiscordPermission.EmbedLinks];
-
-    /// <summary>The log of <paramref name="type" />, needing Embed Links, and Attach Files when it sends files.</summary>
-    [Pure]
-    public static LogChannelKind For(GuildLogType type, string name, DiscordColor color) =>
-        new(type, name, LogChannelRules.SendsFiles(type) ? EmbedNeeds.Add(DiscordPermission.AttachFiles) : EmbedNeeds,
-            color);
-}
-
-/// <summary>Whether the bot can post a log in a channel. Pure.</summary>
-public static class LogChannelCheck
-{
-    /// <summary>
-    ///     The channel when it holds messages and the bot can send there, and has the log's other needs; otherwise
-    ///     <c>Invalid</c> naming what's wrong. In a thread, sending is Send Messages in Threads.
-    /// </summary>
-    [Pure]
-    public static Validation<Error, ChannelSnapshot> Of(ChannelSnapshot channel, DiscordPermissions bot,
-        Seq<DiscordPermission> needs, UserId botId)
-    {
-        if (ChannelChoice.HoldsMessages(channel) is Validation<Error, ChannelSnapshot>.Fail(var error))
-            return error;
-
-        var send = IsThread(channel.Type) ? DiscordPermission.SendThreadMessages : DiscordPermission.SendMessages;
-        if (!bot.HasPermission(send))
-            return new Invalid($"{MentionText.Of(botId)} doesn't have permission to send messages in that channel.");
-
-        var missing = needs.Filter(permission => !bot.HasPermission(permission));
-        return missing.IsEmpty
-            ? Success<Error, ChannelSnapshot>(channel)
-            : new Invalid($"{MentionText.Of(botId)} also needs {string.Join(" and ", missing.Map(NameOf))}"
-                          + " in that channel to post these logs.");
-    }
-
-    [Pure]
-    private static bool IsThread(DiscordChannelType type) =>
-        type is DiscordChannelType.PublicThread or DiscordChannelType.PrivateThread
-            or DiscordChannelType.NewsThread;
-
-    [Pure]
-    private static string NameOf(DiscordPermission permission) => permission switch
-    {
-        DiscordPermission.EmbedLinks => "**Embed Links**",
-        DiscordPermission.AttachFiles => "**Attach Files**",
-        _ => $"**{permission}**"
-    };
-}
-
 /// <summary>
 ///     Points a log at a channel, or turns it off: the channel is checked before anything is written; a change is
 ///     posted to the mod log, an unchanged setting isn't.
@@ -225,4 +91,138 @@ public static class LogChannelSetting
 
     private static string Capitalized(string name) =>
         name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..];
+}
+
+/// <summary>A log-channel change that may be made. Only <see cref="Validate" /> makes one.</summary>
+public sealed record LogChannelRequest
+{
+    private LogChannelRequest(ModeratorCall call, ChannelChoice choice, LogChannelKind log)
+    {
+        Call = call;
+        Choice = choice;
+        Log = log;
+    }
+
+    public ModeratorCall Call { get; }
+    public ChannelChoice Choice { get; }
+    public LogChannelKind Log { get; }
+
+    /// <summary>Pure and applicative: the call, and the option read with its channel.</summary>
+    [Pure]
+    public static Validation<Error, LogChannelRequest> Validate(Invocation invocation, LogChannelInput input,
+        LogChannelKind log) =>
+        (ModeratorCall.Of(invocation, input.Call),
+            ChannelChoice.Of(input.Pick, input.Picked, invocation.Channel))
+        .Apply((call, choice) => new LogChannelRequest(call, choice, log))
+        .As();
+}
+
+/// <summary>
+///     Where a channel setting should point: off, a channel by id (the one the command ran in), a channel text named,
+///     or the picked one.
+/// </summary>
+public closed record ChannelChoice
+{
+    /// <summary>The option read with the picked channel and the channel the command ran in. Pure.</summary>
+    [Pure]
+    public static Validation<Error, ChannelChoice> Of(ChannelOption option, Option<ChannelSnapshot> picked,
+        ChannelId current) =>
+        Of(new ChannelPick(option, None), picked, current);
+
+    /// <summary>
+    ///     The pick read with the picked channel and the channel the command ran in: a picked channel wins over one text
+    ///     named. Pure.
+    /// </summary>
+    [Pure]
+    public static Validation<Error, ChannelChoice> Of(ChannelPick pick, Option<ChannelSnapshot> picked,
+        ChannelId current) =>
+        pick.Option switch
+        {
+            ChannelOption.Off => Success<Error, ChannelChoice>(new Off()),
+            ChannelOption.CurrentChannel => Success<Error, ChannelChoice>(new ById(current)),
+            ChannelOption.SelectChannel => picked.Match(
+                channel => Success<Error, ChannelChoice>(new Picked(channel)),
+                () => pick.Named.Match(
+                    named => Success<Error, ChannelChoice>(new Named(named)),
+                    () => Fail<Error, ChannelChoice>(new Invalid(NoChannel)))),
+            _ => throw new InvariantViolationException($"Unknown channel option {pick.Option}.")
+        };
+
+    public const string NoChannel = "Select a channel when using the Select Channel option.";
+    public const string NotFound = "I couldn't find that channel in this server.";
+
+    /// <summary>The channel when it can hold messages; <c>Invalid</c> otherwise. Pure.</summary>
+    [Pure]
+    public static Validation<Error, ChannelSnapshot> HoldsMessages(ChannelSnapshot channel) =>
+        LogChannelRules.HoldsMessages(channel.Type)
+            ? Success<Error, ChannelSnapshot>(channel)
+            : new Invalid($"{MentionText.Of(channel.Id)} can't hold messages. Pick a text channel.");
+
+    public sealed record Off : ChannelChoice;
+
+    /// <summary>The channel the command ran in.</summary>
+    public sealed record ById(ChannelId Channel) : ChannelChoice;
+
+    /// <summary>A channel a text command named by mention, link or id: not looked up yet.</summary>
+    public sealed record Named(ChannelId Channel) : ChannelChoice;
+
+    public sealed record Picked(ChannelSnapshot Channel) : ChannelChoice;
+}
+
+/// <summary>
+///     Which log a command sets: its type, its name in replies ("the level-up log"), what the bot needs in its channel
+///     besides sending, and the colour of the reply and the mod log line.
+/// </summary>
+public sealed record LogChannelKind(GuildLogType Type, string Name, Seq<DiscordPermission> Needs, DiscordColor Color)
+{
+    /// <summary>The log of <paramref name="type" />, needing Embed Links, and Attach Files when it sends files.</summary>
+    [Pure]
+    public static LogChannelKind For(GuildLogType type, string name, DiscordColor color) =>
+        new(type, name, LogChannelRules.SendsFiles(type) ? EmbedNeeds.Add(DiscordPermission.AttachFiles) : EmbedNeeds,
+            color);
+
+    /// <summary>What every log needs besides sending: each one is an embed.</summary>
+    public static Seq<DiscordPermission> EmbedNeeds => [DiscordPermission.EmbedLinks];
+}
+
+/// <summary>A channel setter's arguments, as the shell copied them. Unchecked.</summary>
+public sealed record LogChannelInput(ModeratorCallInput Call, ChannelPick Pick, Option<ChannelSnapshot> Picked);
+
+/// <summary>Whether the bot can post a log in a channel. Pure.</summary>
+public static class LogChannelCheck
+{
+    /// <summary>
+    ///     The channel when it holds messages and the bot can send there, and has the log's other needs; otherwise
+    ///     <c>Invalid</c> naming what's wrong. In a thread, sending is Send Messages in Threads.
+    /// </summary>
+    [Pure]
+    public static Validation<Error, ChannelSnapshot> Of(ChannelSnapshot channel, DiscordPermissions bot,
+        Seq<DiscordPermission> needs, UserId botId)
+    {
+        if (ChannelChoice.HoldsMessages(channel) is Validation<Error, ChannelSnapshot>.Fail(var error))
+            return error;
+
+        var send = IsThread(channel.Type) ? DiscordPermission.SendThreadMessages : DiscordPermission.SendMessages;
+        if (!bot.HasPermission(send))
+            return new Invalid($"{MentionText.Of(botId)} doesn't have permission to send messages in that channel.");
+
+        var missing = needs.Filter(permission => !bot.HasPermission(permission));
+        return missing.IsEmpty
+            ? Success<Error, ChannelSnapshot>(channel)
+            : new Invalid($"{MentionText.Of(botId)} also needs {string.Join(" and ", missing.Map(NameOf))}"
+                          + " in that channel to post these logs.");
+    }
+
+    [Pure]
+    private static bool IsThread(DiscordChannelType type) =>
+        type is DiscordChannelType.PublicThread or DiscordChannelType.PrivateThread
+            or DiscordChannelType.NewsThread;
+
+    [Pure]
+    private static string NameOf(DiscordPermission permission) => permission switch
+    {
+        DiscordPermission.EmbedLinks => "**Embed Links**",
+        DiscordPermission.AttachFiles => "**Attach Files**",
+        _ => $"**{permission}**"
+    };
 }

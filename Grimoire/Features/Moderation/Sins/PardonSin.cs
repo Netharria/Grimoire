@@ -69,8 +69,6 @@ public sealed record PardonRequest
 
 public static class Pardon<RT> where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>
 {
-    public const string Action = "pardon";
-
     /// <summary>
     ///     The first pardon records who and when; a later one only adds a reason. The lookup gives the reply its
     ///     previous reason; the write checks the guild again, so a sin forgotten in between is <c>NotFound</c>.
@@ -83,6 +81,8 @@ public static class Pardon<RT> where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>
         from __ in ModerationTelemetry<RT>.Acted(Action)
         from ___ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.PardonFirst, written.First ? "true" : "false")))
         select ReplyOf(request, found, written.First);
+
+    public const string Action = "pardon";
 
     [Pure]
     private static Reply ReplyOf(PardonRequest request, FoundSin found, bool first) =>

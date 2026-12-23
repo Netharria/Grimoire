@@ -5,23 +5,9 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-
 using System.Diagnostics.Contracts;
 
 namespace Grimoire.Settings.Domain.Documents;
-
-/// <summary>
-///     A channel's rule for a setting that follows the channel hierarchy. No rule means the channel follows its parent.
-///     Stored by name in the settings documents: renaming a value needs a migration.
-/// </summary>
-public enum ChannelRule
-{
-    /// <summary>The setting applies here, whatever is above.</summary>
-    Always,
-
-    /// <summary>The setting doesn't apply here, whatever is above.</summary>
-    Never
-}
 
 /// <summary>The channel rules of a settings document: a rule per channel, the nearest one deciding.</summary>
 public static class ChannelRules
@@ -51,4 +37,17 @@ public static class ChannelRules
 
         return None;
     }
+}
+
+/// <summary>
+///     A channel's rule for a setting that follows the channel hierarchy. No rule means the channel follows its parent.
+///     Stored by name in the settings documents: renaming a value needs a migration.
+/// </summary>
+public enum ChannelRule
+{
+    /// <summary>The setting applies here, whatever is above.</summary>
+    Always,
+
+    /// <summary>The setting doesn't apply here, whatever is above.</summary>
+    Never
 }

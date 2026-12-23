@@ -11,27 +11,6 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Shared.Alerts;
 
-/// <summary>The batched warnings, as effects.</summary>
-public static class Warnings<RT> where RT : Has<Eff<RT>, IWarningsIO>
-{
-    private static Eff<RT, IWarningsIO> Trait => Has<Eff<RT>, RT, IWarningsIO>.ask.As();
-
-    public static Eff<RT, Seq<PendingWarning>> Drain => Trait.Bind(warnings => warnings.Drain);
-
-    public static Eff<RT, Unit> Restore(Seq<PendingWarning> failed) =>
-        Trait.Bind(warnings => warnings.Restore(failed));
-}
-
-/// <summary>The batched warnings, for the worker that writes them.</summary>
-public interface IWarningsIO
-{
-    /// <summary>Every batched warning; the batch is empty after.</summary>
-    IO<Seq<PendingWarning>> Drain { get; }
-
-    /// <summary>Puts back warnings that failed to flush.</summary>
-    IO<Unit> Restore(Seq<PendingWarning> failed);
-}
-
 /// <summary>The warnings raised since the last flush, at most 200 kinds. Immutable.</summary>
 public sealed record WarningBatch(HashMap<AlertKey, PendingWarning> Pending)
 {
@@ -82,10 +61,6 @@ public sealed record PendingWarning(
     DateTimeOffset LastSeen,
     Seq<GuildId> Guilds)
 {
-    public const int MaxGuilds = 20;
-    public const int MaxSampleLength = 1000;
-    public const int MaxDiscriminatorLength = 100;
-
     [Pure]
     public static PendingWarning From(Alert alert, DateTimeOffset now) => new(
         alert.Key,
@@ -99,6 +74,10 @@ public sealed record PendingWarning(
         now,
         now,
         alert.Guild.ToSeq());
+
+    public const int MaxGuilds = 20;
+    public const int MaxSampleLength = 1000;
+    public const int MaxDiscriminatorLength = 100;
 
     /// <summary>Counts add, the earlier first time and later last time win, this sample is kept, guilds join.</summary>
     [Pure]
@@ -114,4 +93,25 @@ public sealed record PendingWarning(
     [Pure]
     public static Seq<GuildId> MergeGuilds(Seq<GuildId> first, Seq<GuildId> second) =>
         (first + second).Distinct().Take(MaxGuilds).ToSeq();
+}
+
+/// <summary>The batched warnings, as effects.</summary>
+public static class Warnings<RT> where RT : Has<Eff<RT>, IWarningsIO>
+{
+    public static Eff<RT, Seq<PendingWarning>> Drain => Trait.Bind(warnings => warnings.Drain);
+
+    private static Eff<RT, IWarningsIO> Trait => Has<Eff<RT>, RT, IWarningsIO>.ask.As();
+
+    public static Eff<RT, Unit> Restore(Seq<PendingWarning> failed) =>
+        Trait.Bind(warnings => warnings.Restore(failed));
+}
+
+/// <summary>The batched warnings, for the worker that writes them.</summary>
+public interface IWarningsIO
+{
+    /// <summary>Every batched warning; the batch is empty after.</summary>
+    IO<Seq<PendingWarning>> Drain { get; }
+
+    /// <summary>Puts back warnings that failed to flush.</summary>
+    IO<Unit> Restore(Seq<PendingWarning> failed);
 }

@@ -10,6 +10,26 @@ using Grimoire.Settings.Enums;
 namespace Grimoire.Settings.Domain.Documents;
 
 /// <summary>
+///     A document that belongs to a module: <c>Settings&lt;RT&gt;.WhenEnabled</c> reads it only while that module is
+///     on. <c>ModuleStates</c> and <c>GeneralConfig</c> belong to no module.
+/// </summary>
+public interface IModuleDocument<TSelf> : ISettingsDocument<TSelf> where TSelf : class, IModuleDocument<TSelf>
+{
+    static abstract Module Module { get; }
+}
+
+/// <summary>
+///     A guild settings document. Every field is optional: a missing document or field means the default, so
+///     <see cref="Empty" /> is what a guild that never changed anything has.
+/// </summary>
+public interface ISettingsDocument<TSelf> where TSelf : class, ISettingsDocument<TSelf>
+{
+    static abstract SettingsDocument Kind { get; }
+
+    static abstract TSelf Empty { get; }
+}
+
+/// <summary>
 ///     The kinds of guild settings document, one of each per guild. Stored by name in
 ///     <c>Settings."GuildSettings"."Document"</c>: renaming a value needs a migration.
 ///     <see cref="SettingsDocument.Rewards" /> and the kinds after it are the settings collections.
@@ -27,26 +47,6 @@ public enum SettingsDocument
     MessageLogOverrides,
     SpamFilterOverrides,
     DiagnosticsIgnores
-}
-
-/// <summary>
-///     A guild settings document. Every field is optional: a missing document or field means the default, so
-///     <see cref="Empty" /> is what a guild that never changed anything has.
-/// </summary>
-public interface ISettingsDocument<TSelf> where TSelf : class, ISettingsDocument<TSelf>
-{
-    static abstract SettingsDocument Kind { get; }
-
-    static abstract TSelf Empty { get; }
-}
-
-/// <summary>
-///     A document that belongs to a module: <c>Settings&lt;RT&gt;.WhenEnabled</c> reads it only while that module is
-///     on. <c>ModuleStates</c> and <c>GeneralConfig</c> belong to no module.
-/// </summary>
-public interface IModuleDocument<TSelf> : ISettingsDocument<TSelf> where TSelf : class, IModuleDocument<TSelf>
-{
-    static abstract Module Module { get; }
 }
 
 /// <summary>A document that holds the channels of some guild logs. A null channel means the log is off.</summary>

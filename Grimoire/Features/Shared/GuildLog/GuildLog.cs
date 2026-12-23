@@ -87,6 +87,9 @@ public sealed class GuildLog(ISettingsIO settings)
     internal void Complete() => this._channel.Writer.TryComplete();
 }
 
+/// <summary>A queued post and the span context it was queued from, if any.</summary>
+internal readonly record struct QueuedLog(GuildLogMessage Message, ActivityContext? Origin);
+
 /// <summary>A log's channel straight from <see cref="ISettingsIO" />, for the queue's gate.</summary>
 file readonly struct SettingsReader(ISettingsIO settings, GuildId guild) : ILogChannelReader<IO<Option<ChannelId>>>
 {
@@ -95,6 +98,3 @@ file readonly struct SettingsReader(ISettingsIO settings, GuildId guild) : ILogC
 
     public IO<Option<ChannelId>> Fail(Error error) => IO.fail<Option<ChannelId>>(error);
 }
-
-/// <summary>A queued post and the span context it was queued from, if any.</summary>
-internal readonly record struct QueuedLog(GuildLogMessage Message, ActivityContext? Origin);

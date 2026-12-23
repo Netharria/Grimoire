@@ -12,11 +12,19 @@ using LanguageExt.Traits;
 
 namespace Grimoire.Features.CustomCommands;
 
-/// <summary>A command's place on the server's command leaderboard: 1 is the most used.</summary>
-public sealed record Popularity(int Rank, int Of)
+/// <summary>A command's place among the commands the viewer can see.</summary>
+public static class CommandPopularity<RT>
+    where RT : Has<Eff<RT>, ICommandCatalogIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>
 {
-    /// <summary>"#3 of 12 commands".</summary>
-    public string Text => $"#{Rank} of {Of} commands";
+    /// <summary><paramref name="name" />'s place; None when it hasn't been used.</summary>
+    public static Eff<RT, Option<Popularity>> Of(UsageRequest request, CustomCommandName name) =>
+        Ranked(request).Map(ranked => CommandPopularity.Of(ranked, name));
+
+    /// <summary>Every command the viewer can see, ranked as the command leaderboard ranks them.</summary>
+    public static Eff<RT, Seq<CustomCommandSql.OverallRow>> Ranked(UsageRequest request) =>
+        from catalog in CommandCatalog<RT>.Of(request.Guild)
+        from rows in Db<RT>.Query<CustomCommandSql.OverallRow>(CustomCommandSql.Overall(request.Guild))
+        select CommandPopularity.Ranked(rows, name => catalog.Find(name).ForAll(request.Viewer.Sees));
 }
 
 public static class CommandPopularity
@@ -39,17 +47,9 @@ public static class CommandPopularity
             : None;
 }
 
-/// <summary>A command's place among the commands the viewer can see.</summary>
-public static class CommandPopularity<RT>
-    where RT : Has<Eff<RT>, ICommandCatalogIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>
+/// <summary>A command's place on the server's command leaderboard: 1 is the most used.</summary>
+public sealed record Popularity(int Rank, int Of)
 {
-    /// <summary>Every command the viewer can see, ranked as the command leaderboard ranks them.</summary>
-    public static Eff<RT, Seq<CustomCommandSql.OverallRow>> Ranked(UsageRequest request) =>
-        from catalog in CommandCatalog<RT>.Of(request.Guild)
-        from rows in Db<RT>.Query<CustomCommandSql.OverallRow>(CustomCommandSql.Overall(request.Guild))
-        select CommandPopularity.Ranked(rows, name => catalog.Find(name).ForAll(request.Viewer.Sees));
-
-    /// <summary><paramref name="name" />'s place; None when it hasn't been used.</summary>
-    public static Eff<RT, Option<Popularity>> Of(UsageRequest request, CustomCommandName name) =>
-        Ranked(request).Map(ranked => CommandPopularity.Of(ranked, name));
+    /// <summary>"#3 of 12 commands".</summary>
+    public string Text => $"#{Rank} of {Of} commands";
 }

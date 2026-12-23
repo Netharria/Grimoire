@@ -19,42 +19,6 @@ using LanguageExt;
 
 namespace Grimoire.Features.Shared.GuildIssues;
 
-/// <summary>How to tell whether an issue still holds, from the server as it is now. Data only.</summary>
-public closed record IssueCheck
-{
-    /// <summary>The log is on and the bot can post in its channel (<c>LogChannelRules</c>).</summary>
-    public sealed record LogPostable(GuildLogType Type) : IssueCheck;
-
-    /// <summary>The bot holds these in the channel.</summary>
-    public sealed record PermissionsIn(ChannelId Channel, Seq<DiscordPermission> Permissions) : IssueCheck;
-
-    /// <summary>The bot holds it in the server.</summary>
-    public sealed record PermissionInServer(DiscordPermission Permission) : IssueCheck;
-
-    /// <summary><c>/Lock</c>'s rule passes for the channel (<c>LockPermissions.BotLacks</c>).</summary>
-    public sealed record CanLock(ChannelId Channel) : IssueCheck;
-
-    /// <summary>A mute role is set, exists, and the bot can give it (Manage Roles, below its role).</summary>
-    public sealed record MuteRoleUsable : IssueCheck;
-
-    /// <summary>Every reward role can be given (<c>RewardRefusals</c>).</summary>
-    public sealed record RewardsGiveable : IssueCheck;
-
-    /// <summary>A notice of what the cleanup removed: resolved once each of those settings is set again.</summary>
-    public sealed record SetAgain(Seq<RemovedSetting> Removed) : IssueCheck;
-
-    /// <summary>Can't be checked from the server's layout; it ages out.</summary>
-    public sealed record None : IssueCheck;
-}
-
-/// <summary>Whether a recorded issue still holds.</summary>
-public enum IssueStatus
-{
-    Holds,
-    Resolved,
-    Unknown
-}
-
 /// <summary>Who most likely fixes an issue, by its kind. Check works out the exact answer from the server.</summary>
 public enum IssueFix
 {
@@ -100,6 +64,15 @@ public static class IssueChecks
             IssueCheck.None => IssueStatus.Unknown
         };
 
+    [Pure]
+    private static IssueStatus LogPostable(GuildLogType type, GuildLayout layout, ConfiguredSettings settings) =>
+        LogChannel(settings, type).Match(
+            channel => layout.Channel(channel).Match(
+                found => Status(LogChannelRules.Lacks(layout, found.Channel,
+                    LogChannelRules.Needs(type, found.Channel.Type)).IsEmpty),
+                () => IssueStatus.Unknown),
+            () => IssueStatus.Resolved);
+
     /// <summary>The log's channel, when its module is on and the log is set.</summary>
     [Pure]
     public static Option<ChannelId> LogChannel(ConfiguredSettings settings, GuildLogType type) =>
@@ -110,16 +83,7 @@ public static class IssueChecks
             .Head;
 
     [Pure]
-    private static IssueStatus LogPostable(GuildLogType type, GuildLayout layout, ConfiguredSettings settings) =>
-        LogChannel(settings, type).Match(
-            channel => layout.Channel(channel).Match(
-                found => Status(LogChannelRules.Lacks(layout, found.Channel,
-                    LogChannelRules.Needs(type, found.Channel.Type)).IsEmpty),
-                () => IssueStatus.Unknown),
-            () => IssueStatus.Resolved);
-
-    [Pure]
-    private static bool BotCanLock(GuildLayout layout, ChannelLayout channel) => LockLacks(layout, channel).IsNone;
+    private static IssueStatus Status(bool fine) => fine ? IssueStatus.Resolved : IssueStatus.Holds;
 
     /// <summary>What <c>/Lock</c>'s rule says the bot lacks to lock the channel, if anything.</summary>
     [Pure]
@@ -135,16 +99,11 @@ public static class IssueChecks
     }
 
     [Pure]
-    private static bool MuteRoleUsable(GuildLayout layout, RoleId? muteRole) =>
-        muteRole is { } id
-        && layout.Roles.Find(role => role.Id == id)
-            .Exists(role => RewardRefusals.Of(layout.Bot, role) is RewardRefusal.Unknown);
+    private static bool HoldsAll(DiscordPermissions held, Seq<DiscordPermission> permissions) =>
+        held.HasPermission(DiscordPermission.Administrator) || permissions.ForAll(held.HasPermission);
 
     [Pure]
-    private static bool RewardsGiveable(GuildLayout layout, LevelRewards rewards) =>
-        toSeq(rewards.Roles.Keys)
-            .Choose(id => layout.Roles.Find(role => role.Id == id))
-            .ForAll(role => RewardRefusals.Of(layout.Bot, role) is RewardRefusal.Unknown);
+    private static bool BotCanLock(GuildLayout layout, ChannelLayout channel) => LockLacks(layout, channel).IsNone;
 
     /// <summary>
     ///     Resolved once every removed setting that needs setting again is set, or its module is off; a notice with
@@ -179,11 +138,52 @@ public static class IssueChecks
     };
 
     [Pure]
-    private static bool HoldsAll(DiscordPermissions held, Seq<DiscordPermission> permissions) =>
-        held.HasPermission(DiscordPermission.Administrator) || permissions.ForAll(held.HasPermission);
+    private static bool MuteRoleUsable(GuildLayout layout, RoleId? muteRole) =>
+        muteRole is { } id
+        && layout.Roles.Find(role => role.Id == id)
+            .Exists(role => RewardRefusals.Of(layout.Bot, role) is RewardRefusal.Unknown);
 
     [Pure]
-    private static IssueStatus Status(bool fine) => fine ? IssueStatus.Resolved : IssueStatus.Holds;
+    private static bool RewardsGiveable(GuildLayout layout, LevelRewards rewards) =>
+        toSeq(rewards.Roles.Keys)
+            .Choose(id => layout.Roles.Find(role => role.Id == id))
+            .ForAll(role => RewardRefusals.Of(layout.Bot, role) is RewardRefusal.Unknown);
+}
+
+/// <summary>How to tell whether an issue still holds, from the server as it is now. Data only.</summary>
+public closed record IssueCheck
+{
+    /// <summary>The log is on and the bot can post in its channel (<c>LogChannelRules</c>).</summary>
+    public sealed record LogPostable(GuildLogType Type) : IssueCheck;
+
+    /// <summary>The bot holds these in the channel.</summary>
+    public sealed record PermissionsIn(ChannelId Channel, Seq<DiscordPermission> Permissions) : IssueCheck;
+
+    /// <summary>The bot holds it in the server.</summary>
+    public sealed record PermissionInServer(DiscordPermission Permission) : IssueCheck;
+
+    /// <summary><c>/Lock</c>'s rule passes for the channel (<c>LockPermissions.BotLacks</c>).</summary>
+    public sealed record CanLock(ChannelId Channel) : IssueCheck;
+
+    /// <summary>A mute role is set, exists, and the bot can give it (Manage Roles, below its role).</summary>
+    public sealed record MuteRoleUsable : IssueCheck;
+
+    /// <summary>Every reward role can be given (<c>RewardRefusals</c>).</summary>
+    public sealed record RewardsGiveable : IssueCheck;
+
+    /// <summary>A notice of what the cleanup removed: resolved once each of those settings is set again.</summary>
+    public sealed record SetAgain(Seq<RemovedSetting> Removed) : IssueCheck;
+
+    /// <summary>Can't be checked from the server's layout; it ages out.</summary>
+    public sealed record None : IssueCheck;
+}
+
+/// <summary>Whether a recorded issue still holds.</summary>
+public enum IssueStatus
+{
+    Holds,
+    Resolved,
+    Unknown
 }
 
 /// <summary>

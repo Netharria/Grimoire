@@ -86,8 +86,6 @@ public static class ReportWarnings<RT>
     where RT : Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
     Has<Eff<RT>, IDiscordIO>
 {
-    private const string Category = "Grimoire.Features.Shared.Alerts.ReportWarnings";
-
     public static Eff<RT, ReportOutcome> Run(AlertSettings settings, Atom<Option<DateOnly>> done) =>
         from now in Clock<RT>.UtcNow
         from outcome in IfDue(settings, done, now)
@@ -146,6 +144,8 @@ public static class ReportWarnings<RT>
         Effect.When(error is NotFound,
             Log<RT>.Warning(Category, None, "Warning channel {Channel} not found; the report waits", channel));
 
+    private const string Category = "Grimoire.Features.Shared.Alerts.ReportWarnings";
+
     private static Eff<RT, Unit> MarkDone(Atom<Option<DateOnly>> done, DateOnly today) =>
         Eff<RT, Unit>.Lift(() =>
         {
@@ -157,16 +157,16 @@ public static class ReportWarnings<RT>
 /// <summary>When the daily report is due. Pure.</summary>
 public static class ReportSchedule
 {
+    /// <summary>Past today's report time, and today's report isn't done.</summary>
     [Pure]
-    public static DateOnly Today(DateTimeOffset now) => DateOnly.FromDateTime(now.UtcDateTime);
+    public static bool Due(Option<DateOnly> done, DateTimeOffset now, TimeOnly reportTime) =>
+        now >= ReportTimeOn(Today(now), reportTime) && done != Some(Today(now));
 
     /// <summary>Today's report time, in UTC.</summary>
     [Pure]
     public static DateTimeOffset ReportTimeOn(DateOnly day, TimeOnly time) =>
         new(day.ToDateTime(time), TimeSpan.Zero);
 
-    /// <summary>Past today's report time, and today's report isn't done.</summary>
     [Pure]
-    public static bool Due(Option<DateOnly> done, DateTimeOffset now, TimeOnly reportTime) =>
-        now >= ReportTimeOn(Today(now), reportTime) && done != Some(Today(now));
+    public static DateOnly Today(DateTimeOffset now) => DateOnly.FromDateTime(now.UtcDateTime);
 }

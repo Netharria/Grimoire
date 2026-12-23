@@ -43,43 +43,36 @@ internal sealed class ThreadLockEvents(EventRunner runner) : IEventHandler<Messa
     }
 }
 
-/// <summary>What the lock decided about a post in a thread.</summary>
-public closed record ThreadLockVerdict
-{
-    /// <summary>Not looked at: not in a thread, or the Moderation module is off.</summary>
-    public sealed record NotChecked : ThreadLockVerdict;
-
-    public sealed record NotLocked : ThreadLockVerdict;
-
-    /// <summary>Locked, but its poster keeps posting: Manage Messages in the thread.</summary>
-    public sealed record Exempt : ThreadLockVerdict;
-
-    /// <summary>Locked, and the post goes.</summary>
-    public sealed record Remove : ThreadLockVerdict;
-}
-
 public static class ThreadLockEnforcement<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
     Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IThreadLockIO>, Has<Eff<RT>, IBotDeletionIO>,
     Has<Eff<RT>, IGuildIssueIO>
 {
-    public const string Handler = "ThreadLock";
-    public const string DeleteReason = "Thread is locked.";
-    private const string Category = "Grimoire.Moderation.Lock";
-
-    /// <summary>Whether a post in the thread goes. Writes nothing: the removal is <see cref="Remove" />.</summary>
-    public static Eff<RT, ThreadLockVerdict> Decide(GuildId guild, ChannelId thread, Poster poster) =>
-        from now in Clock<RT>.UtcNow
-        from locked in ThreadLocks<RT>.Enforces(guild, thread, now)
-        from verdict in WhenLocked(guild, thread, poster, locked)
-        select verdict;
-
     /// <summary>Removes a message <see cref="Decide" /> judged, announced to the delete log first.</summary>
     public static Eff<RT, Unit> Remove(GuildId guild, ChannelId thread, MessageId message, Poster poster) =>
         Removed(guild, thread, poster, "message",
             from _ in BotDeletions<RT>.Expect(message, new BotDeletion.ThreadLocked())
             from __ in Discord<RT>.DeleteMessage(thread, message, DeleteReason)
             select unit);
+
+    /// <summary>
+    ///     Removes the post. When the bot lacks Manage Messages in the thread, the post stays, the guild is told once a
+    ///     day, and the step succeeds; any other failure fails it.
+    /// </summary>
+    private static Eff<RT, Unit> Removed(GuildId guild, ChannelId thread, Poster poster, string what,
+        Eff<RT, Unit> remove) =>
+        Boundary<RT>.Attempt(remove).Bind(result => result.Match(
+            _ => Telemetry<RT>.Count(Counter.ThreadLockEnforced,
+                Tags.Of((TelemetryNames.ThreadLockWhat, what),
+                    (TelemetryNames.ThreadLockAuthor, ThreadLockRules.AuthorTag(poster)))),
+            error => error is Forbidden
+                ? Boundary<RT>.Quietly(GuildIssues<RT>.Report(GuildIssueCatalog.CannotEnforceThreadLock(guild, thread)),
+                    Category, "Could not report guild issue {Code}", "lock.cannot-enforce")
+                : Eff<RT, Unit>.Fail(error)));
+
+    public const string Handler = "ThreadLock";
+    public const string DeleteReason = "Thread is locked.";
+    private const string Category = "Grimoire.Moderation.Lock";
 
     public static Eff<RT, Unit> Reaction(GuildId guild, ChannelId thread, MessageId message, ReactionEmoji emoji,
         Poster.Member poster) =>
@@ -97,6 +90,13 @@ public static class ThreadLockEnforcement<RT>
                     DeleteReason)
                 select unit)));
 
+    /// <summary>Whether a post in the thread goes. Writes nothing: the removal is <see cref="Remove" />.</summary>
+    public static Eff<RT, ThreadLockVerdict> Decide(GuildId guild, ChannelId thread, Poster poster) =>
+        from now in Clock<RT>.UtcNow
+        from locked in ThreadLocks<RT>.Enforces(guild, thread, now)
+        from verdict in WhenLocked(guild, thread, poster, locked)
+        select verdict;
+
     private static Eff<RT, ThreadLockVerdict> WhenLocked(GuildId guild, ChannelId thread, Poster poster,
         bool locked) =>
         locked
@@ -110,19 +110,19 @@ public static class ThreadLockEnforcement<RT>
         poster is Poster.Member member
             ? Discord<RT>.PermissionsIn(guild, thread, member.Snapshot.User.Id)
             : Eff<RT, DiscordPermissions>.Pure(DiscordPermissions.None);
+}
 
-    /// <summary>
-    ///     Removes the post. When the bot lacks Manage Messages in the thread, the post stays, the guild is told once a
-    ///     day, and the step succeeds; any other failure fails it.
-    /// </summary>
-    private static Eff<RT, Unit> Removed(GuildId guild, ChannelId thread, Poster poster, string what,
-        Eff<RT, Unit> remove) =>
-        Boundary<RT>.Attempt(remove).Bind(result => result.Match(
-            _ => Telemetry<RT>.Count(Counter.ThreadLockEnforced,
-                Tags.Of((TelemetryNames.ThreadLockWhat, what),
-                    (TelemetryNames.ThreadLockAuthor, ThreadLockRules.AuthorTag(poster)))),
-            error => error is Forbidden
-                ? Boundary<RT>.Quietly(GuildIssues<RT>.Report(GuildIssueCatalog.CannotEnforceThreadLock(guild, thread)),
-                    Category, "Could not report guild issue {Code}", "lock.cannot-enforce")
-                : Eff<RT, Unit>.Fail(error)));
+/// <summary>What the lock decided about a post in a thread.</summary>
+public closed record ThreadLockVerdict
+{
+    /// <summary>Not looked at: not in a thread, or the Moderation module is off.</summary>
+    public sealed record NotChecked : ThreadLockVerdict;
+
+    public sealed record NotLocked : ThreadLockVerdict;
+
+    /// <summary>Locked, but its poster keeps posting: Manage Messages in the thread.</summary>
+    public sealed record Exempt : ThreadLockVerdict;
+
+    /// <summary>Locked, and the post goes.</summary>
+    public sealed record Remove : ThreadLockVerdict;
 }

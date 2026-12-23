@@ -11,29 +11,16 @@ using LanguageExt;
 
 namespace Grimoire.Functional.Telemetry;
 
-/// <summary>How a finished operation looks in its span and its metric.</summary>
-/// <param name="Outcome">The <c>grimoire.outcome</c> tag: a <c>CommandOutcome</c> name, or a value's own label.</param>
-/// <param name="IsError">Status error: only an outage or a defect. A refusal isn't a fault.</param>
-/// <param name="Tags">The tags read from the error, if any.</param>
-/// <param name="ErrorType">The <c>error.type</c> tag, set only when <paramref name="IsError" />.</param>
-/// <param name="Exception">The exception to record on the span, for outages and defects.</param>
-public sealed record SpanEnd(
-    string Outcome,
-    bool IsError,
-    Tags Tags,
-    Option<string> ErrorType,
-    Option<Exception> Exception);
-
 /// <summary>The outcome, status and tags of a finished operation. Pure.</summary>
 public static class SpanResult
 {
-    public const string Success = "Success";
-
     public static SpanEnd Of<A>(Fin<A> result, bool shuttingDown, Func<A, SpanEnd> ended) =>
         result.Match(ended, error => OfError(error, shuttingDown));
 
     /// <summary>A success, labelled: "Success", or a value's own case such as <c>NotProxied</c>.</summary>
     public static SpanEnd Succeeded(string outcome = Success) => new(outcome, false, Tags.Empty, None, None);
+
+    public const string Success = "Success";
 
     /// <summary>For a root span, whose result is the boundary's outcome: the child that failed has the details.</summary>
     public static SpanEnd Of(CommandOutcome outcome) =>
@@ -61,3 +48,16 @@ public static class SpanResult
     private static bool IsFault(CommandOutcome outcome) =>
         outcome is CommandOutcome.Unavailable or CommandOutcome.Defect;
 }
+
+/// <summary>How a finished operation looks in its span and its metric.</summary>
+/// <param name="Outcome">The <c>grimoire.outcome</c> tag: a <c>CommandOutcome</c> name, or a value's own label.</param>
+/// <param name="IsError">Status error: only an outage or a defect. A refusal isn't a fault.</param>
+/// <param name="Tags">The tags read from the error, if any.</param>
+/// <param name="ErrorType">The <c>error.type</c> tag, set only when <paramref name="IsError" />.</param>
+/// <param name="Exception">The exception to record on the span, for outages and defects.</param>
+public sealed record SpanEnd(
+    string Outcome,
+    bool IsError,
+    Tags Tags,
+    Option<string> ErrorType,
+    Option<Exception> Exception);

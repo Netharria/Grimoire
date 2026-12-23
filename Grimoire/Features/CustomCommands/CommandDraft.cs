@@ -13,41 +13,6 @@ using LanguageExt.Traits;
 
 namespace Grimoire.Features.CustomCommands;
 
-/// <summary>How a draft is to be posted; the colour stays in the draft while it's plain.</summary>
-public enum DraftFormat
-{
-    Plain,
-    Embed
-}
-
-/// <summary>What a refused save found: the newest version now, or None when the command was forgotten.</summary>
-public sealed record SaveConflict(Option<DateTimeOffset> Newest)
-{
-    /// <summary>"Someone else changed !x 2 minutes ago." or "Someone else forgot !x."</summary>
-    [Pure]
-    public string Sentence(CustomCommandName name) =>
-        Newest.Match(at => $"Someone else changed !{name} <t:{at.ToUnixTimeSeconds()}:R>.",
-            () => $"Someone else forgot !{name}.");
-}
-
-/// <summary>One change the editor makes to a draft.</summary>
-public closed record DraftChange
-{
-    /// <summary>The text modal's submit: the text as typed.</summary>
-    public sealed record Text(string Content) : DraftChange;
-
-    /// <summary>The colour modal's submit: the embed colour as typed; empty is the default colour.</summary>
-    public sealed record Colour(string Value) : DraftChange;
-
-    public sealed record Format(DraftFormat To) : DraftChange;
-
-    /// <summary>The roles that may use it, as chosen; none means everyone.</summary>
-    public sealed record Allow(Seq<RoleId> Roles) : DraftChange;
-
-    /// <summary>The roles that may never use it, as chosen.</summary>
-    public sealed record Deny(Seq<RoleId> Roles) : DraftChange;
-}
-
 /// <summary>
 ///     A command being edited. <see cref="Text" /> and <see cref="Colour" /> are kept as typed, valid or not;
 ///     <see cref="Problems" /> lists what's wrong, and <see cref="Validate" /> turns the draft into a version.
@@ -72,28 +37,11 @@ public sealed record CommandDraft(
     Option<SaveConflict> Conflict,
     DateTimeOffset TouchedAt)
 {
-    public const string BadColour = "An embed colour is a hex colour code: 6 digits from 0–9 and A–F, such as #9B59B6.";
-
     /// <summary>What's wrong with the draft, one sentence each; empty when Save may write it.</summary>
     public Seq<string> Problems =>
         Parts.Match(
             Succ: _ => Seq<string>(),
             Fail: errors => toSeq(errors.AsIterable().Select(error => error.Message).Distinct()));
-
-    /// <summary>Whether saving would make a version that differs from <see cref="Current" />.</summary>
-    public bool Changed =>
-        Current.Match(
-            current => Parts.Match(
-                Succ: parts => parts.Content != current.Content || parts.Format != current.Format
-                                                                || !SameAccess(parts.Access, current.Access),
-                Fail: _ => true),
-            () => true);
-
-    /// <summary>The format the text would be posted in, with the colour when it's valid.</summary>
-    public CommandFormat Shown =>
-        Format is DraftFormat.Embed
-            ? new CommandFormat.Embed(CustomCommandEmbedColor.Create(Colour).ToOption())
-            : CommandFormat.PlainText;
 
     private Validation<Error, (CustomCommandContent Content, CommandFormat Format, CommandAccess Access)> Parts =>
         (CustomCommandContent.Create(Text, Limit), ValidFormat, ValidAccess)
@@ -111,6 +59,8 @@ public sealed record CommandDraft(
                 Fail: _ => Fail<Error, CommandFormat>(new Invalid(BadColour)))
         };
 
+    public const string BadColour = "An embed colour is a hex colour code: 6 digits from 0–9 and A–F, such as #9B59B6.";
+
     private Validation<Error, CommandAccess> ValidAccess =>
         toSeq(Access.Allow.Filter(Access.Deny.Contains).AsEnumerable().OrderBy(role => role.Value)) switch
         {
@@ -118,6 +68,27 @@ public sealed record CommandDraft(
             var both => Fail<Error, CommandAccess>(Error.Many(both.Map(role =>
                 (Error)new Invalid($"<@&{role.Value}> can't be both allowed and denied."))))
         };
+
+    /// <summary>Whether saving would make a version that differs from <see cref="Current" />.</summary>
+    public bool Changed =>
+        Current.Match(
+            current => Parts.Match(
+                Succ: parts => parts.Content != current.Content || parts.Format != current.Format
+                                                                || !SameAccess(parts.Access, current.Access),
+                Fail: _ => true),
+            () => true);
+
+    private static bool SameAccess(CommandAccess left, CommandAccess right) =>
+        Same(left.Allow, right.Allow) && Same(left.Deny, right.Deny);
+
+    private static bool Same(LanguageExt.HashSet<RoleId> left, LanguageExt.HashSet<RoleId> right) =>
+        left.Count == right.Count && left.ForAll(right.Contains);
+
+    /// <summary>The format the text would be posted in, with the colour when it's valid.</summary>
+    public CommandFormat Shown =>
+        Format is DraftFormat.Embed
+            ? new CommandFormat.Embed(CustomCommandEmbedColor.Create(Colour).ToOption())
+            : CommandFormat.PlainText;
 
     /// <summary>
     ///     A draft of <paramref name="name" />: a copy of <paramref name="current" />, or a blank plain message for a
@@ -130,15 +101,6 @@ public sealed record CommandDraft(
             command => Of(token, call, name, current, command.CreatedAt, command, roles),
             () => new CommandDraft(token, call.Guild, call.Acting.Invoker.User.Id, name, None, None, string.Empty,
                 DraftFormat.Plain, string.Empty, CommandAccess.Everyone, None, call.At));
-
-    /// <summary>
-    ///     A draft that starts as the picked version, compared with <paramref name="current" /> and saved only if
-    ///     the version newest when the picker opened still is. Pure.
-    /// </summary>
-    [Pure]
-    public static CommandDraft From(VersionPick pick, Option<LearnedCommand> current, Func<RoleId, bool> roles,
-        DateTimeOffset at) =>
-        Of(pick.Token, pick.Guild, pick.Editor, pick.Name, current, pick.OpenedAt, pick.Picked.Command, roles, at);
 
     private static CommandDraft Of(DraftToken token, ModeratorCall call, CustomCommandName name,
         Option<LearnedCommand> current, DateTimeOffset openedAt, LearnedCommand start, Func<RoleId, bool> roles) =>
@@ -153,6 +115,15 @@ public sealed record CommandDraft(
                 ? colour.Match(value => value.Value, () => string.Empty)
                 : string.Empty,
             new CommandAccess(start.Access.Allow.Filter(roles), start.Access.Deny.Filter(roles)), None, at);
+
+    /// <summary>
+    ///     A draft that starts as the picked version, compared with <paramref name="current" /> and saved only if
+    ///     the version newest when the picker opened still is. Pure.
+    /// </summary>
+    [Pure]
+    public static CommandDraft From(VersionPick pick, Option<LearnedCommand> current, Func<RoleId, bool> roles,
+        DateTimeOffset at) =>
+        Of(pick.Token, pick.Guild, pick.Editor, pick.Name, current, pick.OpenedAt, pick.Picked.Command, roles, at);
 
     /// <summary>The draft with <paramref name="change" /> made; a change clears a refused Save's offer. Pure.</summary>
     [Pure]
@@ -178,12 +149,41 @@ public sealed record CommandDraft(
     public Validation<Error, LearnedCommand> Validate(ModeratorCall call) =>
         Parts.Map(parts => new LearnedCommand(Name, parts.Format, parts.Content, parts.Access, call.Acting.Actor,
             call.At));
+}
 
-    private static bool SameAccess(CommandAccess left, CommandAccess right) =>
-        Same(left.Allow, right.Allow) && Same(left.Deny, right.Deny);
+/// <summary>How a draft is to be posted; the colour stays in the draft while it's plain.</summary>
+public enum DraftFormat
+{
+    Plain,
+    Embed
+}
 
-    private static bool Same(LanguageExt.HashSet<RoleId> left, LanguageExt.HashSet<RoleId> right) =>
-        left.Count == right.Count && left.ForAll(right.Contains);
+/// <summary>One change the editor makes to a draft.</summary>
+public closed record DraftChange
+{
+    /// <summary>The text modal's submit: the text as typed.</summary>
+    public sealed record Text(string Content) : DraftChange;
+
+    /// <summary>The colour modal's submit: the embed colour as typed; empty is the default colour.</summary>
+    public sealed record Colour(string Value) : DraftChange;
+
+    public sealed record Format(DraftFormat To) : DraftChange;
+
+    /// <summary>The roles that may use it, as chosen; none means everyone.</summary>
+    public sealed record Allow(Seq<RoleId> Roles) : DraftChange;
+
+    /// <summary>The roles that may never use it, as chosen.</summary>
+    public sealed record Deny(Seq<RoleId> Roles) : DraftChange;
+}
+
+/// <summary>What a refused save found: the newest version now, or None when the command was forgotten.</summary>
+public sealed record SaveConflict(Option<DateTimeOffset> Newest)
+{
+    /// <summary>"Someone else changed !x 2 minutes ago." or "Someone else forgot !x."</summary>
+    [Pure]
+    public string Sentence(CustomCommandName name) =>
+        Newest.Match(at => $"Someone else changed !{name} <t:{at.ToUnixTimeSeconds()}:R>.",
+            () => $"Someone else forgot !{name}.");
 }
 
 /// <summary>Which of a command's roles still exist in the server.</summary>

@@ -29,14 +29,27 @@ namespace Grimoire.Functional.Telemetry;
 /// </summary>
 internal static class TelemetryServiceRegistration
 {
-    public const string EndpointVariable = "OTEL_EXPORTER_OTLP_ENDPOINT";
-    public const string ServiceName = "grimoire";
-
     /// <summary>Spans the trace exporter holds while home is slow or down: a few minutes of a busy bot.</summary>
     private const int TraceQueue = 16_384;
 
-    /// <summary>Log events Serilog's sink holds, to match.</summary>
-    private const int LogQueue = 20_000;
+    /// <summary>
+    ///     Adds the OTLP log sink when export is on. The endpoint, headers and protocol come from the same
+    ///     <c>OTEL_EXPORTER_OTLP_*</c> variables the trace and metric exporters read.
+    /// </summary>
+    public static LoggerConfiguration WithTelemetry(this LoggerConfiguration logger, IConfiguration configuration) =>
+        Endpoint(configuration).IsNone
+            ? logger
+            : logger.WriteTo.OpenTelemetry(options =>
+            {
+                options.Protocol = OtlpProtocol.HttpProtobuf;
+                options.ResourceAttributes = new Dictionary<string, object> { ["service.name"] = ServiceName };
+                options.BatchingOptions.QueueLimit = LogQueue;
+                options.OnBeginSuppressInstrumentation = SuppressInstrumentationScope.Begin;
+            });
+
+    /// <summary>The endpoint, when export is on. Read from the configuration, which includes the environment.</summary>
+    public static Option<string> Endpoint(IConfiguration configuration) =>
+        Optional(configuration[EndpointVariable]).Filter(value => !string.IsNullOrWhiteSpace(value));
 
     /// <summary>The sources whose spans are recorded: ours, and the libraries' that nest under them.</summary>
     internal static readonly string[] _sources = [TelemetryNames.Source, "Npgsql", RedactingProcessor.HttpSource];
@@ -44,9 +57,8 @@ internal static class TelemetryServiceRegistration
     internal static readonly string[] _meters =
         [TelemetryNames.Source, "Npgsql", "System.Net.Http", "System.Runtime"];
 
-    /// <summary>The endpoint, when export is on. Read from the configuration, which includes the environment.</summary>
-    public static Option<string> Endpoint(IConfiguration configuration) =>
-        Optional(configuration[EndpointVariable]).Filter(value => !string.IsNullOrWhiteSpace(value));
+    public const string EndpointVariable = "OTEL_EXPORTER_OTLP_ENDPOINT";
+    public const string ServiceName = "grimoire";
 
     extension(IServiceCollection services)
     {
@@ -92,20 +104,8 @@ internal static class TelemetryServiceRegistration
         }
     }
 
-    /// <summary>
-    ///     Adds the OTLP log sink when export is on. The endpoint, headers and protocol come from the same
-    ///     <c>OTEL_EXPORTER_OTLP_*</c> variables the trace and metric exporters read.
-    /// </summary>
-    public static LoggerConfiguration WithTelemetry(this LoggerConfiguration logger, IConfiguration configuration) =>
-        Endpoint(configuration).IsNone
-            ? logger
-            : logger.WriteTo.OpenTelemetry(options =>
-            {
-                options.Protocol = OtlpProtocol.HttpProtobuf;
-                options.ResourceAttributes = new Dictionary<string, object> { ["service.name"] = ServiceName };
-                options.BatchingOptions.QueueLimit = LogQueue;
-                options.OnBeginSuppressInstrumentation = SuppressInstrumentationScope.Begin;
-            });
+    /// <summary>Log events Serilog's sink holds, to match.</summary>
+    private const int LogQueue = 20_000;
 
     /// <summary>
     ///     HTTP with protobuf and gzip, at the standard /v1/traces path under the endpoint. The endpoint and the auth

@@ -20,8 +20,8 @@ namespace Grimoire.Functional.PluralKit;
 internal sealed class LivePluralKitIO(IHttpClientFactory httpClientFactory, GrimoireMetrics? metrics = null)
     : IPluralKitIO, IDisposable
 {
-    public const string ClientName = "Pluralkit";
-    private const string MessageEndpoint = "messages/";
+    /// <summary>The bucket's queue and tokens, for the "PluralKit queue" gauge.</summary>
+    public RateLimiterStatistics? Statistics => this._limiter.GetStatistics();
 
     private readonly TokenBucketRateLimiter _limiter = new(Limits);
 
@@ -38,9 +38,6 @@ internal sealed class LivePluralKitIO(IHttpClientFactory httpClientFactory, Grim
         QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
         AutoReplenishment = true
     };
-
-    /// <summary>The bucket's queue and tokens, for the "PluralKit queue" gauge.</summary>
-    public RateLimiterStatistics? Statistics => this._limiter.GetStatistics();
 
     public void Dispose() => this._limiter.Dispose();
 
@@ -80,6 +77,9 @@ internal sealed class LivePluralKitIO(IHttpClientFactory httpClientFactory, Grim
                 return Fin.Fail<Option<PluralKitMessage>>(PluralKitErrors.Classify(exception, env.Token));
             }
         });
+
+    public const string ClientName = "Pluralkit";
+    private const string MessageEndpoint = "messages/";
 }
 
 /// <summary>
@@ -93,10 +93,10 @@ internal sealed partial class DisabledPluralKitIO : IPluralKitIO
         LogDisabled(logger, string.Join("; ", problems));
     }
 
-    public bool IsEnabled => false;
-
     public IO<Option<PluralKitMessage>> GetMessage(MessageId message) =>
         IO.fail<Option<PluralKitMessage>>(Error.New("PluralKit isn't configured; check IsEnabled before asking."));
+
+    public bool IsEnabled => false;
 
     public Schedule ReadRetry => Schedule.Never;
 

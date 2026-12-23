@@ -15,9 +15,6 @@ namespace Grimoire.Features.Moderation;
 /// </summary>
 public static class ModerationChecks
 {
-    /// <summary>The message for a blank reason where one is required.</summary>
-    public const string EmptyReason = "The reason can't be empty.";
-
     /// <summary>Acting on yourself is always refused, with "You can't {action} yourself.".</summary>
     [Pure]
     public static Validation<Error, UserId> NotSelf(Invocation invocation, UserId target, string action) =>
@@ -42,4 +39,7 @@ public static class ModerationChecks
         string.IsNullOrWhiteSpace(reason)
             ? Fail<Error, ModerationReason>(new Invalid(EmptyReason))
             : ModerationReason.Create(reason);
+
+    /// <summary>The message for a blank reason where one is required.</summary>
+    public const string EmptyReason = "The reason can't be empty.";
 }

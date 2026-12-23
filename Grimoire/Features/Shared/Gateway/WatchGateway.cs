@@ -28,14 +28,6 @@ public sealed class GatewayWatchdog(GrimoireEnv env) : EffectBackgroundService(e
         Items.Item("gateway", WatchGateway<GrimoireRuntime>.Tick);
 }
 
-/// <summary>Marks a new session; a gap that ends in one is reported as a new session.</summary>
-internal sealed class SessionEvents(EventRunner runner) : IEventHandler<SessionCreatedEventArgs>
-{
-    public Task HandleEventAsync(DiscordClient sender, SessionCreatedEventArgs eventArgs) =>
-        runner.Run(WatchGateway<GrimoireRuntime>.SessionHandler, None,
-            () => WatchGateway<GrimoireRuntime>.SessionCreated(eventArgs.GuildIds.Count));
-}
-
 /// <summary>
 ///     The watchdog's tick: two minutes without a frame raises the urgent <c>GatewayDisconnected</c>, which the
 ///     cooldown posts once in five minutes; a gap that ended is a <c>GatewayResumed</c> or
@@ -47,17 +39,10 @@ public static class WatchGateway<RT>
 {
     public const string SessionHandler = "GatewaySession";
 
-    private const string Category = "Grimoire.Features.Shared.Gateway.WatchGateway";
-
     public static Eff<RT, Unit> Tick =>
         from now in Clock<RT>.UtcNow
         from verdict in GatewayHealth<RT>.Assess(now)
         from _ in Act(verdict)
-        select unit;
-
-    public static Eff<RT, Unit> SessionCreated(int guilds) =>
-        from _ in GatewayHealth<RT>.SessionCreated
-        from __ in Log<RT>.Information(Category, "Gateway session created for {GuildCount} guilds", guilds)
         select unit;
 
     private static Eff<RT, Unit> Act(GatewayVerdict verdict) =>
@@ -91,6 +76,13 @@ public static class WatchGateway<RT>
                 (long)gap.Length.TotalSeconds)
             : Log<RT>.Information(Category, "Gateway was silent for {GapSeconds}s, then the session resumed",
                 (long)gap.Length.TotalSeconds);
+
+    private const string Category = "Grimoire.Features.Shared.Gateway.WatchGateway";
+
+    public static Eff<RT, Unit> SessionCreated(int guilds) =>
+        from _ in GatewayHealth<RT>.SessionCreated
+        from __ in Log<RT>.Information(Category, "Gateway session created for {GuildCount} guilds", guilds)
+        select unit;
 }
 
 /// <summary>The gateway alerts' text. Pure.</summary>
@@ -121,4 +113,12 @@ public static class GatewayMessages
                 ? string.Create(CultureInfo.InvariantCulture, $"{minutes} min")
                 : string.Create(CultureInfo.InvariantCulture, $"{minutes} min {seconds} s");
     }
+}
+
+/// <summary>Marks a new session; a gap that ends in one is reported as a new session.</summary>
+internal sealed class SessionEvents(EventRunner runner) : IEventHandler<SessionCreatedEventArgs>
+{
+    public Task HandleEventAsync(DiscordClient sender, SessionCreatedEventArgs eventArgs) =>
+        runner.Run(WatchGateway<GrimoireRuntime>.SessionHandler, None,
+            () => WatchGateway<GrimoireRuntime>.SessionCreated(eventArgs.GuildIds.Count));
 }

@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Discord;
 using Grimoire.Settings.Enums;
 using LanguageExt;
@@ -28,16 +27,14 @@ public static class LogChannelRules
         + (SendsFiles(type) ? Seq(DiscordPermission.AttachFiles) : [])
         + (IsVoice(channel) ? Seq(DiscordPermission.Connect) : []);
 
+    [Pure]
+    public static bool IsThread(DiscordChannelType type) =>
+        type is DiscordChannelType.PublicThread or DiscordChannelType.PrivateThread or DiscordChannelType.NewsThread;
+
     /// <summary>The logs that attach files: the deleted messages' text and attachments, and the old avatar.</summary>
     [Pure]
     public static bool SendsFiles(GuildLogType type) =>
         type is GuildLogType.MessageDeleted or GuildLogType.BulkMessageDeleted or GuildLogType.AvatarUpdated;
-
-    /// <summary>Not a category, forum, media or directory channel.</summary>
-    [Pure]
-    public static bool HoldsMessages(DiscordChannelType type) =>
-        type is not (DiscordChannelType.Category or DiscordChannelType.GuildForum or DiscordChannelType.GuildMedia
-            or DiscordChannelType.Directory);
 
     /// <summary>
     ///     What the bot lacks of <paramref name="needs" /> in the channel (its parent's for a thread), from the layout.
@@ -61,10 +58,12 @@ public static class LogChannelRules
     }
 
     [Pure]
-    public static bool IsThread(DiscordChannelType type) =>
-        type is DiscordChannelType.PublicThread or DiscordChannelType.PrivateThread or DiscordChannelType.NewsThread;
-
-    [Pure]
     private static bool IsVoice(DiscordChannelType type) =>
         type is DiscordChannelType.Voice or DiscordChannelType.Stage;
+
+    /// <summary>Not a category, forum, media or directory channel.</summary>
+    [Pure]
+    public static bool HoldsMessages(DiscordChannelType type) =>
+        type is not (DiscordChannelType.Category or DiscordChannelType.GuildForum or DiscordChannelType.GuildMedia
+            or DiscordChannelType.Directory);
 }

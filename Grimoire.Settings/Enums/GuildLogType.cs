@@ -5,25 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license.See LICENSE file in the project root for full license information.
 
-
 namespace Grimoire.Settings.Enums;
-
-public enum GuildLogType
-{
-    Moderation,
-    Leveling,
-    MessageEdited,
-    MessageDeleted,
-    BulkMessageDeleted,
-    UserJoined,
-    UserLeft,
-    AvatarUpdated,
-    NicknameUpdated,
-    UsernameUpdated,
-    PublicModeration,
-    LevelRewards,
-    ReactionRemoved
-}
 
 public static class GuildLogTypeExtensions
 {
@@ -47,4 +29,21 @@ public static class GuildLogTypeExtensions
                 _ => throw new ArgumentOutOfRangeException(nameof(guildLogType), guildLogType, null)
             };
     }
+}
+
+public enum GuildLogType
+{
+    Moderation,
+    Leveling,
+    MessageEdited,
+    MessageDeleted,
+    BulkMessageDeleted,
+    UserJoined,
+    UserLeft,
+    AvatarUpdated,
+    NicknameUpdated,
+    UsernameUpdated,
+    PublicModeration,
+    LevelRewards,
+    ReactionRemoved
 }

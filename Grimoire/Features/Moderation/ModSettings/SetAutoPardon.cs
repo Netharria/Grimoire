@@ -41,6 +41,8 @@ internal partial class ModSettingsCommands
             SetAutoPardon<CommandRuntime>.Run);
 }
 
+public sealed record AutoPardonInput(ModeratorCallInput Call, PardonUnit Unit, int Amount);
+
 /// <summary>The unit an auto pardon length is given in.</summary>
 public enum PardonUnit
 {
@@ -49,7 +51,25 @@ public enum PardonUnit
     [ChoiceDisplayName("Years")] Years
 }
 
-public sealed record AutoPardonInput(ModeratorCallInput Call, PardonUnit Unit, int Amount);
+/// <summary>An auto pardon change that may be made. Only <see cref="Validate" /> makes one.</summary>
+public sealed record AutoPardonRequest
+{
+    private AutoPardonRequest(ModeratorCall call, AutoPardonChange change)
+    {
+        Call = call;
+        Change = change;
+    }
+
+    public ModeratorCall Call { get; }
+    public AutoPardonChange Change { get; }
+
+    /// <summary>Pure and applicative: the call, and the length within the window's limits.</summary>
+    [Pure]
+    public static Validation<Error, AutoPardonRequest> Validate(Invocation invocation, AutoPardonInput input) =>
+        (ModeratorCall.Of(invocation, input.Call), AutoPardonChange.Of(input.Unit, input.Amount))
+        .Apply((call, change) => new AutoPardonRequest(call, change))
+        .As();
+}
 
 /// <summary>An auto pardon change: back to the default, or a window.</summary>
 public closed record AutoPardonChange
@@ -82,26 +102,6 @@ file static class PardonDays
         PardonUnit.Years => amount * 365,
         _ => throw new ArgumentOutOfRangeException(nameof(unit), unit, null)
     };
-}
-
-/// <summary>An auto pardon change that may be made. Only <see cref="Validate" /> makes one.</summary>
-public sealed record AutoPardonRequest
-{
-    private AutoPardonRequest(ModeratorCall call, AutoPardonChange change)
-    {
-        Call = call;
-        Change = change;
-    }
-
-    public ModeratorCall Call { get; }
-    public AutoPardonChange Change { get; }
-
-    /// <summary>Pure and applicative: the call, and the length within the window's limits.</summary>
-    [Pure]
-    public static Validation<Error, AutoPardonRequest> Validate(Invocation invocation, AutoPardonInput input) =>
-        (ModeratorCall.Of(invocation, input.Call), AutoPardonChange.Of(input.Unit, input.Amount))
-        .Apply((call, change) => new AutoPardonRequest(call, change))
-        .As();
 }
 
 public static class SetAutoPardon<RT>

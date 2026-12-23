@@ -45,9 +45,6 @@ namespace Grimoire.Features.CustomCommands
 
 namespace Grimoire.Features.CustomCommands.History
 {
-    /// <summary>The command whose versions to browse.</summary>
-    public sealed record HistoryRequest(ModeratorCall Call, CustomCommandName Name);
-
     /// <summary>
     ///     <c>/Commands History name</c>: a private version picker on the newest version, with the newest
     ///     <see cref="VersionPage.Size" /> in its menu.
@@ -55,6 +52,12 @@ namespace Grimoire.Features.CustomCommands.History
     public static class OpenPicker<RT>
         where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ICommandDraftsIO>, Has<Eff<RT>, ITelemetryIO>
     {
+        /// <summary>A launcher's press: the same picker, for whoever pressed it.</summary>
+        public static Eff<RT, Answer> Launched(Interaction interaction, ModeratorCall call) =>
+            from name in Effect.Validated<RT, CustomCommandName>(CustomCommandName.Create(interaction.Id.Token))
+            from opening in Run(new HistoryRequest(call, name))
+            select Answer.Of(opening);
+
         public static Eff<RT, Opening> Run(HistoryRequest request) =>
             from page in Versions<RT>.Page(request.Call.Guild, request.Name, None)
             from newest in Effect.Require<RT, VersionEntry>(page.Entries.Head,
@@ -65,12 +68,6 @@ namespace Grimoire.Features.CustomCommands.History
             from _ in CommandDrafts<RT>.Put(new EditorSession.Browsing(pick), request.Call.At)
             select (Opening)new Opening.Message(VersionPicker.Of(pick));
 
-        /// <summary>A launcher's press: the same picker, for whoever pressed it.</summary>
-        public static Eff<RT, Answer> Launched(Interaction interaction, ModeratorCall call) =>
-            from name in Effect.Validated<RT, CustomCommandName>(CustomCommandName.Create(interaction.Id.Token))
-            from opening in Run(new HistoryRequest(call, name))
-            select Answer.Of(opening);
-
         /// <summary>The public reply of text <c>!commands history name</c>: its button opens the version picker.</summary>
         [Pure]
         public static Reply Launcher(HistoryRequest request) =>
@@ -78,6 +75,9 @@ namespace Grimoire.Features.CustomCommands.History
                 $"{MentionText.Of(request.Call.Acting.Moderator)} asked to browse them.",
                 new InteractionId(EditorIds.Feature, EditorIds.History, request.Name.Value), "🕘 Browse versions");
     }
+
+    /// <summary>The command whose versions to browse.</summary>
+    public sealed record HistoryRequest(ModeratorCall Call, CustomCommandName Name);
 
     /// <summary>The version picker's reads.</summary>
 }

@@ -34,6 +34,14 @@ public sealed class LiveDeleteClaimIO : IDeleteClaimIO
         });
 }
 
+/// <summary>The units claimed from each audit entry, and when the entry was last claimed from.</summary>
+public sealed record DeleteClaimState(HashMap<AuditEntryId, (int Claimed, DateTimeOffset At)> Entries)
+{
+    public static DeleteClaimState Empty { get; } = new(HashMap<AuditEntryId, (int, DateTimeOffset)>());
+
+    public int ClaimedFrom(AuditEntryId entry) => Entries.Find(entry).Map(found => found.Claimed).IfNone(0);
+}
+
 /// <summary>How deletes claim units of audit entries. Pure.</summary>
 public static class DeleteClaims
 {
@@ -88,14 +96,6 @@ public static class DeleteClaims
                 (rule is ClaimRule.Whole ? entry.Count : kept.ClaimedFrom(entry.Id) + 1, now))), Some(entry)),
             () => (kept, Option<DeleteAuditEntry>.None));
     }
-}
-
-/// <summary>The units claimed from each audit entry, and when the entry was last claimed from.</summary>
-public sealed record DeleteClaimState(HashMap<AuditEntryId, (int Claimed, DateTimeOffset At)> Entries)
-{
-    public static DeleteClaimState Empty { get; } = new(HashMap<AuditEntryId, (int, DateTimeOffset)>());
-
-    public int ClaimedFrom(AuditEntryId entry) => Entries.Find(entry).Map(found => found.Claimed).IfNone(0);
 }
 
 /// <summary>Which candidate a claim may take a unit from.</summary>

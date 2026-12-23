@@ -44,9 +44,6 @@ namespace Grimoire.Features.CustomCommands
 
 namespace Grimoire.Features.CustomCommands.Forget
 {
-    /// <summary>The command to forget, every version and every use.</summary>
-    public sealed record ForgetRequest(ModeratorCall Call, CustomCommandName Name);
-
     /// <summary><c>/Commands Forget</c>: one statement; a name with nothing to delete was already forgotten.</summary>
     public static class ForgetCommand<RT>
         where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ICommandCatalogIO>, Has<Eff<RT>, ITelemetryIO>
@@ -72,4 +69,7 @@ namespace Grimoire.Features.CustomCommands.Forget
                     $"{MentionText.Of(call.Acting.Moderator)} asked {MentionText.Of(call.Acting.Bot.User.Id)} to forget "
                     + $"command `{name}`.", GrimoireColor.Purple));
     }
+
+    /// <summary>The command to forget, every version and every use.</summary>
+    public sealed record ForgetRequest(ModeratorCall Call, CustomCommandName Name);
 }

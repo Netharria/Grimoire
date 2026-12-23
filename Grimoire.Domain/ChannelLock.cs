@@ -27,6 +27,19 @@ public sealed record ChannelLock(
     public OutboxRetry Retry { get; init; } = OutboxRetry.None;
 }
 
+public readonly record struct PreviouslyAllowedPermissions(long Permissions);
+
+public readonly record struct PreviouslyDeniedPermissions(long Permissions);
+
+/// <summary>
+///     A channel lock to record: the order and the lock bits of @everyone's overwrite from before it. Can't fail. A
+///     lock on a locked channel keeps the first lock's bits, which the insert takes from the row it replaces.
+/// </summary>
+public sealed record NewChannelLock(
+    LockOrder Order,
+    PreviouslyAllowedPermissions PreviouslyAllowed,
+    PreviouslyDeniedPermissions PreviouslyDenied);
+
 /// <summary>
 ///     What a channel or thread lock is about to be. The set time is held as Postgres stores it, to the microsecond:
 ///     it's part of the lock's key.
@@ -54,16 +67,3 @@ public sealed record LockOrder
     /// <summary>The set time plus the duration, so it can't come before the set time.</summary>
     public DateTimeOffset EndTime => SetAt + Duration.Value;
 }
-
-/// <summary>
-///     A channel lock to record: the order and the lock bits of @everyone's overwrite from before it. Can't fail. A
-///     lock on a locked channel keeps the first lock's bits, which the insert takes from the row it replaces.
-/// </summary>
-public sealed record NewChannelLock(
-    LockOrder Order,
-    PreviouslyAllowedPermissions PreviouslyAllowed,
-    PreviouslyDeniedPermissions PreviouslyDenied);
-
-public readonly record struct PreviouslyAllowedPermissions(long Permissions);
-
-public readonly record struct PreviouslyDeniedPermissions(long Permissions);

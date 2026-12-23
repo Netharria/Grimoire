@@ -35,14 +35,14 @@ public static class LockTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
 /// <summary>The telemetry the lock effects add. Every tag is bounded.</summary>
 public static class LockTelemetry
 {
+    [Pure]
+    public static string KindOf(LockTarget target) => target is LockTarget.Thread ? Thread : Channel;
+
     public const string ViaCommand = "command";
     public const string ViaProcessor = "processor";
     public const string ViaLeftServer = "left_server";
     public const string Channel = "channel";
     public const string Thread = "thread";
-
-    [Pure]
-    public static string KindOf(LockTarget target) => target is LockTarget.Thread ? Thread : Channel;
 
     [Pure]
     public static string Of(LockApplication application) => application switch

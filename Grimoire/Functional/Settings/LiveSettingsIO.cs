@@ -31,41 +31,23 @@ internal sealed partial class LiveSettingsIO(
     IFusionCacheProvider caches,
     ILogger<LiveSettingsIO> logger) : ISettingsIO
 {
-    /// <summary>How many times a write is attempted in all, re-reading and re-applying after each lost race.</summary>
-    internal const int WriteAttempts = 3;
-
     /// <summary>How many times a read reloads a cached version older than the newest one written.</summary>
     internal const int ReadAttempts = 3;
-
-    private readonly IFusionCache _cache = caches.GetCache(SettingsCache.Name);
-
-    /// <summary>The newest version this process wrote or kept, by cache key.</summary>
-    private readonly ConcurrentDictionary<string, int> _newest = new();
 
     public IO<T> Read<T>(GuildId guild) where T : class, ISettingsDocument<T> =>
         IO.liftAsync(env => ReadCached<T>(guild, env.Token)).Bind(read => read.Match(
             value => Describe<T>(value.Outcome, value.Failure).Map(_ => value.Stored.Document),
             IO.fail<T>));
 
+    private readonly IFusionCache _cache = caches.GetCache(SettingsCache.Name);
+
+    /// <summary>The newest version this process wrote or kept, by cache key.</summary>
+    private readonly ConcurrentDictionary<string, int> _newest = new();
+
     public IO<Write<R>> Update<T, R>(GuildId guild, ModeratorId by, DateTimeOffset at,
         Func<T, Fin<(T Document, R Result)>> change)
         where T : class, ISettingsDocument<T> =>
         Attempt(guild, by, at, change, 1);
-
-    public IO<SettingsHistory<T>> History<T>(GuildId guild, int limit) where T : class, ISettingsDocument<T>
-    {
-        var sql = SettingsSql.History(guild, T.Kind, limit);
-        return DbCalls.Run(database, telemetry, sql, db => db.Query<SettingsSql.HistoryRow<T>>(sql))
-            .Map(SettingsSql.ToHistory);
-    }
-
-    /// <summary>The latest version from the database, never the cache: a write's base.</summary>
-    private IO<Option<StoredDocument<T>>> Latest<T>(GuildId guild) where T : class, ISettingsDocument<T>
-    {
-        var sql = SettingsSql.LatestDocument(guild, T.Kind);
-        return DbCalls.Run(database, telemetry, sql, db => db.QueryOptional<SettingsSql.DocumentRow<T>>(sql))
-            .Map(row => row.Map(found => found.ToStored()));
-    }
 
     private IO<Write<R>> Attempt<T, R>(GuildId guild, ModeratorId by, DateTimeOffset at,
         Func<T, Fin<(T Document, R Result)>> change, int attempt)
@@ -84,24 +66,29 @@ internal sealed partial class LiveSettingsIO(
                         : LostRace(guild, by, at, change, attempt))
             }));
 
+    public IO<SettingsHistory<T>> History<T>(GuildId guild, int limit) where T : class, ISettingsDocument<T>
+    {
+        var sql = SettingsSql.History(guild, T.Kind, limit);
+        return DbCalls.Run(database, telemetry, sql, db => db.Query<SettingsSql.HistoryRow<T>>(sql))
+            .Map(SettingsSql.ToHistory);
+    }
+
+    /// <summary>The latest version from the database, never the cache: a write's base.</summary>
+    private IO<Option<StoredDocument<T>>> Latest<T>(GuildId guild) where T : class, ISettingsDocument<T>
+    {
+        var sql = SettingsSql.LatestDocument(guild, T.Kind);
+        return DbCalls.Run(database, telemetry, sql, db => db.QueryOptional<SettingsSql.DocumentRow<T>>(sql))
+            .Map(row => row.Map(found => found.ToStored()));
+    }
+
+    private static IO<A> Lift<A>(Fin<A> result) => result.Match(IO.pure, IO.fail<A>);
+
     private IO<bool> Insert<T>(GuildId guild, ModeratorId by, DateTimeOffset at, int version, T document)
         where T : class, ISettingsDocument<T>
     {
         var sql = SettingsSql.InsertNextVersion(guild, T.Kind, version - 1, document, by, at);
         return DbCalls.Run(database, telemetry, sql, db => db.Execute(sql)).Map(rows => rows == 1);
     }
-
-    private IO<Write<R>> LostRace<T, R>(GuildId guild, ModeratorId by, DateTimeOffset at,
-        Func<T, Fin<(T Document, R Result)>> change, int attempt)
-        where T : class, ISettingsDocument<T> =>
-        attempt < WriteAttempts
-            ? telemetry.Event(TelemetryNames.ConflictEvent, Tags.Of((TelemetryNames.Attempt, attempt)))
-                .Bind(_ => Attempt(guild, by, at, change, attempt + 1))
-            : IO.fail<Write<R>>(new Unavailable($"The {T.Kind} settings kept changing while they were being saved."));
-
-    private IO<Write<R>> Written<R>(Write<R> write, string outcome, int attempts) =>
-        telemetry.Tag(Tags.Of((TelemetryNames.SettingsWrite, outcome), (TelemetryNames.SettingsAttempts, attempts)))
-            .Map(_ => write);
 
     /// <summary>
     ///     Write-through: records the version as the newest written, then stores the document in the cache.
@@ -114,6 +101,18 @@ internal sealed partial class LiveSettingsIO(
             await this._cache.SetAsync(key, stored, token: env.Token);
             return unit;
         });
+
+    private IO<Write<R>> Written<R>(Write<R> write, string outcome, int attempts) =>
+        telemetry.Tag(Tags.Of((TelemetryNames.SettingsWrite, outcome), (TelemetryNames.SettingsAttempts, attempts)))
+            .Map(_ => write);
+
+    private IO<Write<R>> LostRace<T, R>(GuildId guild, ModeratorId by, DateTimeOffset at,
+        Func<T, Fin<(T Document, R Result)>> change, int attempt)
+        where T : class, ISettingsDocument<T> =>
+        attempt < WriteAttempts
+            ? telemetry.Event(TelemetryNames.ConflictEvent, Tags.Of((TelemetryNames.Attempt, attempt)))
+                .Bind(_ => Attempt(guild, by, at, change, attempt + 1))
+            : IO.fail<Write<R>>(new Unavailable($"The {T.Kind} settings kept changing while they were being saved."));
 
     /// <summary>
     ///     Reads through the cache. A failed load returns its own error: a cold-cache outage stays
@@ -142,8 +141,8 @@ internal sealed partial class LiveSettingsIO(
         }
     }
 
-    private bool IsBehind<T>(string key, StoredDocument<T> stored) =>
-        this._newest.TryGetValue(key, out var newest) && stored.Version < newest;
+    /// <summary>How many times a write is attempted in all, re-reading and re-applying after each lost race.</summary>
+    internal const int WriteAttempts = 3;
 
     private async Task<CachedRead<T>> ReadThrough<T>(GuildId guild, string key, CancellationToken token)
         where T : class, ISettingsDocument<T>
@@ -203,7 +202,8 @@ internal sealed partial class LiveSettingsIO(
         _ => Error.New(exception)
     };
 
-    private static IO<A> Lift<A>(Fin<A> result) => result.Match(IO.pure, IO.fail<A>);
+    private bool IsBehind<T>(string key, StoredDocument<T> stored) =>
+        this._newest.TryGetValue(key, out var newest) && stored.Version < newest;
 
     [LoggerMessage("The {Document} settings could not be loaded, so the last good version was used")]
     private static partial void LogStale(ILogger logger, LogLevel level, SettingsDocument document,

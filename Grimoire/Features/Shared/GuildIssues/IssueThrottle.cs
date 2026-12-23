@@ -14,10 +14,10 @@ namespace Grimoire.Features.Shared.GuildIssues;
 /// <summary>The issue throttle, as effects.</summary>
 public static class IssueThrottles<RT> where RT : Has<Eff<RT>, IIssueThrottleIO>
 {
-    private static Eff<RT, IIssueThrottleIO> Trait => Has<Eff<RT>, RT, IIssueThrottleIO>.ask.As();
-
     public static Eff<RT, IssueClaim> Claim(GuildId guild, string code, DateTimeOffset now) =>
         Trait.Bind(throttle => throttle.Claim(guild, code, now));
+
+    private static Eff<RT, IIssueThrottleIO> Trait => Has<Eff<RT>, RT, IIssueThrottleIO>.ask.As();
 
     public static Eff<RT, Unit> Shown(GuildId guild, string code, DateTimeOffset now) =>
         Trait.Bind(throttle => throttle.Shown(guild, code, now));
@@ -111,6 +111,9 @@ public sealed record IssueThrottle(HashMap<(GuildId Guild, string Code), IssueSh
             () => Entries));
 }
 
+/// <summary>When an issue was last posted, its repeats since, and whether a post of it is in flight.</summary>
+public sealed record IssueShown(Option<DateTimeOffset> LastShown, int Repeats, bool Posting);
+
 /// <summary>Whether a guild issue is posted now, and how many unposted repeats it reports.</summary>
 public closed record IssueClaim
 {
@@ -118,6 +121,3 @@ public closed record IssueClaim
 
     public sealed record Hold : IssueClaim;
 }
-
-/// <summary>When an issue was last posted, its repeats since, and whether a post of it is in flight.</summary>
-public sealed record IssueShown(Option<DateTimeOffset> LastShown, int Repeats, bool Posting);

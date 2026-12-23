@@ -45,22 +45,6 @@ public sealed record RemovedReaction(ReactionKey Key, string ChannelName)
                 args.Channel.Name));
 }
 
-/// <summary>Whether a removal came soon enough after its add to be posted.</summary>
-public closed record QuickRemoval
-{
-    /// <summary>Quick when it was up no longer than the window. Pure.</summary>
-    [Pure]
-    public static QuickRemoval Of(DateTimeOffset reactedAt, DateTimeOffset removedAt, QuickRemovalWindow window) =>
-        removedAt - reactedAt is var up && up <= window.Value
-            ? new Quick(up < TimeSpan.Zero ? TimeSpan.Zero : up)
-            : new Kept();
-
-    /// <summary>Removed within the window, <paramref name="Up" /> after it was added.</summary>
-    public sealed record Quick(TimeSpan Up) : QuickRemoval;
-
-    public sealed record Kept : QuickRemoval;
-}
-
 public static class RemoveReaction<RT>
     where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>,
     Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IGuildLogIO>, Has<Eff<RT>, IBotDeletionIO>
@@ -109,6 +93,22 @@ public static class RemoveReaction<RT>
         from reactor in Db<RT>.QuerySingle<StoredReactor>(MessageLogSql.Reactor(removed.Key.Guild, removed.Key.User))
         select GuildLogMessage.Embed(removed.Key.Guild, GuildLogType.ReactionRemoved, now,
             RemoveReaction.QuickRemoval(removed, up, stored.Map(row => row.ToStored()), reactor, now).Build());
+}
+
+/// <summary>Whether a removal came soon enough after its add to be posted.</summary>
+public closed record QuickRemoval
+{
+    /// <summary>Quick when it was up no longer than the window. Pure.</summary>
+    [Pure]
+    public static QuickRemoval Of(DateTimeOffset reactedAt, DateTimeOffset removedAt, QuickRemovalWindow window) =>
+        removedAt - reactedAt is var up && up <= window.Value
+            ? new Quick(up < TimeSpan.Zero ? TimeSpan.Zero : up)
+            : new Kept();
+
+    /// <summary>Removed within the window, <paramref name="Up" /> after it was added.</summary>
+    public sealed record Quick(TimeSpan Up) : QuickRemoval;
+
+    public sealed record Kept : QuickRemoval;
 }
 
 public static class RemoveReaction

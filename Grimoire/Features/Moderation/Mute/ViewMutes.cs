@@ -32,20 +32,6 @@ public partial class MuteAdminCommands
             ViewMutes<CommandRuntime>.Run);
 }
 
-/// <summary>A mute in force as the list shows it: who, until when, whether it's on them yet, and whether they're here.</summary>
-public sealed record MuteListing(
-    UserId User,
-    DateTimeOffset EndsAt,
-    bool Pending,
-    Option<string> DisplayName,
-    Option<string> Username,
-    bool InServer)
-{
-    [Pure]
-    public static MuteListing Of(MuteSql.Listed row, bool inServer) =>
-        new(row.User, row.EndsAt, row.State == "Pending", Optional(row.DisplayName), Optional(row.Username), inServer);
-}
-
 /// <summary><c>/Mutes View</c>: the mute role, and every mute in force, paged.</summary>
 public static class ViewMutes<RT>
     where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>,
@@ -67,14 +53,14 @@ public static class ViewMutes<RT>
 
 public static class ViewMutes
 {
-    public const string Title = "Mutes";
-
     /// <summary>The mute role, then one line per mute in force, or "None".</summary>
     [Pure]
     public static Reply Render(MuteRoleState role, Seq<MuteListing> mutes) =>
         Reply.Pages(GrimoireColor.Purple, Title, TextPages.Of(
             Seq($"**Mute role:** {MuteRoleLookup.Text(role)}\n", "\n", "**Muted members**\n")
             + (mutes.IsEmpty ? Seq("None") : mutes.Map(mute => Line(mute) + "\n"))));
+
+    public const string Title = "Mutes";
 
     /// <summary>
     ///     "Name
@@ -98,4 +84,18 @@ public static class ViewMutes
         };
         return $"{who} · ends <t:{mute.EndsAt.ToUnixTimeSeconds()}:R>{state}";
     }
+}
+
+/// <summary>A mute in force as the list shows it: who, until when, whether it's on them yet, and whether they're here.</summary>
+public sealed record MuteListing(
+    UserId User,
+    DateTimeOffset EndsAt,
+    bool Pending,
+    Option<string> DisplayName,
+    Option<string> Username,
+    bool InServer)
+{
+    [Pure]
+    public static MuteListing Of(MuteSql.Listed row, bool inServer) =>
+        new(row.User, row.EndsAt, row.State == "Pending", Optional(row.DisplayName), Optional(row.Username), inServer);
 }

@@ -16,11 +16,33 @@ using static DSharpPlus.Entities.Optional;
 
 namespace Grimoire.Features.Leveling.Awards;
 
+/// <summary>The slash choices, registered as the enum's were.</summary>
+public sealed class ReclaimChoices : IChoiceProvider
+{
+    public ValueTask<IEnumerable<DiscordApplicationCommandOptionChoice>> ProvideAsync(CommandParameter parameter) =>
+        ValueTask.FromResult<IEnumerable<DiscordApplicationCommandOptionChoice>>(
+        [
+            new DiscordApplicationCommandOptionChoice("Take all their xp.", (int)XpOption.All),
+            new DiscordApplicationCommandOptionChoice("Take a specific amount.", (int)XpOption.Amount)
+        ]);
+}
+
 /// <summary><c>/Reclaim</c>'s choice: everything, or an amount.</summary>
 public enum XpOption
 {
     All,
     Amount
+}
+
+/// <summary>Reads <see cref="ReclaimLead" />: slash's choice, or text's word. Never fails.</summary>
+public sealed class ReclaimLeadConverter : ITextArgumentConverter<ReclaimLead>, ISlashArgumentConverter<ReclaimLead>
+{
+    public DiscordApplicationCommandOptionType ParameterType => DiscordApplicationCommandOptionType.Integer;
+    public string ReadableName => "Multiple Choice";
+    public ConverterInputType RequiresText => ConverterInputType.Always;
+
+    public Task<Optional<ReclaimLead>> ConvertAsync(ConverterContext context) =>
+        Task.FromResult(FromValue(ReclaimLead.FromArgument(context.Argument)));
 }
 
 /// <summary>
@@ -57,26 +79,4 @@ public readonly record struct ReclaimLead(XpOption Option, Option<long> Amount, 
                 new ReclaimLead(XpOption.Amount, amount, false),
             _ => new ReclaimLead(XpOption.Amount, None, true)
         };
-}
-
-/// <summary>The slash choices, registered as the enum's were.</summary>
-public sealed class ReclaimChoices : IChoiceProvider
-{
-    public ValueTask<IEnumerable<DiscordApplicationCommandOptionChoice>> ProvideAsync(CommandParameter parameter) =>
-        ValueTask.FromResult<IEnumerable<DiscordApplicationCommandOptionChoice>>(
-        [
-            new DiscordApplicationCommandOptionChoice("Take all their xp.", (int)XpOption.All),
-            new DiscordApplicationCommandOptionChoice("Take a specific amount.", (int)XpOption.Amount)
-        ]);
-}
-
-/// <summary>Reads <see cref="ReclaimLead" />: slash's choice, or text's word. Never fails.</summary>
-public sealed class ReclaimLeadConverter : ITextArgumentConverter<ReclaimLead>, ISlashArgumentConverter<ReclaimLead>
-{
-    public DiscordApplicationCommandOptionType ParameterType => DiscordApplicationCommandOptionType.Integer;
-    public string ReadableName => "Multiple Choice";
-    public ConverterInputType RequiresText => ConverterInputType.Always;
-
-    public Task<Optional<ReclaimLead>> ConvertAsync(ConverterContext context) =>
-        Task.FromResult(FromValue(ReclaimLead.FromArgument(context.Argument)));
 }

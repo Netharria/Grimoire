@@ -27,26 +27,24 @@ public static class DiagnosticsTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryI
         from ___ in Counted(Counter.GuildIssuesRechecked, DiagnosticsTelemetry.Rechecked(diagnosis.Recent))
         select unit;
 
+    private static Eff<RT, Unit> Counted(Counter counter, Seq<Tags> tags) =>
+        tags.Fold(Effect.Done<RT>(), (counted, each) => counted.Bind(_ => Telemetry<RT>.Count(counter, each)));
+
     /// <summary>Fix's part: what it read, and each issue checked again over the layout it left.</summary>
     public static Eff<RT, Unit> Rechecked(GuildState state, SettingsResult settings, RecentProblems recent) =>
         from _ in Telemetry<RT>.Tag(DiagnosticsTelemetry.Read(state, settings, recent))
         from __ in Counted(Counter.GuildIssuesRechecked, DiagnosticsTelemetry.Rechecked(recent))
         select unit;
-
-    private static Eff<RT, Unit> Counted(Counter counter, Seq<Tags> tags) =>
-        tags.Fold(Effect.Done<RT>(), (counted, each) => counted.Bind(_ => Telemetry<RT>.Count(counter, each)));
 }
 
 /// <summary>The diagnostics' tag values. Every value is bounded. Pure.</summary>
 public static partial class DiagnosticsTelemetry
 {
-    /// <summary>A problem's kind as the counter tags it: <c>MuteRoleAboveBot</c> becomes <c>mute_role_above_bot</c>.</summary>
+    /// <summary>Each recorded issue checked again: its status and its check's case.</summary>
     [Pure]
-    public static string KindOf<T>(T kind) where T : struct, Enum => Snake(kind.ToString());
-
-    /// <summary>An issue check's case as the counter tags it: <c>LogPostable</c> becomes <c>log_postable</c>.</summary>
-    [Pure]
-    public static string CheckOf(IssueCheck check) => Snake(check.GetType().Name);
+    public static Seq<Tags> Rechecked(RecentProblems recent) =>
+        recent.Shown.Map(problem => Recheck(problem.Status, problem.Issue.Check))
+        + recent.Cleared.Map(issue => Recheck(IssueStatus.Resolved, issue.Check));
 
     /// <summary>
     ///     The totals on the root span: the problems by who fixes them, the channels Fix would change, the settings
@@ -70,21 +68,23 @@ public static partial class DiagnosticsTelemetry
             (TelemetryNames.DiagnosticsRecentIssues, state.Recent.Count),
             (TelemetryNames.DiagnosticsIssuesCleared, recent.Cleared.Count));
 
-    /// <summary>Each recorded issue checked again: its status and its check's case.</summary>
-    [Pure]
-    public static Seq<Tags> Rechecked(RecentProblems recent) =>
-        recent.Shown.Map(problem => Recheck(problem.Status, problem.Issue.Check))
-        + recent.Cleared.Map(issue => Recheck(IssueStatus.Resolved, issue.Check));
-
     [Pure]
     private static Tags Recheck(IssueStatus status, IssueCheck check) =>
         Functional.Telemetry.Tags.Of(
             (TelemetryNames.GuildIssueStatus, KindOf(status)),
             (TelemetryNames.GuildIssueCheck, CheckOf(check)));
 
+    /// <summary>A problem's kind as the counter tags it: <c>MuteRoleAboveBot</c> becomes <c>mute_role_above_bot</c>.</summary>
+    [Pure]
+    public static string KindOf<T>(T kind) where T : struct, Enum => Snake(kind.ToString());
+
     [Pure]
     private static string Snake(string name) => Words().Replace(name, "_$1").ToLowerInvariant();
 
     [GeneratedRegex("(?<=[a-z])([A-Z])", RegexOptions.CultureInvariant)]
     private static partial Regex Words();
+
+    /// <summary>An issue check's case as the counter tags it: <c>LogPostable</c> becomes <c>log_postable</c>.</summary>
+    [Pure]
+    public static string CheckOf(IssueCheck check) => Snake(check.GetType().Name);
 }

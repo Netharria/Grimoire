@@ -12,6 +12,25 @@ using LanguageExt.Traits;
 
 namespace Grimoire.Features.Shared.GuildIssues;
 
+/// <summary>A guild's recorded issues, as <c>/Diagnostics Check</c> and <c>Fix</c> read and clear them.</summary>
+public static class RecordedIssues<RT>
+    where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
+{
+    /// <summary>The guild's issues last seen in the past seven days, newest first.</summary>
+    public static Eff<RT, Seq<RecordedIssue>> Recent(GuildId guild) =>
+        from now in Clock<RT>.UtcNow
+        from rows in Db<RT>.Query<RecordedIssueRow>(GuildIssueSql.Recent(guild, now - GuildIssueSql.Kept))
+        select rows.Map(RecordedIssue.From);
+
+    /// <summary>
+    ///     Deletes the fixed issues, each only while its last time is the one read. Nothing to delete is no call.
+    /// </summary>
+    public static Eff<RT, int> Resolve(GuildId guild, Seq<RecordedIssue> resolved) =>
+        resolved.IsEmpty
+            ? Eff<RT, int>.Pure(0)
+            : Db<RT>.Execute(GuildIssueSql.Resolve(guild, resolved.Map(issue => (issue.Code, issue.LastSeen))));
+}
+
 /// <summary>A guild issue as kept for the guild: what happened, its fix, how to check it again, when, how often.</summary>
 public sealed record RecordedIssue(
     GuildId Guild,
@@ -40,22 +59,3 @@ public sealed record RecordedIssueRow(
     DateTimeOffset FirstSeen,
     DateTimeOffset LastSeen,
     int Count);
-
-/// <summary>A guild's recorded issues, as <c>/Diagnostics Check</c> and <c>Fix</c> read and clear them.</summary>
-public static class RecordedIssues<RT>
-    where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
-{
-    /// <summary>The guild's issues last seen in the past seven days, newest first.</summary>
-    public static Eff<RT, Seq<RecordedIssue>> Recent(GuildId guild) =>
-        from now in Clock<RT>.UtcNow
-        from rows in Db<RT>.Query<RecordedIssueRow>(GuildIssueSql.Recent(guild, now - GuildIssueSql.Kept))
-        select rows.Map(RecordedIssue.From);
-
-    /// <summary>
-    ///     Deletes the fixed issues, each only while its last time is the one read. Nothing to delete is no call.
-    /// </summary>
-    public static Eff<RT, int> Resolve(GuildId guild, Seq<RecordedIssue> resolved) =>
-        resolved.IsEmpty
-            ? Eff<RT, int>.Pure(0)
-            : Db<RT>.Execute(GuildIssueSql.Resolve(guild, resolved.Map(issue => (issue.Code, issue.LastSeen))));
-}

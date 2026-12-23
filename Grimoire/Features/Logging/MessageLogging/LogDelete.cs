@@ -30,17 +30,6 @@ internal sealed class MessageDeleteEvents(EventRunner runner) : IEventHandler<Me
             () => Task.CompletedTask);
 }
 
-/// <summary>What DSharpPlus's cache knew of a deleted message's author.</summary>
-public closed record CachedAuthor
-{
-    public sealed record Person(UserId Id) : CachedAuthor;
-
-    public sealed record Bot(UserId Id) : CachedAuthor;
-
-    /// <summary>A webhook's message: a PluralKit proxy, or an integration's.</summary>
-    public sealed record Webhook : CachedAuthor;
-}
-
 /// <summary>A delete, copied from the event.</summary>
 /// <param name="CreatedAt">From the message's id.</param>
 /// <param name="Bot">The bot's own id.</param>
@@ -67,25 +56,15 @@ public sealed record DeletedMessage(
         : None;
 }
 
-/// <summary>Whether a stored delete is logged. Pure.</summary>
-public static class DeleteDecision
+/// <summary>What DSharpPlus's cache knew of a deleted message's author.</summary>
+public closed record CachedAuthor
 {
-    /// <summary>Not when it's deleted already (a replay), nor when the bot wrote it.</summary>
-    [Pure]
-    public static bool ShouldLog(StoredMessage stored, UserId bot) =>
-        stored.State is MessageState.Live && stored.Author != bot;
-}
+    public sealed record Person(UserId Id) : CachedAuthor;
 
-/// <summary>Whether PluralKit is asked about a delete. Pure.</summary>
-public static class ProxyCheck
-{
-    /// <summary>
-    ///     Only a message that could be an original: not a stored proxy (it has a link), nor one the cache knew as a
-    ///     bot's or a webhook's.
-    /// </summary>
-    [Pure]
-    public static bool ShouldAsk(StoredMessage stored, DeletedMessage deleted) =>
-        stored.Proxy.IsNone && deleted.CachedAuthor.ForAll(author => author is CachedAuthor.Person);
+    public sealed record Bot(UserId Id) : CachedAuthor;
+
+    /// <summary>A webhook's message: a PluralKit proxy, or an integration's.</summary>
+    public sealed record Webhook : CachedAuthor;
 }
 
 public static class LogDelete<RT>
@@ -106,20 +85,34 @@ public static class LogDelete<RT>
                 found => Decide(deleted, found.ToStored()),
                 () => Unsaved(deleted)));
 
-    /// <summary>A delete of a message never saved uses up its audit unit, unless the cache knew a bot wrote it.</summary>
-    private static Eff<RT, Unit> Unsaved(DeletedMessage deleted) =>
-        from _ in MessageLogTelemetry<RT>.Logged(MessageLogged.Unsaved)
-        from __ in Effect.Unless(deleted.CachedAuthor.Exists(author => author is CachedAuthor.Bot),
-            DeleteAttribution<RT>.AbsorbUnsaved(deleted.Guild, deleted.Channel,
-                deleted.CachedAuthor.Bind(author => author is CachedAuthor.Person(var id) ? Some(id) : None)))
-        select unit;
-
     private static Eff<RT, Unit> Decide(DeletedMessage deleted, StoredMessage stored) =>
         DeleteDecision.ShouldLog(stored, deleted.Bot)
             ? BotDeletions<RT>.Take(deleted.Message).Bind(reason => reason.Match(
                 why => Record(deleted, stored, new Deleter.Bot(why)),
                 () => Lookup(deleted, stored)))
             : MessageLogTelemetry<RT>.Logged(MessageLogged.AlreadyDeleted);
+
+    private static Eff<RT, Unit> Record(DeletedMessage deleted, StoredMessage stored, Deleter deleter) =>
+        from now in Clock<RT>.UtcNow
+        from recorded in Db<RT>.Execute(MessageLogSql.RecordDelete(deleted.Message, ModeratorOf(deleter, deleted.Bot),
+            now))
+        from _ in MessageLogTelemetry<RT>.Logged(recorded > 0 ? MessageLogged.Recorded : MessageLogged.AlreadyDeleted)
+        from __ in MessageLogTelemetry<RT>.Deleter(deleter)
+        from ___ in Effect.When(recorded > 0,
+            GuildLogs<RT>.Post(deleted.Guild, GuildLogType.MessageDeleted, Build(deleted, stored, deleter, now)))
+        select unit;
+
+    private static Eff<RT, GuildLogMessage> Build(DeletedMessage deleted, StoredMessage stored, Deleter deleter,
+        DateTimeOffset at) =>
+        from files in Attachments<RT>.Download(stored.Attachments)
+        from rows in Db<RT>.Query<MessageLogSql.StoredReactionRow>(MessageLogSql.ReactionsOf([deleted.Message]))
+        let reactions = ReactionLines.Of(rows.Map(row => row.ToStored()))
+        from _ in MessageLogTelemetry<RT>.Reactions(rows.Count)
+        select GuildLogMessage.Of(deleted.Guild, GuildLogType.MessageDeleted, at,
+            AttachmentEmbeds.Build(
+                MessageLogEmbeds.Deleted(stored, deleted, deleter, deleted.Bot, at, reactions,
+                    LogDelete.ListedLength(files)),
+                stored.Author, files));
 
     private static Eff<RT, Unit> Lookup(DeletedMessage deleted, StoredMessage stored) =>
         Asked(deleted, stored).Bind(lookup => lookup switch
@@ -138,16 +131,6 @@ public static class LogDelete<RT>
             ? DeletedMessageLookup<RT>.Run(deleted.Message, deleted.CreatedAt)
             : Eff<RT, ProxyLookup>.Pure(new ProxyLookup.NotAsked());
 
-    private static Eff<RT, Unit> Record(DeletedMessage deleted, StoredMessage stored, Deleter deleter) =>
-        from now in Clock<RT>.UtcNow
-        from recorded in Db<RT>.Execute(MessageLogSql.RecordDelete(deleted.Message, ModeratorOf(deleter, deleted.Bot),
-            now))
-        from _ in MessageLogTelemetry<RT>.Logged(recorded > 0 ? MessageLogged.Recorded : MessageLogged.AlreadyDeleted)
-        from __ in MessageLogTelemetry<RT>.Deleter(deleter)
-        from ___ in Effect.When(recorded > 0,
-            GuildLogs<RT>.Post(deleted.Guild, GuildLogType.MessageDeleted, Build(deleted, stored, deleter, now)))
-        select unit;
-
     /// <summary>The bot's deletes are recorded with the bot as the moderator.</summary>
     private static Option<ModeratorId> ModeratorOf(Deleter deleter, UserId bot) => deleter switch
     {
@@ -156,17 +139,22 @@ public static class LogDelete<RT>
         Deleter.Unknown => None
     };
 
-    private static Eff<RT, GuildLogMessage> Build(DeletedMessage deleted, StoredMessage stored, Deleter deleter,
-        DateTimeOffset at) =>
-        from files in Attachments<RT>.Download(stored.Attachments)
-        from rows in Db<RT>.Query<MessageLogSql.StoredReactionRow>(MessageLogSql.ReactionsOf([deleted.Message]))
-        let reactions = ReactionLines.Of(rows.Map(row => row.ToStored()))
-        from _ in MessageLogTelemetry<RT>.Reactions(rows.Count)
-        select GuildLogMessage.Of(deleted.Guild, GuildLogType.MessageDeleted, at,
-            AttachmentEmbeds.Build(
-                MessageLogEmbeds.Deleted(stored, deleted, deleter, deleted.Bot, at, reactions,
-                    LogDelete.ListedLength(files)),
-                stored.Author, files));
+    /// <summary>A delete of a message never saved uses up its audit unit, unless the cache knew a bot wrote it.</summary>
+    private static Eff<RT, Unit> Unsaved(DeletedMessage deleted) =>
+        from _ in MessageLogTelemetry<RT>.Logged(MessageLogged.Unsaved)
+        from __ in Effect.Unless(deleted.CachedAuthor.Exists(author => author is CachedAuthor.Bot),
+            DeleteAttribution<RT>.AbsorbUnsaved(deleted.Guild, deleted.Channel,
+                deleted.CachedAuthor.Bind(author => author is CachedAuthor.Person(var id) ? Some(id) : None)))
+        select unit;
+}
+
+/// <summary>Whether a stored delete is logged. Pure.</summary>
+public static class DeleteDecision
+{
+    /// <summary>Not when it's deleted already (a replay), nor when the bot wrote it.</summary>
+    [Pure]
+    public static bool ShouldLog(StoredMessage stored, UserId bot) =>
+        stored.State is MessageState.Live && stored.Author != bot;
 }
 
 public static class LogDelete
@@ -175,4 +163,16 @@ public static class LogDelete
     [Pure]
     public static int ListedLength(Seq<AttachmentDownload> files) =>
         files.IsEmpty ? 0 : 80 + files.Sum(file => file.Name.Length + 5);
+}
+
+/// <summary>Whether PluralKit is asked about a delete. Pure.</summary>
+public static class ProxyCheck
+{
+    /// <summary>
+    ///     Only a message that could be an original: not a stored proxy (it has a link), nor one the cache knew as a
+    ///     bot's or a webhook's.
+    /// </summary>
+    [Pure]
+    public static bool ShouldAsk(StoredMessage stored, DeletedMessage deleted) =>
+        stored.Proxy.IsNone && deleted.CachedAuthor.ForAll(author => author is CachedAuthor.Person);
 }

@@ -82,9 +82,25 @@ internal static class SettingsHistoryView
         + Flag("Custom commands", before.Commands, after.Commands)
         + Flag("Spam filter", before.AntiSpam, after.AntiSpam);
 
+    private static Seq<string> Flag(string module, bool before, bool after) =>
+        before == after ? [] : [$"{module} turned {(after ? "on" : "off")}"];
+
+    private static string Channel(ChannelId id) => $"<#{id.Value}>";
+    private static string Role(RoleId id) => $"<@&{id.Value}>";
+    private static string User(UserId id) => $"<@{id.Value}>";
+
     public static Seq<string> Changes(GeneralConfig before, GeneralConfig after) =>
         Field("Moderation log", before.ModerationLogChannel, after.ModerationLogChannel, Channel, "off")
         + Field("User command channel", before.UserCommandChannel, after.UserCommandChannel, Channel, "any channel");
+
+    private static Seq<string> Field<V>(string name, V? before, V? after, Func<V, string> show, string none)
+        where V : struct =>
+        Nullable.Equals(before, after)
+            ? []
+            : [$"{name}: {ShowOr(before, show, none)} → {ShowOr(after, show, none)}"];
+
+    private static string ShowOr<V>(V? value, Func<V, string> show, string none) where V : struct =>
+        value is { } present ? show(present) : none;
 
     public static Seq<string> Changes(LevelingConfig before, LevelingConfig after) =>
         Field("XP per message", before.XpGainAmount, after.XpGainAmount, value => Number(value.Value), "default")
@@ -93,6 +109,8 @@ internal static class SettingsHistoryView
         + Field("Level modifier", before.LevelScalingModifier, after.LevelScalingModifier, value => Number(value.Value),
             "default")
         + Field("Level-up log", before.LogChannel, after.LogChannel, Channel, "off");
+
+    private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 
     public static Seq<string> Changes(MessageLogConfig before, MessageLogConfig after) =>
         Field("Delete log", before.DeleteLogChannel, after.DeleteLogChannel, Channel, "off")
@@ -123,37 +141,6 @@ internal static class SettingsHistoryView
                 ? $"moved from level {Number(was.Level.Value)} to {Number(now.Level.Value)}"
                 : "message changed");
 
-    public static Seq<string> Changes(XpExclusions before, XpExclusions after) =>
-        Entries(before.Channels, after.Channels, Channel, Rule, (_, now) => $"now {Rule(now)}")
-        + Members("XP ignored", before.Roles, after.Roles, Role)
-        + Members("XP ignored", before.Members, after.Members, User);
-
-    public static Seq<string> Changes(MessageLogOverrides before, MessageLogOverrides after) =>
-        Entries(before.Channels, after.Channels, Channel, LogRule, (_, now) => $"now {LogRule(now)}");
-
-    public static Seq<string> Changes(SpamFilterOverrides before, SpamFilterOverrides after) =>
-        Entries(before.Channels, after.Channels, Channel, SpamRule, (_, now) => $"now {SpamRule(now)}");
-
-    public static Seq<string> Changes(DiagnosticsIgnoreList before, DiagnosticsIgnoreList after) =>
-        Members("Diagnostics ignore", before.Roles, after.Roles, Role)
-        + Members("Diagnostics ignore", before.Members, after.Members, User);
-
-    private static Seq<string> Flag(string module, bool before, bool after) =>
-        before == after ? [] : [$"{module} turned {(after ? "on" : "off")}"];
-
-    private static Seq<string> Field<V>(string name, V? before, V? after, Func<V, string> show, string none)
-        where V : struct =>
-        Nullable.Equals(before, after)
-            ? []
-            : [$"{name}: {ShowOr(before, show, none)} → {ShowOr(after, show, none)}"];
-
-    private static string ShowOr<V>(V? value, Func<V, string> show, string none) where V : struct =>
-        value is { } present ? show(present) : none;
-
-    private static Seq<string> Members<V>(string list, Set<V> before, Set<V> after, Func<V, string> show) =>
-        toSeq(after.Except(before)).Map(added => $"{show(added)} added to {list}")
-        + toSeq(before.Except(after)).Map(removed => $"{show(removed)} removed from {list}");
-
     private static Seq<string> Entries<K, V>(Map<K, V> before, Map<K, V> after, Func<K, string> key,
         Func<V, string> value, Func<V, V, string> changed) where V : notnull =>
         after.Pairs.ToSeq().Choose(pair => before.Find(pair.Key).Match(
@@ -161,18 +148,31 @@ internal static class SettingsHistoryView
             Some: was => Equals(was, pair.Value) ? None : Some($"{key(pair.Key)} {changed(was, pair.Value)}")))
         + before.Keys.ToSeq().Filter(old => !after.ContainsKey(old)).Map(old => $"{key(old)} removed");
 
+    public static Seq<string> Changes(XpExclusions before, XpExclusions after) =>
+        Entries(before.Channels, after.Channels, Channel, Rule, (_, now) => $"now {Rule(now)}")
+        + Members("XP ignored", before.Roles, after.Roles, Role)
+        + Members("XP ignored", before.Members, after.Members, User);
+
     private static string Rule(ChannelRule rule) =>
         rule is ChannelRule.Always ? "always earning XP" : "never earning XP";
+
+    private static Seq<string> Members<V>(string list, Set<V> before, Set<V> after, Func<V, string> show) =>
+        toSeq(after.Except(before)).Map(added => $"{show(added)} added to {list}")
+        + toSeq(before.Except(after)).Map(removed => $"{show(removed)} removed from {list}");
+
+    public static Seq<string> Changes(MessageLogOverrides before, MessageLogOverrides after) =>
+        Entries(before.Channels, after.Channels, Channel, LogRule, (_, now) => $"now {LogRule(now)}");
 
     private static string LogRule(ChannelRule rule) =>
         rule is ChannelRule.Always ? "always logged" : "never logged";
 
+    public static Seq<string> Changes(SpamFilterOverrides before, SpamFilterOverrides after) =>
+        Entries(before.Channels, after.Channels, Channel, SpamRule, (_, now) => $"now {SpamRule(now)}");
+
     private static string SpamRule(ChannelRule rule) =>
         rule is ChannelRule.Always ? "always filtered" : "never filtered";
 
-    private static string Channel(ChannelId id) => $"<#{id.Value}>";
-    private static string Role(RoleId id) => $"<@&{id.Value}>";
-    private static string User(UserId id) => $"<@{id.Value}>";
-
-    private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+    public static Seq<string> Changes(DiagnosticsIgnoreList before, DiagnosticsIgnoreList after) =>
+        Members("Diagnostics ignore", before.Roles, after.Roles, Role)
+        + Members("Diagnostics ignore", before.Members, after.Members, User);
 }

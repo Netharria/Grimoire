@@ -14,10 +14,10 @@ namespace Grimoire.Features.Logging.UserLogging;
 
 public static class InviteTracker<RT> where RT : Has<Eff<RT>, IInviteTrackerIO>
 {
-    private static Eff<RT, IInviteTrackerIO> Trait => Has<Eff<RT>, RT, IInviteTrackerIO>.ask.As();
-
     public static Eff<RT, Unit> Track(GuildId guild, InviteListing listing, DateTimeOffset at) =>
         Trait.Bind(tracker => tracker.Track(guild, listing, at).As());
+
+    private static Eff<RT, IInviteTrackerIO> Trait => Has<Eff<RT>, RT, IInviteTrackerIO>.ask.As();
 
     public static Eff<RT, InviteMatch> Listed(GuildId guild, InviteListing listing, DateTimeOffset at) =>
         Trait.Bind(tracker => tracker.Listed(guild, listing, at).As());
@@ -106,50 +106,6 @@ public sealed class LiveInviteTrackerIO : IInviteTrackerIO
     public Option<GuildInvites> Of(GuildId guild) => this._guilds.Find(guild);
 }
 
-/// <summary>One invite as the bot last knew it.</summary>
-public closed record TrackedInvite
-{
-    public abstract InviteSnapshot Invite { get; }
-
-    public sealed record Live(InviteSnapshot Invite) : TrackedInvite
-    {
-        public override InviteSnapshot Invite { get; } = Invite;
-    }
-
-    /// <summary>Discord said at <paramref name="At" /> that it was deleted: revoked, expired or used up.</summary>
-    public sealed record Gone(InviteSnapshot Invite, DateTimeOffset At) : TrackedInvite
-    {
-        public override InviteSnapshot Invite { get; } = Invite;
-    }
-}
-
-/// <summary>A tracked guild's invites by code. A guild with no entry in the tracker is untracked.</summary>
-/// <param name="Leftover">Joins a listing showed that no join has reported yet.</param>
-public sealed record GuildInvites(
-    HashMap<InviteCode, TrackedInvite> Invites,
-    Option<LeftoverJoins> Leftover = default);
-
-/// <summary>Joins a listing showed beyond the one join that read it.</summary>
-/// <param name="Candidates">The invites they could have used, in code order.</param>
-/// <param name="Remaining">How many joins are left to report.</param>
-/// <param name="At">When the listing showed them.</param>
-public sealed record LeftoverJoins(Seq<InviteMatch.Found> Candidates, int Remaining, DateTimeOffset At);
-
-/// <summary>What a fresh listing says about the join that prompted it.</summary>
-public closed record InviteMatch
-{
-    /// <param name="Uses">The invite's uses, this join included.</param>
-    public sealed record Found(InviteSnapshot Invite, int Uses) : InviteMatch;
-
-    public sealed record NoneFound : InviteMatch;
-
-    /// <summary>More than one invite could explain the join, in code order.</summary>
-    public sealed record Several(Seq<InviteSnapshot> Invites) : InviteMatch;
-
-    /// <summary>The guild had no state to compare with; the listing starts it.</summary>
-    public sealed record Untracked : InviteMatch;
-}
-
 /// <summary>Every change to a guild's tracked invites. Pure.</summary>
 public static class InviteTracking
 {
@@ -187,21 +143,6 @@ public static class InviteTracking
             },
             () => ((InviteMatch)new InviteMatch.Untracked(), After(None, listing, None, None)));
 
-    /// <summary>Adds the invite to a tracked guild; an untracked guild stays untracked.</summary>
-    [Pure]
-    public static Option<GuildInvites> Created(Option<GuildInvites> before, InviteSnapshot invite) =>
-        before.Map(stored =>
-            stored with { Invites = stored.Invites.AddOrUpdate(invite.Code, new TrackedInvite.Live(invite)) });
-
-    /// <summary>Marks a tracked invite gone at <paramref name="at" />. Marked is false when nothing changed.</summary>
-    [Pure]
-    public static (bool Marked, Option<GuildInvites> After) Deleted(Option<GuildInvites> before, InviteCode code,
-        DateTimeOffset at) =>
-        before.Bind(stored => stored.Invites.Find(code).Bind(tracked => tracked is TrackedInvite.Live live
-                ? Some(stored with { Invites = stored.Invites.SetItem(code, new TrackedInvite.Gone(live.Invite, at)) })
-                : None))
-            .Match(after => (true, Some(after)), () => (false, before));
-
     /// <summary>
     ///     Without the deleted invites and the leftover joins past the window, and the live invites whose expiry has
     ///     passed.
@@ -214,6 +155,16 @@ public static class InviteTracking
                 TrackedInvite.Live => !tracked.Invite.Expiry.HasPassed(at)
             }),
             invites.Leftover.Filter(leftover => at - leftover.At < Window));
+
+    /// <summary>The next leftover join, if any, and what's left after it.</summary>
+    private static (InviteMatch Match, Option<LeftoverJoins> Leftover) FromLeftover(Option<LeftoverJoins> leftover) =>
+        leftover.Match(
+            joins => (MatchOf(joins.Candidates),
+                joins.Remaining > 1 ? Some(joins with { Remaining = joins.Remaining - 1 }) : None),
+            () => (new InviteMatch.NoneFound(), Option<LeftoverJoins>.None));
+
+    private static Option<InviteCode> FoundCode(InviteMatch match) =>
+        match is InviteMatch.Found found ? Some(found.Invite.Code) : None;
 
     /// <summary>Each candidate with the joins it shows: its uses gained, or one for a vanished invite.</summary>
     private static Seq<(InviteMatch.Found Found, int Joins)> Candidates(GuildInvites stored, InviteListing listing)
@@ -241,12 +192,11 @@ public static class InviteTracking
         _ => new InviteMatch.Several(candidates.Map(found => found.Invite))
     };
 
-    /// <summary>The next leftover join, if any, and what's left after it.</summary>
-    private static (InviteMatch Match, Option<LeftoverJoins> Leftover) FromLeftover(Option<LeftoverJoins> leftover) =>
-        leftover.Match(
-            joins => (MatchOf(joins.Candidates),
-                joins.Remaining > 1 ? Some(joins with { Remaining = joins.Remaining - 1 }) : None),
-            () => (new InviteMatch.NoneFound(), Option<LeftoverJoins>.None));
+    /// <summary>Adds the invite to a tracked guild; an untracked guild stays untracked.</summary>
+    [Pure]
+    public static Option<GuildInvites> Created(Option<GuildInvites> before, InviteSnapshot invite) =>
+        before.Map(stored =>
+            stored with { Invites = stored.Invites.AddOrUpdate(invite.Code, new TrackedInvite.Live(invite)) });
 
     /// <summary>
     ///     The leftover joins with those this listing showed beyond its own join added: the candidates joined by code,
@@ -269,8 +219,14 @@ public static class InviteTracking
             () => new LeftoverJoins(found, extra, at));
     }
 
-    private static Option<InviteCode> FoundCode(InviteMatch match) =>
-        match is InviteMatch.Found found ? Some(found.Invite.Code) : None;
+    /// <summary>Marks a tracked invite gone at <paramref name="at" />. Marked is false when nothing changed.</summary>
+    [Pure]
+    public static (bool Marked, Option<GuildInvites> After) Deleted(Option<GuildInvites> before, InviteCode code,
+        DateTimeOffset at) =>
+        before.Bind(stored => stored.Invites.Find(code).Bind(tracked => tracked is TrackedInvite.Live live
+                ? Some(stored with { Invites = stored.Invites.SetItem(code, new TrackedInvite.Gone(live.Invite, at)) })
+                : None))
+            .Match(after => (true, Some(after)), () => (false, before));
 
     /// <summary>
     ///     The listing as live invites, each at the larger of its listed and stored uses, plus the stored deleted
@@ -292,3 +248,47 @@ public static class InviteTracking
         return new GuildInvites(gone + listed, leftover);
     }
 }
+
+/// <summary>What a fresh listing says about the join that prompted it.</summary>
+public closed record InviteMatch
+{
+    /// <param name="Uses">The invite's uses, this join included.</param>
+    public sealed record Found(InviteSnapshot Invite, int Uses) : InviteMatch;
+
+    public sealed record NoneFound : InviteMatch;
+
+    /// <summary>More than one invite could explain the join, in code order.</summary>
+    public sealed record Several(Seq<InviteSnapshot> Invites) : InviteMatch;
+
+    /// <summary>The guild had no state to compare with; the listing starts it.</summary>
+    public sealed record Untracked : InviteMatch;
+}
+
+/// <summary>One invite as the bot last knew it.</summary>
+public closed record TrackedInvite
+{
+    public abstract InviteSnapshot Invite { get; }
+
+    public sealed record Live(InviteSnapshot Invite) : TrackedInvite
+    {
+        public override InviteSnapshot Invite { get; } = Invite;
+    }
+
+    /// <summary>Discord said at <paramref name="At" /> that it was deleted: revoked, expired or used up.</summary>
+    public sealed record Gone(InviteSnapshot Invite, DateTimeOffset At) : TrackedInvite
+    {
+        public override InviteSnapshot Invite { get; } = Invite;
+    }
+}
+
+/// <summary>Joins a listing showed beyond the one join that read it.</summary>
+/// <param name="Candidates">The invites they could have used, in code order.</param>
+/// <param name="Remaining">How many joins are left to report.</param>
+/// <param name="At">When the listing showed them.</param>
+public sealed record LeftoverJoins(Seq<InviteMatch.Found> Candidates, int Remaining, DateTimeOffset At);
+
+/// <summary>A tracked guild's invites by code. A guild with no entry in the tracker is untracked.</summary>
+/// <param name="Leftover">Joins a listing showed that no join has reported yet.</param>
+public sealed record GuildInvites(
+    HashMap<InviteCode, TrackedInvite> Invites,
+    Option<LeftoverJoins> Leftover = default);

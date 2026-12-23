@@ -12,41 +12,6 @@ using LanguageExt;
 
 namespace Grimoire.Features.Logging.Settings;
 
-public enum MessageLogSetting
-{
-    [ChoiceDisplayName("Delete Message Log")]
-    DeleteLog,
-
-    [ChoiceDisplayName("Bulk Delete Message Log")]
-    BulkDeleteLog,
-
-    [ChoiceDisplayName("Edit Message Log")]
-    EditLog,
-
-    [ChoiceDisplayName("Quick Reaction Removal Log")]
-    ReactionLog
-}
-
-public enum UserLogSetting
-{
-    [ChoiceDisplayName("Joined Server Log")]
-    JoinLog,
-
-    [ChoiceDisplayName("Left Server Log")] LeaveLog,
-
-    [ChoiceDisplayName("Username Change Log")]
-    UsernameLog,
-
-    [ChoiceDisplayName("Nickname Change Log")]
-    NicknameLog,
-
-    [ChoiceDisplayName("Avatar Change Log")]
-    AvatarLog
-}
-
-/// <summary>A log as a settings View lists it: its label and its kind.</summary>
-public sealed record LogListing(string Label, LogChannelKind Kind);
-
 /// <summary>The message log's three logs: each one's type, name, needs and colour, and their View order.</summary>
 public static class MessageLogs
 {
@@ -80,6 +45,24 @@ public static class MessageLogs
         _ => throw new InvariantViolationException($"Unknown message log setting {setting}.")
     };
 }
+
+public enum MessageLogSetting
+{
+    [ChoiceDisplayName("Delete Message Log")]
+    DeleteLog,
+
+    [ChoiceDisplayName("Bulk Delete Message Log")]
+    BulkDeleteLog,
+
+    [ChoiceDisplayName("Edit Message Log")]
+    EditLog,
+
+    [ChoiceDisplayName("Quick Reaction Removal Log")]
+    ReactionLog
+}
+
+/// <summary>A log as a settings View lists it: its label and its kind.</summary>
+public sealed record LogListing(string Label, LogChannelKind Kind);
 
 /// <summary>The user log's five logs: each one's type, name, needs and colour, and their View order.</summary>
 public static class UserLogs
@@ -117,4 +100,21 @@ public static class UserLogs
         UserLogSetting.AvatarLog => Avatar,
         _ => throw new InvariantViolationException($"Unknown user log setting {setting}.")
     };
+}
+
+public enum UserLogSetting
+{
+    [ChoiceDisplayName("Joined Server Log")]
+    JoinLog,
+
+    [ChoiceDisplayName("Left Server Log")] LeaveLog,
+
+    [ChoiceDisplayName("Username Change Log")]
+    UsernameLog,
+
+    [ChoiceDisplayName("Nickname Change Log")]
+    NicknameLog,
+
+    [ChoiceDisplayName("Avatar Change Log")]
+    AvatarLog
 }

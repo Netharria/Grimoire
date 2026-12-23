@@ -12,9 +12,6 @@ namespace Grimoire.Features.Logging.Retention;
 /// <summary>The retention worker's statements. Pure: each builds a <see cref="Sql" /> value.</summary>
 public static class RetentionSql
 {
-    public const string PurgeMessagesName = "Retention.PurgeMessages";
-    public const string TrimHistoryName = "Retention.TrimHistory";
-
     /// <summary>
     ///     Deletes the oldest <paramref name="batch" /> messages created at or before <paramref name="cutoff" />; the
     ///     foreign keys delete their history, attachments, reactions and proxy links.
@@ -28,6 +25,9 @@ public static class RetentionSql
                                                     ORDER BY "CreatedTimestamp"
                                                     LIMIT @Batch)
                                      """, new { Cutoff = cutoff, Batch = batch });
+
+    public const string PurgeMessagesName = "Retention.PurgeMessages";
+    public const string TrimHistoryName = "Retention.TrimHistory";
 
     /// <summary>
     ///     Deletes all but the newest <paramref name="keep" /> avatars and display names of each member in each guild,

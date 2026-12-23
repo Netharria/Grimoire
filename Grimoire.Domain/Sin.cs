@@ -7,14 +7,6 @@
 
 namespace Grimoire.Domain;
 
-public enum SinType
-{
-    Warn,
-    Mute,
-    Ban,
-    Kick
-}
-
 /// <summary>
 ///     A sin to record: what happened, with no id yet. Only the database makes a <see cref="Sin" />, by inserting this.
 ///     The factories return it directly.
@@ -59,6 +51,14 @@ public sealed record NewSin
     public static NewSin Kick(ModerationActor actor, UserId user, GuildId guild, DateTimeOffset at,
         Option<ModerationReason> reason)
         => new(SinType.Kick, actor, user, guild, at, reason);
+}
+
+public enum SinType
+{
+    Warn,
+    Mute,
+    Ban,
+    Kick
 }
 
 /// <summary>

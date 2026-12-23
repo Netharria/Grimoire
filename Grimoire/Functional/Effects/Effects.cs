@@ -25,36 +25,6 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Functional.Effects;
 
-public static class Clock<RT> where RT : Has<Eff<RT>, ITimeIO>
-{
-    private static Eff<RT, ITimeIO> Trait => Has<Eff<RT>, RT, ITimeIO>.ask.As();
-
-    public static Eff<RT, DateTimeOffset> UtcNow => Trait.Bind(time => time.UtcNow);
-    public static Eff<RT, long> Timestamp => Trait.Bind(time => time.Timestamp);
-    public static Eff<RT, TimeSpan> ElapsedSince(long timestamp) => Trait.Bind(time => time.ElapsedSince(timestamp));
-}
-
-public static class Log<RT> where RT : Has<Eff<RT>, ILogIO>
-{
-    private static Eff<RT, ILogIO> Trait => Has<Eff<RT>, RT, ILogIO>.ask.As();
-
-    public static Eff<RT, Unit> Write(LogEntry entry) => Trait.Bind(log => log.Write(entry));
-
-    public static Eff<RT, Unit> Debug(string category, string template, params object?[] args) =>
-        Write(new LogEntry(LogLevel.Debug, category, template, toSeq(args), None));
-
-    public static Eff<RT, Unit> Information(string category, string template, params object?[] args) =>
-        Write(new LogEntry(LogLevel.Information, category, template, toSeq(args), None));
-
-    public static Eff<RT, Unit> Warning(string category, Option<Exception> exception, string template,
-        params object?[] args) =>
-        Write(new LogEntry(LogLevel.Warning, category, template, toSeq(args), exception));
-
-    public static Eff<RT, Unit> Error(string category, Option<Exception> exception, string template,
-        params object?[] args) =>
-        Write(new LogEntry(LogLevel.Error, category, template, toSeq(args), exception));
-}
-
 public static class Alerts<RT> where RT : Has<Eff<RT>, IAlertIO>
 {
     public static Eff<RT, Unit> Send(Alert alert) =>
@@ -63,8 +33,6 @@ public static class Alerts<RT> where RT : Has<Eff<RT>, IAlertIO>
 
 public static class GuildLogs<RT> where RT : Has<Eff<RT>, IGuildLogIO>, Has<Eff<RT>, ITelemetryIO>
 {
-    private static Eff<RT, IGuildLogIO> Trait => Has<Eff<RT>, RT, IGuildLogIO>.ask.As();
-
     /// <summary>
     ///     Runs <paramref name="build" /> only when someone will see the log, then queues it. The only way ported code
     ///     posts a log. A failing build fails the post with its case; the caller decides what that means.
@@ -73,6 +41,8 @@ public static class GuildLogs<RT> where RT : Has<Eff<RT>, IGuildLogIO>, Has<Eff<
         from logged in Trait.Bind(log => log.IsLogged(guild, type))
         from _ in EnqueueOrSkip(logged, type, build)
         select unit;
+
+    private static Eff<RT, IGuildLogIO> Trait => Has<Eff<RT>, RT, IGuildLogIO>.ask.As();
 
     /// <summary>The log, built and queued, when someone will see it; otherwise only the skip is counted.</summary>
     private static Eff<RT, Unit> EnqueueOrSkip(bool logged, GuildLogType type, Eff<RT, GuildLogMessage> build) =>
@@ -83,6 +53,49 @@ public static class GuildLogs<RT> where RT : Has<Eff<RT>, IGuildLogIO>, Has<Eff<
     /// <summary>A message that's already built.</summary>
     public static Eff<RT, Unit> Post(GuildLogMessage message) =>
         Post(message.Guild, message.Type, Eff<RT, GuildLogMessage>.Pure(message));
+}
+
+/// <summary>
+///     Spans and counters. A boundary opens its root span here; every database, Discord and PluralKit call already
+///     has a span of its own.
+/// </summary>
+public static class Telemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
+{
+    /// <summary>The id the generic reply quotes: the current trace id.</summary>
+    public static Eff<RT, string> ErrorId => Trait.Bind(telemetry => telemetry.ErrorId);
+
+    private static Eff<RT, ITelemetryIO> Trait => Has<Eff<RT>, RT, ITelemetryIO>.ask.As();
+
+    /// <summary>A boundary's root span. The boundary never fails: its outcome decides the span's status.</summary>
+    public static Eff<RT, CommandOutcome> Root(Operation operation, Eff<RT, CommandOutcome> boundary) =>
+        Span(operation, boundary, SpanResult.Of);
+
+    /// <summary>
+    ///     Runs the whole effect, with its runtime, inside a span, so every call it makes nests under the span.
+    ///     <paramref name="outcomeOf" /> labels a success; by default, "Success".
+    /// </summary>
+    public static Eff<RT, A> Span<A>(Operation operation, Eff<RT, A> body, Func<A, string>? outcomeOf = null)
+        where A : notnull =>
+        Span(operation, body, outcomeOf is null
+            ? _ => SpanResult.Succeeded()
+            : value => SpanResult.Succeeded(outcomeOf(value)));
+
+    /// <summary>A span whose success is described by the value: a worker tick that kept its own failure.</summary>
+    public static Eff<RT, A> Span<A>(Operation operation, Eff<RT, A> body, Func<A, SpanEnd> ended)
+        where A : notnull =>
+        Trait.Bind(telemetry => body.MapIO(io => telemetry.Span(operation, io, ended)).As());
+
+    public static Eff<RT, Unit> Event(string name, Tags tags) => Trait.Bind(telemetry => telemetry.Event(name, tags));
+
+    /// <summary>Tags on the current span, for what's known only at the end.</summary>
+    public static Eff<RT, Unit> Tag(Tags tags) => Trait.Bind(telemetry => telemetry.Tag(tags));
+
+    public static Eff<RT, Unit> Count(Counter counter, Tags tags) =>
+        Trait.Bind(telemetry => telemetry.Count(counter, tags));
+
+    /// <summary>Adds <paramref name="amount" /> to the counter at once.</summary>
+    public static Eff<RT, Unit> Add(Counter counter, long amount, Tags tags) =>
+        Trait.Bind(telemetry => telemetry.Add(counter, amount, tags));
 }
 
 public static class GuildIssues<RT> where RT : Has<Eff<RT>, IGuildIssueIO>
@@ -97,11 +110,11 @@ public static class GuildIssues<RT> where RT : Has<Eff<RT>, IGuildIssueIO>
 /// </summary>
 public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>
 {
-    private static Eff<RT, IDiscordIO> Trait => Has<Eff<RT>, RT, IDiscordIO>.ask.As();
-    private static Eff<RT, ITelemetryIO> TelemetryTrait => Has<Eff<RT>, RT, ITelemetryIO>.ask.As();
-
     /// <summary>The guilds the bot is in, from the cache. No span: it makes no request.</summary>
     public static Eff<RT, Seq<GuildId>> JoinedGuilds => Trait.Bind(discord => discord.JoinedGuilds.As());
+
+    private static Eff<RT, IDiscordIO> Trait => Has<Eff<RT>, RT, IDiscordIO>.ask.As();
+    private static Eff<RT, ITelemetryIO> TelemetryTrait => Has<Eff<RT>, RT, ITelemetryIO>.ask.As();
 
     /// <summary>Whether the startup guild download has finished. No span: it makes no request.</summary>
     public static Eff<RT, bool> GuildsDownloaded => Trait.Bind(discord => discord.GuildsDownloaded.As());
@@ -109,15 +122,18 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
     public static Eff<RT, GuildSnapshot> GetGuild(GuildId guild) =>
         Retried(Operation.Discord("Discord.GetGuild", guild), discord => discord.GetGuild(guild));
 
+    private static Eff<RT, A> Retried<A>(Operation operation, Func<IDiscordIO, IO<A>> call) =>
+        from discord in Trait
+        from telemetry in TelemetryTrait
+        from result in Observed.Retried(telemetry, operation, call(discord), discord.ReadRetry,
+            DiscordErrors.IsTransient)
+        select result;
+
     public static Eff<RT, ChannelSnapshot> GetChannel(ChannelId channel) =>
         Retried(Operation.Discord("Discord.GetChannel"), discord => discord.GetChannel(channel));
 
     public static Eff<RT, UserSnapshot> GetUser(UserId user) =>
         Retried(Operation.Discord("Discord.GetUser"), discord => discord.GetUser(user));
-
-    /// <summary><c>NotFound</c> when the member left: only that means "gone".</summary>
-    public static Eff<RT, MemberSnapshot> GetMember(GuildId guild, UserId user) =>
-        Retried(Operation.Discord("Discord.GetMember", guild), discord => discord.GetMember(guild, user));
 
     /// <summary>The bot as a member of the guild, cache first.</summary>
     public static Eff<RT, MemberSnapshot> GetBotMember(GuildId guild) =>
@@ -126,6 +142,10 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
     /// <summary>The member, or None when they aren't in the server: <see cref="GetMember" /> through <c>Effect.OrNone</c>.</summary>
     public static Eff<RT, Option<MemberSnapshot>> FindMember(GuildId guild, UserId user) =>
         Effect.OrNone(GetMember(guild, user));
+
+    /// <summary><c>NotFound</c> when the member left: only that means "gone".</summary>
+    public static Eff<RT, MemberSnapshot> GetMember(GuildId guild, UserId user) =>
+        Retried(Operation.Discord("Discord.GetMember", guild), discord => discord.GetMember(guild, user));
 
     public static Eff<RT, RoleSnapshot> GetRole(GuildId guild, RoleId role) =>
         Retried(Operation.Discord("Discord.GetRole", guild), discord => discord.GetRole(guild, role));
@@ -136,6 +156,12 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
     /// <summary>Never retried.</summary>
     public static Eff<RT, MessageId> SendMessage(ChannelId channel, DiscordMessageBuilder message) =>
         Once(Operation.Discord("Discord.SendMessage"), discord => discord.SendMessage(channel, message));
+
+    private static Eff<RT, A> Once<A>(Operation operation, Func<IDiscordIO, IO<A>> call) =>
+        from discord in Trait
+        from telemetry in TelemetryTrait
+        from result in Observed.Call(telemetry, operation, call(discord))
+        select result;
 
     /// <summary>Retried: an edit sets the whole content, so a retry sends the same and changes nothing.</summary>
     public static Eff<RT, Unit> EditMessage(ChannelId channel, MessageId message, DiscordMessageBuilder content) =>
@@ -189,6 +215,11 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
     public static Eff<RT, Seq<OverwriteSnapshot>> GetOverwrites(GuildId guild, ChannelId channel) =>
         Retried(Operation.Discord("Discord.GetOverwrites", guild), discord => discord.GetOverwrites(channel));
 
+    /// <summary>@everyone's overwrite (the role whose id is the guild's), through <see cref="SetOverwrite" />.</summary>
+    public static Eff<RT, Unit> SetEveryoneOverwrite(GuildId guild, ChannelId channel, Overwrite overwrite,
+        string reason) =>
+        SetOverwrite(guild, channel, new OverwriteTarget.Role(new RoleId(guild.Value)), overwrite, reason);
+
     /// <summary>
     ///     Retried: the value is computed before the call, so a retry sends the same one and changes nothing.
     /// </summary>
@@ -196,11 +227,6 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
         Overwrite overwrite, string reason) =>
         Retried(Operation.Discord("Discord.SetOverwrite", guild),
             discord => discord.SetOverwrite(guild, channel, target, overwrite, reason));
-
-    /// <summary>@everyone's overwrite (the role whose id is the guild's), through <see cref="SetOverwrite" />.</summary>
-    public static Eff<RT, Unit> SetEveryoneOverwrite(GuildId guild, ChannelId channel, Overwrite overwrite,
-        string reason) =>
-        SetOverwrite(guild, channel, new OverwriteTarget.Role(new RoleId(guild.Value)), overwrite, reason);
 
     /// <summary>Never retried: a retry after a lost answer would make a second role.</summary>
     public static Eff<RT, RoleSnapshot> CreateRole(GuildId guild, string name, DiscordPermissions permissions,
@@ -255,19 +281,50 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
     /// <summary>Retried: setting the same activity twice changes nothing.</summary>
     public static Eff<RT, Unit> ShowStatus(string watching) =>
         Retried(Operation.Discord("Discord.ShowStatus"), discord => discord.ShowStatus(watching));
+}
 
-    private static Eff<RT, A> Retried<A>(Operation operation, Func<IDiscordIO, IO<A>> call) =>
-        from discord in Trait
-        from telemetry in TelemetryTrait
-        from result in Observed.Retried(telemetry, operation, call(discord), discord.ReadRetry,
-            DiscordErrors.IsTransient)
-        select result;
+/// <summary>Small combinators the language-ext prelude doesn't have in this shape.</summary>
+public static class Effect
+{
+    /// <summary>
+    ///     Runs <paramref name="effect" /> only when <paramref name="condition" /> holds. Use it for a query step in
+    ///     place of <c>condition ? effect : Done()</c>. The effect is built either way; an <c>Eff</c> does no work
+    ///     until it runs.
+    /// </summary>
+    public static Eff<RT, Unit> When<RT>(bool condition, Eff<RT, Unit> effect) => condition ? effect : Done<RT>();
 
-    private static Eff<RT, A> Once<A>(Operation operation, Func<IDiscordIO, IO<A>> call) =>
-        from discord in Trait
-        from telemetry in TelemetryTrait
-        from result in Observed.Call(telemetry, operation, call(discord))
-        select result;
+    /// <summary>An effect that does nothing, for the branch that has no work.</summary>
+    public static Eff<RT, Unit> Done<RT>() => Eff<RT, Unit>.Pure(unit);
+
+    /// <summary>
+    ///     Runs <paramref name="effect" /> only when <paramref name="condition" /> doesn't hold. See
+    ///     <see cref="When{RT}" />.
+    /// </summary>
+    public static Eff<RT, Unit> Unless<RT>(bool condition, Eff<RT, Unit> effect) => condition ? Done<RT>() : effect;
+
+    /// <summary>Runs <paramref name="effect" /> on the value if there is one; otherwise does nothing.</summary>
+    public static Eff<RT, Unit> ForSome<RT, A>(Option<A> option, Func<A, Eff<RT, Unit>> effect) =>
+        option.Match(effect, Done<RT>);
+
+    /// <summary>Lifts a validation into an effect: valid continues, invalid fails with every collected error.</summary>
+    public static Eff<RT, A> Validated<RT, A>(Validation<Error, A> validation) =>
+        validation.Match(Succ: Eff<RT, A>.Pure, Fail: Eff<RT, A>.Fail);
+
+    /// <summary>
+    ///     A lookup whose <c>NotFound</c> means "isn't there": None instead of a failure. Every other failure, an outage
+    ///     included, still fails.
+    /// </summary>
+    public static Eff<RT, Option<A>> OrNone<RT, A>(Eff<RT, A> lookup) =>
+        lookup.Match(value => Fin.Succ(Some(value)),
+                error => error is NotFound ? Fin.Succ(Option<A>.None) : Fin.Fail<Option<A>>(error))
+            .Bind(result => result.Match(Eff<RT, Option<A>>.Pure, Eff<RT, Option<A>>.Fail));
+
+    /// <summary>
+    ///     Turns an absent value into an error case. Bind an <c>Option</c> through this, never directly in a
+    ///     <c>from</c> clause, where language-ext fails with its own <c>Errors.None</c>, a defect.
+    /// </summary>
+    public static Eff<RT, A> Require<RT, A>(Option<A> option, Error whenNone) =>
+        option.Match(Eff<RT, A>.Pure, () => Eff<RT, A>.Fail(whenNone));
 }
 
 /// <summary>
@@ -277,15 +334,15 @@ public static class Discord<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>
 public static class PluralKit<RT>
     where RT : Has<Eff<RT>, IPluralKitIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ITelemetryIO>
 {
-    private static Eff<RT, IPluralKitIO> Trait => Has<Eff<RT>, RT, IPluralKitIO>.ask.As();
-    private static Eff<RT, ITelemetryIO> TelemetryTrait => Has<Eff<RT>, RT, ITelemetryIO>.ask.As();
-
     /// <summary>What PluralKit says about a message that was just deleted. Fails with <c>Unavailable</c> or a defect.</summary>
     public static Eff<RT, ProxyLookup> Lookup(MessageId deleted, DateTimeOffset createdAt) =>
         from pluralKit in Trait
         from now in Clock<RT>.UtcNow
         from result in AskIfDue(pluralKit, deleted, createdAt, now)
         select result;
+
+    private static Eff<RT, IPluralKitIO> Trait => Has<Eff<RT>, RT, IPluralKitIO>.ask.As();
+    private static Eff<RT, ITelemetryIO> TelemetryTrait => Has<Eff<RT>, RT, ITelemetryIO>.ask.As();
 
     /// <summary>Asks only when PluralKit is on and the message is young enough to be a proxy's original.</summary>
     private static Eff<RT, ProxyLookup> AskIfDue(IPluralKitIO pluralKit, MessageId deleted, DateTimeOffset createdAt,
@@ -313,57 +370,21 @@ public static class PluralKit<RT>
                 () => Eff<RT, ProxyLookup>.Pure(new ProxyLookup.NotProxied()))));
 }
 
-/// <summary>
-///     Spans and counters. A boundary opens its root span here; every database, Discord and PluralKit call already
-///     has a span of its own.
-/// </summary>
-public static class Telemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
+public static class Clock<RT> where RT : Has<Eff<RT>, ITimeIO>
 {
-    private static Eff<RT, ITelemetryIO> Trait => Has<Eff<RT>, RT, ITelemetryIO>.ask.As();
+    public static Eff<RT, DateTimeOffset> UtcNow => Trait.Bind(time => time.UtcNow);
+    public static Eff<RT, long> Timestamp => Trait.Bind(time => time.Timestamp);
+    public static Eff<RT, TimeSpan> ElapsedSince(long timestamp) => Trait.Bind(time => time.ElapsedSince(timestamp));
 
-    /// <summary>The id the generic reply quotes: the current trace id.</summary>
-    public static Eff<RT, string> ErrorId => Trait.Bind(telemetry => telemetry.ErrorId);
-
-    /// <summary>
-    ///     Runs the whole effect, with its runtime, inside a span, so every call it makes nests under the span.
-    ///     <paramref name="outcomeOf" /> labels a success; by default, "Success".
-    /// </summary>
-    public static Eff<RT, A> Span<A>(Operation operation, Eff<RT, A> body, Func<A, string>? outcomeOf = null)
-        where A : notnull =>
-        Span(operation, body, outcomeOf is null
-            ? _ => SpanResult.Succeeded()
-            : value => SpanResult.Succeeded(outcomeOf(value)));
-
-    /// <summary>A boundary's root span. The boundary never fails: its outcome decides the span's status.</summary>
-    public static Eff<RT, CommandOutcome> Root(Operation operation, Eff<RT, CommandOutcome> boundary) =>
-        Span(operation, boundary, SpanResult.Of);
-
-    /// <summary>A span whose success is described by the value: a worker tick that kept its own failure.</summary>
-    public static Eff<RT, A> Span<A>(Operation operation, Eff<RT, A> body, Func<A, SpanEnd> ended)
-        where A : notnull =>
-        Trait.Bind(telemetry => body.MapIO(io => telemetry.Span(operation, io, ended)).As());
-
-    public static Eff<RT, Unit> Event(string name, Tags tags) => Trait.Bind(telemetry => telemetry.Event(name, tags));
-
-    /// <summary>Tags on the current span, for what's known only at the end.</summary>
-    public static Eff<RT, Unit> Tag(Tags tags) => Trait.Bind(telemetry => telemetry.Tag(tags));
-
-    public static Eff<RT, Unit> Count(Counter counter, Tags tags) =>
-        Trait.Bind(telemetry => telemetry.Count(counter, tags));
-
-    /// <summary>Adds <paramref name="amount" /> to the counter at once.</summary>
-    public static Eff<RT, Unit> Add(Counter counter, long amount, Tags tags) =>
-        Trait.Bind(telemetry => telemetry.Add(counter, amount, tags));
+    private static Eff<RT, ITimeIO> Trait => Has<Eff<RT>, RT, ITimeIO>.ask.As();
 }
 
 public static class Command<RT>
     where RT : Has<Eff<RT>, ICommandIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, ITelemetryIO>
 {
-    private const string Category = "Grimoire.Commands";
+    public static Eff<RT, Unit> Defer(Delivery delivery) => Trait.Bind(command => command.Defer(delivery));
 
     private static Eff<RT, ICommandIO> Trait => Has<Eff<RT>, RT, ICommandIO>.ask.As();
-
-    public static Eff<RT, Unit> Defer(Delivery delivery) => Trait.Bind(command => command.Defer(delivery));
 
     public static Eff<RT, Unit> Reply(Delivery delivery, DiscordEmbed embed, Seq<DiscordEmbed> followUps,
         Option<ReplyFile> file) =>
@@ -386,6 +407,22 @@ public static class Command<RT>
     public static Eff<RT, Unit> Progress(string title, string step) =>
         Show(ProgressRules.Embed(title, step), ProgressRules.Milestone);
 
+    private static Eff<RT, Unit> Show(DiscordEmbed embed, string kind) =>
+        from at in Clock<RT>.Timestamp
+        from shown in Trait.Bind(command => command.Progress(embed, at)).Match(Fin.Succ, Fin.Fail<Unit>)
+        from _ in Shown(shown, kind)
+        select unit;
+
+    private static Eff<RT, Unit> Shown(Fin<Unit> shown, string kind) =>
+        shown.Match(
+            _ => Telemetry<RT>.Event(TelemetryNames.ProgressEvent, ProgressRules.Tags(kind, true)),
+            error =>
+                from _ in Log<RT>.Debug(Category, "Could not show a command's progress: {Reason}", error.Message)
+                from __ in Telemetry<RT>.Event(TelemetryNames.ProgressEvent, ProgressRules.Tags(kind, false))
+                select unit);
+
+    private const string Category = "Grimoire.Commands";
+
     /// <summary>
     ///     A counted update ("Checked 200 of 512 channels…"), shown only when <see cref="ProgressRules.Gap" /> has
     ///     passed since the last progress.
@@ -405,20 +442,27 @@ public static class Command<RT>
         due
             ? Show(embed, ProgressRules.Counted)
             : Telemetry<RT>.Event(TelemetryNames.ProgressEvent, ProgressRules.Tags(ProgressRules.Counted, false));
+}
 
-    private static Eff<RT, Unit> Show(DiscordEmbed embed, string kind) =>
-        from at in Clock<RT>.Timestamp
-        from shown in Trait.Bind(command => command.Progress(embed, at)).Match(Fin.Succ, Fin.Fail<Unit>)
-        from _ in Shown(shown, kind)
-        select unit;
+public static class Log<RT> where RT : Has<Eff<RT>, ILogIO>
+{
+    public static Eff<RT, Unit> Debug(string category, string template, params object?[] args) =>
+        Write(new LogEntry(LogLevel.Debug, category, template, toSeq(args), None));
 
-    private static Eff<RT, Unit> Shown(Fin<Unit> shown, string kind) =>
-        shown.Match(
-            _ => Telemetry<RT>.Event(TelemetryNames.ProgressEvent, ProgressRules.Tags(kind, true)),
-            error =>
-                from _ in Log<RT>.Debug(Category, "Could not show a command's progress: {Reason}", error.Message)
-                from __ in Telemetry<RT>.Event(TelemetryNames.ProgressEvent, ProgressRules.Tags(kind, false))
-                select unit);
+    public static Eff<RT, Unit> Write(LogEntry entry) => Trait.Bind(log => log.Write(entry));
+
+    private static Eff<RT, ILogIO> Trait => Has<Eff<RT>, RT, ILogIO>.ask.As();
+
+    public static Eff<RT, Unit> Information(string category, string template, params object?[] args) =>
+        Write(new LogEntry(LogLevel.Information, category, template, toSeq(args), None));
+
+    public static Eff<RT, Unit> Warning(string category, Option<Exception> exception, string template,
+        params object?[] args) =>
+        Write(new LogEntry(LogLevel.Warning, category, template, toSeq(args), exception));
+
+    public static Eff<RT, Unit> Error(string category, Option<Exception> exception, string template,
+        params object?[] args) =>
+        Write(new LogEntry(LogLevel.Error, category, template, toSeq(args), exception));
 }
 
 /// <summary>
@@ -427,10 +471,16 @@ public static class Command<RT>
 /// </summary>
 public static class Db<RT> where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>
 {
+    public static Eff<RT, Seq<A>> Query<A>(Sql sql) => Retrying(sql, db => db.Query<A>(sql));
+
+    private static Eff<RT, A> Retrying<A>(Sql sql, Func<IDatabaseIO, IO<A>> run) =>
+        from db in Trait
+        from telemetry in TelemetryTrait
+        from result in DbCalls.Run(db, telemetry, sql, run)
+        select result;
+
     private static Eff<RT, IDatabaseIO> Trait => Has<Eff<RT>, RT, IDatabaseIO>.ask.As();
     private static Eff<RT, ITelemetryIO> TelemetryTrait => Has<Eff<RT>, RT, ITelemetryIO>.ask.As();
-
-    public static Eff<RT, Seq<A>> Query<A>(Sql sql) => Retrying(sql, db => db.Query<A>(sql));
 
     /// <summary>The first row, or None. Bind it through <c>Effect.Require</c> when absence is a <c>NotFound</c>.</summary>
     public static Eff<RT, Option<A>> QueryOptional<A>(Sql sql) => Retrying(sql, db => db.QueryOptional<A>(sql));
@@ -464,12 +514,6 @@ public static class Db<RT> where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, IT
         from telemetry in TelemetryTrait
         from result in Observed.Call(telemetry, Operation.Database(sql), db.Fold(sql, seed, step))
         select result;
-
-    private static Eff<RT, A> Retrying<A>(Sql sql, Func<IDatabaseIO, IO<A>> run) =>
-        from db in Trait
-        from telemetry in TelemetryTrait
-        from result in DbCalls.Run(db, telemetry, sql, run)
-        select result;
 }
 
 /// <summary>
@@ -492,12 +536,11 @@ internal static class DbCalls
 public static class Settings<RT>
     where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
 {
-    private static Eff<RT, ISettingsIO> Trait => Has<Eff<RT>, RT, ISettingsIO>.ask.As();
-
-    /// <summary>The latest version, or <c>T.Empty</c> when the guild has none. Usually a cache hit.</summary>
-    public static Eff<RT, T> Read<T>(GuildId guild) where T : class, ISettingsDocument<T> =>
-        Telemetry<RT>.Span(Operation.Settings(T.Kind, SettingsAction.Read, guild),
-            Trait.Bind(settings => settings.Read<T>(guild)));
+    /// <summary>The module's document when its module is on; None, without reading it, when it is off.</summary>
+    public static Eff<RT, Option<T>> WhenEnabled<T>(GuildId guild) where T : class, IModuleDocument<T> =>
+        IsEnabled(guild, T.Module).Bind(enabled => enabled
+            ? Read<T>(guild).Map(Optional)
+            : Eff<RT, Option<T>>.Pure(None));
 
     /// <summary>Module states are one document. General is on without a read.</summary>
     public static Eff<RT, bool> IsEnabled(GuildId guild, Module module) =>
@@ -505,11 +548,12 @@ public static class Settings<RT>
             ? Eff<RT, bool>.Pure(true)
             : Read<ModuleStates>(guild).Map(modules => modules.IsEnabled(module));
 
-    /// <summary>The module's document when its module is on; None, without reading it, when it is off.</summary>
-    public static Eff<RT, Option<T>> WhenEnabled<T>(GuildId guild) where T : class, IModuleDocument<T> =>
-        IsEnabled(guild, T.Module).Bind(enabled => enabled
-            ? Read<T>(guild).Map(Optional)
-            : Eff<RT, Option<T>>.Pure(None));
+    /// <summary>The latest version, or <c>T.Empty</c> when the guild has none. Usually a cache hit.</summary>
+    public static Eff<RT, T> Read<T>(GuildId guild) where T : class, ISettingsDocument<T> =>
+        Telemetry<RT>.Span(Operation.Settings(T.Kind, SettingsAction.Read, guild),
+            Trait.Bind(settings => settings.Read<T>(guild)));
+
+    private static Eff<RT, ISettingsIO> Trait => Has<Eff<RT>, RT, ISettingsIO>.ask.As();
 
     /// <summary>
     ///     Applies a pure change to the latest version and stores the result as the next one, by
@@ -541,48 +585,4 @@ public static class Settings<RT>
         where T : class, ISettingsDocument<T> =>
         Telemetry<RT>.Span(Operation.Settings(T.Kind, SettingsAction.History, guild),
             Trait.Bind(settings => settings.History<T>(guild, limit)));
-}
-
-/// <summary>Small combinators the language-ext prelude doesn't have in this shape.</summary>
-public static class Effect
-{
-    /// <summary>An effect that does nothing, for the branch that has no work.</summary>
-    public static Eff<RT, Unit> Done<RT>() => Eff<RT, Unit>.Pure(unit);
-
-    /// <summary>
-    ///     Runs <paramref name="effect" /> only when <paramref name="condition" /> holds. Use it for a query step in
-    ///     place of <c>condition ? effect : Done()</c>. The effect is built either way; an <c>Eff</c> does no work
-    ///     until it runs.
-    /// </summary>
-    public static Eff<RT, Unit> When<RT>(bool condition, Eff<RT, Unit> effect) => condition ? effect : Done<RT>();
-
-    /// <summary>
-    ///     Runs <paramref name="effect" /> only when <paramref name="condition" /> doesn't hold. See
-    ///     <see cref="When{RT}" />.
-    /// </summary>
-    public static Eff<RT, Unit> Unless<RT>(bool condition, Eff<RT, Unit> effect) => condition ? Done<RT>() : effect;
-
-    /// <summary>Runs <paramref name="effect" /> on the value if there is one; otherwise does nothing.</summary>
-    public static Eff<RT, Unit> ForSome<RT, A>(Option<A> option, Func<A, Eff<RT, Unit>> effect) =>
-        option.Match(effect, Done<RT>);
-
-    /// <summary>Lifts a validation into an effect: valid continues, invalid fails with every collected error.</summary>
-    public static Eff<RT, A> Validated<RT, A>(Validation<Error, A> validation) =>
-        validation.Match(Succ: Eff<RT, A>.Pure, Fail: Eff<RT, A>.Fail);
-
-    /// <summary>
-    ///     A lookup whose <c>NotFound</c> means "isn't there": None instead of a failure. Every other failure, an outage
-    ///     included, still fails.
-    /// </summary>
-    public static Eff<RT, Option<A>> OrNone<RT, A>(Eff<RT, A> lookup) =>
-        lookup.Match(value => Fin.Succ(Some(value)),
-                error => error is NotFound ? Fin.Succ(Option<A>.None) : Fin.Fail<Option<A>>(error))
-            .Bind(result => result.Match(Eff<RT, Option<A>>.Pure, Eff<RT, Option<A>>.Fail));
-
-    /// <summary>
-    ///     Turns an absent value into an error case. Bind an <c>Option</c> through this, never directly in a
-    ///     <c>from</c> clause, where language-ext fails with its own <c>Errors.None</c>, a defect.
-    /// </summary>
-    public static Eff<RT, A> Require<RT, A>(Option<A> option, Error whenNone) =>
-        option.Match(Eff<RT, A>.Pure, () => Eff<RT, A>.Fail(whenNone));
 }

@@ -11,8 +11,8 @@ namespace Grimoire.Domain;
 
 public readonly record struct Username
 {
-    /// <summary>The prefix Discord gives a deleted account's username.</summary>
-    public const string DeletedPrefix = "deleted_user_";
+    /// <summary>Whether this is the username Discord gives a deleted account.</summary>
+    public bool IsDeletedAccount => IsDeleted(Value);
 
     private Username(string value)
     {
@@ -21,12 +21,12 @@ public readonly record struct Username
 
     public string Value { get; }
 
-    /// <summary>Whether this is the username Discord gives a deleted account.</summary>
-    public bool IsDeletedAccount => IsDeleted(Value);
-
     /// <summary>Whether <paramref name="username" /> is the username Discord gives a deleted account.</summary>
     [Pure]
     public static bool IsDeleted(string username) => username.StartsWith(DeletedPrefix, StringComparison.Ordinal);
+
+    /// <summary>The prefix Discord gives a deleted account's username.</summary>
+    public const string DeletedPrefix = "deleted_user_";
 
     /// <summary>The value Discord sent, as it is.</summary>
     public static Username FromDiscord(string value) => new(value);

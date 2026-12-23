@@ -9,7 +9,6 @@ using Grimoire.Data.Dapper;
 using Grimoire.Features.Shared.MemberNames;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Data;
-using Grimoire.Settings.Domain;
 using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Mute;
@@ -22,6 +21,22 @@ using Mute = Domain.Mute;
 /// </summary>
 public static class MuteSql
 {
+    /// <summary>
+    ///     The processor's work: Pending mutes past their lease or retry time, and mutes in force past their end, in
+    ///     the bot's guilds, by end time.
+    /// </summary>
+    public static Sql Due(DateTimeOffset now, Seq<GuildId> guilds, int limit) =>
+        Sql.Read(DueName, $"""
+                           SELECT {Columns}
+                           FROM "Settings"."Mutes"
+                           WHERE "State" IN ('Pending', 'Active')
+                             AND ("State" = 'Pending' OR "EndTime" <= @Now)
+                             AND ("NextAttemptAt" IS NULL OR "NextAttemptAt" <= @Now)
+                             AND "GuildId" = ANY(@Guilds)
+                           ORDER BY "EndTime"
+                           LIMIT @Limit
+                           """, new { Now = now, Guilds = DatabaseColumns.Ids(guilds), Limit = limit });
+
     public const string DueName = "Mutes.Due";
     public const string InForceName = "Mutes.InForce";
     public const string ActiveInGuildsName = "Mutes.ActiveInGuilds";
@@ -39,40 +54,16 @@ public static class MuteSql
     public const string BotRemovedSinceName = "Mutes.BotRemovedSince";
     public const string InForceInName = "Mutes.InForceIn";
 
-    private const string Columns = """
-                                   "SinId", "GuildId", "UserId", "MuteRoleId", "ModeratorId", "SetAt", "EndTime", "State", "ActivatedAt",
-                                   "EndedAt", "RemovedBy", "RemoveReason", "Attempts", "NextAttemptAt", "LastFailure"
-                                   """;
-
     /// <summary>
     ///     The body's failure when a mute in force appeared between the read and the insert. Only the record raises it;
     ///     <c>MuteActions.RecordUnlessMuted</c> turns it into "already muted".
     /// </summary>
     public static readonly Error InForceMeanwhile = new Invalid("A mute came into force while this one was recorded.");
 
-    /// <summary>
-    ///     The processor's work: Pending mutes past their lease or retry time, and mutes in force past their end, in
-    ///     the bot's guilds, by end time.
-    /// </summary>
-    public static Sql Due(DateTimeOffset now, Seq<GuildId> guilds, int limit) =>
-        Sql.Read(DueName, $"""
-                           SELECT {Columns}
-                           FROM "Settings"."Mutes"
-                           WHERE "State" IN ('Pending', 'Active')
-                             AND ("State" = 'Pending' OR "EndTime" <= @Now)
-                             AND ("NextAttemptAt" IS NULL OR "NextAttemptAt" <= @Now)
-                             AND "GuildId" = ANY(@Guilds)
-                           ORDER BY "EndTime"
-                           LIMIT @Limit
-                           """, new { Now = now, Guilds = DatabaseColumns.Ids(guilds), Limit = limit });
-
-    /// <summary>The member's mute in force, if any. <c>/Unmute</c> and the rejoin read it.</summary>
-    public static Sql InForce(GuildId guild, UserId user) =>
-        Sql.Read(InForceName, $"""
-                               SELECT {Columns}
-                               FROM "Settings"."Mutes"
-                               WHERE "GuildId" = @Guild AND "UserId" = @User AND "State" IN ('Pending', 'Active')
-                               """, new { Guild = guild, User = user });
+    private const string Columns = """
+                                   "SinId", "GuildId", "UserId", "MuteRoleId", "ModeratorId", "SetAt", "EndTime", "State", "ActivatedAt",
+                                   "EndedAt", "RemovedBy", "RemoveReason", "Attempts", "NextAttemptAt", "LastFailure"
+                                   """;
 
     /// <summary>
     ///     <c>/Mutes View</c>'s list: the guild's mutes in force whose end is still ahead, by end, each with the member's
@@ -108,6 +99,31 @@ public static class MuteSql
             from __ in session.Execute(InsertPending(mute))
             select Recorded(mute);
 
+    /// <summary>The member's mute in force is ended by the new one: Removed, by its moderator, at its time.</summary>
+    public static Sql ReplaceInForce(MuteOrder order, ModeratorId by) =>
+        Sql.Write(ReplaceInForceName, """
+                                      UPDATE "Settings"."Mutes"
+                                      SET "State" = 'Removed', "EndedAt" = @SetAt, "RemovedBy" = @By, "NextAttemptAt" = NULL
+                                      WHERE "GuildId" = @Guild AND "UserId" = @User AND "State" IN ('Pending', 'Active')
+                                      """, new { order.Guild, order.User, order.SetAt, By = by });
+
+    /// <summary>The new mute, Pending, leased to the command for <see cref="OutboxSchedule.Lease" />.</summary>
+    public static Sql InsertPending(NewMute mute) =>
+        Sql.Write(InsertPendingName, """
+                                     INSERT INTO "Settings"."Mutes"
+                                         ("SinId", "GuildId", "UserId", "MuteRoleId", "ModeratorId", "SetAt", "EndTime", "State",
+                                          "NextAttemptAt")
+                                     VALUES (@Sin, @Guild, @User, @Role, @SetBy, @SetAt, @EndTime, 'Pending', @LeasedUntil)
+                                     """, PendingParameters(mute));
+
+    /// <summary>The mute as the insert left it: Pending, leased.</summary>
+    private static Mute Recorded(NewMute mute) =>
+        new(mute.Order.Guild, mute.Order.User, mute.Sin, mute.Order.MuteRole, mute.Order.SetBy, mute.Order.SetAt,
+            mute.Order.EndTime, new ItemState.Pending())
+        {
+            Retry = OutboxRetry.None with { NextAttempt = mute.Order.SetAt + OutboxSchedule.Lease }
+        };
+
     /// <summary>
     ///     The spam filter's record: the sin and a Pending mute, unless the member has a mute in force, which is never
     ///     replaced. It reads first: with a mute in force, nothing is written. A mute that comes into force between the
@@ -127,22 +143,25 @@ public static class MuteSql
                     select (MuteRecording)new MuteRecording.Recorded(Recorded(mute)))
             select recorded;
 
-    /// <summary>The member's mute in force is ended by the new one: Removed, by its moderator, at its time.</summary>
-    public static Sql ReplaceInForce(MuteOrder order, ModeratorId by) =>
-        Sql.Write(ReplaceInForceName, """
-                                      UPDATE "Settings"."Mutes"
-                                      SET "State" = 'Removed', "EndedAt" = @SetAt, "RemovedBy" = @By, "NextAttemptAt" = NULL
-                                      WHERE "GuildId" = @Guild AND "UserId" = @User AND "State" IN ('Pending', 'Active')
-                                      """, new { order.Guild, order.User, order.SetAt, By = by });
+    /// <summary>The member's mute in force, if any. <c>/Unmute</c> and the rejoin read it.</summary>
+    public static Sql InForce(GuildId guild, UserId user) =>
+        Sql.Read(InForceName, $"""
+                               SELECT {Columns}
+                               FROM "Settings"."Mutes"
+                               WHERE "GuildId" = @Guild AND "UserId" = @User AND "State" IN ('Pending', 'Active')
+                               """, new { Guild = guild, User = user });
 
-    /// <summary>The new mute, Pending, leased to the command for <see cref="OutboxSchedule.Lease" />.</summary>
-    public static Sql InsertPending(NewMute mute) =>
-        Sql.Write(InsertPendingName, """
-                                     INSERT INTO "Settings"."Mutes"
-                                         ("SinId", "GuildId", "UserId", "MuteRoleId", "ModeratorId", "SetAt", "EndTime", "State",
-                                          "NextAttemptAt")
-                                     VALUES (@Sin, @Guild, @User, @Role, @SetBy, @SetAt, @EndTime, 'Pending', @LeasedUntil)
-                                     """, PendingParameters(mute));
+    private static object PendingParameters(NewMute mute) => new
+    {
+        Sin = mute.Sin,
+        mute.Order.Guild,
+        mute.Order.User,
+        Role = mute.Order.MuteRole,
+        SetBy = DatabaseColumns.ActorColumn(mute.Order.SetBy),
+        mute.Order.SetAt,
+        mute.Order.EndTime,
+        LeasedUntil = mute.Order.SetAt + OutboxSchedule.Lease
+    };
 
     /// <summary>
     ///     <see cref="InsertPending" />, unless a mute is in force: then no row. The conflict target is
@@ -156,18 +175,6 @@ public static class MuteSql
                                                   VALUES (@Sin, @Guild, @User, @Role, @SetBy, @SetAt, @EndTime, 'Pending', @LeasedUntil)
                                                   ON CONFLICT ("GuildId", "UserId") WHERE "State" IN ('Pending', 'Active') DO NOTHING
                                                   """, PendingParameters(mute));
-
-    private static object PendingParameters(NewMute mute) => new
-    {
-        Sin = mute.Sin,
-        mute.Order.Guild,
-        mute.Order.User,
-        Role = mute.Order.MuteRole,
-        SetBy = DatabaseColumns.ActorColumn(mute.Order.SetBy),
-        mute.Order.SetAt,
-        mute.Order.EndTime,
-        LeasedUntil = mute.Order.SetAt + OutboxSchedule.Lease
-    };
 
     /// <summary>Pending → Active, with the retry state cleared. 0 rows: already Active, or ended meanwhile.</summary>
     public static Sql Activate(SinId sin, DateTimeOffset at) =>
@@ -253,14 +260,6 @@ public static class MuteSql
                                       WHERE "GuildId" = @Guild AND "State" = 'Expired' AND "LastFailure" = 'BotRemoved' AND "EndedAt" >= @Since
                                       ORDER BY "EndTime", "SinId"
                                       """, new { Guild = guild, Since = since });
-
-    /// <summary>The mute as the insert left it: Pending, leased.</summary>
-    private static Mute Recorded(NewMute mute) =>
-        new(mute.Order.Guild, mute.Order.User, mute.Sin, mute.Order.MuteRole, mute.Order.SetBy, mute.Order.SetAt,
-            mute.Order.EndTime, new ItemState.Pending())
-        {
-            Retry = OutboxRetry.None with { NextAttempt = mute.Order.SetAt + OutboxSchedule.Lease }
-        };
 
     /// <summary>A mute expired while the bot was out of its server.</summary>
     public sealed record StrandedMuteRecord(long SinId, long UserId, DateTimeOffset EndTime)

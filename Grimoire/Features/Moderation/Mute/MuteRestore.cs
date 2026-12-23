@@ -45,10 +45,6 @@ public static class MuteRestore<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
     Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IGuildLogIO>, Has<Eff<RT>, IGuildIssueIO>
 {
-    public const string Handler = "MuteRestore";
-    private const string Category = "Grimoire.Moderation.Mute";
-    public const string AuditReason = "Mute restored: rejoined while I was offline";
-
     /// <summary>Each mute on its own: a failure on one is logged, and the rest are still checked.</summary>
     public static Eff<RT, Unit> Handle(Seq<GuildId> guilds) =>
         from now in Clock<RT>.UtcNow
@@ -113,6 +109,10 @@ public static class MuteRestore<RT>
                         select true)
                 select given)
         select restored;
+
+    public const string Handler = "MuteRestore";
+    private const string Category = "Grimoire.Moderation.Mute";
+    public const string AuditReason = "Mute restored: rejoined while I was offline";
 }
 
 public static class MuteRestore

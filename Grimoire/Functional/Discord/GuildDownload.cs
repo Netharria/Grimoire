@@ -10,16 +10,6 @@ using LanguageExt;
 
 namespace Grimoire.Functional.Discord;
 
-/// <summary>Whether DSharpPlus has finished its startup guild download in this process. Set once, never cleared.</summary>
-internal sealed class GuildDownload
-{
-    private readonly Atom<bool> _completed = Atom(false);
-
-    public bool Completed => this._completed.Value;
-
-    public void Complete() => this._completed.Swap(_ => true);
-}
-
 /// <summary>The shell: marks the guild download as finished.</summary>
 [UsedImplicitly]
 internal sealed class GuildDownloadHandler(GuildDownload download) : IEventHandler<GuildDownloadCompletedEventArgs>
@@ -29,4 +19,14 @@ internal sealed class GuildDownloadHandler(GuildDownload download) : IEventHandl
         download.Complete();
         return Task.CompletedTask;
     }
+}
+
+/// <summary>Whether DSharpPlus has finished its startup guild download in this process. Set once, never cleared.</summary>
+internal sealed class GuildDownload
+{
+    private readonly Atom<bool> _completed = Atom(false);
+
+    public bool Completed => this._completed.Value;
+
+    public void Complete() => this._completed.Swap(_ => true);
 }

@@ -12,10 +12,10 @@ namespace Grimoire.Features.Moderation.SpamFilter;
 
 public static class SpamTracker<RT> where RT : Has<Eff<RT>, ISpamTrackerIO>
 {
-    private static Eff<RT, ISpamTrackerIO> Trait => Has<Eff<RT>, RT, ISpamTrackerIO>.ask.As();
-
     public static Eff<RT, SpamVerdict> Score(SpamKey key, MessageFacts facts) =>
         Trait.Bind(tracker => tracker.Score(key, facts).As());
+
+    private static Eff<RT, ISpamTrackerIO> Trait => Has<Eff<RT>, RT, ISpamTrackerIO>.ask.As();
 }
 
 /// <summary>

@@ -10,57 +10,6 @@ using LanguageExt;
 
 namespace Grimoire.Features.Shared.Diagnostics;
 
-/// <summary>One overwrite Fix writes, exactly: Discord replaces the target's overwrite with it.</summary>
-/// <param name="FixedAt">Where the fix is made: the channel, or the category it's synced with.</param>
-public sealed record FixStep(
-    ChannelSnapshot Channel,
-    ChannelId FixedAt,
-    OverwriteTarget Target,
-    Overwrite Value,
-    Set<FixReason> Purposes);
-
-/// <summary>
-///     The writes where one fix is made: a channel alone, or a category then every channel synced with it, each
-///     channel's writes together.
-/// </summary>
-public sealed record FixGroup(ChannelId FixedAt, Seq<(ChannelSnapshot Channel, Seq<FixStep> Steps)> Channels);
-
-/// <summary>Why a write wasn't tried.</summary>
-public enum NotTriedBecause
-{
-    /// <summary>Discord stopped answering earlier in the run.</summary>
-    Outage,
-
-    /// <summary>The group's category failed, so its synced channels were left as they are.</summary>
-    CategoryFailed,
-
-    /// <summary>An earlier write in the same channel failed.</summary>
-    ChannelFailed
-}
-
-/// <summary>What happened to one write.</summary>
-public closed record StepResult
-{
-    public abstract FixStep Step { get; init; }
-
-    /// <summary>The result's outcome as the counter tags it.</summary>
-    public string Outcome => this switch
-    {
-        Done => "done",
-        Failed { Error: Forbidden } => "forbidden",
-        Failed { Error: NotFound } => "not_found",
-        Failed => "unavailable",
-        NotTried => "not_tried"
-    };
-
-    public sealed record Done(FixStep Step) : StepResult;
-
-    /// <summary><c>Forbidden</c>, <c>NotFound</c> or <c>Unavailable</c>, as the Discord edge mapped it.</summary>
-    public sealed record Failed(FixStep Step, Error Error) : StepResult;
-
-    public sealed record NotTried(FixStep Step, NotTriedBecause Because) : StepResult;
-}
-
 /// <summary>The plan's edits as writes, in order, and the rules for which to try. Pure.</summary>
 public static class FixSteps
 {
@@ -108,6 +57,57 @@ public static class FixSteps
         sofar.Exists(result => result is StepResult.Failed && result.Step.Channel.Id == channel);
 }
 
+/// <summary>One overwrite Fix writes, exactly: Discord replaces the target's overwrite with it.</summary>
+/// <param name="FixedAt">Where the fix is made: the channel, or the category it's synced with.</param>
+public sealed record FixStep(
+    ChannelSnapshot Channel,
+    ChannelId FixedAt,
+    OverwriteTarget Target,
+    Overwrite Value,
+    Set<FixReason> Purposes);
+
+/// <summary>
+///     The writes where one fix is made: a channel alone, or a category then every channel synced with it, each
+///     channel's writes together.
+/// </summary>
+public sealed record FixGroup(ChannelId FixedAt, Seq<(ChannelSnapshot Channel, Seq<FixStep> Steps)> Channels);
+
+/// <summary>What happened to one write.</summary>
+public closed record StepResult
+{
+    public abstract FixStep Step { get; init; }
+
+    /// <summary>The result's outcome as the counter tags it.</summary>
+    public string Outcome => this switch
+    {
+        Done => "done",
+        Failed { Error: Forbidden } => "forbidden",
+        Failed { Error: NotFound } => "not_found",
+        Failed => "unavailable",
+        NotTried => "not_tried"
+    };
+
+    public sealed record Done(FixStep Step) : StepResult;
+
+    /// <summary><c>Forbidden</c>, <c>NotFound</c> or <c>Unavailable</c>, as the Discord edge mapped it.</summary>
+    public sealed record Failed(FixStep Step, Error Error) : StepResult;
+
+    public sealed record NotTried(FixStep Step, NotTriedBecause Because) : StepResult;
+}
+
+/// <summary>Why a write wasn't tried.</summary>
+public enum NotTriedBecause
+{
+    /// <summary>Discord stopped answering earlier in the run.</summary>
+    Outage,
+
+    /// <summary>The group's category failed, so its synced channels were left as they are.</summary>
+    CategoryFailed,
+
+    /// <summary>An earlier write in the same channel failed.</summary>
+    ChannelFailed
+}
+
 /// <summary>A run of Fix: the server before, what was written, and the server after, as Fix worked it out.</summary>
 /// <param name="Modules">The rules of the modules Fix ran for.</param>
 /// <param name="Found">What each module found before the writes.</param>
@@ -123,12 +123,6 @@ public sealed record FixOutcome(
     Seq<PartFindings> Left,
     FixPlan Still)
 {
-    /// <summary>Every problem the modules found before the writes.</summary>
-    public int FoundProblems => Found.Sum(part => part.Problems);
-
-    /// <summary>Every problem they find after.</summary>
-    public int LeftProblems => Left.Sum(part => part.Problems);
-
     /// <summary>The problems after that another Fix could resolve.</summary>
     public int LeftAutomatic => Left.Sum(part => part.Automatic);
 
@@ -168,6 +162,12 @@ public sealed record FixOutcome(
                 : None)
             .DistinctBy(notTried => notTried.Step.Channel.Id));
 
+    /// <summary>The problems fixed: those found before and not after.</summary>
+    public int Fixed => Math.Max(0, FoundProblems - LeftProblems);
+
+    /// <summary>Every problem the modules found before the writes.</summary>
+    public int FoundProblems => Found.Sum(part => part.Problems);
+
     /// <summary>Channels synced with their category before the run and not after.</summary>
     public Seq<ChannelSnapshot> Unsynced
     {
@@ -182,8 +182,8 @@ public sealed record FixOutcome(
         }
     }
 
-    /// <summary>The problems fixed: those found before and not after.</summary>
-    public int Fixed => Math.Max(0, FoundProblems - LeftProblems);
+    /// <summary>Every problem they find after.</summary>
+    public int LeftProblems => Left.Sum(part => part.Problems);
 
     /// <summary>The distinct channels with a write for <paramref name="reason" /> that succeeded.</summary>
     [Pure]

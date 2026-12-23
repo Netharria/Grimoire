@@ -36,35 +36,6 @@ internal sealed class MessageEvents(EventRunner runner, CommandsExtension comman
             () => Task.CompletedTask);
 }
 
-/// <summary>A message's kind, as the steps' gates see it.</summary>
-public enum MessageKind
-{
-    /// <summary>A member's own message or reply.</summary>
-    Regular,
-
-    /// <summary>A system message ("X pinned a message"), a command's reply, and the like.</summary>
-    Other
-}
-
-/// <summary>Who posted a message.</summary>
-public closed record Poster
-{
-    /// <summary>The <c>grimoire.message.poster</c> tag: <c>member</c>, <c>bot</c> or <c>webhook</c>.</summary>
-    public abstract string Tag { get; }
-
-    /// <summary>A member, a bot's included.</summary>
-    public sealed record Member(MemberSnapshot Snapshot, bool OwnsTheGuild) : Poster
-    {
-        public override string Tag => Snapshot.User.IsBot ? "bot" : "member";
-    }
-
-    /// <summary>A webhook, such as a PluralKit proxy.</summary>
-    public sealed record Webhook : Poster
-    {
-        public override string Tag => "webhook";
-    }
-}
-
 /// <summary>What the steps need of a message, copied once.</summary>
 public sealed record MessageContext(
     GuildId Guild,
@@ -143,6 +114,35 @@ public sealed record MessageContext(
     }
 }
 
+/// <summary>Who posted a message.</summary>
+public closed record Poster
+{
+    /// <summary>The <c>grimoire.message.poster</c> tag: <c>member</c>, <c>bot</c> or <c>webhook</c>.</summary>
+    public abstract string Tag { get; }
+
+    /// <summary>A member, a bot's included.</summary>
+    public sealed record Member(MemberSnapshot Snapshot, bool OwnsTheGuild) : Poster
+    {
+        public override string Tag => Snapshot.User.IsBot ? "bot" : "member";
+    }
+
+    /// <summary>A webhook, such as a PluralKit proxy.</summary>
+    public sealed record Webhook : Poster
+    {
+        public override string Tag => "webhook";
+    }
+}
+
+/// <summary>A message's kind, as the steps' gates see it.</summary>
+public enum MessageKind
+{
+    /// <summary>A member's own message or reply.</summary>
+    Regular,
+
+    /// <summary>A system message ("X pinned a message"), a command's reply, and the like.</summary>
+    Other
+}
+
 /// <summary>The message as the log saves it, copied with the rest of the context. The text is checked when saved.</summary>
 /// <param name="Author">Who posted it: a webhook's own id for a PluralKit proxy.</param>
 public sealed record MessageCopy(
@@ -162,83 +162,12 @@ public sealed record MessageMentions(Seq<UserId> Users, Seq<RoleId> Roles)
     public static MessageMentions None { get; } = new([], []);
 }
 
-/// <summary>Which messages each step looks at. Pure.</summary>
-public static class MessageGates
-{
-    /// <summary>Every kind of message in a thread, from a member, a bot or a webhook.</summary>
-    [System.Diagnostics.Contracts.Pure]
-    public static bool ThreadLock(MessageContext message, ModuleStates modules) =>
-        modules.Moderation && message.InThread;
-
-    [System.Diagnostics.Contracts.Pure]
-    public static bool SpamFilter(MessageContext message, ModuleStates modules) =>
-        modules.AntiSpam && FromAPerson(message);
-
-    /// <summary>
-    ///     Regular messages and replies from members who aren't bots, and from webhooks, PluralKit's proxies among them.
-    /// </summary>
-    [System.Diagnostics.Contracts.Pure]
-    public static bool MessageLog(MessageContext message, ModuleStates modules) =>
-        modules.MessageLog && message.Kind is MessageKind.Regular
-                           && message.Poster is Poster.Webhook or Poster.Member { Snapshot.User.IsBot: false };
-
-    [System.Diagnostics.Contracts.Pure]
-    public static bool CustomCommands(MessageContext message, ModuleStates modules) =>
-        modules.Commands && FromAPerson(message);
-
-    [System.Diagnostics.Contracts.Pure]
-    public static bool Xp(MessageContext message, ModuleStates modules) =>
-        modules.Leveling && FromAPerson(message);
-
-    /// <summary>A regular message or reply from a member who isn't a bot.</summary>
-    private static bool FromAPerson(MessageContext message) =>
-        message.Kind is MessageKind.Regular && message.Poster is Poster.Member { Snapshot.User.IsBot: false };
-}
-
-/// <summary>What becomes of a message, from the lock's and the spam filter's decisions.</summary>
-public closed record MessageFate
-{
-    /// <summary>The <c>grimoire.message.fate</c> tag.</summary>
-    public abstract string Tag { get; }
-
-    /// <summary>The lock first. A decision that failed or wasn't made keeps the message. Pure.</summary>
-    [System.Diagnostics.Contracts.Pure]
-    public static MessageFate Of(Fin<ThreadLockVerdict> threadLock, Fin<SpamCheck> spam) =>
-        threadLock is Fin<ThreadLockVerdict>.Succ(ThreadLockVerdict.Remove)
-            ? new ThreadLocked()
-            : spam is Fin<SpamCheck>.Succ(SpamCheck.Scored(SpamVerdict.Spam))
-                ? new Spam()
-                : new Kept();
-
-    public sealed record Kept : MessageFate
-    {
-        public override string Tag => "kept";
-    }
-
-    public sealed record ThreadLocked : MessageFate
-    {
-        public override string Tag => "thread_locked";
-    }
-
-    public sealed record Spam : MessageFate
-    {
-        public override string Tag => "spam";
-    }
-}
-
 public static class HandleMessage<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
     Has<Eff<RT>, IAlertIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IGuildLogIO>,
     Has<Eff<RT>, IGuildIssueIO>, Has<Eff<RT>, IBotDeletionIO>, Has<Eff<RT>, ISpamTrackerIO>,
     Has<Eff<RT>, IThreadLockIO>, Has<Eff<RT>, IXpCooldownIO>, Has<Eff<RT>, ICommandCatalogIO>
 {
-    public const string Handler = "MessageCreated";
-    public const string ThreadLockStep = "thread_lock";
-    public const string SpamFilterStep = "spam_filter";
-    public const string MessageLogStep = "message_log";
-    public const string CustomCommandsStep = "custom_commands";
-    public const string XpStep = "xp";
-
     /// <summary>
     ///     The steps in order: the lock and the spam filter decide, the log saves the message, then the lock or the
     ///     spam filter removes it, or the custom command and XP run. Each step is attempted on its own; the failed ones
@@ -285,6 +214,21 @@ public static class HandleMessage<RT>
             MessageFate.Kept => Kept(message, modules, isBuiltIn)
         };
 
+    private static Eff<RT, Seq<StepFailure>> Step(string name, Eff<RT, Unit> step) =>
+        Boundary<RT>.Attempt(step).Map(result => Failed(name, result));
+
+    private static Seq<StepFailure> Failed<A>(string step, Fin<A> result) =>
+        result.Match(
+            _ => Seq<StepFailure>(),
+            error => Seq(new StepFailure(step, error)));
+
+    public const string Handler = "MessageCreated";
+    public const string ThreadLockStep = "thread_lock";
+    public const string SpamFilterStep = "spam_filter";
+    public const string MessageLogStep = "message_log";
+    public const string CustomCommandsStep = "custom_commands";
+    public const string XpStep = "xp";
+
     /// <summary>The custom command, then XP.</summary>
     private static Eff<RT, Seq<StepFailure>> Kept(MessageContext message, ModuleStates modules,
         Func<string, bool> isBuiltIn) =>
@@ -304,12 +248,68 @@ public static class HandleMessage<RT>
         MessageGates.Xp(message, modules) && message.Poster is Poster.Member member
             ? EarnXp<RT>.Run(message, member.Snapshot)
             : Effect.Done<RT>();
+}
 
-    private static Eff<RT, Seq<StepFailure>> Step(string name, Eff<RT, Unit> step) =>
-        Boundary<RT>.Attempt(step).Map(result => Failed(name, result));
+/// <summary>Which messages each step looks at. Pure.</summary>
+public static class MessageGates
+{
+    /// <summary>Every kind of message in a thread, from a member, a bot or a webhook.</summary>
+    [System.Diagnostics.Contracts.Pure]
+    public static bool ThreadLock(MessageContext message, ModuleStates modules) =>
+        modules.Moderation && message.InThread;
 
-    private static Seq<StepFailure> Failed<A>(string step, Fin<A> result) =>
-        result.Match(
-            _ => Seq<StepFailure>(),
-            error => Seq(new StepFailure(step, error)));
+    [System.Diagnostics.Contracts.Pure]
+    public static bool SpamFilter(MessageContext message, ModuleStates modules) =>
+        modules.AntiSpam && FromAPerson(message);
+
+    /// <summary>A regular message or reply from a member who isn't a bot.</summary>
+    private static bool FromAPerson(MessageContext message) =>
+        message.Kind is MessageKind.Regular && message.Poster is Poster.Member { Snapshot.User.IsBot: false };
+
+    /// <summary>
+    ///     Regular messages and replies from members who aren't bots, and from webhooks, PluralKit's proxies among them.
+    /// </summary>
+    [System.Diagnostics.Contracts.Pure]
+    public static bool MessageLog(MessageContext message, ModuleStates modules) =>
+        modules.MessageLog && message.Kind is MessageKind.Regular
+                           && message.Poster is Poster.Webhook or Poster.Member { Snapshot.User.IsBot: false };
+
+    [System.Diagnostics.Contracts.Pure]
+    public static bool CustomCommands(MessageContext message, ModuleStates modules) =>
+        modules.Commands && FromAPerson(message);
+
+    [System.Diagnostics.Contracts.Pure]
+    public static bool Xp(MessageContext message, ModuleStates modules) =>
+        modules.Leveling && FromAPerson(message);
+}
+
+/// <summary>What becomes of a message, from the lock's and the spam filter's decisions.</summary>
+public closed record MessageFate
+{
+    /// <summary>The <c>grimoire.message.fate</c> tag.</summary>
+    public abstract string Tag { get; }
+
+    /// <summary>The lock first. A decision that failed or wasn't made keeps the message. Pure.</summary>
+    [System.Diagnostics.Contracts.Pure]
+    public static MessageFate Of(Fin<ThreadLockVerdict> threadLock, Fin<SpamCheck> spam) =>
+        threadLock is Fin<ThreadLockVerdict>.Succ(ThreadLockVerdict.Remove)
+            ? new ThreadLocked()
+            : spam is Fin<SpamCheck>.Succ(SpamCheck.Scored(SpamVerdict.Spam))
+                ? new Spam()
+                : new Kept();
+
+    public sealed record Kept : MessageFate
+    {
+        public override string Tag => "kept";
+    }
+
+    public sealed record ThreadLocked : MessageFate
+    {
+        public override string Tag => "thread_locked";
+    }
+
+    public sealed record Spam : MessageFate
+    {
+        public override string Tag => "spam";
+    }
 }

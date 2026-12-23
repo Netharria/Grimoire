@@ -13,40 +13,6 @@ using LanguageExt;
 
 namespace Grimoire.Functional.Telemetry;
 
-public enum OperationKind
-{
-    Command,
-    Interaction,
-    Event,
-    WorkerTick,
-    WorkerItem,
-    GuildLogPost,
-    AlertPost,
-    GuildIssue,
-    Database,
-    Discord,
-    PluralKit,
-    Settings
-}
-
-/// <summary>Tag names and values. Values are ids, numbers, enums or fixed labels: never free text.</summary>
-public sealed record Tags(Seq<(string Name, object Value)> Items)
-{
-    public static readonly Tags Empty = new(Seq<(string, object)>());
-
-    /// <summary>The tags whose value isn't null, in order.</summary>
-    public static Tags Of(params (string Name, object? Value)[] tags) =>
-        new(toSeq(tags.Where(tag => tag.Value is not null).Select(tag => (tag.Name, tag.Value!))));
-
-    public Tags Add(Tags more) => new(Items + more.Items);
-
-    public Tags Add(string name, object? value) => value is null ? this : new Tags(Items.Add((name, value)));
-
-    /// <summary>The value of a tag, for tests and the sampler.</summary>
-    public Option<object> Find(string name) =>
-        Items.Find(tag => tag.Name == name).Map(tag => tag.Value);
-}
-
 /// <summary>
 ///     What one span is about, as data. Built by the factories, which fix its name, kind and first tags. Never holds
 ///     content, a person's name, SQL text or a user id.
@@ -76,10 +42,8 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
         _ => Name
     };
 
-    /// <summary>A boundary's span: it starts a trace, and the sampler keeps it without a parent.</summary>
-    public bool IsRoot => Kind is OperationKind.Command or OperationKind.Interaction or OperationKind.Event
-        or OperationKind.WorkerTick or OperationKind.GuildLogPost or OperationKind.AlertPost
-        or OperationKind.GuildIssue;
+    /// <summary>The tags the span starts with: the operation's own, plus <c>grimoire.root</c> on a boundary's.</summary>
+    public Tags StartTags => IsRoot ? Tags.Add(TelemetryNames.Root, true) : Tags;
 
     public ActivityKind ActivityKind => Kind switch
     {
@@ -100,8 +64,10 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
         _ => None
     };
 
-    /// <summary>The tags the span starts with: the operation's own, plus <c>grimoire.root</c> on a boundary's.</summary>
-    public Tags StartTags => IsRoot ? Tags.Add(TelemetryNames.Root, true) : Tags;
+    /// <summary>A boundary's span: it starts a trace, and the sampler keeps it without a parent.</summary>
+    public bool IsRoot => Kind is OperationKind.Command or OperationKind.Interaction or OperationKind.Event
+        or OperationKind.WorkerTick or OperationKind.GuildLogPost or OperationKind.AlertPost
+        or OperationKind.GuildIssue;
 
     public static Operation Command(Invocation invocation, TimeSpan queueDelay) =>
         new(OperationKind.Command, invocation.Command, Tags.Of(
@@ -110,6 +76,9 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
                 (TelemetryNames.GuildId, GuildOf(invocation.Guild)),
                 (TelemetryNames.QueueDelayMs, (long)Math.Max(0, queueDelay.TotalMilliseconds)))
             .Add(CommandOptions.Tags(invocation.Options)));
+
+    /// <summary>Ids as text.</summary>
+    private static string? GuildOf(Option<GuildId> guild) => guild.Map(id => id.Value.ToString()).OrNull();
 
     /// <summary>"interaction save": a button, menu or modal answered by its route, whose name is bounded.</summary>
     public static Operation Interaction(string route, Option<GuildId> guild, TimeSpan queueDelay) =>
@@ -167,151 +136,40 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
         new(OperationKind.Settings, $"{document}.{action}", Tags.Of(
             (TelemetryNames.GuildId, guild.Value.ToString()),
             (TelemetryNames.SettingsDocument, document.ToString())));
-
-    /// <summary>Ids as text.</summary>
-    private static string? GuildOf(Option<GuildId> guild) => guild.Map(id => id.Value.ToString()).OrNull();
 }
 
-/// <summary>What a settings span does to its document.</summary>
-public enum SettingsAction
+public enum OperationKind
 {
-    Read,
-    Write,
-    History
+    Command,
+    Interaction,
+    Event,
+    WorkerTick,
+    WorkerItem,
+    GuildLogPost,
+    AlertPost,
+    GuildIssue,
+    Database,
+    Discord,
+    PluralKit,
+    Settings
 }
 
-/// <summary>
-///     The counters <see cref="Capabilities.ITelemetryIO.Count" /> adds to. <c>grimoire.worker.items</c> and
-///     <c>grimoire.guildlog.posts</c> aren't here: the item's and the post's span counts them when it ends.
-/// </summary>
-public enum Counter
+/// <summary>Tag names and values. Values are ids, numbers, enums or fixed labels: never free text.</summary>
+public sealed record Tags(Seq<(string Name, object Value)> Items)
 {
-    /// <summary><c>grimoire.call.retries</c>: a failed attempt that's about to be retried.</summary>
-    Retries,
+    public static readonly Tags Empty = new(Seq<(string, object)>());
 
-    /// <summary><c>grimoire.guildlog.skipped</c>: the gate said no one would see the log.</summary>
-    GuildLogSkipped,
+    /// <summary>The tags whose value isn't null, in order.</summary>
+    public static Tags Of(params (string Name, object? Value)[] tags) =>
+        new(toSeq(tags.Where(tag => tag.Value is not null).Select(tag => (tag.Name, tag.Value!))));
 
-    /// <summary><c>grimoire.guild_issues</c>: a guild issue reported for a refusal.</summary>
-    GuildIssues,
+    public Tags Add(Tags more) => new(Items + more.Items);
 
-    /// <summary><c>grimoire.settings.stale</c>: a settings read answered from fail-safe.</summary>
-    SettingsStale,
+    public Tags Add(string name, object? value) => value is null ? this : new Tags(Items.Add((name, value)));
 
-    /// <summary><c>grimoire.moderation.actions</c>: a moderation action taken, with its DM's outcome.</summary>
-    ModerationActions,
-
-    /// <summary>
-    ///     <c>grimoire.moderation.bans.recorded</c>: a ban sin recorded, by where its attribution came from.
-    /// </summary>
-    BansRecorded,
-
-    /// <summary><c>grimoire.moderation.mute.transitions</c>: a mute changing state, and what moved it.</summary>
-    MuteTransitions,
-
-    /// <summary>
-    ///     <c>grimoire.moderation.mute.restored</c>: a role given back to a member who left during a mute.
-    /// </summary>
-    MutesRestored,
-
-    /// <summary><c>grimoire.moderation.lock.transitions</c>: a channel or thread lock changing state.</summary>
-    LockTransitions,
-
-    /// <summary>
-    ///     <c>grimoire.moderation.thread_lock.enforced</c>: a message or reaction removed from a locked thread.
-    /// </summary>
-    ThreadLockEnforced,
-
-    /// <summary><c>grimoire.moderation.spam.caught</c>: spam caught, by what was done about it.</summary>
-    SpamCaught,
-
-    /// <summary>
-    ///     <c>grimoire.diagnostics.findings</c>: a problem <c>/Diagnostics Check</c> found, by its module and kind.
-    /// </summary>
-    DiagnosticsFindings,
-
-    /// <summary>
-    ///     <c>grimoire.moderation.diagnostics.fix.writes</c>: an overwrite <c>/Diagnostics Fix</c> wrote or meant to,
-    ///     by its kind and outcome.
-    /// </summary>
-    DiagnosticsFixWrites,
-
-    /// <summary>
-    ///     <c>grimoire.settings.cleanup</c>: a setting removed because the channel, thread or role it named was
-    ///     deleted, by the setting and what was deleted.
-    /// </summary>
-    SettingsCleanup,
-
-    /// <summary><c>grimoire.guild_issues.recorded</c>: a guild issue kept for its guild, or a record that failed.</summary>
-    GuildIssuesRecorded,
-
-    /// <summary>
-    ///     <c>grimoire.guild_issues.rechecked</c>: a recorded guild issue <c>/Diagnostics Check</c> or <c>Fix</c> checked
-    ///     again, by whether it still holds and how it was checked.
-    /// </summary>
-    GuildIssuesRechecked,
-
-    /// <summary>
-    ///     <c>grimoire.settings.scan.existence</c>: a channel or role the settings scan looked up, by Discord's answer
-    ///     and the kind of target.
-    /// </summary>
-    SettingsScanExistence,
-
-    /// <summary><c>grimoire.event.step.failures</c>: a step of an event handler that failed, by its case.</summary>
-    StepFailures,
-
-    /// <summary>
-    ///     <c>grimoire.message_log.attribution.failures</c>: a delete's audit-log read that failed, by its case.
-    /// </summary>
-    AttributionFailures,
-
-    /// <summary><c>grimoire.user_log.cache</c>: a member update's lookup in the last-known cache, by hit or miss.</summary>
-    UserProfileCache,
-
-    /// <summary><c>grimoire.retention.rows</c>: rows the retention worker deleted, by table.</summary>
-    RetentionRows,
-
-    /// <summary><c>grimoire.xp.gains</c>: a message the XP step looked at, by what came of it.</summary>
-    XpGains,
-
-    /// <summary><c>grimoire.xp.rewards.results</c>: a due reward, by what came of giving it.</summary>
-    XpRewardResults,
-
-    /// <summary><c>grimoire.xp.compacted</c>: ledger rows and members the compaction folded, by kind.</summary>
-    XpCompacted,
-
-    /// <summary><c>grimoire.xp.leaderboard.names</c>: a leaderboard line, by which stored names it showed.</summary>
-    LeaderboardNames,
-
-    /// <summary><c>grimoire.xp.adjusted</c>: an award or a reclaim, by kind and whether a level was reached.</summary>
-    XpAdjusted,
-
-    /// <summary><c>grimoire.user_log.username_backfill</c>: a user the backfill asked Discord for, by what came of it.</summary>
-    UsernameBackfill,
-
-    /// <summary><c>grimoire.custom_command.used</c>: a custom command named in a use, by trigger and what came of it.</summary>
-    CustomCommandUses,
-
-    /// <summary><c>grimoire.custom_command.saved</c>: a saved version, by how it was saved.</summary>
-    CustomCommandSaves,
-
-    /// <summary><c>grimoire.custom_command.usage.compacted</c>: usage rows and keys the compaction folded, by kind.</summary>
-    CustomCommandUsageCompacted,
-
-    /// <summary><c>grimoire.settings.rule_changes</c>: an editor's menu choice that changed a setting, by editor and action.</summary>
-    SettingsRuleChanges,
-
-    /// <summary><c>grimoire.alerts.posts</c>: an urgent alert the poster finished, by what came of it.</summary>
-    AlertPosts,
-
-    /// <summary><c>grimoire.guild_issues.posts</c>: a guild issue report, by what came of its mod log post.</summary>
-    GuildIssuePosts,
-
-    /// <summary><c>grimoire.gateway.gaps</c>: a gap in the gateway's frames that ended, by how it reconnected.</summary>
-    GatewayGaps,
-
-    /// <summary><c>grimoire.message_log.quick_removals</c>: a reaction removed within the window, posted or not.</summary>
-    QuickRemovals
+    /// <summary>The value of a tag, for tests and the sampler.</summary>
+    public Option<object> Find(string name) =>
+        Items.Find(tag => tag.Name == name).Map(tag => tag.Value);
 }
 
 /// <summary>
@@ -540,4 +398,146 @@ public static class TelemetryNames
 
     /// <summary>Duration buckets in seconds, 5 ms to 30 s.</summary>
     public static readonly double[] DurationBuckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30];
+}
+
+/// <summary>What a settings span does to its document.</summary>
+public enum SettingsAction
+{
+    Read,
+    Write,
+    History
+}
+
+/// <summary>
+///     The counters <see cref="Capabilities.ITelemetryIO.Count" /> adds to. <c>grimoire.worker.items</c> and
+///     <c>grimoire.guildlog.posts</c> aren't here: the item's and the post's span counts them when it ends.
+/// </summary>
+public enum Counter
+{
+    /// <summary><c>grimoire.call.retries</c>: a failed attempt that's about to be retried.</summary>
+    Retries,
+
+    /// <summary><c>grimoire.guildlog.skipped</c>: the gate said no one would see the log.</summary>
+    GuildLogSkipped,
+
+    /// <summary><c>grimoire.guild_issues</c>: a guild issue reported for a refusal.</summary>
+    GuildIssues,
+
+    /// <summary><c>grimoire.settings.stale</c>: a settings read answered from fail-safe.</summary>
+    SettingsStale,
+
+    /// <summary><c>grimoire.moderation.actions</c>: a moderation action taken, with its DM's outcome.</summary>
+    ModerationActions,
+
+    /// <summary>
+    ///     <c>grimoire.moderation.bans.recorded</c>: a ban sin recorded, by where its attribution came from.
+    /// </summary>
+    BansRecorded,
+
+    /// <summary><c>grimoire.moderation.mute.transitions</c>: a mute changing state, and what moved it.</summary>
+    MuteTransitions,
+
+    /// <summary>
+    ///     <c>grimoire.moderation.mute.restored</c>: a role given back to a member who left during a mute.
+    /// </summary>
+    MutesRestored,
+
+    /// <summary><c>grimoire.moderation.lock.transitions</c>: a channel or thread lock changing state.</summary>
+    LockTransitions,
+
+    /// <summary>
+    ///     <c>grimoire.moderation.thread_lock.enforced</c>: a message or reaction removed from a locked thread.
+    /// </summary>
+    ThreadLockEnforced,
+
+    /// <summary><c>grimoire.moderation.spam.caught</c>: spam caught, by what was done about it.</summary>
+    SpamCaught,
+
+    /// <summary>
+    ///     <c>grimoire.diagnostics.findings</c>: a problem <c>/Diagnostics Check</c> found, by its module and kind.
+    /// </summary>
+    DiagnosticsFindings,
+
+    /// <summary>
+    ///     <c>grimoire.moderation.diagnostics.fix.writes</c>: an overwrite <c>/Diagnostics Fix</c> wrote or meant to,
+    ///     by its kind and outcome.
+    /// </summary>
+    DiagnosticsFixWrites,
+
+    /// <summary>
+    ///     <c>grimoire.settings.cleanup</c>: a setting removed because the channel, thread or role it named was
+    ///     deleted, by the setting and what was deleted.
+    /// </summary>
+    SettingsCleanup,
+
+    /// <summary><c>grimoire.guild_issues.recorded</c>: a guild issue kept for its guild, or a record that failed.</summary>
+    GuildIssuesRecorded,
+
+    /// <summary>
+    ///     <c>grimoire.guild_issues.rechecked</c>: a recorded guild issue <c>/Diagnostics Check</c> or <c>Fix</c> checked
+    ///     again, by whether it still holds and how it was checked.
+    /// </summary>
+    GuildIssuesRechecked,
+
+    /// <summary>
+    ///     <c>grimoire.settings.scan.existence</c>: a channel or role the settings scan looked up, by Discord's answer
+    ///     and the kind of target.
+    /// </summary>
+    SettingsScanExistence,
+
+    /// <summary><c>grimoire.event.step.failures</c>: a step of an event handler that failed, by its case.</summary>
+    StepFailures,
+
+    /// <summary>
+    ///     <c>grimoire.message_log.attribution.failures</c>: a delete's audit-log read that failed, by its case.
+    /// </summary>
+    AttributionFailures,
+
+    /// <summary><c>grimoire.user_log.cache</c>: a member update's lookup in the last-known cache, by hit or miss.</summary>
+    UserProfileCache,
+
+    /// <summary><c>grimoire.retention.rows</c>: rows the retention worker deleted, by table.</summary>
+    RetentionRows,
+
+    /// <summary><c>grimoire.xp.gains</c>: a message the XP step looked at, by what came of it.</summary>
+    XpGains,
+
+    /// <summary><c>grimoire.xp.rewards.results</c>: a due reward, by what came of giving it.</summary>
+    XpRewardResults,
+
+    /// <summary><c>grimoire.xp.compacted</c>: ledger rows and members the compaction folded, by kind.</summary>
+    XpCompacted,
+
+    /// <summary><c>grimoire.xp.leaderboard.names</c>: a leaderboard line, by which stored names it showed.</summary>
+    LeaderboardNames,
+
+    /// <summary><c>grimoire.xp.adjusted</c>: an award or a reclaim, by kind and whether a level was reached.</summary>
+    XpAdjusted,
+
+    /// <summary><c>grimoire.user_log.username_backfill</c>: a user the backfill asked Discord for, by what came of it.</summary>
+    UsernameBackfill,
+
+    /// <summary><c>grimoire.custom_command.used</c>: a custom command named in a use, by trigger and what came of it.</summary>
+    CustomCommandUses,
+
+    /// <summary><c>grimoire.custom_command.saved</c>: a saved version, by how it was saved.</summary>
+    CustomCommandSaves,
+
+    /// <summary><c>grimoire.custom_command.usage.compacted</c>: usage rows and keys the compaction folded, by kind.</summary>
+    CustomCommandUsageCompacted,
+
+    /// <summary><c>grimoire.settings.rule_changes</c>: an editor's menu choice that changed a setting, by editor and action.</summary>
+    SettingsRuleChanges,
+
+    /// <summary><c>grimoire.alerts.posts</c>: an urgent alert the poster finished, by what came of it.</summary>
+    AlertPosts,
+
+    /// <summary><c>grimoire.guild_issues.posts</c>: a guild issue report, by what came of its mod log post.</summary>
+    GuildIssuePosts,
+
+    /// <summary><c>grimoire.gateway.gaps</c>: a gap in the gateway's frames that ended, by how it reconnected.</summary>
+    GatewayGaps,
+
+    /// <summary><c>grimoire.message_log.quick_removals</c>: a reaction removed within the window, posted or not.</summary>
+    QuickRemovals
 }

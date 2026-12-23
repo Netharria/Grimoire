@@ -32,12 +32,6 @@ public static class LevelInfo<RT>
         select LevelInfo.Of(target, leveling, xp, rewards, exclusions).Map(LevelInfo.Fields).IfNone([]));
 }
 
-/// <summary>
-///     The member's level, the rewards earned at it, and whether they can gain XP: None when the exclusions couldn't
-///     be read, and shown as "Unknown".
-/// </summary>
-public sealed record LevelSection(int Level, Option<bool> CanGainXp, Seq<RoleId> EarnedRewards);
-
 public static class LevelInfo
 {
     /// <summary>The section, or None when the rewards couldn't be read.</summary>
@@ -65,3 +59,9 @@ public static class LevelInfo
         new("Earned Rewards", InfoField.List(section.EarnedRewards.Map(role => $"<@&{role.Value}>"), "None"))
     ];
 }
+
+/// <summary>
+///     The member's level, the rewards earned at it, and whether they can gain XP: None when the exclusions couldn't
+///     be read, and shown as "Unknown".
+/// </summary>
+public sealed record LevelSection(int Level, Option<bool> CanGainXp, Seq<RoleId> EarnedRewards);

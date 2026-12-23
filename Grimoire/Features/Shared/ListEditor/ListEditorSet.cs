@@ -13,21 +13,6 @@ using LanguageExt;
 
 namespace Grimoire.Features.Shared.ListEditor;
 
-/// <summary>A member or a role on a list.</summary>
-public closed record ListTarget
-{
-    /// <summary>The target as a mention: "&lt;@1&gt;" or "&lt;@&amp;2&gt;".</summary>
-    public string Mention => this switch
-    {
-        Member member => MentionText.Of(member.Id),
-        Role role => MentionText.Of(role.Id)
-    };
-
-    public sealed record Member(UserId Id) : ListTarget;
-
-    public sealed record Role(RoleId Id) : ListTarget;
-}
-
 /// <summary>
 ///     One list shown by the list editor: its custom id prefix, telemetry name, wording, module and permission, and
 ///     how to read and change it in its document.
@@ -61,6 +46,21 @@ public sealed record ListEditorSet<TDoc>(
     /// <summary>The launcher's button: opens the editor on its first page.</summary>
     [Pure]
     public InteractionId Open => SettingsEditorIds.Of(Feature, SettingsEditorIds.Open, 0);
+}
+
+/// <summary>A member or a role on a list.</summary>
+public closed record ListTarget
+{
+    /// <summary>The target as a mention: "&lt;@1&gt;" or "&lt;@&amp;2&gt;".</summary>
+    public string Mention => this switch
+    {
+        Member member => MentionText.Of(member.Id),
+        Role role => MentionText.Of(role.Id)
+    };
+
+    public sealed record Member(UserId Id) : ListTarget;
+
+    public sealed record Role(RoleId Id) : ListTarget;
 }
 
 public static class ListEditorIds

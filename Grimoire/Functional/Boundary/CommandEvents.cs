@@ -70,7 +70,7 @@ public static partial class CommandEvents
         var errorHexString = RandomNumberGenerator.GetHexString(10);
         var commandOptions = args.Context.Arguments;
         var log = new StringBuilder();
-        BuildCommandLogAsync(log.Append(' '), commandOptions);
+        AppendArguments(log.Append(' '), commandOptions);
         LogCommandError(sender.Logger,
             args.Exception,
             errorHexString,
@@ -120,7 +120,7 @@ public static partial class CommandEvents
         var options = new StringBuilder();
         // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
         if (context.Arguments.Count > 0)
-            BuildCommandLogAsync(options.Append(' '), context.Arguments);
+            AppendArguments(options.Append(' '), context.Arguments);
 
         var durationMs = GetElapsedMilliseconds(context);
         var guildId = context.Guild?.Id;
@@ -178,7 +178,7 @@ public static partial class CommandEvents
     [LoggerMessage(LogLevel.Warning, "Slow command {Command} took {DurationMs}ms (Guild {GuildId})")]
     static partial void LogSlowCommand(ILogger logger, string command, long durationMs, ulong? guildId);
 
-    private static void BuildCommandLogAsync(StringBuilder builder,
+    private static void AppendArguments(StringBuilder builder,
         IReadOnlyDictionary<CommandParameter, object?> commandParameters)
     {
         foreach (var commandParameter in commandParameters)

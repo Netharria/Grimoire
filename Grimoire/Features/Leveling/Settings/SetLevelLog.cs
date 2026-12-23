@@ -32,6 +32,12 @@ internal partial class LevelSettingsCommands
         DiscordChannel? channel = null)
         => SetLogAsync(ctx, option, channel, LevelLogs.LevelUp);
 
+    private Task SetLogAsync(CommandContext ctx, ChannelPick option, DiscordChannel? channel, LogChannelKind log)
+        => runner.Run(ctx,
+            (invocation, call) => LogChannelRequest.Validate(invocation,
+                new LogChannelInput(call, option, Optional(channel).Map(ChannelSnapshot.From)), log),
+            LogChannelSetting<CommandRuntime>.Set<LevelingConfig>);
+
     [UsedImplicitly]
     [Command("RewardLogSet")]
     [Description("Set the channel where earned level rewards are posted.")]
@@ -45,12 +51,6 @@ internal partial class LevelSettingsCommands
         [Parameter("channel")] [Description("The channel to change the log to.")]
         DiscordChannel? channel = null)
         => SetLogAsync(ctx, option, channel, LevelLogs.Rewards);
-
-    private Task SetLogAsync(CommandContext ctx, ChannelPick option, DiscordChannel? channel, LogChannelKind log)
-        => runner.Run(ctx,
-            (invocation, call) => LogChannelRequest.Validate(invocation,
-                new LogChannelInput(call, option, Optional(channel).Map(ChannelSnapshot.From)), log),
-            LogChannelSetting<CommandRuntime>.Set<LevelingConfig>);
 }
 
 /// <summary>

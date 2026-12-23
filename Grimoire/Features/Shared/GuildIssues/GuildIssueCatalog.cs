@@ -18,9 +18,17 @@ namespace Grimoire.Features.Shared.GuildIssues;
 /// </summary>
 public static class GuildIssueCatalog
 {
-    private const string ManageRolesFix =
-        "Give my role **Manage Roles** in that channel (in the channel's settings it's called Manage Permissions). "
-        + "`/Diagnostics Check` lists what else locks need there.";
+    /// <summary>
+    ///     The reward roles Discord refused, one line each with its reason (<see cref="RewardRefusals" />), and one fix
+    ///     line for each distinct fix.
+    /// </summary>
+    public static GuildIssue RewardRolesNotGrantable(GuildId guildId,
+        Seq<(RoleId Role, RewardRefusal Reason)> refused) =>
+        new(guildId, "leveling.reward-roles-forbidden",
+            "I could not give these level reward roles:\n"
+            + string.Join('\n', refused.Map(entry => $"- {RefusalLine(entry.Role, entry.Reason)}")),
+            string.Join(' ', refused.Map(entry => RefusalFix(entry.Role, entry.Reason)).Distinct()),
+            new IssueCheck.RewardsGiveable(), IssueFix.ByHand);
 
     private static readonly IReadOnlyDictionary<string, string> _permissionForCommand =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -87,16 +95,13 @@ public static class GuildIssueCatalog
     }
 
     /// <summary>
-    ///     The reward roles Discord refused, one line each with its reason (<see cref="RewardRefusals" />), and one fix
-    ///     line for each distinct fix.
+    ///     A deleted channel, thread or role took settings with it that must be set again. The code names what was
+    ///     deleted, so each deletion is shown. Resolved once each of them is set again.
     /// </summary>
-    public static GuildIssue RewardRolesNotGrantable(GuildId guildId,
-        Seq<(RoleId Role, RewardRefusal Reason)> refused) =>
-        new(guildId, "leveling.reward-roles-forbidden",
-            "I could not give these level reward roles:\n"
-            + string.Join('\n', refused.Map(entry => $"- {RefusalLine(entry.Role, entry.Reason)}")),
-            string.Join(' ', refused.Map(entry => RefusalFix(entry.Role, entry.Reason)).Distinct()),
-            new IssueCheck.RewardsGiveable(), IssueFix.ByHand);
+    public static GuildIssue SettingsRemoved(GuildId guildId, ulong deletedId, string summary, string fix,
+        Seq<RemovedSetting> removed)
+        => new(guildId, $"settings.removed:{deletedId}", summary, fix, new IssueCheck.SetAgain(removed),
+            IssueFix.ByHand);
 
     private static string RefusalLine(RoleId role, RewardRefusal reason) => reason switch
     {
@@ -117,15 +122,6 @@ public static class GuildIssueCatalog
             $"Drag my role above {MentionText.Of(role)} in Server Settings > Roles.",
         _ => "Run `/Diagnostics Check` to see whether it's still a problem."
     };
-
-    /// <summary>
-    ///     A deleted channel, thread or role took settings with it that must be set again. The code names what was
-    ///     deleted, so each deletion is shown. Resolved once each of them is set again.
-    /// </summary>
-    public static GuildIssue SettingsRemoved(GuildId guildId, ulong deletedId, string summary, string fix,
-        Seq<RemovedSetting> removed)
-        => new(guildId, $"settings.removed:{deletedId}", summary, fix, new IssueCheck.SetAgain(removed),
-            IssueFix.ByHand);
 
     /// <summary>The weekly settings scan removed settings that must be set again. One per guild; a later one replaces it.</summary>
     public static GuildIssue SettingsRemovedByScan(GuildId guildId, string summary, string fix,
@@ -155,6 +151,9 @@ public static class GuildIssueCatalog
             $"Choose another channel with `{LogNames.CommandFor(logType)}`, or turn that log off.",
             new IssueCheck.LogPostable(logType), IssueFix.ByHand);
 
+    private static string Capitalised(string text) =>
+        text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+
     /// <summary>
     ///     Discord refused a log post. Lists everything the log needs; <c>/Diagnostics Check</c> names the bit missing.
     /// </summary>
@@ -165,31 +164,31 @@ public static class GuildIssueCatalog
             + $"check its permission overwrites; or choose another channel with `{LogNames.CommandFor(logType)}`.",
             new IssueCheck.LogPostable(logType), IssueFix.DiagnosticsFix);
 
+    /// <summary>"**View Channel**, **Send Messages** and **Embed Links**".</summary>
+    [Pure]
+    public static string Bold(Seq<DiscordPermission> permissions) =>
+        permissions.Map(permission => $"**{PermissionNames.Of(permission)}**") switch
+        {
+            [] => string.Empty,
+            [var one] => one,
+            var names => $"{string.Join(", ", names.Take(names.Count - 1))} and {names[names.Count - 1]}"
+        };
+
     public static GuildIssue CannotUnlockChannel(GuildId guildId, ChannelId channelId)
         => new(guildId, $"lock.cannot-unlock:{channelId}",
             $"I could not restore the permissions of <#{channelId}> when its lock ended. I will try again for about "
             + "15 minutes, then leave it for you: run `/Unlock` on it.",
             ManageRolesFix, new IssueCheck.CanLock(channelId), IssueFix.DiagnosticsFix);
 
+    private const string ManageRolesFix =
+        "Give my role **Manage Roles** in that channel (in the channel's settings it's called Manage Permissions). "
+        + "`/Diagnostics Check` lists what else locks need there.";
+
     /// <summary>A queued lock the processor couldn't apply.</summary>
     public static GuildIssue CannotLockChannel(GuildId guildId, ChannelId channelId)
         => new(guildId, $"lock.cannot-lock:{channelId}",
             $"I could not lock <#{channelId}>. The lock is recorded, and I will keep trying until it ends.",
             ManageRolesFix, new IssueCheck.CanLock(channelId), IssueFix.DiagnosticsFix);
-
-    /// <summary>The bot lost Manage Messages in a locked thread, so posts there stay.</summary>
-    public static GuildIssue CannotEnforceThreadLock(GuildId guildId, ChannelId threadId)
-        => new(guildId, $"lock.cannot-enforce:{threadId}",
-            $"<#{threadId}> is locked, but I could not remove a post in it.",
-            "Give my role **Manage Messages** in that thread's channel.",
-            new IssueCheck.CanLock(threadId), IssueFix.DiagnosticsFix);
-
-    public static GuildIssue CannotUnmuteMember(GuildId guildId, UserId userId)
-        => new(guildId, $"mute.cannot-unmute:{userId}",
-            $"I could not remove the mute role from <@{userId}> when their mute ended. I will try again for about "
-            + "15 minutes, then leave it for you to remove by hand.",
-            "Give my role **Manage Roles** and move it above the mute role in Server Settings > Roles.",
-            new IssueCheck.None(), IssueFix.ByHand);
 
     /// <summary>
     ///     Mutes and channel locks that ended while the bot was out of the server, so their role or overwrite may still be
@@ -213,7 +212,12 @@ public static class GuildIssueCatalog
             new IssueCheck.None(), IssueFix.ByHand);
     }
 
-    private static string Count(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+    /// <summary>The bot lost Manage Messages in a locked thread, so posts there stay.</summary>
+    public static GuildIssue CannotEnforceThreadLock(GuildId guildId, ChannelId threadId)
+        => new(guildId, $"lock.cannot-enforce:{threadId}",
+            $"<#{threadId}> is locked, but I could not remove a post in it.",
+            "Give my role **Manage Messages** in that thread's channel.",
+            new IssueCheck.CanLock(threadId), IssueFix.DiagnosticsFix);
 
     /// <summary>"a", "a and b", "a, b and c"; past ten, "and N more".</summary>
     private static string Listed(Seq<string> items)
@@ -225,6 +229,15 @@ public static class GuildIssueCatalog
             ? parts[0]
             : $"{string.Join(", ", parts.Take(parts.Count - 1))} and {parts[parts.Count - 1]}";
     }
+
+    public static GuildIssue CannotUnmuteMember(GuildId guildId, UserId userId)
+        => new(guildId, $"mute.cannot-unmute:{userId}",
+            $"I could not remove the mute role from <@{userId}> when their mute ended. I will try again for about "
+            + "15 minutes, then leave it for you to remove by hand.",
+            "Give my role **Manage Roles** and move it above the mute role in Server Settings > Roles.",
+            new IssueCheck.None(), IssueFix.ByHand);
+
+    private static string Count(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
 
     public static GuildIssue CannotMuteMember(GuildId guildId, UserId userId)
         => new(guildId, $"mute.cannot-mute:{userId}",
@@ -267,17 +280,4 @@ public static class GuildIssueCatalog
     [Pure]
     public static Option<DiscordPermission> PermissionNamed(string name) =>
         toSeq(Enum.GetValues<DiscordPermission>()).Find(permission => PermissionNames.Of(permission) == name);
-
-    /// <summary>"**View Channel**, **Send Messages** and **Embed Links**".</summary>
-    [Pure]
-    public static string Bold(Seq<DiscordPermission> permissions) =>
-        permissions.Map(permission => $"**{PermissionNames.Of(permission)}**") switch
-        {
-            [] => string.Empty,
-            [var one] => one,
-            var names => $"{string.Join(", ", names.Take(names.Count - 1))} and {names[names.Count - 1]}"
-        };
-
-    private static string Capitalised(string text) =>
-        text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 }

@@ -10,44 +10,12 @@ using LanguageExt;
 
 namespace Grimoire.Features.CustomCommands;
 
-/// <summary>Who <c>%Mention</c> names.</summary>
-public closed record MentionTarget
-{
-    public sealed record User(UserId Id) : MentionTarget;
-
-    /// <summary>A role; the server's own id is its <c>@everyone</c> role.</summary>
-    public sealed record Role(RoleId Id) : MentionTarget;
-}
-
-/// <summary>What a use fills a command's placeholders with.</summary>
-/// <param name="Message">The text for <c>%Message</c>, as typed.</param>
-public sealed record CommandArguments(Option<MentionTarget> Mention, string Message)
-{
-    public static CommandArguments None { get; } = new(Option<MentionTarget>.None, string.Empty);
-}
-
-/// <summary>A command's message, ready to send.</summary>
-public closed record BuiltMessage
-{
-    /// <param name="Ping">The one mention the message may ping: <c>%Mention</c>'s user or role.</param>
-    public sealed record Text(string Content, Option<MentionTarget> Ping) : BuiltMessage;
-
-    /// <param name="Ping">The one mention the message may ping: <c>%Mention</c>'s user or role.</param>
-    public sealed record Embed(string Description, Option<CustomCommandEmbedColor> Colour, Option<MentionTarget> Ping)
-        : BuiltMessage;
-
-    /// <summary>Nothing to send: the command was only placeholders, and the use gave none.</summary>
-    public sealed record Empty : BuiltMessage;
-}
-
 public static class CommandMessage
 {
     public const int MaxMessageLength = 2000;
     public const int MaxEmbedDescriptionLength = 4096;
     private const string MentionPlaceholder = "%Mention";
     private const string MessagePlaceholder = "%Message";
-
-    public const string SampleMessage = "*your message here*";
 
     /// <summary>
     ///     The command's text with <c>%Mention</c> and <c>%Message</c> filled in (ignoring case), cut to Discord's
@@ -57,6 +25,14 @@ public static class CommandMessage
     [Pure]
     public static BuiltMessage Build(LearnedCommand command, CommandArguments args, GuildId guild) =>
         Build(command.Content.Value, command.Format, args, guild);
+
+    /// <summary>
+    ///     The arguments a preview fills the placeholders with: the moderator for <c>%Mention</c>, and "your message
+    ///     here", in italics, for <c>%Message</c>.
+    /// </summary>
+    [Pure]
+    public static CommandArguments Sample(UserId moderator) =>
+        new(Some<MentionTarget>(new MentionTarget.User(moderator)), SampleMessage);
 
     /// <summary>As <see cref="Build(LearnedCommand, CommandArguments, GuildId)" />, for text not yet validated. Pure.</summary>
     [Pure]
@@ -83,13 +59,7 @@ public static class CommandMessage
         };
     }
 
-    /// <summary>
-    ///     The arguments a preview fills the placeholders with: the moderator for <c>%Mention</c>, and "your message
-    ///     here", in italics, for <c>%Message</c>.
-    /// </summary>
-    [Pure]
-    public static CommandArguments Sample(UserId moderator) =>
-        new(Some<MentionTarget>(new MentionTarget.User(moderator)), SampleMessage);
+    public const string SampleMessage = "*your message here*";
 
     /// <summary>The message as a command's reply. An empty message is an empty reply.</summary>
     [Pure]
@@ -132,23 +102,6 @@ public static class CommandMessage
         return string.Concat(truncated, ellipsis);
     }
 
-    private static DiscordEmbed EmbedOf(string description, Option<CustomCommandEmbedColor> colour) =>
-        colour.Match(
-                value => new DiscordEmbedBuilder().WithColor(CustomCommandEmbeds.Colour(value)),
-                () => new DiscordEmbedBuilder())
-            .WithDescription(description)
-            .Build();
-
-    private static bool IsEveryone(MentionTarget target, GuildId guild) =>
-        target is MentionTarget.Role(var role) && role.Value == guild.Value;
-
-    private static string Written(MentionTarget target, GuildId guild) => target switch
-    {
-        MentionTarget.User(var user) => $"<@{user.Value}>",
-        MentionTarget.Role(var role) when role.Value == guild.Value => "@ everyone",
-        MentionTarget.Role(var role) => $"<@&{role.Value}>"
-    };
-
     private static IEnumerable<IMention> Mentions(Option<MentionTarget> ping) =>
         ping.Match<IEnumerable<IMention>>(
             target => target switch
@@ -157,4 +110,51 @@ public static class CommandMessage
                 MentionTarget.Role(var role) => [new RoleMention(role.Value)]
             },
             () => []);
+
+    private static DiscordEmbed EmbedOf(string description, Option<CustomCommandEmbedColor> colour) =>
+        colour.Match(
+                value => new DiscordEmbedBuilder().WithColor(CustomCommandEmbeds.Colour(value)),
+                () => new DiscordEmbedBuilder())
+            .WithDescription(description)
+            .Build();
+
+    private static string Written(MentionTarget target, GuildId guild) => target switch
+    {
+        MentionTarget.User(var user) => $"<@{user.Value}>",
+        MentionTarget.Role(var role) when role.Value == guild.Value => "@ everyone",
+        MentionTarget.Role(var role) => $"<@&{role.Value}>"
+    };
+
+    private static bool IsEveryone(MentionTarget target, GuildId guild) =>
+        target is MentionTarget.Role(var role) && role.Value == guild.Value;
+}
+
+/// <summary>Who <c>%Mention</c> names.</summary>
+public closed record MentionTarget
+{
+    public sealed record User(UserId Id) : MentionTarget;
+
+    /// <summary>A role; the server's own id is its <c>@everyone</c> role.</summary>
+    public sealed record Role(RoleId Id) : MentionTarget;
+}
+
+/// <summary>A command's message, ready to send.</summary>
+public closed record BuiltMessage
+{
+    /// <param name="Ping">The one mention the message may ping: <c>%Mention</c>'s user or role.</param>
+    public sealed record Text(string Content, Option<MentionTarget> Ping) : BuiltMessage;
+
+    /// <param name="Ping">The one mention the message may ping: <c>%Mention</c>'s user or role.</param>
+    public sealed record Embed(string Description, Option<CustomCommandEmbedColor> Colour, Option<MentionTarget> Ping)
+        : BuiltMessage;
+
+    /// <summary>Nothing to send: the command was only placeholders, and the use gave none.</summary>
+    public sealed record Empty : BuiltMessage;
+}
+
+/// <summary>What a use fills a command's placeholders with.</summary>
+/// <param name="Message">The text for <c>%Message</c>, as typed.</param>
+public sealed record CommandArguments(Option<MentionTarget> Mention, string Message)
+{
+    public static CommandArguments None { get; } = new(Option<MentionTarget>.None, string.Empty);
 }

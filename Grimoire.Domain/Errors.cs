@@ -7,6 +7,18 @@
 
 namespace Grimoire.Domain;
 
+public static class ErrorExtensions
+{
+    extension(Error error)
+    {
+        /// <summary>
+        ///     The messages of every error inside, without duplicates, joined by "; ". A <c>ManyErrors</c> from
+        ///     applicative validation gives one message per failed check.
+        /// </summary>
+        public string Messages => string.Join("; ", error.AsIterable().Select(e => e.Message).Distinct());
+    }
+}
+
 /// <summary>
 ///     The expected failures Grimoire raises: <see cref="Invalid" />, <see cref="NotFound" />, <see cref="Forbidden" />
 ///     and <see cref="Unavailable" />. Any other <see cref="Error" /> is a defect.
@@ -15,6 +27,18 @@ public closed record GrimoireError(string Message, int Code, Option<Error> Inner
 
 /// <summary>Bad input, or an action the rules don't allow. Red. The message is shown to the user.</summary>
 public sealed record Invalid(string Message) : GrimoireError(Message, ErrorCase.Invalid, None);
+
+/// <summary>
+///     One fixed code per case, compared by language-ext's <c>Is</c> and <c>@catch</c>. Grimoire code matches on the
+///     type.
+/// </summary>
+internal static class ErrorCase
+{
+    public const int Invalid = 0x4752_0001;
+    public const int NotFound = 0x4752_0002;
+    public const int Forbidden = 0x4752_0003;
+    public const int Unavailable = 0x4752_0004;
+}
 
 /// <summary>The thing asked for doesn't exist. Yellow. The message is shown to the user.</summary>
 public sealed record NotFound(string Message) : GrimoireError(Message, ErrorCase.NotFound, None);
@@ -48,28 +72,4 @@ public sealed record Unavailable(string Message, Option<Error> Inner = default)
     /// <summary>An outage caught as an exception at the IO edge. The exception is kept for the log.</summary>
     public static Unavailable From(string message, Exception exception)
         => new(message, New(exception.Message, exception));
-}
-
-/// <summary>
-///     One fixed code per case, compared by language-ext's <c>Is</c> and <c>@catch</c>. Grimoire code matches on the
-///     type.
-/// </summary>
-internal static class ErrorCase
-{
-    public const int Invalid = 0x4752_0001;
-    public const int NotFound = 0x4752_0002;
-    public const int Forbidden = 0x4752_0003;
-    public const int Unavailable = 0x4752_0004;
-}
-
-public static class ErrorExtensions
-{
-    extension(Error error)
-    {
-        /// <summary>
-        ///     The messages of every error inside, without duplicates, joined by "; ". A <c>ManyErrors</c> from
-        ///     applicative validation gives one message per failed check.
-        /// </summary>
-        public string Messages => string.Join("; ", error.AsIterable().Select(e => e.Message).Distinct());
-    }
 }

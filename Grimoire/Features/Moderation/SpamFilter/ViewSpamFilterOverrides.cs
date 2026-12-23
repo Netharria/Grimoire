@@ -43,12 +43,12 @@ public static class ViewSpamFilterOverrides<RT>
 
 public static class ViewSpamFilterOverrides
 {
-    public const string Title = "Spam filter channel rules";
-
     /// <summary>The tree's lines, paged, or "None" without rules.</summary>
     [Pure]
     public static Reply Render(ChannelRuleTree tree) =>
         Reply.Pages(GrimoireColor.Purple, Title, tree.Lines.IsEmpty
             ? ["None"]
             : TextPages.Of(tree.Lines.Map(line => ChannelRulesView.Line(line, SpamFilterChannels.Rules.Words) + "\n")));
+
+    public const string Title = "Spam filter channel rules";
 }

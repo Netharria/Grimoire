@@ -12,10 +12,10 @@ namespace Grimoire.Features.Leveling.Gain;
 
 public static class XpCooldowns<RT> where RT : Has<Eff<RT>, IXpCooldownIO>
 {
-    private static Eff<RT, IXpCooldownIO> Trait => Has<Eff<RT>, RT, IXpCooldownIO>.ask.As();
-
     public static Eff<RT, bool> Claim(XpMember member, DateTimeOffset now, DateTimeOffset until) =>
         Trait.Bind(cooldowns => cooldowns.Claim(member, now, until).As());
+
+    private static Eff<RT, IXpCooldownIO> Trait => Has<Eff<RT>, RT, IXpCooldownIO>.ask.As();
 }
 
 /// <summary>Each member's XP cooldown, in memory.</summary>

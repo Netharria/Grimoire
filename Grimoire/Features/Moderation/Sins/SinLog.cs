@@ -23,27 +23,6 @@ using Grimoire.Features.Shared.Commands;
 
 namespace Grimoire.Features.Moderation.Sins;
 
-/// <summary>The slash option's choices.</summary>
-public enum SinQueryType
-{
-    Warn,
-    Mute,
-    Ban,
-    Kick,
-    All,
-    Mod
-}
-
-/// <summary>
-///     How much of the log to list: <c>Recent</c> lists the sins inside the auto-pardon window and sums up the rest in
-///     one line; <c>Full</c> lists every sin. Text parses it ignoring case (<c>!sinlog all @user full</c>).
-/// </summary>
-public enum SinLogRange
-{
-    Recent,
-    Full
-}
-
 /// <summary>
 ///     Open to every member: a moderator's reply is public, a member's private, and a member's text command gets its
 ///     log by DM. A member sees only their own log.
@@ -72,8 +51,80 @@ internal sealed class SinLogCommand(CommandRunner runner)
             ShowSinLog<CommandRuntime>.Run);
 }
 
+/// <summary>
+///     How much of the log to list: <c>Recent</c> lists the sins inside the auto-pardon window and sums up the rest in
+///     one line; <c>Full</c> lists every sin. Text parses it ignoring case (<c>!sinlog all @user full</c>).
+/// </summary>
+public enum SinLogRange
+{
+    Recent,
+    Full
+}
+
 /// <summary>What the shell copies: the options, and the invoker for a log with no user given.</summary>
 public sealed record SinLogInput(SinQueryType Type, Option<UserSnapshot> User, SinLogRange Range, UserSnapshot Invoker);
+
+/// <summary>The slash option's choices.</summary>
+public enum SinQueryType
+{
+    Warn,
+    Mute,
+    Ban,
+    Kick,
+    All,
+    Mod
+}
+
+public sealed record SinLogRequest
+{
+    /// <summary>A moderator's reply is public; a member's is private, by DM when run as text.</summary>
+    [Pure]
+    public static Privacy PrivacyOf(Invocation invocation) =>
+        invocation.IsModerator ? Privacy.Public : Privacy.PrivateByDirectMessage;
+
+    private SinLogRequest(GuildId guild, UserSnapshot target, SinLogQuery query, SinLogRange range,
+        DateTimeOffset at)
+    {
+        Guild = guild;
+        Target = target;
+        Query = query;
+        Range = range;
+        At = at;
+    }
+
+    public GuildId Guild { get; }
+    public UserSnapshot Target { get; }
+    public SinLogQuery Query { get; }
+
+    /// <summary>Ignored for <see cref="SinLogQuery.ModeratorCounts" />, which counts all time anyway.</summary>
+    public SinLogRange Range { get; }
+
+    /// <summary>The time every standing in the log is computed at, so every line agrees.</summary>
+    public DateTimeOffset At { get; }
+
+    private static Validation<Error, GuildId> GuildOf(Invocation invocation) =>
+        invocation.Guild.Match(
+            Success<Error, GuildId>,
+            () => Fail<Error, GuildId>(new Invalid(ModeratorCall.NotInAGuild)));
+
+    /// <summary>Pure. No user is the invoker; a member asking for someone else's log is refused.</summary>
+    [Pure]
+    public static Validation<Error, SinLogRequest> Validate(Invocation invocation, SinLogInput input)
+    {
+        var target = input.User.IfNone(input.Invoker);
+        return (GuildOf(invocation), CanView(invocation, target))
+            .Apply((guild, _) => new SinLogRequest(guild, target, SinLogQuery.Of(input.Type), input.Range,
+                invocation.CreatedAt))
+            .As();
+    }
+
+    private static Validation<Error, UserId> CanView(Invocation invocation, UserSnapshot target) =>
+        invocation.IsModerator || target.Id == invocation.User
+            ? Success<Error, UserId>(target.Id)
+            : Fail<Error, UserId>(new Forbidden(OthersLogsRefused));
+
+    public const string OthersLogsRefused = "You do not have permission to view other users' logs.";
+}
 
 /// <summary>What /SinLog asks the database for: a user's sins, or a moderator's counts.</summary>
 public closed record SinLogQuery
@@ -108,78 +159,6 @@ public closed record SinLogQuery
         public override string Tag => "mod";
     }
 }
-
-public sealed record SinLogRequest
-{
-    public const string OthersLogsRefused = "You do not have permission to view other users' logs.";
-
-    private SinLogRequest(GuildId guild, UserSnapshot target, SinLogQuery query, SinLogRange range,
-        DateTimeOffset at)
-    {
-        Guild = guild;
-        Target = target;
-        Query = query;
-        Range = range;
-        At = at;
-    }
-
-    public GuildId Guild { get; }
-    public UserSnapshot Target { get; }
-    public SinLogQuery Query { get; }
-
-    /// <summary>Ignored for <see cref="SinLogQuery.ModeratorCounts" />, which counts all time anyway.</summary>
-    public SinLogRange Range { get; }
-
-    /// <summary>The time every standing in the log is computed at, so every line agrees.</summary>
-    public DateTimeOffset At { get; }
-
-    /// <summary>A moderator's reply is public; a member's is private, by DM when run as text.</summary>
-    [Pure]
-    public static Privacy PrivacyOf(Invocation invocation) =>
-        invocation.IsModerator ? Privacy.Public : Privacy.PrivateByDirectMessage;
-
-    /// <summary>Pure. No user is the invoker; a member asking for someone else's log is refused.</summary>
-    [Pure]
-    public static Validation<Error, SinLogRequest> Validate(Invocation invocation, SinLogInput input)
-    {
-        var target = input.User.IfNone(input.Invoker);
-        return (GuildOf(invocation), CanView(invocation, target))
-            .Apply((guild, _) => new SinLogRequest(guild, target, SinLogQuery.Of(input.Type), input.Range,
-                invocation.CreatedAt))
-            .As();
-    }
-
-    private static Validation<Error, GuildId> GuildOf(Invocation invocation) =>
-        invocation.Guild.Match(
-            Success<Error, GuildId>,
-            () => Fail<Error, GuildId>(new Invalid(ModeratorCall.NotInAGuild)));
-
-    private static Validation<Error, UserId> CanView(Invocation invocation, UserSnapshot target) =>
-        invocation.IsModerator || target.Id == invocation.User
-            ? Success<Error, UserId>(target.Id)
-            : Fail<Error, UserId>(new Forbidden(OthersLogsRefused));
-}
-
-/// <summary>What one /SinLog lists, and what it only counts. Pure.</summary>
-public sealed record SinLogView(Seq<SinLogEntry> Listed, SinCounts Older, bool HasAny)
-{
-    /// <summary>
-    ///     <c>Recent</c> lists the sins inside the window, whatever their pardon, and counts the rest by type;
-    ///     <c>Full</c> lists every sin with its standing, so an old pardoned sin shows as pardoned.
-    /// </summary>
-    [Pure]
-    public static SinLogView Of(Seq<Sin> sins, AutoPardonWindow window, DateTimeOffset now, SinLogRange range)
-    {
-        var entries = sins.Map(sin => new SinLogEntry(sin, SinStanding.Of(sin, window, now)));
-        return range is SinLogRange.Full
-            ? new SinLogView(entries, SinCounts.Empty, !sins.IsEmpty)
-            : new SinLogView(entries.Filter(entry => window.Covers(entry.Sin.At, now)),
-                SinCounts.Of(sins.Filter(sin => !window.Covers(sin.At, now)).Map(sin => sin.Type)), !sins.IsEmpty);
-    }
-}
-
-/// <summary>A listed sin and where it stands.</summary>
-public sealed record SinLogEntry(Sin Sin, SinStanding Standing);
 
 public static class ShowSinLog<RT>
     where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>
@@ -225,8 +204,12 @@ public static class SinLog
         return embed;
     }
 
-    private static string Count(int count, SinType type) =>
-        count == 1 ? $"1 {type.ToString().ToLowerInvariant()}" : $"{count} {SinEmbeds.Plural(type).ToLowerInvariant()}";
+    /// <summary>The reply: the pages, or one of the two empty messages.</summary>
+    [Pure]
+    public static Reply Log(UserSnapshot target, SinLogView view) =>
+        view.HasAny
+            ? Reply.Pages(GrimoireColor.Green, Title(target), TextPages.Of(Lines(view)))
+            : Reply.Of(GrimoireColor.Green, NoLogs, Title(target));
 
     /// <summary>One sin, struck through with a note when it no longer counts.</summary>
     [Pure]
@@ -255,12 +238,11 @@ public static class SinLog
         return view.Older.IsEmpty ? lines : lines.Add("\n" + OlderSummary(view.Older));
     }
 
-    /// <summary>The reply: the pages, or one of the two empty messages.</summary>
     [Pure]
-    public static Reply Log(UserSnapshot target, SinLogView view) =>
-        view.HasAny
-            ? Reply.Pages(GrimoireColor.Green, Title(target), TextPages.Of(Lines(view)))
-            : Reply.Of(GrimoireColor.Green, NoLogs, Title(target));
+    public static string Title(UserSnapshot target) => $"Sin log for {target.Username.Value}";
+
+    public const string NoLogs = "That user does not have any logs";
+    public const string NothingRecent = "Nothing inside the auto-pardon window.";
 
     /// <summary>/SinLog type:Mod: the sins a moderator issued, all time: bans, mutes, warns, kicks.</summary>
     [Pure]
@@ -273,9 +255,6 @@ public static class SinLog
     private static string ModeratorText(ModerationActor actor) =>
         ModerationEmbeds.MentionOf(actor).IfNone("System");
 
-    public const string NoLogs = "That user does not have any logs";
-    public const string NothingRecent = "Nothing inside the auto-pardon window.";
-
     /// <summary>"**Older than the auto-pardon window:** 212 mutes, 4 warns. Use `show: Full` to list them."</summary>
     [Pure]
     public static string OlderSummary(SinCounts older) =>
@@ -283,11 +262,32 @@ public static class SinLog
         + string.Join(", ", _summaryOrder.Where(type => older[type] > 0).Select(type => Count(older[type], type)))
         + ". Use `show: Full` to list them.";
 
-    private static string Timestamp(DateTimeOffset at) => $"<t:{at.ToUnixTimeSeconds()}:f>";
+    private static string Count(int count, SinType type) =>
+        count == 1 ? $"1 {type.ToString().ToLowerInvariant()}" : $"{count} {SinEmbeds.Plural(type).ToLowerInvariant()}";
 
-    [Pure]
-    public static string Title(UserSnapshot target) => $"Sin log for {target.Username.Value}";
+    private static string Timestamp(DateTimeOffset at) => $"<t:{at.ToUnixTimeSeconds()}:f>";
 
     /// <summary>The order the summary line counts types in.</summary>
     private static readonly SinType[] _summaryOrder = [SinType.Warn, SinType.Mute, SinType.Ban, SinType.Kick];
 }
+
+/// <summary>What one /SinLog lists, and what it only counts. Pure.</summary>
+public sealed record SinLogView(Seq<SinLogEntry> Listed, SinCounts Older, bool HasAny)
+{
+    /// <summary>
+    ///     <c>Recent</c> lists the sins inside the window, whatever their pardon, and counts the rest by type;
+    ///     <c>Full</c> lists every sin with its standing, so an old pardoned sin shows as pardoned.
+    /// </summary>
+    [Pure]
+    public static SinLogView Of(Seq<Sin> sins, AutoPardonWindow window, DateTimeOffset now, SinLogRange range)
+    {
+        var entries = sins.Map(sin => new SinLogEntry(sin, SinStanding.Of(sin, window, now)));
+        return range is SinLogRange.Full
+            ? new SinLogView(entries, SinCounts.Empty, !sins.IsEmpty)
+            : new SinLogView(entries.Filter(entry => window.Covers(entry.Sin.At, now)),
+                SinCounts.Of(sins.Filter(sin => !window.Covers(sin.At, now)).Map(sin => sin.Type)), !sins.IsEmpty);
+    }
+}
+
+/// <summary>A listed sin and where it stands.</summary>
+public sealed record SinLogEntry(Sin Sin, SinStanding Standing);

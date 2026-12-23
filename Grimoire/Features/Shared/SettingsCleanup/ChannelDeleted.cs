@@ -29,16 +29,16 @@ internal sealed class ChannelDeletedHandler(EventRunner runner)
                 Optional(args.Channel.Name).Filter(name => name.Length > 0), new ModeratorId(sender.CurrentUser.Id),
                 false));
 
+    private Task Run(DeletedChannel deleted) =>
+        runner.Run(ChannelDeleted<GrimoireRuntime>.Handler, deleted.Guild,
+            () => ChannelDeleted<GrimoireRuntime>.Run(deleted));
+
     public Task HandleEventAsync(DiscordClient sender, ThreadDeletedEventArgs args) =>
         args.Guild is null
             ? Task.CompletedTask
             : Run(new DeletedChannel(args.Guild.GetGuildId(), new ChannelId(args.Thread.Id),
                 Optional(args.Thread.Name).Filter(name => name.Length > 0), new ModeratorId(sender.CurrentUser.Id),
                 true));
-
-    private Task Run(DeletedChannel deleted) =>
-        runner.Run(ChannelDeleted<GrimoireRuntime>.Handler, deleted.Guild,
-            () => ChannelDeleted<GrimoireRuntime>.Run(deleted));
 }
 
 /// <summary>

@@ -29,34 +29,34 @@ public sealed partial class CommandRunner(
     IHostApplicationLifetime lifetime,
     ILogger<CommandRunner> logger)
 {
+    /// <summary>
+    ///     A moderator or admin command that opens something: as a slash command, <paramref name="open" /> as
+    ///     <see
+    ///         cref="Open{TIn}(SlashCommandContext, Func{Invocation, ModeratorCallInput, Validation{Error, TIn}}, Func{TIn, Eff{CommandRuntime, Opening}})" />
+    ///     ;
+    ///     as text, which can't open a modal or a private message, <paramref name="launcher" />'s public reply, whose
+    ///     button opens it.
+    /// </summary>
+    public Task Open<TIn>(CommandContext ctx,
+        Func<Invocation, ModeratorCallInput, Validation<Error, TIn>> input,
+        Func<TIn, Eff<CommandRuntime, Opening>> open,
+        Func<TIn, Reply> launcher)
+        => ctx is SlashCommandContext slash
+            ? Open(slash, input, open)
+            : Run(ctx, input, value => Eff<CommandRuntime, Reply>.Pure(launcher(value)));
+
     /// <summary>A command whose privacy is static: <see cref="PrivateReplyAttribute" />, or public without it.</summary>
     public Task Run<TIn>(CommandContext ctx,
         Func<Invocation, Validation<Error, TIn>> input,
         Func<TIn, Eff<CommandRuntime, Reply>> act)
         => Execute(ctx, _ => Eff<CommandRuntime, Privacy>.Pure(StaticPrivacy(ctx)), input, act);
 
-    /// <summary>
-    ///     A command whose privacy depends on data. <paramref name="privacy" /> is read before validation, so a
-    ///     private command run as text can refuse to run at all. Such a command doesn't carry the attribute.
-    /// </summary>
-    public Task Run<TIn>(CommandContext ctx,
+    private Task Execute<TIn>(CommandContext ctx,
         Func<Invocation, Eff<CommandRuntime, Privacy>> privacy,
         Func<Invocation, Validation<Error, TIn>> input,
         Func<TIn, Eff<CommandRuntime, Reply>> act)
-        => Execute(ctx, privacy, input, act);
-
-    /// <summary>
-    ///     A moderator or admin command: after the module gate, the server and the bot are read through DSharpPlus's
-    ///     lookups (cache first), and with the invoker the interaction or message carried, handed to
-    ///     <paramref name="input" /> as the <see cref="ModeratorCallInput" />.
-    /// </summary>
-    public Task Run<TIn>(CommandContext ctx,
-        Func<Invocation, ModeratorCallInput, Validation<Error, TIn>> input,
-        Func<TIn, Eff<CommandRuntime, Reply>> act)
-        => Execute(ctx, _ => Eff<CommandRuntime, Privacy>.Pure(StaticPrivacy(ctx)),
-            invocation => ModeratorCallRead<CommandRuntime>.Of(invocation,
-                Optional(ctx.Member).Map(MemberSnapshot.From)),
-            input, act);
+        => Execute(ctx, privacy, _ => Eff<CommandRuntime, Unit>.Pure(unit), (invocation, _) => input(invocation),
+            act);
 
     /// <summary>
     ///     A moderator or admin slash command whose first response opens something, a modal or an ephemeral message
@@ -80,33 +80,31 @@ public sealed partial class CommandRunner(
             ModuleGateAttribute.Of(ctx.Command)));
     }
 
+    internal static Privacy StaticPrivacy(CommandContext ctx) =>
+        ctx.Command.Attributes.OfType<PrivateReplyAttribute>().FirstOrDefault()?.Privacy ?? Privacy.Public;
+
     /// <summary>
-    ///     A moderator or admin command that opens something: as a slash command, <paramref name="open" /> as
-    ///     <see
-    ///         cref="Open{TIn}(SlashCommandContext, Func{Invocation, ModeratorCallInput, Validation{Error, TIn}}, Func{TIn, Eff{CommandRuntime, Opening}})" />
-    ///     ;
-    ///     as text, which can't open a modal or a private message, <paramref name="launcher" />'s public reply, whose
-    ///     button opens it.
+    ///     A command whose privacy depends on data. <paramref name="privacy" /> is read before validation, so a
+    ///     private command run as text can refuse to run at all. Such a command doesn't carry the attribute.
     /// </summary>
-    public Task Open<TIn>(CommandContext ctx,
-        Func<Invocation, ModeratorCallInput, Validation<Error, TIn>> input,
-        Func<TIn, Eff<CommandRuntime, Opening>> open,
-        Func<TIn, Reply> launcher)
-        => ctx is SlashCommandContext slash
-            ? Open(slash, input, open)
-            : Run(ctx, input, value => Eff<CommandRuntime, Reply>.Pure(launcher(value)));
-
-    /// <summary>A command with nothing to validate.</summary>
-    public Task Run(CommandContext ctx, Func<Invocation, Eff<CommandRuntime, Reply>> act)
-        => Execute(ctx, _ => Eff<CommandRuntime, Privacy>.Pure(StaticPrivacy(ctx)),
-            invocation => Success<Error, Invocation>(invocation), act);
-
-    private Task Execute<TIn>(CommandContext ctx,
+    public Task Run<TIn>(CommandContext ctx,
         Func<Invocation, Eff<CommandRuntime, Privacy>> privacy,
         Func<Invocation, Validation<Error, TIn>> input,
         Func<TIn, Eff<CommandRuntime, Reply>> act)
-        => Execute(ctx, privacy, _ => Eff<CommandRuntime, Unit>.Pure(unit), (invocation, _) => input(invocation),
-            act);
+        => Execute(ctx, privacy, input, act);
+
+    /// <summary>
+    ///     A moderator or admin command: after the module gate, the server and the bot are read through DSharpPlus's
+    ///     lookups (cache first), and with the invoker the interaction or message carried, handed to
+    ///     <paramref name="input" /> as the <see cref="ModeratorCallInput" />.
+    /// </summary>
+    public Task Run<TIn>(CommandContext ctx,
+        Func<Invocation, ModeratorCallInput, Validation<Error, TIn>> input,
+        Func<TIn, Eff<CommandRuntime, Reply>> act)
+        => Execute(ctx, _ => Eff<CommandRuntime, Privacy>.Pure(StaticPrivacy(ctx)),
+            invocation => ModeratorCallRead<CommandRuntime>.Of(invocation,
+                Optional(ctx.Member).Map(MemberSnapshot.From)),
+            input, act);
 
     private Task Execute<TRead, TIn>(CommandContext ctx,
         Func<Invocation, Eff<CommandRuntime, Privacy>> privacy,
@@ -140,8 +138,10 @@ public sealed partial class CommandRunner(
         CommandOutcomes.Record(ctx, outcome, finishedLogged);
     }
 
-    internal static Privacy StaticPrivacy(CommandContext ctx) =>
-        ctx.Command.Attributes.OfType<PrivateReplyAttribute>().FirstOrDefault()?.Privacy ?? Privacy.Public;
+    /// <summary>A command with nothing to validate.</summary>
+    public Task Run(CommandContext ctx, Func<Invocation, Eff<CommandRuntime, Reply>> act)
+        => Execute(ctx, _ => Eff<CommandRuntime, Privacy>.Pure(StaticPrivacy(ctx)),
+            invocation => Success<Error, Invocation>(invocation), act);
 
     internal static Invocation InvocationOf(CommandContext ctx) =>
         new(ctx.Command.FullName,

@@ -68,8 +68,6 @@ public static class UnbanUser<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
     Has<Eff<RT>, IBanHandoffIO>
 {
-    public const string Action = "unban";
-
     public static Eff<RT, Reply> Run(UnbanRequest request) =>
         from _ in BanHandoff<RT>.ExpectUnban(request.Call.Guild, request.Target.Id, request.Call.Acting.Moderator)
         from __ in Unbanned(request)
@@ -85,4 +83,6 @@ public static class UnbanUser<RT>
                         ? new NotFound(
                             $"{request.Target.Username.Value} was not unbanned because user is not banned.")
                         : error))));
+
+    public const string Action = "unban";
 }

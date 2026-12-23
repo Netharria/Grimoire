@@ -66,41 +66,6 @@ public sealed record UnmuteRequest
             .As();
 }
 
-/// <summary>What <c>/Unmute</c> has to do, from what it found. Pure: <see cref="Of" />.</summary>
-public closed record UnmuteCase
-{
-    /// <summary>The stranded mute's role, when the member still holds it.</summary>
-    [Pure]
-    public static Option<RoleId> HeldStrandedRole(Option<Mute> stranded, Option<MemberSnapshot> member) =>
-        stranded.Bind(found => found.MuteRole)
-            .Filter(role => member.Exists(present => MuteRoles.Holds(present, role)));
-
-    [Pure]
-    public static UnmuteCase Of(Option<Mute> mute, Option<MemberSnapshot> member, Option<RoleId> role) =>
-        (mute.Case, member.Case, role.Case) switch
-        {
-            (Mute inForce, MemberSnapshot present, RoleId found) when MuteRoles.Holds(present, found) =>
-                new RoleToTakeOff(present, found, inForce),
-            (Mute inForce, MemberSnapshot, null) => new NoRoleLeft(inForce),
-            (Mute inForce, _, _) => new RecordOnly(inForce),
-            (null, MemberSnapshot present, RoleId found) when MuteRoles.Holds(present, found) =>
-                new RoleToTakeOff(present, found, None),
-            _ => new NotMuted()
-        };
-
-    /// <summary>No mute in force, and no mute role held.</summary>
-    public sealed record NotMuted : UnmuteCase;
-
-    /// <summary>A member holding the role: take it off, then end the mute if one is in force.</summary>
-    public sealed record RoleToTakeOff(MemberSnapshot Member, RoleId Role, Option<Mute> Mute) : UnmuteCase;
-
-    /// <summary>A mute in force with no role to take off: an absent member's, or one whose role is already off.</summary>
-    public sealed record RecordOnly(Mute Mute) : UnmuteCase;
-
-    /// <summary>A member's mute whose role no longer exists anywhere: clear it and explain.</summary>
-    public sealed record NoRoleLeft(Mute Mute) : UnmuteCase;
-}
-
 /// <summary>
 ///     Everything <c>/Unmute</c> does: find what there is, take the role off first, then end the mute. If Discord
 ///     refuses the role, the mute stays in force so the command can be run again.
@@ -109,12 +74,6 @@ public static class UnmuteMember<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
     Has<Eff<RT>, IAlertIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>
 {
-    public const string Action = "unmute";
-
-    public const string NoRoleLeftText =
-        "The role this member was muted with no longer exists and no mute role is set, so I could not remove it. "
-        + "Their mute is cleared; remove any mute role they still have by hand.";
-
     public static Eff<RT, Reply> Run(UnmuteRequest request) =>
         from config in Settings<RT>.Read<ModerationConfig>(request.Call.Guild)
         from mute in Db<RT>.QueryOptional<MuteSql.MuteRecord>(MuteSql.InForce(request.Call.Guild, request.Target.Id))
@@ -152,13 +111,6 @@ public static class UnmuteMember<RT>
             UnmuteCase.NoRoleLeft => Ended(request).Bind(_ => Unmuted(request, member, NoRoleLeftText))
         };
 
-    /// <summary>In force → Removed. No row updated means it ended meanwhile, which counts as done.</summary>
-    private static Eff<RT, Unit> Ended(UnmuteRequest request) =>
-        from _ in Db<RT>.Execute(MuteSql.Remove(request.Call.Guild, request.Target.Id, request.Call.Acting.Moderator,
-            request.Call.At))
-        from __ in MuteTelemetry<RT>.Transition("removed", MuteTelemetry.ViaCommand)
-        select unit;
-
     private static Eff<RT, Reply> Unmuted(UnmuteRequest request, Option<MemberSnapshot> member,
         Option<string> explanation) =>
         from dm in ModerationDirectMessages<RT>.Send(Action, request.Call.Guild, request.Target, member,
@@ -166,4 +118,52 @@ public static class UnmuteMember<RT>
         from _ in ModerationTelemetry<RT>.Acted(Action, dm)
         select Reply.Of(UnmuteEmbeds.Unmuted(request, dm, explanation))
             .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
+
+    public const string Action = "unmute";
+
+    /// <summary>In force → Removed. No row updated means it ended meanwhile, which counts as done.</summary>
+    private static Eff<RT, Unit> Ended(UnmuteRequest request) =>
+        from _ in Db<RT>.Execute(MuteSql.Remove(request.Call.Guild, request.Target.Id, request.Call.Acting.Moderator,
+            request.Call.At))
+        from __ in MuteTelemetry<RT>.Transition("removed", MuteTelemetry.ViaCommand)
+        select unit;
+
+    public const string NoRoleLeftText =
+        "The role this member was muted with no longer exists and no mute role is set, so I could not remove it. "
+        + "Their mute is cleared; remove any mute role they still have by hand.";
+}
+
+/// <summary>What <c>/Unmute</c> has to do, from what it found. Pure: <see cref="Of" />.</summary>
+public closed record UnmuteCase
+{
+    /// <summary>The stranded mute's role, when the member still holds it.</summary>
+    [Pure]
+    public static Option<RoleId> HeldStrandedRole(Option<Mute> stranded, Option<MemberSnapshot> member) =>
+        stranded.Bind(found => found.MuteRole)
+            .Filter(role => member.Exists(present => MuteRoles.Holds(present, role)));
+
+    [Pure]
+    public static UnmuteCase Of(Option<Mute> mute, Option<MemberSnapshot> member, Option<RoleId> role) =>
+        (mute.Case, member.Case, role.Case) switch
+        {
+            (Mute inForce, MemberSnapshot present, RoleId found) when MuteRoles.Holds(present, found) =>
+                new RoleToTakeOff(present, found, inForce),
+            (Mute inForce, MemberSnapshot, null) => new NoRoleLeft(inForce),
+            (Mute inForce, _, _) => new RecordOnly(inForce),
+            (null, MemberSnapshot present, RoleId found) when MuteRoles.Holds(present, found) =>
+                new RoleToTakeOff(present, found, None),
+            _ => new NotMuted()
+        };
+
+    /// <summary>No mute in force, and no mute role held.</summary>
+    public sealed record NotMuted : UnmuteCase;
+
+    /// <summary>A member holding the role: take it off, then end the mute if one is in force.</summary>
+    public sealed record RoleToTakeOff(MemberSnapshot Member, RoleId Role, Option<Mute> Mute) : UnmuteCase;
+
+    /// <summary>A mute in force with no role to take off: an absent member's, or one whose role is already off.</summary>
+    public sealed record RecordOnly(Mute Mute) : UnmuteCase;
+
+    /// <summary>A member's mute whose role no longer exists anywhere: clear it and explain.</summary>
+    public sealed record NoRoleLeft(Mute Mute) : UnmuteCase;
 }

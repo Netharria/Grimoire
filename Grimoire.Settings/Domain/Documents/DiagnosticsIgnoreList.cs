@@ -11,14 +11,6 @@ using Grimoire.Settings.Enums;
 
 namespace Grimoire.Settings.Domain.Documents;
 
-/// <summary>A role or member the moderation diagnostics can leave out.</summary>
-public closed record DiagnosticsTarget
-{
-    public sealed record Role(RoleId Id) : DiagnosticsTarget;
-
-    public sealed record Member(UserId Id) : DiagnosticsTarget;
-}
-
 /// <summary>
 ///     The roles and members the moderation diagnostics leave out, for example moderators who are expected to be able
 ///     to speak in locked channels.
@@ -74,4 +66,12 @@ public sealed record DiagnosticsIgnoreList : IModuleDocument<DiagnosticsIgnoreLi
                 Members = ignored ? Members.AddOrUpdate(member.Id) : Members.Remove(member.Id)
             }
         };
+}
+
+/// <summary>A role or member the moderation diagnostics can leave out.</summary>
+public closed record DiagnosticsTarget
+{
+    public sealed record Role(RoleId Id) : DiagnosticsTarget;
+
+    public sealed record Member(UserId Id) : DiagnosticsTarget;
 }

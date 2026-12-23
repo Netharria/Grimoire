@@ -35,21 +35,6 @@ internal sealed class GrimoireSampler : Sampler
         tags?.Any(tag => tag is { Key: TelemetryNames.Root, Value: true }) ?? false;
 }
 
-/// <summary>
-///     Replaces the interaction or webhook token in a Discord URL's path with <see cref="Placeholder" />. .NET's own
-///     redaction covers query strings only. Pure.
-/// </summary>
-internal static partial class UrlRedaction
-{
-    public const string Placeholder = "{token}";
-
-    public static string Redact(string url) =>
-        TokenSegment().Replace(url, match => $"/{match.Groups["kind"].Value}/{match.Groups["id"].Value}/{Placeholder}");
-
-    [GeneratedRegex(@"/(?<kind>interactions|webhooks)/(?<id>\d+)/(?<token>[^/?#]+)", RegexOptions.CultureInvariant)]
-    private static partial Regex TokenSegment();
-}
-
 /// <summary>Runs <see cref="UrlRedaction" /> over every HttpClient span before an exporter sees it.</summary>
 internal sealed class RedactingProcessor : BaseProcessor<Activity>
 {
@@ -65,4 +50,19 @@ internal sealed class RedactingProcessor : BaseProcessor<Activity>
         if (!ReferenceEquals(redacted, url) && redacted != url)
             data.SetTag(UrlFull, redacted);
     }
+}
+
+/// <summary>
+///     Replaces the interaction or webhook token in a Discord URL's path with <see cref="Placeholder" />. .NET's own
+///     redaction covers query strings only. Pure.
+/// </summary>
+internal static partial class UrlRedaction
+{
+    public static string Redact(string url) =>
+        TokenSegment().Replace(url, match => $"/{match.Groups["kind"].Value}/{match.Groups["id"].Value}/{Placeholder}");
+
+    [GeneratedRegex(@"/(?<kind>interactions|webhooks)/(?<id>\d+)/(?<token>[^/?#]+)", RegexOptions.CultureInvariant)]
+    private static partial Regex TokenSegment();
+
+    public const string Placeholder = "{token}";
 }

@@ -7,27 +7,6 @@
 
 namespace Grimoire.Functional.Boundary;
 
-/// <summary>How a command run ended: for the reply, the "finished" log line and the span tag.</summary>
-public enum CommandOutcome
-{
-    Success,
-
-    /// <summary>A private command run as text: reacted 🔒 and didn't run.</summary>
-    PrivateOnText,
-    Invalid,
-    NotFound,
-    Forbidden,
-    Unavailable,
-    Defect,
-
-    /// <summary>The bot is shutting down.</summary>
-    Cancelled,
-
-    CheckFailed,
-    ParseError,
-    BotMissingPermissions
-}
-
 public static class Outcome
 {
     /// <summary>
@@ -44,23 +23,6 @@ public static class Outcome
             [] => CommandOutcome.Defect,
             var cases => cases.MaxBy(Severity)
         };
-
-    /// <summary>
-    ///     The single error <see cref="Classify" /> takes its case from: for a <c>ManyErrors</c>, its worst. The span's
-    ///     tags are read from it.
-    /// </summary>
-    [Pure]
-    public static Error WorstOf(Error error, bool shuttingDown) =>
-        error.AsIterable().ToArray() switch
-        {
-            [] => error,
-            var errors => errors.MaxBy(single => Severity(CaseOf(single, shuttingDown)))!
-        };
-
-    /// <summary>True for the cases whose message is shown to the user.</summary>
-    [Pure]
-    public static bool IsRefusal(CommandOutcome outcome) =>
-        outcome is CommandOutcome.Invalid or CommandOutcome.NotFound or CommandOutcome.Forbidden;
 
     private static CommandOutcome CaseOf(Error error, bool shuttingDown) =>
         error switch
@@ -91,4 +53,42 @@ public static class Outcome
             CommandOutcome.NotFound => 1,
             _ => 0
         };
+
+    /// <summary>
+    ///     The single error <see cref="Classify" /> takes its case from: for a <c>ManyErrors</c>, its worst. The span's
+    ///     tags are read from it.
+    /// </summary>
+    [Pure]
+    public static Error WorstOf(Error error, bool shuttingDown) =>
+        error.AsIterable().ToArray() switch
+        {
+            [] => error,
+            var errors => errors.MaxBy(single => Severity(CaseOf(single, shuttingDown)))!
+        };
+
+    /// <summary>True for the cases whose message is shown to the user.</summary>
+    [Pure]
+    public static bool IsRefusal(CommandOutcome outcome) =>
+        outcome is CommandOutcome.Invalid or CommandOutcome.NotFound or CommandOutcome.Forbidden;
+}
+
+/// <summary>How a command run ended: for the reply, the "finished" log line and the span tag.</summary>
+public enum CommandOutcome
+{
+    Success,
+
+    /// <summary>A private command run as text: reacted 🔒 and didn't run.</summary>
+    PrivateOnText,
+    Invalid,
+    NotFound,
+    Forbidden,
+    Unavailable,
+    Defect,
+
+    /// <summary>The bot is shutting down.</summary>
+    Cancelled,
+
+    CheckFailed,
+    ParseError,
+    BotMissingPermissions
 }

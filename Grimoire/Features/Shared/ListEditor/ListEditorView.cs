@@ -17,10 +17,10 @@ namespace Grimoire.Features.Shared.ListEditor;
 /// </summary>
 public static class ListEditorView
 {
-    public const int PageSize = 20;
-
     [Pure]
     public static int Pages(int count) => Math.Max(1, (count + PageSize - 1) / PageSize);
+
+    public const int PageSize = 20;
 
     /// <summary>
     ///     Top to bottom: the title and what the list is; the page's entries; <paramref name="status" /> and the page

@@ -31,9 +31,6 @@ using Mute = Domain.Mute;
 internal sealed class MuteProcessor(GrimoireEnv env, OutboxBacklog backlog)
     : EffectBackgroundService(env, TimeSpan.FromSeconds(5))
 {
-    /// <summary>The most mutes one tick takes; the rest wait for the next, earliest end first.</summary>
-    public const int Limit = 50;
-
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         from guilds in Discord<GrimoireRuntime>.JoinedGuilds
         from _ in Effect.Unless(guilds.IsEmpty, Process(guilds))
@@ -46,6 +43,9 @@ internal sealed class MuteProcessor(GrimoireEnv env, OutboxBacklog backlog)
         from _ in RecordBacklog(mutes, now)
         from __ in ProcessMutes(mutes, now)
         select unit;
+
+    /// <summary>The most mutes one tick takes; the rest wait for the next, earliest end first.</summary>
+    public const int Limit = 50;
 
     /// <summary>The backlog gauge: how many mutes wait to be applied or lifted.</summary>
     private Eff<GrimoireRuntime, Unit> RecordBacklog(Seq<Mute> mutes, DateTimeOffset now) =>
@@ -108,11 +108,6 @@ public static class MuteProcessing<RT>
             MuteWork.Nothing => Effect.Done<RT>()
         };
 
-    /// <summary>Expired by this lift: tell the member and log it. Not expired: a newer mute replaced it.</summary>
-    private static Eff<RT, Unit> AfterRevoke(Mute mute, MemberSnapshot member, Option<RoleId> configured, bool expired,
-        DateTimeOffset now) =>
-        expired ? Expired(mute, member, now) : ReapplyNewer(mute, configured, now);
-
     private static Eff<RT, Unit> AfterLift(Mute mute, Option<RoleId> configured, LiftOutcome outcome,
         DateTimeOffset now) =>
         outcome switch
@@ -130,6 +125,21 @@ public static class MuteProcessing<RT>
                 Some: failure => LiftFailed(mute, failure, error, now))
         };
 
+    /// <summary>
+    ///     Expires the mute, recording why when it couldn't do its work. False when it had already ended (a race). A
+    ///     give-up (a refusal or a defect) is counted by its caller as <c>gave_up</c>.
+    /// </summary>
+    private static Eff<RT, bool> Expire(Mute mute, DateTimeOffset now, Option<ItemFailure> why) =>
+        from rows in Db<RT>.Execute(MuteSql.Expire(mute.Sin, now, why))
+        from _ in Effect.When(rows == 1 && !why.Exists(failure => failure is ItemFailure.Refused or ItemFailure.Defect),
+            MuteTelemetry<RT>.Transition("expired", MuteTelemetry.ViaProcessor))
+        select rows == 1;
+
+    /// <summary>Expired by this lift: tell the member and log it. Not expired: a newer mute replaced it.</summary>
+    private static Eff<RT, Unit> AfterRevoke(Mute mute, MemberSnapshot member, Option<RoleId> configured, bool expired,
+        DateTimeOffset now) =>
+        expired ? Expired(mute, member, now) : ReapplyNewer(mute, configured, now);
+
     /// <summary>The role is off: the DM and the log, unless the mute was never applied.</summary>
     private static Eff<RT, Unit> Expired(Mute mute, MemberSnapshot member, DateTimeOffset now) =>
         mute.State is ItemState.Pending
@@ -139,6 +149,21 @@ public static class MuteProcessing<RT>
                 MuteProcessing.Ended(name))
             from __ in MuteOutcomes<RT>.Log(mute.Guild, now, MuteProcessing.ExpiredLog(mute.User))
             select unit;
+
+    /// <summary>The server's name for the DM; "the server" if it can't be looked up. Never fails.</summary>
+    private static Eff<RT, string> GuildName(GuildId guild) =>
+        Boundary<RT>.Attempt(Discord<RT>.GetGuild(guild))
+            .Map(result => result.Match(found => found.Name, _ => "the server"));
+
+    /// <summary>
+    ///     The expiry lost a race: an unmute or a newer mute ended this one first. If a newer mute is in force, its
+    ///     role may just have been taken off by this lift, so it's given again.
+    /// </summary>
+    private static Eff<RT, Unit> ReapplyNewer(Mute mute, Option<RoleId> configured, DateTimeOffset now) =>
+        from current in Db<RT>.QueryOptional<MuteSql.MuteRecord>(MuteSql.InForce(mute.Guild, mute.User))
+        from _ in Effect.ForSome(current.Map(row => row.ToMute()).Filter(newer => newer.Sin != mute.Sin),
+            newer => MuteActions<RT>.Apply(newer, configured, "Mute applied").Map(_ => unit))
+        select unit;
 
     /// <summary>
     ///     Nothing to take off: the member left or the role is gone. The mute ended on time either way. A Pending mute
@@ -169,31 +194,6 @@ public static class MuteProcessing<RT>
             MuteOutcomes<RT>.Report(GuildIssueCatalog.CannotUnmuteMember(mute.Guild, mute.User)))
         from ___ in Effect.When(failure is ItemFailure.Defect, Eff<RT, Unit>.Fail(error))
         select unit;
-
-    /// <summary>
-    ///     The expiry lost a race: an unmute or a newer mute ended this one first. If a newer mute is in force, its
-    ///     role may just have been taken off by this lift, so it's given again.
-    /// </summary>
-    private static Eff<RT, Unit> ReapplyNewer(Mute mute, Option<RoleId> configured, DateTimeOffset now) =>
-        from current in Db<RT>.QueryOptional<MuteSql.MuteRecord>(MuteSql.InForce(mute.Guild, mute.User))
-        from _ in Effect.ForSome(current.Map(row => row.ToMute()).Filter(newer => newer.Sin != mute.Sin),
-            newer => MuteActions<RT>.Apply(newer, configured, "Mute applied").Map(_ => unit))
-        select unit;
-
-    /// <summary>
-    ///     Expires the mute, recording why when it couldn't do its work. False when it had already ended (a race). A
-    ///     give-up (a refusal or a defect) is counted by its caller as <c>gave_up</c>.
-    /// </summary>
-    private static Eff<RT, bool> Expire(Mute mute, DateTimeOffset now, Option<ItemFailure> why) =>
-        from rows in Db<RT>.Execute(MuteSql.Expire(mute.Sin, now, why))
-        from _ in Effect.When(rows == 1 && !why.Exists(failure => failure is ItemFailure.Refused or ItemFailure.Defect),
-            MuteTelemetry<RT>.Transition("expired", MuteTelemetry.ViaProcessor))
-        select rows == 1;
-
-    /// <summary>The server's name for the DM; "the server" if it can't be looked up. Never fails.</summary>
-    private static Eff<RT, string> GuildName(GuildId guild) =>
-        Boundary<RT>.Attempt(Discord<RT>.GetGuild(guild))
-            .Map(result => result.Match(found => found.Name, _ => "the server"));
 }
 
 public static class MuteProcessing

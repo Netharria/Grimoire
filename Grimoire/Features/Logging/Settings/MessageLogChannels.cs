@@ -53,7 +53,12 @@ public partial class LogSettingsCommands
 /// <summary>The message log's channel rules: Never log and Always log.</summary>
 public static class MessageLogChannels
 {
-    public const string Title = "Message log channel rules";
+    /// <summary>The tree's lines, paged, or "None" without rules.</summary>
+    [System.Diagnostics.Contracts.Pure]
+    public static Reply Render(ChannelRuleTree tree) =>
+        Reply.Pages(GrimoireColor.Purple, Title, tree.Lines.IsEmpty
+            ? ["None"]
+            : TextPages.Of(tree.Lines.Map(line => ChannelRulesView.Line(line, Rules.Words) + "\n")));
 
     public static ChannelRuleSet<MessageLogOverrides> Rules { get; } = new(
         "mlog",
@@ -67,12 +72,7 @@ public static class MessageLogChannels
         overrides => overrides.Channels,
         (overrides, channel, rule) => overrides.With(channel, rule));
 
-    /// <summary>The tree's lines, paged, or "None" without rules.</summary>
-    [System.Diagnostics.Contracts.Pure]
-    public static Reply Render(ChannelRuleTree tree) =>
-        Reply.Pages(GrimoireColor.Purple, Title, tree.Lines.IsEmpty
-            ? ["None"]
-            : TextPages.Of(tree.Lines.Map(line => ChannelRulesView.Line(line, Rules.Words) + "\n")));
+    public const string Title = "Message log channel rules";
 }
 
 public static class ViewMessageLogChannels<RT>

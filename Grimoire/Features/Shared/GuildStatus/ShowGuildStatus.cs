@@ -24,11 +24,11 @@ internal sealed class GuildStatusEvents(EventRunner runner)
 {
     public Task HandleEventAsync(DiscordClient sender, GuildCreatedEventArgs args) => Show(args.Guild.GetGuildId());
 
-    public Task HandleEventAsync(DiscordClient sender, GuildDeletedEventArgs args) => Show(args.Guild.GetGuildId());
-    public Task HandleEventAsync(DiscordClient sender, GuildDownloadCompletedEventArgs args) => Show(None);
-
     private Task Show(Option<GuildId> guild) =>
         runner.Run(ShowGuildStatus<GrimoireRuntime>.Handler, guild, () => ShowGuildStatus<GrimoireRuntime>.Show);
+
+    public Task HandleEventAsync(DiscordClient sender, GuildDeletedEventArgs args) => Show(args.Guild.GetGuildId());
+    public Task HandleEventAsync(DiscordClient sender, GuildDownloadCompletedEventArgs args) => Show(None);
 }
 
 public static class ShowGuildStatus

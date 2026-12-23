@@ -22,8 +22,6 @@ public static class Cleanup<RT>
     where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>,
     Has<Eff<RT>, IGuildLogIO>, Has<Eff<RT>, IGuildIssueIO>
 {
-    private static Eff<RT, Seq<RemovedSetting>> Nothing => Eff<RT, Seq<RemovedSetting>>.Pure([]);
-
     /// <summary>
     ///     Reads the document, usually from the cache, and writes it as the bot only when the change removes
     ///     something. What the write removed, or nothing.
@@ -35,6 +33,8 @@ public static class Cleanup<RT>
             ? Nothing
             : Settings<RT>.Update<T, Seq<RemovedSetting>>(guild, bot, document => Fin.Succ(without(document)))
                 .Map(write => write.Match(removed => removed, () => Seq<RemovedSetting>())));
+
+    private static Eff<RT, Seq<RemovedSetting>> Nothing => Eff<RT, Seq<RemovedSetting>>.Pure([]);
 
     /// <summary>The cleanup of a module's document while the module is on; nothing, without a read, while it's off.</summary>
     public static Eff<RT, Seq<RemovedSetting>> WhenOn(ModuleStates modules, Module module,
@@ -82,11 +82,11 @@ public static class Cleanup<RT>
         return module.Match(on => WhenOn(modules, on, clean), () => clean);
     }
 
-    private static (T Document, Seq<RemovedSetting> Removed) Unchanged<T, TId>(T document, TId _) => (document, []);
-
     /// <summary>Runs the cleanups in order, keeping the writes made before one that fails.</summary>
     public static Eff<RT, Seq<RemovedSetting>> All(Seq<Eff<RT, Seq<RemovedSetting>>> cleanups) =>
         cleanups.Fold(Nothing, (done, next) => done.Bind(removed => next.Map(more => removed + more)));
+
+    private static (T Document, Seq<RemovedSetting> Removed) Unchanged<T, TId>(T document, TId _) => (document, []);
 
     /// <summary>
     ///     A guild issue when something must be set again; otherwise a plain line to the moderation log. Nothing when nothing
@@ -135,6 +135,13 @@ public static class Cleanup
     public static (ModerationConfig Document, Seq<RemovedSetting> Removed) WithoutChannel(ModerationConfig document,
         ChannelId channel) => WithoutLogs(document, channel);
 
+    private static (T Document, Seq<RemovedSetting> Removed) WithoutLogs<T>(T document, ChannelId channel)
+        where T : class, ILogChannelDocument<T> =>
+        SettingReferences.LogTypes<T>()
+            .Filter(type => document.LogChannel(type) == channel)
+            .Fold((Document: document, Removed: Seq<RemovedSetting>()), (state, type) =>
+                (state.Document.WithLogChannel(type, null), state.Removed.Add(new RemovedSetting.Log(type))));
+
     [Pure]
     public static (MessageLogConfig Document, Seq<RemovedSetting> Removed) WithoutChannel(MessageLogConfig document,
         ChannelId channel) => WithoutLogs(document, channel);
@@ -169,13 +176,6 @@ public static class Cleanup
             : (document, []);
 
     [Pure]
-    public static (ModerationConfig Document, Seq<RemovedSetting> Removed) WithoutRole(ModerationConfig document,
-        RoleId role) =>
-        document.MuteRole == role
-            ? (document with { MuteRole = null }, [new RemovedSetting.MuteRole()])
-            : (document, []);
-
-    [Pure]
     public static (DiagnosticsIgnoreList Document, Seq<RemovedSetting> Removed) WithoutRole(
         DiagnosticsIgnoreList document, RoleId role)
     {
@@ -185,16 +185,19 @@ public static class Cleanup
     }
 
     [Pure]
+    public static (ModerationConfig Document, Seq<RemovedSetting> Removed) WithoutRole(ModerationConfig document,
+        RoleId role) =>
+        document.MuteRole == role
+            ? (document with { MuteRole = null }, [new RemovedSetting.MuteRole()])
+            : (document, []);
+
+    [Pure]
     public static (LevelRewards Document, Seq<RemovedSetting> Removed) WithoutRole(LevelRewards document,
         RoleId role) =>
         document.Roles.Find(role).Match(
             reward => (document.Remove([role]).Document,
                 Seq<RemovedSetting>(new RemovedSetting.Reward(reward.Level.Value))),
             () => (document, Seq<RemovedSetting>()));
-
-    [Pure]
-    public static (XpExclusions Document, Seq<RemovedSetting> Removed) WithoutRole(XpExclusions document,
-        RoleId role) => Without(document, new XpTarget.Role(role));
 
     private static (XpExclusions Document, Seq<RemovedSetting> Removed) Without(XpExclusions document,
         XpTarget target)
@@ -204,26 +207,13 @@ public static class Cleanup
             new RemovedSetting.Entry(SettingsCollection.XpExclusions)));
     }
 
+    [Pure]
+    public static (XpExclusions Document, Seq<RemovedSetting> Removed) WithoutRole(XpExclusions document,
+        RoleId role) => Without(document, new XpTarget.Role(role));
+
     private static (T Document, Seq<RemovedSetting> Removed) Joined<T>(Seq<RemovedSetting> before,
         (T Document, Seq<RemovedSetting> Removed) step) =>
         (step.Document, before + step.Removed);
-
-    private static (T Document, Seq<RemovedSetting> Removed) WithoutLogs<T>(T document, ChannelId channel)
-        where T : class, ILogChannelDocument<T> =>
-        SettingReferences.LogTypes<T>()
-            .Filter(type => document.LogChannel(type) == channel)
-            .Fold((Document: document, Removed: Seq<RemovedSetting>()), (state, type) =>
-                (state.Document.WithLogChannel(type, null), state.Removed.Add(new RemovedSetting.Log(type))));
-}
-
-/// <summary>Channels and roles confirmed deleted, whose settings are to be removed.</summary>
-public sealed record DeletedTargets(Seq<ChannelId> Channels, Seq<RoleId> Roles)
-{
-    public bool IsEmpty => Channels.IsEmpty && Roles.IsEmpty;
-
-    public static DeletedTargets Channel(ChannelId channel) => new([channel], []);
-
-    public static DeletedTargets Role(RoleId role) => new([], [role]);
 }
 
 /// <summary>A setting taken off because what it named was deleted. Wording is the renderer's.</summary>
@@ -241,4 +231,14 @@ public closed record RemovedSetting
     public sealed record Reward(int Level) : RemovedSetting;
 
     public sealed record Entry(SettingsCollection Collection) : RemovedSetting;
+}
+
+/// <summary>Channels and roles confirmed deleted, whose settings are to be removed.</summary>
+public sealed record DeletedTargets(Seq<ChannelId> Channels, Seq<RoleId> Roles)
+{
+    public bool IsEmpty => Channels.IsEmpty && Roles.IsEmpty;
+
+    public static DeletedTargets Channel(ChannelId channel) => new([channel], []);
+
+    public static DeletedTargets Role(RoleId role) => new([], [role]);
 }

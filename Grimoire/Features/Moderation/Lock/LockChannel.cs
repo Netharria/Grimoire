@@ -105,8 +105,6 @@ public static class LockChannel<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
     Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IThreadLockIO>
 {
-    public const string Action = "lock";
-
     public static Eff<RT, Reply> Run(LockRequest request) =>
         from target in LockChecks<RT>.Resolve(request.Call.Guild, request.Target)
         from _ in LockChecks<RT>.Moderator(request.Call.Guild, target, request.Call.Acting.Invoker.User.Id)
@@ -126,6 +124,11 @@ public static class LockChannel<RT>
             LockTarget.Thread => LockTheThread(request, target)
         };
 
+    /// <summary>A thread lock changes nothing in Discord: it's Active from the commit, in the index at once.</summary>
+    private static Eff<RT, LockApplication> LockTheThread(LockRequest request, LockTarget target) =>
+        LockActions<RT>.Record(new NewThreadLock(Order(request, target)))
+            .Map<LockApplication>(threadLock => new LockApplication.Applied(threadLock.SetAt));
+
     /// <summary>
     ///     Captures @everyone's lock bits, records the lock, then sets the overwrite. A lock on a locked channel keeps
     ///     the first lock's bits; the overwrite is already locked, so nothing is sent.
@@ -142,20 +145,17 @@ public static class LockChannel<RT>
             select application;
     }
 
+    private static LockOrder Order(LockRequest request, LockTarget target) =>
+        new(request.Call.Guild, target.Snapshot.Id, request.Call.Acting.Moderator, request.Call.At, request.Duration,
+            request.Reason);
+
+    public const string Action = "lock";
+
     /// <summary>The channel was deleted before its overwrite was set: the lock ends at once, with TargetGone.</summary>
     private static Eff<RT, Unit> EndIfGone(ChannelLock channelLock, LockApplication application, DateTimeOffset at) =>
         Effect.When<RT>(application is LockApplication.ChannelGone,
             Db<RT>.Execute(LockSql.ExpireChannel(channelLock, at, Some(ItemFailure.TargetGone)))
                 .Map(rows => unit));
-
-    /// <summary>A thread lock changes nothing in Discord: it's Active from the commit, in the index at once.</summary>
-    private static Eff<RT, LockApplication> LockTheThread(LockRequest request, LockTarget target) =>
-        LockActions<RT>.Record(new NewThreadLock(Order(request, target)))
-            .Map<LockApplication>(threadLock => new LockApplication.Applied(threadLock.SetAt));
-
-    private static LockOrder Order(LockRequest request, LockTarget target) =>
-        new(request.Call.Guild, target.Snapshot.Id, request.Call.Acting.Moderator, request.Call.At, request.Duration,
-            request.Reason);
 }
 
 public static class LockChannel

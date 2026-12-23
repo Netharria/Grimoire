@@ -34,6 +34,8 @@ internal partial class ModuleCommands
             SetModule<CommandRuntime>.Run);
 }
 
+public sealed record SetModuleInput(ModeratorCallInput Call, ModuleChoice Module, bool Enable);
+
 /// <summary><c>/Modules Set</c>'s choices: every module but General, which is always on.</summary>
 public enum ModuleChoice
 {
@@ -44,8 +46,6 @@ public enum ModuleChoice
     [ChoiceDisplayName("Custom commands")] Commands,
     [ChoiceDisplayName("Spam filter")] AntiSpam
 }
-
-public sealed record SetModuleInput(ModeratorCallInput Call, ModuleChoice Module, bool Enable);
 
 /// <summary>A module turned on or off. Only <see cref="Validate" /> makes one.</summary>
 public sealed record SetModuleRequest

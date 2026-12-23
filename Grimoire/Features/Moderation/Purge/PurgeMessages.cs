@@ -41,6 +41,9 @@ internal sealed class PurgeCommands(CommandRunner runner)
                 new PurgeInput(call, invocation.Channel, new PurgeTarget.Everyone(), count, CommandMessage(ctx))),
             PurgeMessages<CommandRuntime>.Run);
 
+    private static Option<MessageId> CommandMessage(CommandContext ctx) =>
+        ctx is TextCommandContext text ? Some(new MessageId(text.Message.Id)) : None;
+
     [UsedImplicitly]
     [Command("User")]
     [Description("Deletes this user's newest messages in this channel.")]
@@ -57,9 +60,6 @@ internal sealed class PurgeCommands(CommandRunner runner)
                 new PurgeInput(call, invocation.Channel, new PurgeTarget.Author(UserSnapshot.From(user)), count,
                     CommandMessage(ctx))),
             PurgeMessages<CommandRuntime>.Run);
-
-    private static Option<MessageId> CommandMessage(CommandContext ctx) =>
-        ctx is TextCommandContext text ? Some(new MessageId(text.Message.Id)) : None;
 }
 
 /// <summary>The command's arguments, as the shell copied them. Unchecked.</summary>
@@ -100,6 +100,89 @@ public sealed record PurgeRequest
         .As();
 }
 
+/// <summary>
+///     Everything <c>/Purge</c> does, in order: reads the channel back a page at a time until the scan stops, then
+///     deletes what it found a batch at a time, each announced to the delete log first. Every page is read before the
+///     first delete. A failure in the first batch fails the command; a later one stops the purge, and the reply and the
+///     mod log give what went.
+/// </summary>
+public static class PurgeMessages<RT>
+    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, IBotDeletionIO>,
+    Has<Eff<RT>, ICommandIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IGuildIssueIO>
+{
+    public static Eff<RT, Reply> Run(PurgeRequest request) =>
+        from scan in Scan(request, PurgeScan.Start(request.Target, request.Count, request.CommandMessage),
+            PurgeWindow.Cutoff(request.Call.At))
+        let batches = PurgeBatches.Of(scan.Found, request.CommandMessage)
+        from result in Delete(request, scan, batches, 0, true)
+        from _ in Telemetry<RT>.Tag(Tags.Of(
+            (TelemetryNames.PurgeScanned, scan.Scanned),
+            (TelemetryNames.PurgeDeleted, result.DeletedCount),
+            (TelemetryNames.PurgeStop, result.StopTag)))
+        select Replied(request, result);
+
+    /// <summary>Reads pages until the scan stops.</summary>
+    private static Eff<RT, PurgeScan> Scan(PurgeRequest request, PurgeScan scan, DateTimeOffset cutoff) =>
+        scan.NextPage.Match(
+            page => Discord<RT>.GetMessages(request.Call.Guild, request.Channel, page.Before, page.Limit)
+                .Bind(messages => Scan(request, PurgeScan.Step(scan, messages, cutoff), cutoff)),
+            () => Eff<RT, PurgeScan>.Pure(scan));
+
+    /// <summary>The batches in order; the first failing fails, a later one stops with what went.</summary>
+    private static Eff<RT, PurgeResult> Delete(PurgeRequest request, PurgeScan scan, Seq<PurgeBatch> left,
+        int deleted, bool first) =>
+        left.Head.Match(
+            batch => Attempted(request, batch, first).Bind(outcome => outcome.Match(
+                _ => Deleted(request, scan, left.Tail,
+                    deleted + PurgeBatches.Counted(batch, request.CommandMessage)),
+                error => Stopped(scan, deleted, error))),
+            () => Eff<RT, PurgeResult>.Pure(new PurgeResult.Done(deleted,
+                scan.Stop.IfNone(PurgeStop.End))));
+
+    /// <summary>The first batch's failure fails the command; a later one's is a value, unless stopping.</summary>
+    private static Eff<RT, Fin<Unit>> Attempted(PurgeRequest request, PurgeBatch batch, bool first) =>
+        first
+            ? DeleteBatch(request, batch).Map(Fin.Succ)
+            : Boundary<RT>.Attempt(DeleteBatch(request, batch)).Bind(outcome => outcome.Match(
+                _ => Eff<RT, Fin<Unit>>.Pure(outcome),
+                error => Boundary<RT>.ShuttingDown.Bind(stopping => stopping
+                    ? Eff<RT, Fin<Unit>>.Fail(error)
+                    : Eff<RT, Fin<Unit>>.Pure(outcome))));
+
+    /// <summary>Announced to the delete log, then deleted: one by the single delete, more in one bulk.</summary>
+    private static Eff<RT, Unit> DeleteBatch(PurgeRequest request, PurgeBatch batch) =>
+        from _ in BotDeletions<RT>.Expect(batch.Messages,
+            new BotDeletion.Purged(request.Call.Acting.Invoker.User.Id))
+        from __ in Remove(request, batch)
+        select unit;
+
+    private static Eff<RT, Unit> Remove(PurgeRequest request, PurgeBatch batch) =>
+        batch is PurgeBatch.Single single
+            ? Discord<RT>.DeleteMessage(request.Channel, single.Message, PurgeMessages.Reason(request))
+            : Discord<RT>.BulkDelete(request.Call.Guild, request.Channel, batch.Messages, PurgeMessages.Reason(request));
+
+    /// <summary>The progress, while batches are left, then the next batch.</summary>
+    private static Eff<RT, PurgeResult> Deleted(PurgeRequest request, PurgeScan scan, Seq<PurgeBatch> left,
+        int deleted) =>
+        from _ in Effect.When(!left.IsEmpty, Command<RT>.Progress(PurgeMessages.ProgressTitle,
+            PurgeMessages.Progress(deleted, scan.Found.Count), deleted, scan.Found.Count))
+        from result in Delete(request, scan, left, deleted, false)
+        select result;
+
+    private static Eff<RT, PurgeResult> Stopped(PurgeScan scan, int deleted, Error error) =>
+        from _ in BotRefusals<RT>.Report(error, Category)
+        from __ in Log<RT>.Information(Category, "A purge stopped after {Deleted} of {Asked} messages: {Reason}",
+            deleted, scan.Found.Count, error.Message)
+        select (PurgeResult)new PurgeResult.Stopped(deleted, scan.Found.Count, error);
+
+    private const string Category = "Grimoire.Purge";
+
+    private static Reply Replied(PurgeRequest request, PurgeResult result) =>
+        result.DeletedCount > 0
+            ? PurgeMessages.Reply(result).Logged(PurgeMessages.Log(request, result.DeletedCount))
+            : PurgeMessages.Reply(result);
+}
+
 /// <summary>How a purge ended.</summary>
 public closed record PurgeResult
 {
@@ -124,89 +207,6 @@ public closed record PurgeResult
     public sealed record Stopped(int Deleted, int Asked, Error Error) : PurgeResult;
 }
 
-/// <summary>
-///     Everything <c>/Purge</c> does, in order: reads the channel back a page at a time until the scan stops, then
-///     deletes what it found a batch at a time, each announced to the delete log first. Every page is read before the
-///     first delete. A failure in the first batch fails the command; a later one stops the purge, and the reply and the
-///     mod log give what went.
-/// </summary>
-public static class PurgeMessages<RT>
-    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, IBotDeletionIO>,
-    Has<Eff<RT>, ICommandIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IGuildIssueIO>
-{
-    private const string Category = "Grimoire.Purge";
-
-    public static Eff<RT, Reply> Run(PurgeRequest request) =>
-        from scan in Scan(request, PurgeScan.Start(request.Target, request.Count, request.CommandMessage),
-            PurgeWindow.Cutoff(request.Call.At))
-        let batches = PurgeBatches.Of(scan.Found, request.CommandMessage)
-        from result in Delete(request, scan, batches, 0, true)
-        from _ in Telemetry<RT>.Tag(Tags.Of(
-            (TelemetryNames.PurgeScanned, scan.Scanned),
-            (TelemetryNames.PurgeDeleted, result.DeletedCount),
-            (TelemetryNames.PurgeStop, result.StopTag)))
-        select Replied(request, result);
-
-    private static Reply Replied(PurgeRequest request, PurgeResult result) =>
-        result.DeletedCount > 0
-            ? PurgeMessages.Reply(result).Logged(PurgeMessages.Log(request, result.DeletedCount))
-            : PurgeMessages.Reply(result);
-
-    /// <summary>Reads pages until the scan stops.</summary>
-    private static Eff<RT, PurgeScan> Scan(PurgeRequest request, PurgeScan scan, DateTimeOffset cutoff) =>
-        scan.NextPage.Match(
-            page => Discord<RT>.GetMessages(request.Call.Guild, request.Channel, page.Before, page.Limit)
-                .Bind(messages => Scan(request, PurgeScan.Step(scan, messages, cutoff), cutoff)),
-            () => Eff<RT, PurgeScan>.Pure(scan));
-
-    /// <summary>The batches in order; the first failing fails, a later one stops with what went.</summary>
-    private static Eff<RT, PurgeResult> Delete(PurgeRequest request, PurgeScan scan, Seq<PurgeBatch> left,
-        int deleted, bool first) =>
-        left.Head.Match(
-            batch => Attempted(request, batch, first).Bind(outcome => outcome.Match(
-                _ => Deleted(request, scan, left.Tail,
-                    deleted + PurgeBatches.Counted(batch, request.CommandMessage)),
-                error => Stopped(scan, deleted, error))),
-            () => Eff<RT, PurgeResult>.Pure(new PurgeResult.Done(deleted,
-                scan.Stop.IfNone(PurgeStop.End))));
-
-    /// <summary>The progress, while batches are left, then the next batch.</summary>
-    private static Eff<RT, PurgeResult> Deleted(PurgeRequest request, PurgeScan scan, Seq<PurgeBatch> left,
-        int deleted) =>
-        from _ in Effect.When(!left.IsEmpty, Command<RT>.Progress(PurgeMessages.ProgressTitle,
-            PurgeMessages.Progress(deleted, scan.Found.Count), deleted, scan.Found.Count))
-        from result in Delete(request, scan, left, deleted, false)
-        select result;
-
-    /// <summary>The first batch's failure fails the command; a later one's is a value, unless stopping.</summary>
-    private static Eff<RT, Fin<Unit>> Attempted(PurgeRequest request, PurgeBatch batch, bool first) =>
-        first
-            ? DeleteBatch(request, batch).Map(Fin.Succ)
-            : Boundary<RT>.Attempt(DeleteBatch(request, batch)).Bind(outcome => outcome.Match(
-                _ => Eff<RT, Fin<Unit>>.Pure(outcome),
-                error => Boundary<RT>.ShuttingDown.Bind(stopping => stopping
-                    ? Eff<RT, Fin<Unit>>.Fail(error)
-                    : Eff<RT, Fin<Unit>>.Pure(outcome))));
-
-    private static Eff<RT, PurgeResult> Stopped(PurgeScan scan, int deleted, Error error) =>
-        from _ in BotRefusals<RT>.Report(error, Category)
-        from __ in Log<RT>.Information(Category, "A purge stopped after {Deleted} of {Asked} messages: {Reason}",
-            deleted, scan.Found.Count, error.Message)
-        select (PurgeResult)new PurgeResult.Stopped(deleted, scan.Found.Count, error);
-
-    /// <summary>Announced to the delete log, then deleted: one by the single delete, more in one bulk.</summary>
-    private static Eff<RT, Unit> DeleteBatch(PurgeRequest request, PurgeBatch batch) =>
-        from _ in BotDeletions<RT>.Expect(batch.Messages,
-            new BotDeletion.Purged(request.Call.Acting.Invoker.User.Id))
-        from __ in Remove(request, batch)
-        select unit;
-
-    private static Eff<RT, Unit> Remove(PurgeRequest request, PurgeBatch batch) =>
-        batch is PurgeBatch.Single single
-            ? Discord<RT>.DeleteMessage(request.Channel, single.Message, PurgeMessages.Reason(request))
-            : Discord<RT>.BulkDelete(request.Call.Guild, request.Channel, batch.Messages, PurgeMessages.Reason(request));
-}
-
 public static class PurgeMessages
 {
     /// <summary>The mod log line: who purged how many, whose, and where.</summary>
@@ -218,11 +218,11 @@ public static class PurgeMessages
             + $" in {MentionText.Of(request.Channel)}",
             GrimoireColor.Purple);
 
-    public const string LookedThroughLimit = "Looked through the newest 1000 messages in this channel.";
-
     /// <summary>"1 message", "3 messages".</summary>
     [Pure]
     public static string Messages(int count) => $"{count} {(count == 1 ? "message" : "messages")}";
+
+    public const string LookedThroughLimit = "Looked through the newest 1000 messages in this channel.";
 
     public const string OlderMessagesStay =
         "Older messages stay: Discord bulk deletes only messages under 14 days old.";

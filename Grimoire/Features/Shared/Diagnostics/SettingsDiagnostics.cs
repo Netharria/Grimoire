@@ -16,17 +16,157 @@ using LanguageExt.Traits;
 
 namespace Grimoire.Features.Shared.Diagnostics;
 
-/// <summary>A configured channel the layout doesn't hold, as Discord answered for it.</summary>
-public closed record ChannelLookup
+/// <summary>Whether each configured channel and role is one the bot can use as set up. Pure.</summary>
+public static class SettingsDiagnostics
 {
-    /// <summary>A channel of this guild the layout leaves out: a thread.</summary>
-    public sealed record Found(ChannelSnapshot Channel) : ChannelLookup;
+    /// <summary>
+    ///     Each reference checked: a log's channel against <c>LogChannelRules</c>, the user command channel for
+    ///     existing, each reward's role for being giveable, each entry for naming something that exists. A log
+    ///     finding is <c>Automatic</c> when <paramref name="afterFix" />, the layout as Fix's plan would leave it,
+    ///     gives the bot everything it needs there. Leveling's setup problem comes first and replaces the rank
+    ///     findings.
+    /// </summary>
+    [Pure]
+    public static SettingsResult Check(GuildLayout now, GuildLayout afterFix, Seq<SettingReference> references,
+        HashMap<ChannelId, ChannelLookup> lookups)
+    {
+        var giveable = references.Choose(reference => reference is SettingReference.Reward reward
+                ? now.Roles.Find(role => role.Id == reward.Role)
+                : None)
+            .Filter(role => !role.IsManaged);
+        var noManageRoles = !giveable.IsEmpty
+                            && !now.Bot.Permissions.HasPermission(DiscordPermission.Administrator)
+                            && !now.Bot.Permissions.HasPermission(DiscordPermission.ManageRoles);
+        var checks = references.Map(reference => One(now, afterFix, reference, lookups, noManageRoles));
+        return new SettingsResult(
+            noManageRoles ? [SettingsSetupFinding.LevelingBotMissingManageRoles] : [],
+            checks.Bind(check => check.Finding.ToSeq()),
+            checks.Filter(check => check.Leftover).Map(check => check.Reference));
+    }
 
-    /// <summary>Deleted, or another guild's.</summary>
-    public sealed record Gone : ChannelLookup;
+    /// <summary>The channel as the layout holds it, or as the lookup found it; None for one gone or hidden.</summary>
+    [Pure]
+    public static Option<ChannelSnapshot> Resolve(GuildLayout layout, ChannelId channel,
+        HashMap<ChannelId, ChannelLookup> lookups) =>
+        layout.Channel(channel).Map(found => found.Channel)
+        | lookups.Find(channel).Bind(lookup => lookup is ChannelLookup.Found(var found)
+            ? Some(found)
+            : Option<ChannelSnapshot>.None);
 
-    /// <summary>The bot can't see it.</summary>
-    public sealed record Hidden : ChannelLookup;
+    [Pure]
+    private static (SettingReference Reference, Option<SettingFinding> Finding, bool Leftover) One(GuildLayout now,
+        GuildLayout afterFix, SettingReference reference, HashMap<ChannelId, ChannelLookup> lookups,
+        bool noManageRoles) =>
+        reference switch
+        {
+            SettingReference.Log log => (reference, Log(now, afterFix, log, lookups), false),
+            SettingReference.UserCommandChannel setting => (reference,
+                IsGone(now, setting.Channel, lookups)
+                    ? Some<SettingFinding>(new SettingFinding.UserCommandChannelGone(setting))
+                    : None, false),
+            SettingReference.Reward reward => now.Roles.Find(role => role.Id == reward.Role).Match(
+                role => (reference, Reward(now, reward, role, noManageRoles), false),
+                () => (reference, Option<SettingFinding>.None, true)),
+            SettingReference.Entry(_, EntryTarget.Channel(var channel)) =>
+                (reference, None, IsGone(now, channel, lookups)),
+            SettingReference.Entry(_, EntryTarget.Role(var role)) =>
+                (reference, None, now.Roles.Find(held => held.Id == role).IsNone)
+        };
+
+    /// <summary>
+    ///     Where the bot's permissions in a channel are set: a thread's parent, the category of a channel synced with
+    ///     it, or the channel.
+    /// </summary>
+    [Pure]
+    public static ChannelId Where(GuildLayout layout, ChannelSnapshot channel)
+    {
+        var at = LogChannelRules.IsThread(channel.Type) ? channel.Parent.IfNone(channel.Id) : channel.Id;
+        return layout.Channel(at)
+            .Bind(found => layout.FixedTogether(found).Head)
+            .Map(head => head.Channel.Id)
+            .IfNone(at);
+    }
+
+    /// <summary>Whether a channel the layout doesn't hold was deleted.</summary>
+    [Pure]
+    public static bool IsGone(GuildLayout layout, ChannelId channel, HashMap<ChannelId, ChannelLookup> lookups) =>
+        layout.Channel(channel).IsNone && lookups.Find(channel).Exists(lookup => lookup is ChannelLookup.Gone);
+
+    [Pure]
+    private static Option<SettingFinding> Log(GuildLayout now, GuildLayout afterFix, SettingReference.Log log,
+        HashMap<ChannelId, ChannelLookup> lookups)
+    {
+        if (IsGone(now, log.Channel, lookups))
+            return new SettingFinding.LogChannelGone(log);
+
+        return Resolve(now, log.Channel, lookups).Match(
+            channel =>
+            {
+                if (!LogChannelRules.HoldsMessages(channel.Type))
+                    return Some<SettingFinding>(new SettingFinding.LogChannelCannotHoldMessages(log, channel));
+
+                var needs = LogChannelRules.Needs(log.Type, channel.Type);
+                var missing = LogChannelRules.Lacks(now, channel, needs);
+                if (missing.IsEmpty)
+                    return None;
+
+                var remedy = LogChannelRules.Lacks(afterFix, channel, needs).IsEmpty
+                    ? new Remedy.Automatic()
+                    : (Remedy)new Remedy.GrantIn(Where(now, channel), missing);
+                return new SettingFinding.LogChannelCannotPost(log, channel, missing, remedy);
+            },
+            () =>
+            {
+                var hidden = new ChannelSnapshot(log.Channel, Some(now.Guild), string.Empty, DiscordChannelType.Text,
+                    None);
+                return Some<SettingFinding>(new SettingFinding.LogChannelCannotPost(log, hidden,
+                    [DiscordPermission.ViewChannel], new Remedy.GrantIn(log.Channel, [DiscordPermission.ViewChannel])));
+            });
+    }
+
+    [Pure]
+    private static Option<SettingFinding> Reward(GuildLayout layout, SettingReference.Reward reward, RoleSnapshot role,
+        bool noManageRoles) =>
+        role.IsManaged ? new SettingFinding.RewardRoleManaged(reward, role)
+        : !noManageRoles && !BotRank.CanGive(layout.Bot, role) ? new SettingFinding.RewardRoleAboveBot(reward, role)
+        : None;
+}
+
+/// <summary>What the settings check found: setup problems, findings, and settings naming deleted things.</summary>
+/// <param name="Leftovers">Entries and rewards naming a channel or role that no longer exists. They do nothing.</param>
+public sealed record SettingsResult(
+    Seq<SettingsSetupFinding> Setup,
+    Seq<SettingFinding> Findings,
+    Seq<SettingReference> Leftovers)
+{
+    public static SettingsResult Empty { get; } = new([], [], []);
+
+    /// <summary>Every problem: the setup problems and the findings. Leftovers aren't problems.</summary>
+    public int Problems => Setup.Count + Findings.Count;
+
+    /// <summary>The findings <c>/Diagnostics Fix</c> resolves.</summary>
+    public int Automatic => Findings.Count(finding => finding.Remedy is Remedy.Automatic);
+
+    /// <summary>One module's part.</summary>
+    [Pure]
+    public SettingsResult For(Module module) =>
+        new(Setup.Filter(finding => ModuleOf(finding) == module),
+            Findings.Filter(finding => finding.Reference.Module == module),
+            Leftovers.Filter(reference => reference.Module == module));
+
+    [Pure]
+    public static Module ModuleOf(SettingsSetupFinding finding) => finding switch
+    {
+        SettingsSetupFinding.LevelingBotMissingManageRoles => Module.Leveling,
+        _ => throw new UnreachableException($"Unhandled setup finding {finding}.")
+    };
+}
+
+/// <summary>A setup problem of a module's settings as a whole.</summary>
+public enum SettingsSetupFinding
+{
+    /// <summary>The bot lacks Manage Roles, and there's a reward it could otherwise give.</summary>
+    LevelingBotMissingManageRoles
 }
 
 /// <summary>A setting that names a channel or role the bot can't use as set up, and what resolves it.</summary>
@@ -91,157 +231,17 @@ public enum SettingFindingKind
     RewardRoleAboveBot
 }
 
-/// <summary>A setup problem of a module's settings as a whole.</summary>
-public enum SettingsSetupFinding
+/// <summary>A configured channel the layout doesn't hold, as Discord answered for it.</summary>
+public closed record ChannelLookup
 {
-    /// <summary>The bot lacks Manage Roles, and there's a reward it could otherwise give.</summary>
-    LevelingBotMissingManageRoles
-}
+    /// <summary>A channel of this guild the layout leaves out: a thread.</summary>
+    public sealed record Found(ChannelSnapshot Channel) : ChannelLookup;
 
-/// <summary>What the settings check found: setup problems, findings, and settings naming deleted things.</summary>
-/// <param name="Leftovers">Entries and rewards naming a channel or role that no longer exists. They do nothing.</param>
-public sealed record SettingsResult(
-    Seq<SettingsSetupFinding> Setup,
-    Seq<SettingFinding> Findings,
-    Seq<SettingReference> Leftovers)
-{
-    public static SettingsResult Empty { get; } = new([], [], []);
+    /// <summary>Deleted, or another guild's.</summary>
+    public sealed record Gone : ChannelLookup;
 
-    /// <summary>Every problem: the setup problems and the findings. Leftovers aren't problems.</summary>
-    public int Problems => Setup.Count + Findings.Count;
-
-    /// <summary>The findings <c>/Diagnostics Fix</c> resolves.</summary>
-    public int Automatic => Findings.Count(finding => finding.Remedy is Remedy.Automatic);
-
-    /// <summary>One module's part.</summary>
-    [Pure]
-    public SettingsResult For(Module module) =>
-        new(Setup.Filter(finding => ModuleOf(finding) == module),
-            Findings.Filter(finding => finding.Reference.Module == module),
-            Leftovers.Filter(reference => reference.Module == module));
-
-    [Pure]
-    public static Module ModuleOf(SettingsSetupFinding finding) => finding switch
-    {
-        SettingsSetupFinding.LevelingBotMissingManageRoles => Module.Leveling,
-        _ => throw new UnreachableException($"Unhandled setup finding {finding}.")
-    };
-}
-
-/// <summary>Whether each configured channel and role is one the bot can use as set up. Pure.</summary>
-public static class SettingsDiagnostics
-{
-    /// <summary>
-    ///     Each reference checked: a log's channel against <c>LogChannelRules</c>, the user command channel for
-    ///     existing, each reward's role for being giveable, each entry for naming something that exists. A log
-    ///     finding is <c>Automatic</c> when <paramref name="afterFix" />, the layout as Fix's plan would leave it,
-    ///     gives the bot everything it needs there. Leveling's setup problem comes first and replaces the rank
-    ///     findings.
-    /// </summary>
-    [Pure]
-    public static SettingsResult Check(GuildLayout now, GuildLayout afterFix, Seq<SettingReference> references,
-        HashMap<ChannelId, ChannelLookup> lookups)
-    {
-        var giveable = references.Choose(reference => reference is SettingReference.Reward reward
-                ? now.Roles.Find(role => role.Id == reward.Role)
-                : None)
-            .Filter(role => !role.IsManaged);
-        var noManageRoles = !giveable.IsEmpty
-                            && !now.Bot.Permissions.HasPermission(DiscordPermission.Administrator)
-                            && !now.Bot.Permissions.HasPermission(DiscordPermission.ManageRoles);
-        var checks = references.Map(reference => One(now, afterFix, reference, lookups, noManageRoles));
-        return new SettingsResult(
-            noManageRoles ? [SettingsSetupFinding.LevelingBotMissingManageRoles] : [],
-            checks.Bind(check => check.Finding.ToSeq()),
-            checks.Filter(check => check.Leftover).Map(check => check.Reference));
-    }
-
-    /// <summary>The channel as the layout holds it, or as the lookup found it; None for one gone or hidden.</summary>
-    [Pure]
-    public static Option<ChannelSnapshot> Resolve(GuildLayout layout, ChannelId channel,
-        HashMap<ChannelId, ChannelLookup> lookups) =>
-        layout.Channel(channel).Map(found => found.Channel)
-        | lookups.Find(channel).Bind(lookup => lookup is ChannelLookup.Found(var found)
-            ? Some(found)
-            : Option<ChannelSnapshot>.None);
-
-    /// <summary>Whether a channel the layout doesn't hold was deleted.</summary>
-    [Pure]
-    public static bool IsGone(GuildLayout layout, ChannelId channel, HashMap<ChannelId, ChannelLookup> lookups) =>
-        layout.Channel(channel).IsNone && lookups.Find(channel).Exists(lookup => lookup is ChannelLookup.Gone);
-
-    /// <summary>
-    ///     Where the bot's permissions in a channel are set: a thread's parent, the category of a channel synced with
-    ///     it, or the channel.
-    /// </summary>
-    [Pure]
-    public static ChannelId Where(GuildLayout layout, ChannelSnapshot channel)
-    {
-        var at = LogChannelRules.IsThread(channel.Type) ? channel.Parent.IfNone(channel.Id) : channel.Id;
-        return layout.Channel(at)
-            .Bind(found => layout.FixedTogether(found).Head)
-            .Map(head => head.Channel.Id)
-            .IfNone(at);
-    }
-
-    [Pure]
-    private static (SettingReference Reference, Option<SettingFinding> Finding, bool Leftover) One(GuildLayout now,
-        GuildLayout afterFix, SettingReference reference, HashMap<ChannelId, ChannelLookup> lookups,
-        bool noManageRoles) =>
-        reference switch
-        {
-            SettingReference.Log log => (reference, Log(now, afterFix, log, lookups), false),
-            SettingReference.UserCommandChannel setting => (reference,
-                IsGone(now, setting.Channel, lookups)
-                    ? Some<SettingFinding>(new SettingFinding.UserCommandChannelGone(setting))
-                    : None, false),
-            SettingReference.Reward reward => now.Roles.Find(role => role.Id == reward.Role).Match(
-                role => (reference, Reward(now, reward, role, noManageRoles), false),
-                () => (reference, Option<SettingFinding>.None, true)),
-            SettingReference.Entry(_, EntryTarget.Channel(var channel)) =>
-                (reference, None, IsGone(now, channel, lookups)),
-            SettingReference.Entry(_, EntryTarget.Role(var role)) =>
-                (reference, None, now.Roles.Find(held => held.Id == role).IsNone)
-        };
-
-    [Pure]
-    private static Option<SettingFinding> Log(GuildLayout now, GuildLayout afterFix, SettingReference.Log log,
-        HashMap<ChannelId, ChannelLookup> lookups)
-    {
-        if (IsGone(now, log.Channel, lookups))
-            return new SettingFinding.LogChannelGone(log);
-
-        return Resolve(now, log.Channel, lookups).Match(
-            channel =>
-            {
-                if (!LogChannelRules.HoldsMessages(channel.Type))
-                    return Some<SettingFinding>(new SettingFinding.LogChannelCannotHoldMessages(log, channel));
-
-                var needs = LogChannelRules.Needs(log.Type, channel.Type);
-                var missing = LogChannelRules.Lacks(now, channel, needs);
-                if (missing.IsEmpty)
-                    return None;
-
-                var remedy = LogChannelRules.Lacks(afterFix, channel, needs).IsEmpty
-                    ? new Remedy.Automatic()
-                    : (Remedy)new Remedy.GrantIn(Where(now, channel), missing);
-                return new SettingFinding.LogChannelCannotPost(log, channel, missing, remedy);
-            },
-            () =>
-            {
-                var hidden = new ChannelSnapshot(log.Channel, Some(now.Guild), string.Empty, DiscordChannelType.Text,
-                    None);
-                return Some<SettingFinding>(new SettingFinding.LogChannelCannotPost(log, hidden,
-                    [DiscordPermission.ViewChannel], new Remedy.GrantIn(log.Channel, [DiscordPermission.ViewChannel])));
-            });
-    }
-
-    [Pure]
-    private static Option<SettingFinding> Reward(GuildLayout layout, SettingReference.Reward reward, RoleSnapshot role,
-        bool noManageRoles) =>
-        role.IsManaged ? new SettingFinding.RewardRoleManaged(reward, role)
-        : !noManageRoles && !BotRank.CanGive(layout.Bot, role) ? new SettingFinding.RewardRoleAboveBot(reward, role)
-        : None;
+    /// <summary>The bot can't see it.</summary>
+    public sealed record Hidden : ChannelLookup;
 }
 
 /// <summary>The lookups the settings check needs: Discord asked about each configured channel the layout lacks.</summary>

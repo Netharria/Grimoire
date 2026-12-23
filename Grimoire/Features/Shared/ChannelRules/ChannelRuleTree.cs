@@ -11,43 +11,23 @@ using LanguageExt;
 
 namespace Grimoire.Features.Shared.ChannelRules;
 
-/// <summary>One line of the rules tree.</summary>
-public closed record RuleLine
-{
-    /// <summary>
-    ///     A channel or category with a rule, at <paramref name="Depth" /> 0 (a category or a channel outside one) or 1
-    ///     (a channel in a category). <paramref name="Redundant" />: the rule is what the channel would follow anyway.
-    /// </summary>
-    public sealed record Rule(ChannelId Channel, bool IsCategory, int Depth, ChannelRule Option, bool Redundant)
-        : RuleLine;
-
-    /// <summary>A category with no rule of its own, above the channels in it that have one.</summary>
-    public sealed record Heading(ChannelId Category) : RuleLine;
-
-    /// <summary>The channels in a category with a rule that have none of their own and so follow it.</summary>
-    public sealed record Followers(ChannelId Category, int Count) : RuleLine;
-
-    /// <summary>A rule on a channel the server's layout doesn't list: a thread, or a channel deleted since.</summary>
-    public sealed record Unlisted(ChannelId Channel, ChannelRule Option) : RuleLine;
-}
-
 /// <summary>
 ///     A setting's rules in the order shown: channels outside a category, then each category that has a rule or holds a
 ///     channel with one, with its channels' rules under it, then the rules on channels the layout doesn't list.
 /// </summary>
 public sealed record ChannelRuleTree(Seq<RuleLine> Lines)
 {
-    public const int PageSize = 20;
-
-    public int Pages => Math.Max(1, (Lines.Count + PageSize - 1) / PageSize);
+    /// <summary>The lines of <paramref name="page" />, clamped.</summary>
+    [Pure]
+    public Seq<RuleLine> Page(int page) => Lines.Skip(Clamp(page) * PageSize).Take(PageSize);
 
     /// <summary>The page, between the first and the last.</summary>
     [Pure]
     public int Clamp(int page) => Math.Clamp(page, 0, Pages - 1);
 
-    /// <summary>The lines of <paramref name="page" />, clamped.</summary>
-    [Pure]
-    public Seq<RuleLine> Page(int page) => Lines.Skip(Clamp(page) * PageSize).Take(PageSize);
+    public int Pages => Math.Max(1, (Lines.Count + PageSize - 1) / PageSize);
+
+    public const int PageSize = 20;
 
     [Pure]
     public static ChannelRuleTree Of(Map<ChannelId, ChannelRule> rules, GuildLayout layout)
@@ -102,4 +82,24 @@ public sealed record ChannelRuleTree(Seq<RuleLine> Lines)
             ? Seq<RuleLine>(new RuleLine.Followers(category.Id, rest))
             : []);
     }
+}
+
+/// <summary>One line of the rules tree.</summary>
+public closed record RuleLine
+{
+    /// <summary>
+    ///     A channel or category with a rule, at <paramref name="Depth" /> 0 (a category or a channel outside one) or 1
+    ///     (a channel in a category). <paramref name="Redundant" />: the rule is what the channel would follow anyway.
+    /// </summary>
+    public sealed record Rule(ChannelId Channel, bool IsCategory, int Depth, ChannelRule Option, bool Redundant)
+        : RuleLine;
+
+    /// <summary>A category with no rule of its own, above the channels in it that have one.</summary>
+    public sealed record Heading(ChannelId Category) : RuleLine;
+
+    /// <summary>The channels in a category with a rule that have none of their own and so follow it.</summary>
+    public sealed record Followers(ChannelId Category, int Count) : RuleLine;
+
+    /// <summary>A rule on a channel the server's layout doesn't list: a thread, or a channel deleted since.</summary>
+    public sealed record Unlisted(ChannelId Channel, ChannelRule Option) : RuleLine;
 }

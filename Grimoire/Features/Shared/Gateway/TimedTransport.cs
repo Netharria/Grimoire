@@ -13,6 +13,32 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Grimoire.Features.Shared.Gateway;
 
+public static class TimedTransportRegistration
+{
+    extension(IServiceCollection services)
+    {
+        /// <summary>
+        ///     Wraps the registered <see cref="ITransportService" /> in a <see cref="TimedTransport" />, with the same
+        ///     lifetime. Call it after anything else registers a transport.
+        /// </summary>
+        public IServiceCollection AddTimedTransport()
+        {
+            var original = services.Last(descriptor => descriptor.ServiceType == typeof(ITransportService));
+            services.RemoveAll<ITransportService>();
+            services.Add(new ServiceDescriptor(typeof(ITransportService),
+                provider => new TimedTransport(Build(provider, original),
+                    provider.GetRequiredService<LiveGatewayHealthIO>(), provider.GetRequiredService<TimeProvider>()),
+                original.Lifetime));
+            return services;
+        }
+    }
+
+    private static ITransportService Build(IServiceProvider provider, ServiceDescriptor descriptor) =>
+        (ITransportService)(descriptor.ImplementationInstance
+                            ?? descriptor.ImplementationFactory?.Invoke(provider)
+                            ?? ActivatorUtilities.CreateInstance(provider, descriptor.ImplementationType!));
+}
+
 /// <summary>
 ///     The gateway transport DSharpPlus reads, with the time of every frame that isn't a failure told to the gateway's
 ///     health.
@@ -44,30 +70,4 @@ public sealed class TimedTransport(ITransportService inner, LiveGatewayHealthIO 
         inner.DisconnectAsync(closeStatus, ct);
 
     public void Dispose() => inner.Dispose();
-}
-
-public static class TimedTransportRegistration
-{
-    extension(IServiceCollection services)
-    {
-        /// <summary>
-        ///     Wraps the registered <see cref="ITransportService" /> in a <see cref="TimedTransport" />, with the same
-        ///     lifetime. Call it after anything else registers a transport.
-        /// </summary>
-        public IServiceCollection AddTimedTransport()
-        {
-            var original = services.Last(descriptor => descriptor.ServiceType == typeof(ITransportService));
-            services.RemoveAll<ITransportService>();
-            services.Add(new ServiceDescriptor(typeof(ITransportService),
-                provider => new TimedTransport(Build(provider, original),
-                    provider.GetRequiredService<LiveGatewayHealthIO>(), provider.GetRequiredService<TimeProvider>()),
-                original.Lifetime));
-            return services;
-        }
-    }
-
-    private static ITransportService Build(IServiceProvider provider, ServiceDescriptor descriptor) =>
-        (ITransportService)(descriptor.ImplementationInstance
-                            ?? descriptor.ImplementationFactory?.Invoke(provider)
-                            ?? ActivatorUtilities.CreateInstance(provider, descriptor.ImplementationType!));
 }

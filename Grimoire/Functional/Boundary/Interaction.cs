@@ -13,38 +13,14 @@ using LanguageExt;
 namespace Grimoire.Functional.Boundary;
 
 /// <summary>
-///     A component's or a modal's custom id: <c>feature:action:token</c>, where the token names the state the
-///     component belongs to.
+///     One action a feature answers: its name (the span's <c>grimoire.interaction.route</c>, from a bounded set), the
+///     module it belongs to, the permission it needs, and the act, which starts from a <see cref="ModeratorCall" />.
 /// </summary>
-public sealed record InteractionId(string Feature, string Action, string Token)
-{
-    /// <summary>Discord's limit on a custom id.</summary>
-    public const int MaxLength = 100;
-
-    private const char Separator = ':';
-
-    /// <summary>The id as Discord stores it.</summary>
-    public override string ToString() => $"{Feature}{Separator}{Action}{Separator}{Token}";
-
-    /// <summary>
-    ///     Three parts, none empty, the last holding any further separators; anything else isn't one of ours. Pure.
-    /// </summary>
-    [Pure]
-    public static Option<InteractionId> Parse(string? customId) =>
-        customId?.Split(Separator, 3) is [{ Length: > 0 } feature, { Length: > 0 } action, { Length: > 0 } token]
-            ? Some(new InteractionId(feature, action, token))
-            : None;
-}
-
-/// <summary>Where an interaction came from.</summary>
-public enum InteractionSource
-{
-    /// <summary>A button or a menu on a message.</summary>
-    Component,
-
-    /// <summary>A modal's submit.</summary>
-    Modal
-}
+public sealed record InteractionRoute<RT>(
+    string Name,
+    Module Gate,
+    DiscordPermission Requires,
+    Func<Interaction, ModeratorCall, Eff<RT, Answer>> Act);
 
 /// <summary>
 ///     What a route's core may know about one button press, menu choice or modal submit, copied from DSharpPlus by the
@@ -72,14 +48,38 @@ public sealed record Interaction(
 }
 
 /// <summary>
-///     One action a feature answers: its name (the span's <c>grimoire.interaction.route</c>, from a bounded set), the
-///     module it belongs to, the permission it needs, and the act, which starts from a <see cref="ModeratorCall" />.
+///     A component's or a modal's custom id: <c>feature:action:token</c>, where the token names the state the
+///     component belongs to.
 /// </summary>
-public sealed record InteractionRoute<RT>(
-    string Name,
-    Module Gate,
-    DiscordPermission Requires,
-    Func<Interaction, ModeratorCall, Eff<RT, Answer>> Act);
+public sealed record InteractionId(string Feature, string Action, string Token)
+{
+    /// <summary>Discord's limit on a custom id.</summary>
+    public const int MaxLength = 100;
+
+    /// <summary>The id as Discord stores it.</summary>
+    public override string ToString() => $"{Feature}{Separator}{Action}{Separator}{Token}";
+
+    private const char Separator = ':';
+
+    /// <summary>
+    ///     Three parts, none empty, the last holding any further separators; anything else isn't one of ours. Pure.
+    /// </summary>
+    [Pure]
+    public static Option<InteractionId> Parse(string? customId) =>
+        customId?.Split(Separator, 3) is [{ Length: > 0 } feature, { Length: > 0 } action, { Length: > 0 } token]
+            ? Some(new InteractionId(feature, action, token))
+            : None;
+}
+
+/// <summary>Where an interaction came from.</summary>
+public enum InteractionSource
+{
+    /// <summary>A button or a menu on a message.</summary>
+    Component,
+
+    /// <summary>A modal's submit.</summary>
+    Modal
+}
 
 /// <summary>
 ///     How a route answers: always the interaction's first response, a redrawn message or a modal. <see cref="Log" />,

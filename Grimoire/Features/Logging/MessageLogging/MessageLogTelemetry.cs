@@ -14,54 +14,6 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Logging.MessageLogging;
 
-/// <summary>What the message log did with an event: the <c>grimoire.message.logged</c> tag.</summary>
-public enum MessageLogged
-{
-    /// <summary>The save: an override says the channel isn't logged.</summary>
-    NotLogged,
-
-    Saved,
-
-    /// <summary>The save found the message already saved.</summary>
-    Replayed,
-
-    /// <summary>An edit or delete recorded.</summary>
-    Recorded,
-
-    /// <summary>An edit with the same text.</summary>
-    Unchanged,
-
-    /// <summary>An edit or delete of a message the log never saved.</summary>
-    Unsaved,
-
-    /// <summary>An edit or delete of a message already deleted, or purged before the record.</summary>
-    AlreadyDeleted,
-
-    /// <summary>A delete PluralKit explains: the original replaced by its proxy.</summary>
-    LinkedProxy
-}
-
-public enum ReactionOutcome
-{
-    /// <summary>An add recorded or revived.</summary>
-    Recorded,
-
-    /// <summary>An add on a message the log never saved, or of a reaction already present.</summary>
-    Skipped,
-
-    /// <summary>A removal within the window.</summary>
-    Quick,
-
-    /// <summary>A removal after the window.</summary>
-    Kept,
-
-    /// <summary>A removal with no present reaction recorded.</summary>
-    NotFound,
-
-    /// <summary>A removal the bot announced.</summary>
-    BotRemoved
-}
-
 public static class MessageLogTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
 {
     public static Eff<RT, Unit> Logged(MessageLogged logged) =>
@@ -110,4 +62,52 @@ public static class MessageLogTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO
         MessageLogged.AlreadyDeleted => "already_deleted",
         _ => "linked_proxy"
     };
+}
+
+public enum ReactionOutcome
+{
+    /// <summary>An add recorded or revived.</summary>
+    Recorded,
+
+    /// <summary>An add on a message the log never saved, or of a reaction already present.</summary>
+    Skipped,
+
+    /// <summary>A removal within the window.</summary>
+    Quick,
+
+    /// <summary>A removal after the window.</summary>
+    Kept,
+
+    /// <summary>A removal with no present reaction recorded.</summary>
+    NotFound,
+
+    /// <summary>A removal the bot announced.</summary>
+    BotRemoved
+}
+
+/// <summary>What the message log did with an event: the <c>grimoire.message.logged</c> tag.</summary>
+public enum MessageLogged
+{
+    /// <summary>The save: an override says the channel isn't logged.</summary>
+    NotLogged,
+
+    Saved,
+
+    /// <summary>The save found the message already saved.</summary>
+    Replayed,
+
+    /// <summary>An edit or delete recorded.</summary>
+    Recorded,
+
+    /// <summary>An edit with the same text.</summary>
+    Unchanged,
+
+    /// <summary>An edit or delete of a message the log never saved.</summary>
+    Unsaved,
+
+    /// <summary>An edit or delete of a message already deleted, or purged before the record.</summary>
+    AlreadyDeleted,
+
+    /// <summary>A delete PluralKit explains: the original replaced by its proxy.</summary>
+    LinkedProxy
 }

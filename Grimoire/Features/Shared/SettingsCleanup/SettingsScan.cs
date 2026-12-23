@@ -25,16 +25,13 @@ namespace Grimoire.Features.Shared.SettingsCleanup;
 /// </summary>
 internal sealed class SettingsScanService(GrimoireEnv env) : EffectBackgroundService(env, TimeSpan.FromHours(1))
 {
-    /// <summary>The most guilds one tick scans.</summary>
-    public const int Limit = 25;
-
-    /// <summary>How long a scan holds before the guild is due again.</summary>
-    public static readonly TimeSpan Every = TimeSpan.FromDays(7);
-
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         from downloaded in Discord<GrimoireRuntime>.GuildsDownloaded
         from _ in Effect.When(downloaded, ScanDue())
         select unit;
+
+    /// <summary>How long a scan holds before the guild is due again.</summary>
+    public static readonly TimeSpan Every = TimeSpan.FromDays(7);
 
     private Eff<GrimoireRuntime, Unit> ScanDue() =>
         from joined in Discord<GrimoireRuntime>.JoinedGuilds
@@ -44,9 +41,87 @@ internal sealed class SettingsScanService(GrimoireEnv env) : EffectBackgroundSer
         from _ in ScanEach(due.Map(row => row.Id))
         select unit;
 
+    /// <summary>The most guilds one tick scans.</summary>
+    public const int Limit = 25;
+
     private Eff<GrimoireRuntime, Unit> ScanEach(Seq<GuildId> guilds) =>
         guilds.Fold(Effect.Done<GrimoireRuntime>(), (done, guild) => done.Bind(_ =>
             Items.Item($"settings scan {guild.Value}", SettingsScan<GrimoireRuntime>.Run(guild))));
+}
+
+/// <summary>
+///     One guild's scan. It looks up each channel and role the settings of its modules that are on name and the guild
+///     doesn't hold, and removes only what Discord answers is deleted, written by the bot, after Discord itself, past
+///     the cache, confirms the bot is in the guild. A guild that can't be read, a lookup that says the guild is out of
+///     reach, or an unconfirmed membership changes nothing. The guild's scan is recorded only once it finished.
+/// </summary>
+public static class SettingsScan<RT>
+    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ISettingsIO>,
+    Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IGuildLogIO>, Has<Eff<RT>, IGuildIssueIO>
+{
+    public static Eff<RT, Unit> Run(GuildId guild) =>
+        from layout in Effect.OrNone(Discord<RT>.GetLayout(guild))
+        from outcome in Scanned(guild, layout)
+        from _ in SettingsCleanupTelemetry<RT>.Scanned(outcome)
+        select unit;
+
+    private static Eff<RT, ScanOutcome> Scanned(GuildId guild, Option<GuildLayout> layout) =>
+        layout.Match(
+            found => Scan(guild, found),
+            () => Eff<RT, ScanOutcome>.Pure(ScanOutcome.GuildGone));
+
+    private static Eff<RT, ScanOutcome> Scan(GuildId guild, GuildLayout layout) =>
+        from configured in ConfiguredSettings<RT>.Read(guild)
+        let missing = ScanPlan.Of(layout, configured.Settings)
+        from answers in Ask(guild, missing)
+        from _ in SettingsCleanupTelemetry<RT>.Asked(missing.Count, answers)
+        from outcome in Answered(guild, new ModeratorId(layout.Bot.User.Id.Value), configured.Modules, answers)
+        select outcome;
+
+    /// <summary>
+    ///     Each target's answer, one at a time. None as soon as one says the guild is out of reach: nothing more is
+    ///     asked, and nothing is removed.
+    /// </summary>
+    private static Eff<RT, Option<Seq<(SettingTarget, TargetExistence)>>> Ask(GuildId guild,
+        Seq<SettingTarget> targets) =>
+        targets.Fold(NoAnswers, (asked, target) => asked.Bind(soFar => soFar.Match(
+            None: () => Eff<RT, Option<Seq<(SettingTarget, TargetExistence)>>>.Pure(None),
+            Some: answers => Discord<RT>.Existence(guild, target).Bind(answer =>
+                SettingsCleanupTelemetry<RT>.Existence(target, answer).Map(_ =>
+                    answer is TargetExistence.GuildUnreachable
+                        ? Option<Seq<(SettingTarget, TargetExistence)>>.None
+                        : Some(answers.Add((target, answer))))))));
+
+    private static Eff<RT, Option<Seq<(SettingTarget, TargetExistence)>>> NoAnswers =>
+        Eff<RT, Option<Seq<(SettingTarget, TargetExistence)>>>.Pure(Some(Seq<(SettingTarget, TargetExistence)>()));
+
+    private static Eff<RT, ScanOutcome> Answered(GuildId guild, ModeratorId bot, ModuleStates modules,
+        Option<Seq<(SettingTarget, TargetExistence)>> answers) =>
+        answers.Match(
+            None: () => Eff<RT, ScanOutcome>.Pure(ScanOutcome.GuildUnreachable),
+            Some: found => Remove(guild, bot, modules, ScanPlan.Deleted(found)));
+
+    private static Eff<RT, ScanOutcome> Remove(GuildId guild, ModeratorId bot, ModuleStates modules,
+        DeletedTargets deleted) =>
+        deleted.IsEmpty
+            ? Recorded(guild, ScanOutcome.Clean)
+            : Discord<RT>.ConfirmJoined(guild).Bind(joined => joined
+                ? Cleaned(guild, bot, modules, deleted)
+                : Eff<RT, ScanOutcome>.Pure(ScanOutcome.NotJoined));
+
+    private static Eff<RT, ScanOutcome> Recorded(GuildId guild, ScanOutcome outcome) =>
+        from now in Clock<RT>.UtcNow
+        from _ in Db<RT>.Execute(SettingsScanSql.Record(guild, now))
+        select outcome;
+
+    private static Eff<RT, ScanOutcome> Cleaned(GuildId guild, ModeratorId bot, ModuleStates modules,
+        DeletedTargets deleted) =>
+        from removed in Cleanup<RT>.Many(guild, bot, modules, deleted)
+        from _ in SettingsCleanupTelemetry<RT>.Removed(removed, CleanupTrigger.Scan)
+        from __ in Cleanup<RT>.Tell(guild, removed, () => SettingsScan.ScanIssue(guild, removed),
+            () => SettingsScan.ScanLine(removed))
+        from outcome in Recorded(guild, removed.IsEmpty ? ScanOutcome.Clean : ScanOutcome.Removed)
+        select outcome;
 }
 
 /// <summary>How one guild's scan ended.</summary>
@@ -111,81 +186,6 @@ public static class ScanPlan
         SettingTarget.Channel channel => layout.Channel(channel.Id).IsSome,
         SettingTarget.Role role => layout.Roles.Exists(held => held.Id == role.Id)
     };
-}
-
-/// <summary>
-///     One guild's scan. It looks up each channel and role the settings of its modules that are on name and the guild
-///     doesn't hold, and removes only what Discord answers is deleted, written by the bot, after Discord itself, past
-///     the cache, confirms the bot is in the guild. A guild that can't be read, a lookup that says the guild is out of
-///     reach, or an unconfirmed membership changes nothing. The guild's scan is recorded only once it finished.
-/// </summary>
-public static class SettingsScan<RT>
-    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ISettingsIO>,
-    Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IGuildLogIO>, Has<Eff<RT>, IGuildIssueIO>
-{
-    private static Eff<RT, Option<Seq<(SettingTarget, TargetExistence)>>> NoAnswers =>
-        Eff<RT, Option<Seq<(SettingTarget, TargetExistence)>>>.Pure(Some(Seq<(SettingTarget, TargetExistence)>()));
-
-    public static Eff<RT, Unit> Run(GuildId guild) =>
-        from layout in Effect.OrNone(Discord<RT>.GetLayout(guild))
-        from outcome in Scanned(guild, layout)
-        from _ in SettingsCleanupTelemetry<RT>.Scanned(outcome)
-        select unit;
-
-    private static Eff<RT, ScanOutcome> Scanned(GuildId guild, Option<GuildLayout> layout) =>
-        layout.Match(
-            found => Scan(guild, found),
-            () => Eff<RT, ScanOutcome>.Pure(ScanOutcome.GuildGone));
-
-    private static Eff<RT, ScanOutcome> Scan(GuildId guild, GuildLayout layout) =>
-        from configured in ConfiguredSettings<RT>.Read(guild)
-        let missing = ScanPlan.Of(layout, configured.Settings)
-        from answers in Ask(guild, missing)
-        from _ in SettingsCleanupTelemetry<RT>.Asked(missing.Count, answers)
-        from outcome in Answered(guild, new ModeratorId(layout.Bot.User.Id.Value), configured.Modules, answers)
-        select outcome;
-
-    /// <summary>
-    ///     Each target's answer, one at a time. None as soon as one says the guild is out of reach: nothing more is
-    ///     asked, and nothing is removed.
-    /// </summary>
-    private static Eff<RT, Option<Seq<(SettingTarget, TargetExistence)>>> Ask(GuildId guild,
-        Seq<SettingTarget> targets) =>
-        targets.Fold(NoAnswers, (asked, target) => asked.Bind(soFar => soFar.Match(
-            None: () => Eff<RT, Option<Seq<(SettingTarget, TargetExistence)>>>.Pure(None),
-            Some: answers => Discord<RT>.Existence(guild, target).Bind(answer =>
-                SettingsCleanupTelemetry<RT>.Existence(target, answer).Map(_ =>
-                    answer is TargetExistence.GuildUnreachable
-                        ? Option<Seq<(SettingTarget, TargetExistence)>>.None
-                        : Some(answers.Add((target, answer))))))));
-
-    private static Eff<RT, ScanOutcome> Answered(GuildId guild, ModeratorId bot, ModuleStates modules,
-        Option<Seq<(SettingTarget, TargetExistence)>> answers) =>
-        answers.Match(
-            None: () => Eff<RT, ScanOutcome>.Pure(ScanOutcome.GuildUnreachable),
-            Some: found => Remove(guild, bot, modules, ScanPlan.Deleted(found)));
-
-    private static Eff<RT, ScanOutcome> Remove(GuildId guild, ModeratorId bot, ModuleStates modules,
-        DeletedTargets deleted) =>
-        deleted.IsEmpty
-            ? Recorded(guild, ScanOutcome.Clean)
-            : Discord<RT>.ConfirmJoined(guild).Bind(joined => joined
-                ? Cleaned(guild, bot, modules, deleted)
-                : Eff<RT, ScanOutcome>.Pure(ScanOutcome.NotJoined));
-
-    private static Eff<RT, ScanOutcome> Cleaned(GuildId guild, ModeratorId bot, ModuleStates modules,
-        DeletedTargets deleted) =>
-        from removed in Cleanup<RT>.Many(guild, bot, modules, deleted)
-        from _ in SettingsCleanupTelemetry<RT>.Removed(removed, CleanupTrigger.Scan)
-        from __ in Cleanup<RT>.Tell(guild, removed, () => SettingsScan.ScanIssue(guild, removed),
-            () => SettingsScan.ScanLine(removed))
-        from outcome in Recorded(guild, removed.IsEmpty ? ScanOutcome.Clean : ScanOutcome.Removed)
-        select outcome;
-
-    private static Eff<RT, ScanOutcome> Recorded(GuildId guild, ScanOutcome outcome) =>
-        from now in Clock<RT>.UtcNow
-        from _ in Db<RT>.Execute(SettingsScanSql.Record(guild, now))
-        select outcome;
 }
 
 public static class SettingsScan

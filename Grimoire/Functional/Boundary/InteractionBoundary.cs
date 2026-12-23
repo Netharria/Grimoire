@@ -32,12 +32,6 @@ public static class InteractionBoundary<RT>
     Has<Eff<RT>, ISettingsIO>,
     Has<Eff<RT>, IDiscordIO>
 {
-    private const string Category = "Grimoire.Interactions";
-
-    /// <summary>What a route refuses an invoker without its permission with.</summary>
-    public static Forbidden MissingPermission(DiscordPermission permission) =>
-        new($"You need the {PermissionName(permission)} permission to do this.");
-
     /// <summary>The whole run, inside the route's root span.</summary>
     public static Eff<RT, CommandOutcome> Run(Interaction interaction, IInteractionIO io, InteractionRoute<RT> route) =>
         Clock<RT>.UtcNow.Bind(now => Telemetry<RT>.Root(
@@ -57,9 +51,67 @@ public static class InteractionBoundary<RT>
                         ? Failed(interaction, io, route, MissingPermission(route.Requires))
                         : Read(interaction, io, route))));
 
+    private static Eff<RT, CommandOutcome> Failed(Interaction interaction, IInteractionIO io,
+        InteractionRoute<RT> route, Error error) =>
+        from shuttingDown in Boundary<RT>.ShuttingDown
+        let outcome = Outcome.Classify(error, shuttingDown)
+        from _ in Respond(interaction, io, route, outcome, error)
+        from __ in BotRefusals<RT>.Report(error, Category)
+        select outcome;
+
+    private static Eff<RT, Unit> Respond(Interaction interaction, IInteractionIO io, InteractionRoute<RT> route,
+        CommandOutcome outcome, Error error) =>
+        outcome switch
+        {
+            _ when Outcome.IsRefusal(outcome) =>
+                from _ in Log<RT>.Information(Category, "Interaction {Route} rejected in guild {GuildId}: {Reason}",
+                    route.Name, GuildOf(interaction), error.Messages)
+                from __ in Refuse(io, route, Replies.Refusal(error))
+                select unit,
+            CommandOutcome.Cancelled => Log<RT>.Information(Category, "Interaction {Route} was cancelled by shutdown",
+                route.Name),
+            _ => Crashed(interaction, io, route, outcome, error)
+        };
+
+    private const string Category = "Grimoire.Interactions";
+
+    private static ulong? GuildOf(Interaction interaction) =>
+        interaction.Invocation.Guild.Map(id => id.Value).ToNullable();
+
+    /// <summary>Sends a refusal or the generic reply. Its failure is only logged: the alert, if any, already went.</summary>
+    private static Eff<RT, Unit> Refuse(IInteractionIO io, InteractionRoute<RT> route, DiscordEmbed embed) =>
+        Boundary<RT>.Quietly(Eff<RT, Unit>.LiftIO(io.Refuse(embed)), Category,
+            "Could not send the error reply for interaction {Route}", route.Name);
+
+    /// <summary>An outage or a defect: logged and alerted first, then the reply is sent.</summary>
+    private static Eff<RT, Unit> Crashed(Interaction interaction, IInteractionIO io, InteractionRoute<RT> route,
+        CommandOutcome outcome, Error error) =>
+        from errorId in Telemetry<RT>.ErrorId
+        from _ in Log<RT>.Error(Category, Boundary<RT>.ExceptionOf(error),
+            "Error on Interaction: [ID {ErrorId}] {Route} ({Outcome}) in guild {GuildId}: {Reason}",
+            errorId, route.Name, outcome, GuildOf(interaction), error.Message)
+        from __ in Alerts<RT>.Send(new Alert
+        {
+            Severity = AlertSeverity.Urgent,
+            Type = outcome is CommandOutcome.Unavailable ? AlertType.Unavailable : AlertType.UnhandledException,
+            Discriminator = $"interaction {route.Name}",
+            Message = outcome is CommandOutcome.Unavailable
+                ? $"Interaction {route.Name} could not reach a dependency [Id `{errorId}`]: {error.Message}"
+                : $"Encountered exception while answering interaction {route.Name} [Id `{errorId}`]",
+            Exception = Boundary<RT>.ExceptionOf(error),
+            Guild = interaction.Invocation.Guild,
+            TraceId = errorId
+        })
+        from ___ in Refuse(io, route, Replies.GenericInteraction(errorId))
+        select unit;
+
     /// <summary>Administrator holds every permission.</summary>
     private static bool Holds(DiscordPermissions permissions, DiscordPermission permission) =>
         permissions.HasPermission(permission) || permissions.HasPermission(DiscordPermission.Administrator);
+
+    /// <summary>What a route refuses an invoker without its permission with.</summary>
+    public static Forbidden MissingPermission(DiscordPermission permission) =>
+        new($"You need the {PermissionName(permission)} permission to do this.");
 
     private static Eff<RT, CommandOutcome> Read(Interaction interaction, IInteractionIO io,
         InteractionRoute<RT> route) =>
@@ -90,55 +142,6 @@ public static class InteractionBoundary<RT>
                     Succ: _ => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success))),
                 () => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success))));
 
-    private static Eff<RT, CommandOutcome> Failed(Interaction interaction, IInteractionIO io,
-        InteractionRoute<RT> route, Error error) =>
-        from shuttingDown in Boundary<RT>.ShuttingDown
-        let outcome = Outcome.Classify(error, shuttingDown)
-        from _ in Respond(interaction, io, route, outcome, error)
-        from __ in BotRefusals<RT>.Report(error, Category)
-        select outcome;
-
-    private static Eff<RT, Unit> Respond(Interaction interaction, IInteractionIO io, InteractionRoute<RT> route,
-        CommandOutcome outcome, Error error) =>
-        outcome switch
-        {
-            _ when Outcome.IsRefusal(outcome) =>
-                from _ in Log<RT>.Information(Category, "Interaction {Route} rejected in guild {GuildId}: {Reason}",
-                    route.Name, GuildOf(interaction), error.Messages)
-                from __ in Refuse(io, route, Replies.Refusal(error))
-                select unit,
-            CommandOutcome.Cancelled => Log<RT>.Information(Category, "Interaction {Route} was cancelled by shutdown",
-                route.Name),
-            _ => Crashed(interaction, io, route, outcome, error)
-        };
-
-    /// <summary>An outage or a defect: logged and alerted first, then the reply is sent.</summary>
-    private static Eff<RT, Unit> Crashed(Interaction interaction, IInteractionIO io, InteractionRoute<RT> route,
-        CommandOutcome outcome, Error error) =>
-        from errorId in Telemetry<RT>.ErrorId
-        from _ in Log<RT>.Error(Category, Boundary<RT>.ExceptionOf(error),
-            "Error on Interaction: [ID {ErrorId}] {Route} ({Outcome}) in guild {GuildId}: {Reason}",
-            errorId, route.Name, outcome, GuildOf(interaction), error.Message)
-        from __ in Alerts<RT>.Send(new Alert
-        {
-            Severity = AlertSeverity.Urgent,
-            Type = outcome is CommandOutcome.Unavailable ? AlertType.Unavailable : AlertType.UnhandledException,
-            Discriminator = $"interaction {route.Name}",
-            Message = outcome is CommandOutcome.Unavailable
-                ? $"Interaction {route.Name} could not reach a dependency [Id `{errorId}`]: {error.Message}"
-                : $"Encountered exception while answering interaction {route.Name} [Id `{errorId}`]",
-            Exception = Boundary<RT>.ExceptionOf(error),
-            Guild = interaction.Invocation.Guild,
-            TraceId = errorId
-        })
-        from ___ in Refuse(io, route, Replies.GenericInteraction(errorId))
-        select unit;
-
-    /// <summary>Sends a refusal or the generic reply. Its failure is only logged: the alert, if any, already went.</summary>
-    private static Eff<RT, Unit> Refuse(IInteractionIO io, InteractionRoute<RT> route, DiscordEmbed embed) =>
-        Boundary<RT>.Quietly(Eff<RT, Unit>.LiftIO(io.Refuse(embed)), Category,
-            "Could not send the error reply for interaction {Route}", route.Name);
-
     private static Eff<RT, Unit> ReportAnswerFailure(Interaction interaction, InteractionRoute<RT> route, string step,
         Error error) =>
         from _ in Log<RT>.Warning(Category, Boundary<RT>.ExceptionOf(error),
@@ -155,6 +158,14 @@ public static class InteractionBoundary<RT>
         from ___ in BotRefusals<RT>.Report(error, Category)
         select unit;
 
+    /// <summary>A permission's name as Discord's settings show it: "Manage Server", "Manage Channels".</summary>
+    [Pure]
+    public static string PermissionName(DiscordPermission permission) => permission switch
+    {
+        DiscordPermission.ManageGuild => "Manage Server",
+        _ => Regex.Replace(permission.ToString(), "(?<=[a-z])(?=[A-Z])", " ")
+    };
+
     /// <summary>
     ///     The "finished" line, inside the root span. Timed from Discord's timestamp. A failure
     ///     here is only that line lost.
@@ -168,15 +179,4 @@ public static class InteractionBoundary<RT>
                 "Interaction {Route} finished with {Outcome} in {DurationMs}ms (Guild {GuildId})",
                 route.Name, outcome, elapsedMs, GuildOf(interaction))
             select unit).Map(_ => unit);
-
-    /// <summary>A permission's name as Discord's settings show it: "Manage Server", "Manage Channels".</summary>
-    [Pure]
-    public static string PermissionName(DiscordPermission permission) => permission switch
-    {
-        DiscordPermission.ManageGuild => "Manage Server",
-        _ => Regex.Replace(permission.ToString(), "(?<=[a-z])(?=[A-Z])", " ")
-    };
-
-    private static ulong? GuildOf(Interaction interaction) =>
-        interaction.Invocation.Guild.Map(id => id.Value).ToNullable();
 }

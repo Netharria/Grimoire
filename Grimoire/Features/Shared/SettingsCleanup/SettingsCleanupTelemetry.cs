@@ -15,15 +15,6 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Shared.SettingsCleanup;
 
-/// <summary>What was deleted, as the cleanup counter tags it.</summary>
-public enum CleanupTrigger
-{
-    Channel,
-    Thread,
-    Role,
-    Scan
-}
-
 public static class SettingsCleanupTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
 {
     /// <summary>How many settings went, on the root span, and each one counted by setting and trigger.</summary>
@@ -31,6 +22,12 @@ public static class SettingsCleanupTelemetry<RT> where RT : Has<Eff<RT>, ITeleme
         from _ in Telemetry<RT>.Tag(Tags.Of((TelemetryNames.SettingsCleanupRemoved, removed.Count)))
         from __ in Counted(removed, trigger)
         select unit;
+
+    private static Eff<RT, Unit> Counted(Seq<RemovedSetting> removed, CleanupTrigger trigger) =>
+        removed.Fold(Effect.Done<RT>(), (counted, setting) => counted.Bind(_ =>
+            Telemetry<RT>.Count(Counter.SettingsCleanup, Tags.Of(
+                (TelemetryNames.SettingsCleanupSetting, SettingsCleanupTelemetry.SettingOf(setting)),
+                (TelemetryNames.SettingsCleanupTrigger, trigger.ToString().ToLowerInvariant())))));
 
     /// <summary>How a guild's scan ended, on its item span.</summary>
     public static Eff<RT, Unit> Scanned(ScanOutcome outcome) =>
@@ -50,12 +47,6 @@ public static class SettingsCleanupTelemetry<RT> where RT : Has<Eff<RT>, ITeleme
         Telemetry<RT>.Count(Counter.SettingsScanExistence, Tags.Of(
             (TelemetryNames.SettingsScanAnswer, SettingsCleanupTelemetry.AnswerOf(answer)),
             (TelemetryNames.SettingsScanTarget, target is SettingTarget.Channel ? "channel" : "role")));
-
-    private static Eff<RT, Unit> Counted(Seq<RemovedSetting> removed, CleanupTrigger trigger) =>
-        removed.Fold(Effect.Done<RT>(), (counted, setting) => counted.Bind(_ =>
-            Telemetry<RT>.Count(Counter.SettingsCleanup, Tags.Of(
-                (TelemetryNames.SettingsCleanupSetting, SettingsCleanupTelemetry.SettingOf(setting)),
-                (TelemetryNames.SettingsCleanupTrigger, trigger.ToString().ToLowerInvariant())))));
 }
 
 /// <summary>The cleanup's tag values. Every value is bounded. Pure.</summary>
@@ -98,4 +89,13 @@ public static class SettingsCleanupTelemetry
         TargetExistence.OtherGuild => "other_guild",
         TargetExistence.GuildUnreachable => "guild_unreachable"
     };
+}
+
+/// <summary>What was deleted, as the cleanup counter tags it.</summary>
+public enum CleanupTrigger
+{
+    Channel,
+    Thread,
+    Role,
+    Scan
 }

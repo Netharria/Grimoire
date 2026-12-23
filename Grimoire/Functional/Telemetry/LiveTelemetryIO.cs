@@ -23,6 +23,12 @@ internal sealed class LiveTelemetryIO(ActivitySource source, GrimoireMetrics met
 {
     public IO<string> ErrorId => IO.lift(CurrentErrorId);
 
+    /// <summary>The trace id of the current span, or 10 random hex characters outside any span.</summary>
+    internal static string CurrentErrorId() =>
+        Activity.Current is { TraceId: var traceId } && traceId != default
+            ? traceId.ToHexString()
+            : RandomNumberGenerator.GetHexString(10, true);
+
     public IO<A> Span<A>(Operation operation, IO<A> body, Func<A, SpanEnd> ended) =>
         IO.liftAsync(async env =>
             {
@@ -42,6 +48,9 @@ internal sealed class LiveTelemetryIO(ActivitySource source, GrimoireMetrics met
                 return result;
             })
             .Bind(result => result.Match(IO.pure, IO.fail<A>));
+
+    internal static IEnumerable<KeyValuePair<string, object?>> ToPairs(Tags tags) =>
+        tags.Items.Select(tag => new KeyValuePair<string, object?>(tag.Name, tag.Value)).ToArray();
 
     public IO<Unit> Event(string name, Tags tags) =>
         IO.lift(() =>
@@ -66,19 +75,6 @@ internal sealed class LiveTelemetryIO(ActivitySource source, GrimoireMetrics met
             return unit;
         });
 
-    public IO<Unit> Add(Counter counter, long amount, Tags tags) =>
-        IO.lift(() =>
-        {
-            metrics.Add(counter, amount, tags);
-            return unit;
-        });
-
-    /// <summary>The trace id of the current span, or 10 random hex characters outside any span.</summary>
-    internal static string CurrentErrorId() =>
-        Activity.Current is { TraceId: var traceId } && traceId != default
-            ? traceId.ToHexString()
-            : RandomNumberGenerator.GetHexString(10, true);
-
     private static void Finish(Activity activity, SpanEnd end)
     {
         activity.SetTag(TelemetryNames.Outcome, end.Outcome);
@@ -92,6 +88,10 @@ internal sealed class LiveTelemetryIO(ActivitySource source, GrimoireMetrics met
         end.Exception.IfSome(exception => activity.AddException(exception));
     }
 
-    internal static IEnumerable<KeyValuePair<string, object?>> ToPairs(Tags tags) =>
-        tags.Items.Select(tag => new KeyValuePair<string, object?>(tag.Name, tag.Value)).ToArray();
+    public IO<Unit> Add(Counter counter, long amount, Tags tags) =>
+        IO.lift(() =>
+        {
+            metrics.Add(counter, amount, tags);
+            return unit;
+        });
 }

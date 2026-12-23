@@ -22,88 +22,6 @@ using Grimoire.Settings.Enums;
 
 namespace Grimoire.Features.Leveling;
 
-/// <summary>What to do with one due reward.</summary>
-public closed record RewardStep
-{
-    private RewardStep(RewardEntry reward)
-    {
-        Reward = reward;
-    }
-
-    public RewardEntry Reward { get; }
-
-    /// <summary>The role exists and nothing in the layout stops the bot giving it.</summary>
-    public sealed record Grant(RewardEntry Reward, RoleSnapshot Role) : RewardStep(Reward);
-
-    /// <summary>The layout shows why the bot can't give it.</summary>
-    public sealed record Refused(RewardEntry Reward, RewardRefusal Reason) : RewardStep(Reward);
-
-    /// <summary>The role is gone; the role delete event or the weekly scan removes the reward.</summary>
-    public sealed record Missing(RewardEntry Reward) : RewardStep(Reward);
-}
-
-/// <summary>Which rewards a member is due and what to do with each. Pure.</summary>
-public static class RewardPlan
-{
-    /// <summary>The rewards at or below the level whose role the member doesn't hold, lowest level first.</summary>
-    [Pure]
-    public static Seq<RewardEntry> Due(LevelRewards rewards, Level level, Seq<RoleId> memberRoles) =>
-        toSeq(rewards.Entries
-            .Where(reward => reward.RewardLevel <= level && !memberRoles.Exists(role => role == reward.RoleId))
-            .OrderBy(reward => reward.RewardLevel).ThenBy(reward => reward.RoleId.Value));
-
-    /// <summary>Each due reward as a grant, a refusal the layout explains, or a missing role.</summary>
-    [Pure]
-    public static Seq<RewardStep> Of(Seq<RewardEntry> due, GuildLayout layout) =>
-        due.Map(reward => layout.Roles.Find(role => role.Id == reward.RoleId).Match(
-            role => RewardRefusals.Of(layout.Bot, role) is var reason and not RewardRefusal.Unknown
-                ? new RewardStep.Refused(reward, reason)
-                : (RewardStep)new RewardStep.Grant(reward, role),
-            () => new RewardStep.Missing(reward)));
-}
-
-/// <summary>What came of one reward.</summary>
-public closed record RewardGiven
-{
-    /// <summary>The reward's result tag.</summary>
-    public RewardResult Result => this switch
-    {
-        Granted => RewardResult.Granted,
-        Refused => RewardResult.Refused,
-        Missing => RewardResult.Missing,
-        Failed => RewardResult.Failed
-    };
-
-    /// <summary>A grant's answer: <c>Forbidden</c> is a refusal, <c>NotFound</c> a missing role, anything else a failure.</summary>
-    [Pure]
-    public static RewardGiven Of(RewardStep.Grant grant, Fin<Unit> answer, MemberSnapshot bot) =>
-        answer.Match(
-            _ => new Granted(grant.Reward, grant.Role),
-            error => error switch
-            {
-                Forbidden => new Refused(grant.Reward, RewardRefusals.Of(bot, grant.Role)),
-                NotFound => new Missing(grant.Reward),
-                _ => (RewardGiven)new Failed(grant.Reward, error)
-            });
-
-    /// <summary>A step that wasn't tried.</summary>
-    [Pure]
-    public static Option<RewardGiven> Untried(RewardStep step) => step switch
-    {
-        RewardStep.Refused refused => new Refused(refused.Reward, refused.Reason),
-        RewardStep.Missing missing => new Missing(missing.Reward),
-        RewardStep.Grant => None
-    };
-
-    public sealed record Granted(RewardEntry Reward, RoleSnapshot Role) : RewardGiven;
-
-    public sealed record Refused(RewardEntry Reward, RewardRefusal Reason) : RewardGiven;
-
-    public sealed record Missing(RewardEntry Reward) : RewardGiven;
-
-    public sealed record Failed(RewardEntry Reward, Error Error) : RewardGiven;
-}
-
 /// <summary>
 ///     Gives a member every reward they're due and don't hold, on every gain, including a reward role removed by
 ///     hand. One reward that can't be given never stops the others: refusals are a guild issue, granted rewards are
@@ -113,8 +31,6 @@ public static class GrantRewards<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
     Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IGuildLogIO>, Has<Eff<RT>, IGuildIssueIO>
 {
-    public const string Reason = "Level reward";
-
     /// <param name="guildName">The server's name, for the reward DM.</param>
     public static Eff<RT, Unit> Run(MemberSnapshot member, string guildName, Level level, DateTimeOffset at) =>
         from given in Give(member, guildName, level, at)
@@ -149,6 +65,8 @@ public static class GrantRewards<RT>
                 .Map(answer => RewardGiven.Of(grant, answer, layout.Bot))
             : Eff<RT, RewardGiven>.Pure(RewardGiven.Untried(step)
                 .IfNone(() => throw new UnreachableException("A grant is always tried.")));
+
+    public const string Reason = "Level reward";
 
     /// <summary>The issue, the DMs, the post and the counts.</summary>
     private static Eff<RT, Unit> Report(MemberSnapshot member, string guildName, GuildLayout layout,
@@ -197,6 +115,88 @@ public static class GrantRewards<RT>
         given.Choose(result => result is RewardGiven.Failed failed ? Some(failed.Error) : None).Head.Match(
             Eff<RT, Unit>.Fail,
             () => Effect.Done<RT>());
+}
+
+/// <summary>Which rewards a member is due and what to do with each. Pure.</summary>
+public static class RewardPlan
+{
+    /// <summary>The rewards at or below the level whose role the member doesn't hold, lowest level first.</summary>
+    [Pure]
+    public static Seq<RewardEntry> Due(LevelRewards rewards, Level level, Seq<RoleId> memberRoles) =>
+        toSeq(rewards.Entries
+            .Where(reward => reward.RewardLevel <= level && !memberRoles.Exists(role => role == reward.RoleId))
+            .OrderBy(reward => reward.RewardLevel).ThenBy(reward => reward.RoleId.Value));
+
+    /// <summary>Each due reward as a grant, a refusal the layout explains, or a missing role.</summary>
+    [Pure]
+    public static Seq<RewardStep> Of(Seq<RewardEntry> due, GuildLayout layout) =>
+        due.Map(reward => layout.Roles.Find(role => role.Id == reward.RoleId).Match(
+            role => RewardRefusals.Of(layout.Bot, role) is var reason and not RewardRefusal.Unknown
+                ? new RewardStep.Refused(reward, reason)
+                : (RewardStep)new RewardStep.Grant(reward, role),
+            () => new RewardStep.Missing(reward)));
+}
+
+/// <summary>What to do with one due reward.</summary>
+public closed record RewardStep
+{
+    private RewardStep(RewardEntry reward)
+    {
+        Reward = reward;
+    }
+
+    public RewardEntry Reward { get; }
+
+    /// <summary>The role exists and nothing in the layout stops the bot giving it.</summary>
+    public sealed record Grant(RewardEntry Reward, RoleSnapshot Role) : RewardStep(Reward);
+
+    /// <summary>The layout shows why the bot can't give it.</summary>
+    public sealed record Refused(RewardEntry Reward, RewardRefusal Reason) : RewardStep(Reward);
+
+    /// <summary>The role is gone; the role delete event or the weekly scan removes the reward.</summary>
+    public sealed record Missing(RewardEntry Reward) : RewardStep(Reward);
+}
+
+/// <summary>What came of one reward.</summary>
+public closed record RewardGiven
+{
+    /// <summary>The reward's result tag.</summary>
+    public RewardResult Result => this switch
+    {
+        Granted => RewardResult.Granted,
+        Refused => RewardResult.Refused,
+        Missing => RewardResult.Missing,
+        Failed => RewardResult.Failed
+    };
+
+    /// <summary>A grant's answer: <c>Forbidden</c> is a refusal, <c>NotFound</c> a missing role, anything else a failure.</summary>
+    [Pure]
+    public static RewardGiven Of(RewardStep.Grant grant, Fin<Unit> answer, MemberSnapshot bot) =>
+        answer.Match(
+            _ => new Granted(grant.Reward, grant.Role),
+            error => error switch
+            {
+                Forbidden => new Refused(grant.Reward, RewardRefusals.Of(bot, grant.Role)),
+                NotFound => new Missing(grant.Reward),
+                _ => (RewardGiven)new Failed(grant.Reward, error)
+            });
+
+    /// <summary>A step that wasn't tried.</summary>
+    [Pure]
+    public static Option<RewardGiven> Untried(RewardStep step) => step switch
+    {
+        RewardStep.Refused refused => new Refused(refused.Reward, refused.Reason),
+        RewardStep.Missing missing => new Missing(missing.Reward),
+        RewardStep.Grant => None
+    };
+
+    public sealed record Granted(RewardEntry Reward, RoleSnapshot Role) : RewardGiven;
+
+    public sealed record Refused(RewardEntry Reward, RewardRefusal Reason) : RewardGiven;
+
+    public sealed record Missing(RewardEntry Reward) : RewardGiven;
+
+    public sealed record Failed(RewardEntry Reward, Error Error) : RewardGiven;
 }
 
 public static class GrantRewards

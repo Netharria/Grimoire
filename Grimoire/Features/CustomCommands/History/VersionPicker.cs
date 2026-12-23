@@ -12,8 +12,6 @@ namespace Grimoire.Features.CustomCommands.History;
 /// <summary>The version picker's message. Pure.</summary>
 public static class VersionPicker
 {
-    public const string VersionLabel = "**Version** · newest first";
-
     /// <summary>
     ///     A component message: "!name · version N of M", what the placeholders show, the picked version as members
     ///     would see it, a divider, who can use it, the version menu under its label, a refused restore's question,
@@ -31,20 +29,16 @@ public static class VersionPicker
                         Entries(pick)))
             ], Status(pick), Some(new DiscordActionRowComponent(Buttons(pick))));
 
+    public const string VersionLabel = "**Version** · newest first";
+
+    private static string Status(VersionPick pick) =>
+        pick.Conflict.Case is SaveConflict conflict ? $"{conflict.Sentence(pick.Name)} Restore anyway?" : string.Empty;
+
     /// <summary>The picker closed after a restore: the command as restored.</summary>
     [Pure]
     public static DiscordInteractionResponseBuilder Restored(VersionPick pick, LearnedCommand restored) =>
         EditorView.Closed(EditorView.Preview(restored, pick.Editor, pick.Guild),
             $"✅ Restored !{pick.Name} to version {pick.Picked.Number} ({Date(pick.Picked.Command.CreatedAt)}).");
-
-    /// <summary>"v3 — Jan 4, 2027 by Mara (current)", cut to Discord's limit.</summary>
-    [Pure]
-    public static string Label(VersionEntry entry, int total) =>
-        CommandMessage.Truncate(
-            $"v{entry.Number} — {entry.CreatedAt.UtcDateTime.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)}"
-            + entry.By.Match(name => $" by {name}", () => string.Empty)
-            + (entry.Number == total ? " (current)" : string.Empty),
-            EditorView.MaxLabelLength);
 
     private static IEnumerable<DiscordSelectComponentOption> Entries(VersionPick pick)
     {
@@ -69,8 +63,14 @@ public static class VersionPicker
         new(DiscordButtonStyle.Secondary, EditorView.Id(EditorIds.Cancel, pick.Token), "Cancel")
     ];
 
-    private static string Status(VersionPick pick) =>
-        pick.Conflict.Case is SaveConflict conflict ? $"{conflict.Sentence(pick.Name)} Restore anyway?" : string.Empty;
-
     private static string Date(DateTimeOffset at) => $"<t:{at.ToUnixTimeSeconds()}:D>";
+
+    /// <summary>"v3 — Jan 4, 2027 by Mara (current)", cut to Discord's limit.</summary>
+    [Pure]
+    public static string Label(VersionEntry entry, int total) =>
+        CommandMessage.Truncate(
+            $"v{entry.Number} — {entry.CreatedAt.UtcDateTime.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)}"
+            + entry.By.Match(name => $" by {name}", () => string.Empty)
+            + (entry.Number == total ? " (current)" : string.Empty),
+            EditorView.MaxLabelLength);
 }

@@ -14,40 +14,6 @@ namespace Grimoire.Domain;
 /// <summary>A reaction's identity: one member's emoji on one message, with where the message is.</summary>
 public sealed record ReactionKey(GuildId Guild, ChannelId Channel, MessageId Message, UserId User, ReactionEmoji Emoji);
 
-/// <summary>Whether a recorded reaction is still on its message.</summary>
-public closed record ReactionState
-{
-    /// <summary>The state the <c>RemovedAt</c> column holds: none is present.</summary>
-    [Pure]
-    public static ReactionState Of(DateTimeOffset? removedAt) =>
-        removedAt is { } at ? new Removed(at) : new Present();
-
-    public sealed record Present : ReactionState;
-
-    public sealed record Removed(DateTimeOffset At) : ReactionState;
-}
-
-/// <summary>A custom emoji's name: 2 to 32 letters, digits or underscores.</summary>
-public readonly partial record struct EmojiName
-{
-    private EmojiName(string value)
-    {
-        Value = value;
-    }
-
-    public string Value { get; }
-
-    public static Validation<Error, EmojiName> Create(string? value) =>
-        value is not null && ValidName().IsMatch(value)
-            ? Success<Error, EmojiName>(new EmojiName(value))
-            : new Invalid("A custom emoji name must be 2 to 32 letters, digits or underscores.");
-
-    public override string ToString() => Value;
-
-    [GeneratedRegex(@"^[A-Za-z0-9_]{2,32}$", RegexOptions.None, 1000)]
-    private static partial Regex ValidName();
-}
-
 /// <summary>
 ///     The emoji of a reaction: either a server's custom emoji or a standard Unicode emoji. The hierarchy is
 ///     closed, so these two cases are the only ones that can exist.
@@ -147,4 +113,38 @@ public closed partial record ReactionEmoji
 
         public override string ToString() => Value;
     }
+}
+
+/// <summary>A custom emoji's name: 2 to 32 letters, digits or underscores.</summary>
+public readonly partial record struct EmojiName
+{
+    private EmojiName(string value)
+    {
+        Value = value;
+    }
+
+    public string Value { get; }
+
+    public static Validation<Error, EmojiName> Create(string? value) =>
+        value is not null && ValidName().IsMatch(value)
+            ? Success<Error, EmojiName>(new EmojiName(value))
+            : new Invalid("A custom emoji name must be 2 to 32 letters, digits or underscores.");
+
+    [GeneratedRegex(@"^[A-Za-z0-9_]{2,32}$", RegexOptions.None, 1000)]
+    private static partial Regex ValidName();
+
+    public override string ToString() => Value;
+}
+
+/// <summary>Whether a recorded reaction is still on its message.</summary>
+public closed record ReactionState
+{
+    /// <summary>The state the <c>RemovedAt</c> column holds: none is present.</summary>
+    [Pure]
+    public static ReactionState Of(DateTimeOffset? removedAt) =>
+        removedAt is { } at ? new Removed(at) : new Present();
+
+    public sealed record Present : ReactionState;
+
+    public sealed record Removed(DateTimeOffset At) : ReactionState;
 }

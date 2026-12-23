@@ -24,8 +24,6 @@ public static class DeletedMessageLookup<RT>
     where RT : Has<Eff<RT>, IPluralKitIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IAlertIO>,
     Has<Eff<RT>, ITelemetryIO>
 {
-    private const string Category = "Grimoire.PluralKit";
-
     public static Eff<RT, ProxyLookup> Run(MessageId deleted, DateTimeOffset createdAt) =>
         PluralKit<RT>.Lookup(deleted, createdAt)
             .Bind(result => result is ProxyLookup.ReplacedByProxyOfDeletedMember gone
@@ -35,6 +33,8 @@ public static class DeletedMessageLookup<RT>
                     .Map(_ => result)
                 : Eff<RT, ProxyLookup>.Pure(result))
             .Catch(error => !error.Is(Errors.Cancelled), error => Failed(deleted, error)).As();
+
+    private const string Category = "Grimoire.PluralKit";
 
     private static Eff<RT, ProxyLookup> Failed(MessageId deleted, Error error)
     {

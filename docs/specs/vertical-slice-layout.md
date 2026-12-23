@@ -607,7 +607,22 @@ their own, with Shared adding the generic check for the rest?
 
 Status: step 1 (section 11 and the conventions) is committed (8d60aa0a), step 2 (sections 2 and 3, less what section
 12 covers) too (16834d82), and step 3 (section 12) as 3dc85ee8 (Diagnostics) and 178b2d02 (UserInfo). Step 4
-(sections 1 and 4 to 7) is written, waiting for review. As built in step 4:
+(sections 1 and 4 to 7) is committed (d307f372). Step 5 (section 8) is written, waiting for review. As built in
+step 5:
+
+- Every file in `Grimoire`, `Grimoire.Domain`, `Grimoire.Settings` and `Grimoire.Data` is ordered by the same walk,
+  not only the files listed: top-level types depth first from the types nothing in the file uses, each followed by
+  what it uses in order of first use (a member access, `new` or call before a mere type mention); an interface comes
+  just before its implementation, and an input record just before its request. Inside each class the members follow
+  the same walk from the entry members. Fields, initialized properties, constructors and nested types keep their
+  places (static initialization runs in text order), and members with no blank line between them move together. In
+  the shell files with two namespaces, only the feature's namespace is reordered.
+- Section 8's other items: `BuildCommandLogAsync` is `AppendArguments`; `WarningOccurrence` has its own file in
+  `Shared/Alerts`; `ProxyAuthor` is beside `StoredMessage` in `MessageLogSql.cs`.
+- Types no one in the file uses but other files do (`StoredReactor` in `MessageLogSql.cs`) stay where they were, as
+  roots in their original order.
+
+As built in step 4:
 
 - Each event in `BanEvents.cs` and `MuteEvents.cs` has its own handler class in its own file (`BanAddedHandler`,
   `BanRemovedHandler`, `MuteRejoinedHandler`, `MuteRestoreHandler`), registered one by one; the handlers are listed

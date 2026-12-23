@@ -16,12 +16,27 @@ using static DSharpPlus.Entities.Optional;
 
 namespace Grimoire.Features.Shared.Commands;
 
-/// <summary>Where a log goes: off, the current channel, or a channel picked with it.</summary>
-public enum ChannelOption
+public sealed class ChannelPickConverter : ITextArgumentConverter<ChannelPick>, ISlashArgumentConverter<ChannelPick>
 {
-    [ChoiceDisplayName("Off")] Off,
-    [ChoiceDisplayName("Current Channel")] CurrentChannel,
-    [ChoiceDisplayName("Select Channel")] SelectChannel
+    public DiscordApplicationCommandOptionType ParameterType => DiscordApplicationCommandOptionType.Integer;
+    public string ReadableName => "Off, here, or a channel";
+    public ConverterInputType RequiresText => ConverterInputType.Always;
+
+    public Task<Optional<ChannelPick>> ConvertAsync(ConverterContext context) =>
+        Task.FromResult(context.Argument switch
+        {
+            string word when context.Guild is { } guild => ChannelPick.Read(word, new GuildId(guild.Id))
+                .Match(FromValue, FromNoValue<ChannelPick>),
+            string => FromNoValue<ChannelPick>(),
+            IConvertible number when Choice(number) is { } option => FromValue(new ChannelPick(option, None)),
+            _ => FromNoValue<ChannelPick>()
+        });
+
+    private static ChannelOption? Choice(IConvertible number)
+    {
+        var value = Convert.ToInt32(number, CultureInfo.InvariantCulture);
+        return Enum.IsDefined((ChannelOption)value) ? (ChannelOption)value : null;
+    }
 }
 
 /// <summary>
@@ -51,27 +66,12 @@ public readonly record struct ChannelPick(ChannelOption Option, Option<ChannelId
         };
 }
 
-public sealed class ChannelPickConverter : ITextArgumentConverter<ChannelPick>, ISlashArgumentConverter<ChannelPick>
+/// <summary>Where a log goes: off, the current channel, or a channel picked with it.</summary>
+public enum ChannelOption
 {
-    public DiscordApplicationCommandOptionType ParameterType => DiscordApplicationCommandOptionType.Integer;
-    public string ReadableName => "Off, here, or a channel";
-    public ConverterInputType RequiresText => ConverterInputType.Always;
-
-    public Task<Optional<ChannelPick>> ConvertAsync(ConverterContext context) =>
-        Task.FromResult(context.Argument switch
-        {
-            string word when context.Guild is { } guild => ChannelPick.Read(word, new GuildId(guild.Id))
-                .Match(FromValue, FromNoValue<ChannelPick>),
-            string => FromNoValue<ChannelPick>(),
-            IConvertible number when Choice(number) is { } option => FromValue(new ChannelPick(option, None)),
-            _ => FromNoValue<ChannelPick>()
-        });
-
-    private static ChannelOption? Choice(IConvertible number)
-    {
-        var value = Convert.ToInt32(number, CultureInfo.InvariantCulture);
-        return Enum.IsDefined((ChannelOption)value) ? (ChannelOption)value : null;
-    }
+    [ChoiceDisplayName("Off")] Off,
+    [ChoiceDisplayName("Current Channel")] CurrentChannel,
+    [ChoiceDisplayName("Select Channel")] SelectChannel
 }
 
 /// <summary>Slash's three choices for <see cref="ChannelPick" />: <see cref="ChannelOption" />'s names and values.</summary>

@@ -12,14 +12,14 @@ namespace Grimoire.Features.Moderation.PublishSins;
 /// <summary>The published-message statements. Pure.</summary>
 public static class PublishSql
 {
-    public const string StoredName = "PublishedMessages.Stored";
-    public const string RememberName = "PublishedMessages.Remember";
-
     /// <summary>The public post made before for this sin and type, if any. A read, so it's retried.</summary>
     public static Sql Stored(SinId sin, PublishType what) =>
         Sql.Read(StoredName, """
                              SELECT "MessageId" FROM "PublishedMessages" WHERE "SinId" = @Sin AND "PublishType" = @Type
                              """, new { Sin = sin, Type = (int)what });
+
+    public const string StoredName = "PublishedMessages.Stored";
+    public const string RememberName = "PublishedMessages.Remember";
 
     /// <summary>
     ///     Remembers the post, replacing an older one's id, in one upsert. <c>FOR KEY SHARE</c> holds the sin against a

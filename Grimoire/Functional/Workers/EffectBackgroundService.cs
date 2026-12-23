@@ -39,16 +39,31 @@ public abstract class EffectBackgroundService : BackgroundService
         Items = new Items(this._state, TaskName, Category);
     }
 
-    private string TaskName => GetType().Name;
-    private string Category => GetType().FullName ?? TaskName;
-
-    protected Items Items { get; }
-
     /// <summary>The worker's current state, for tests.</summary>
     internal WorkerState State => this._state.Value;
 
-    /// <summary>One run of the work, built fresh each tick. Run each item through <see cref="Items" />.</summary>
-    protected abstract Eff<GrimoireRuntime, Unit> Tick();
+    protected Items Items { get; }
+
+    /// <summary>
+    ///     The tick inside its root span, with any failure reported, inside the span too, and turned into success so
+    ///     the schedule keeps going. A failure during shutdown is not reported, and ends the schedule. The span ends
+    ///     with the tick's own result and the items it attempted.
+    /// </summary>
+    private Eff<GrimoireRuntime, Unit> Supervised() =>
+        from start in Clock<GrimoireRuntime>.Timestamp
+        from traced in Telemetry<GrimoireRuntime>.Span(Operation.WorkerTick(TaskName), TracedTick(),
+            tick => tick.Result.Match(
+                _ => SpanResult.Succeeded(),
+                error => SpanResult.OfError(error, tick.ShuttingDown)))
+        from elapsed in Clock<GrimoireRuntime>.ElapsedSince(start)
+        from _ in Effect.When(traced.Result.IsFail && traced.ShuttingDown,
+            Eff<GrimoireRuntime, Unit>.Fail(traced.Result.Match(_ => Errors.Cancelled, error => error)))
+        from now in Clock<GrimoireRuntime>.UtcNow
+        from __ in RecordRun(elapsed, traced.Result.IsFail, now)
+        select unit;
+
+    private string TaskName => GetType().Name;
+    private string Category => GetType().FullName ?? TaskName;
 
     /// <summary>Runs an effect outside the schedule, unsupervised: the caller handles its result.</summary>
     protected async Task<Fin<A>> RunAsync<A>(Eff<GrimoireRuntime, A> effect, CancellationToken cancellationToken)
@@ -85,24 +100,6 @@ public abstract class EffectBackgroundService : BackgroundService
         }
     }
 
-    /// <summary>
-    ///     The tick inside its root span, with any failure reported, inside the span too, and turned into success so
-    ///     the schedule keeps going. A failure during shutdown is not reported, and ends the schedule. The span ends
-    ///     with the tick's own result and the items it attempted.
-    /// </summary>
-    private Eff<GrimoireRuntime, Unit> Supervised() =>
-        from start in Clock<GrimoireRuntime>.Timestamp
-        from traced in Telemetry<GrimoireRuntime>.Span(Operation.WorkerTick(TaskName), TracedTick(),
-            tick => tick.Result.Match(
-                _ => SpanResult.Succeeded(),
-                error => SpanResult.OfError(error, tick.ShuttingDown)))
-        from elapsed in Clock<GrimoireRuntime>.ElapsedSince(start)
-        from _ in Effect.When(traced.Result.IsFail && traced.ShuttingDown,
-            Eff<GrimoireRuntime, Unit>.Fail(traced.Result.Match(_ => Errors.Cancelled, error => error)))
-        from now in Clock<GrimoireRuntime>.UtcNow
-        from __ in RecordRun(elapsed, traced.Result.IsFail, now)
-        select unit;
-
     private Eff<GrimoireRuntime, TickResult> TracedTick() =>
         from _ in Items.Begin()
         from result in Boundary<GrimoireRuntime>.Attempt(Eff<GrimoireRuntime, Unit>.Pure(unit).Bind(_ => Tick()))
@@ -113,6 +110,20 @@ public abstract class EffectBackgroundService : BackgroundService
         from attempted in Items.Attempted
         from ___ in Telemetry<GrimoireRuntime>.Tag(Tags.Of((TelemetryNames.WorkerItems, attempted)))
         select new TickResult(result, shuttingDown);
+
+    /// <summary>One run of the work, built fresh each tick. Run each item through <see cref="Items" />.</summary>
+    protected abstract Eff<GrimoireRuntime, Unit> Tick();
+
+    private Eff<GrimoireRuntime, WorkerState> Swap(Func<WorkerState, WorkerState> change) =>
+        Eff<GrimoireRuntime, WorkerState>.Lift(() => this._state.Swap(change));
+
+    private Eff<GrimoireRuntime, Unit> RecordRun(TimeSpan elapsed, bool failed, DateTimeOffset now)
+    {
+        var (stats, summary) = this._state.Value.Stats.Record(elapsed, failed, now);
+        return from _ in Swap(state => state with { Stats = stats })
+            from __ in Effect.ForSome(summary, LogSummary)
+            select unit;
+    }
 
     private Eff<GrimoireRuntime, Unit> ReportTickFailure(Error error) =>
         from errorId in Telemetry<GrimoireRuntime>.ErrorId
@@ -134,14 +145,6 @@ public abstract class EffectBackgroundService : BackgroundService
         })
         select unit;
 
-    private Eff<GrimoireRuntime, Unit> RecordRun(TimeSpan elapsed, bool failed, DateTimeOffset now)
-    {
-        var (stats, summary) = this._state.Value.Stats.Record(elapsed, failed, now);
-        return from _ in Swap(state => state with { Stats = stats })
-            from __ in Effect.ForSome(summary, LogSummary)
-            select unit;
-    }
-
     private Eff<GrimoireRuntime, Unit> LogSummary(RunSummary summary) =>
         Log<GrimoireRuntime>.Information(Category,
             "Background task {TaskName} summary: {Runs} runs, {Failures} failures, avg {AvgMs}ms, max {MaxMs}ms, "
@@ -149,9 +152,6 @@ public abstract class EffectBackgroundService : BackgroundService
             TaskName, summary.Runs, summary.Failures, (long)summary.Average.TotalMilliseconds,
             (long)summary.Max.TotalMilliseconds, Environment.WorkingSet / (1024 * 1024),
             GC.GetTotalMemory(false) / (1024 * 1024), GC.CollectionCount(2));
-
-    private Eff<GrimoireRuntime, WorkerState> Swap(Func<WorkerState, WorkerState> change) =>
-        Eff<GrimoireRuntime, WorkerState>.Lift(() => this._state.Swap(change));
 
     private sealed record TickResult(Fin<Unit> Result, bool ShuttingDown);
 }
@@ -173,6 +173,14 @@ public sealed class Items
 
     internal Eff<GrimoireRuntime, int> Attempted => Eff<GrimoireRuntime, int>.Lift(() => this._attempted.Value);
 
+    /// <summary>Starts a tick's count of attempted items, for its span's <c>grimoire.worker.items</c>.</summary>
+    internal Eff<GrimoireRuntime, Unit> Begin() =>
+        Eff<GrimoireRuntime, Unit>.Lift(() =>
+        {
+            this._attempted.Swap(_ => 0);
+            return unit;
+        });
+
     /// <summary>One more item attempted this tick.</summary>
     private Eff<GrimoireRuntime, int> CountAttempt =>
         Eff<GrimoireRuntime, int>.Lift(() => this._attempted.Swap(count => count + 1));
@@ -188,14 +196,6 @@ public sealed class Items
         from _ in Effect.When(this._state.Value.Backoff.ShouldAttempt(key, now), Attempt(key, work, now))
         select unit;
 
-    /// <summary>Starts a tick's count of attempted items, for its span's <c>grimoire.worker.items</c>.</summary>
-    internal Eff<GrimoireRuntime, Unit> Begin() =>
-        Eff<GrimoireRuntime, Unit>.Lift(() =>
-        {
-            this._attempted.Swap(_ => 0);
-            return unit;
-        });
-
     /// <summary>The work inside its item span; the span counts <c>grimoire.worker.items</c> by outcome.</summary>
     private Eff<GrimoireRuntime, Unit> Attempt(string key, Eff<GrimoireRuntime, Unit> work, DateTimeOffset now) =>
         from counted in CountAttempt
@@ -210,6 +210,13 @@ public sealed class Items
                 var outcome => ItemFailed(key, error, outcome, now)
             })
         select unit;
+
+    private Eff<GrimoireRuntime, Unit> Swap(Func<WorkerState, WorkerState> change) =>
+        Eff<GrimoireRuntime, Unit>.Lift(() =>
+        {
+            this._state.Swap(change);
+            return unit;
+        });
 
     private Eff<GrimoireRuntime, Unit> ItemFailed(string key, Error error, CommandOutcome outcome,
         DateTimeOffset now) =>
@@ -230,11 +237,4 @@ public sealed class Items
             }))
         from ____ in BotRefusals<GrimoireRuntime>.Report(error, this._category)
         select unit;
-
-    private Eff<GrimoireRuntime, Unit> Swap(Func<WorkerState, WorkerState> change) =>
-        Eff<GrimoireRuntime, Unit>.Lift(() =>
-        {
-            this._state.Swap(change);
-            return unit;
-        });
 }

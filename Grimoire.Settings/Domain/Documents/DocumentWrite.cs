@@ -7,21 +7,6 @@
 
 namespace Grimoire.Settings.Domain.Documents;
 
-/// <summary>The latest stored version of a document.</summary>
-public sealed record StoredDocument<T>(int Version, T Document);
-
-/// <summary>
-///     What a write does, decided from the latest version. Pure: the write loop's only effects are SQL.
-/// </summary>
-public closed record WritePlan<T, R>
-{
-    /// <summary>The change leaves the document equal, by value: store nothing.</summary>
-    public sealed record Keep(T Current) : WritePlan<T, R>;
-
-    /// <summary>Store <paramref name="Document" /> as <paramref name="Version" />, if that is still the next one.</summary>
-    public sealed record Insert(int Version, T Document, R Result) : WritePlan<T, R>;
-}
-
 public static class DocumentWrite
 {
     /// <summary>
@@ -41,3 +26,18 @@ public static class DocumentWrite
                 : new WritePlan<T, R>.Insert(version + 1, changed.Document, changed.Result));
     }
 }
+
+/// <summary>
+///     What a write does, decided from the latest version. Pure: the write loop's only effects are SQL.
+/// </summary>
+public closed record WritePlan<T, R>
+{
+    /// <summary>The change leaves the document equal, by value: store nothing.</summary>
+    public sealed record Keep(T Current) : WritePlan<T, R>;
+
+    /// <summary>Store <paramref name="Document" /> as <paramref name="Version" />, if that is still the next one.</summary>
+    public sealed record Insert(int Version, T Document, R Result) : WritePlan<T, R>;
+}
+
+/// <summary>The latest stored version of a document.</summary>
+public sealed record StoredDocument<T>(int Version, T Document);

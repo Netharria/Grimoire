@@ -16,41 +16,11 @@ namespace Grimoire.Features.CustomCommands;
 /// </summary>
 public static class EditorView
 {
-    public const string TextField = "text";
-    public const string ColourField = "colour";
-
     /// <summary>Discord's limit on a select menu entry's label.</summary>
     public const int MaxLabelLength = 100;
 
-    /// <summary>
-    ///     The line just above a preview: where the preview starts, and what the sample fills the placeholders with.
-    /// </summary>
-    public const string Placeholders =
-        "-# **Preview** · how members will see it. `%Mention` shows you, `%Message` shows *your message here*.";
-
     /// <summary>Discord's limit on the text of all a component message's text displays together.</summary>
     public const int MaxPanelText = 4000;
-
-    /// <summary>The colour modal's note on what to type.</summary>
-    public const string ColourHelp =
-        "A hex colour code: 6 digits from 0–9 and A–F, with or without #, such as #9B59B6. Leave it empty for the "
-        + "default colour.";
-
-    /// <summary>What a preview of a command that shows nothing says.</summary>
-    public const string NothingToShow = "-# *Nothing to show.*";
-
-    public const string FormatLabel = "**Message type**";
-    public const string AllowLabel = "**Must have one of these roles**";
-
-    public const string DenyLabel =
-        "**Must not have any of these roles**\n-# These take precedence: a member with one can't use it, even with a "
-        + "role above.";
-
-    /// <summary>
-    ///     A message's heading, above the preview: <paramref name="title" />, then the preview's label.
-    /// </summary>
-    [Pure]
-    public static string Heading(string title) => $"{title}\n{Placeholders}";
 
     /// <summary>
     ///     A component message: "Editing !name" and whether it changed, what the placeholders show, the command as
@@ -74,6 +44,34 @@ public static class EditorView
                     RoleMenu(EditorIds.Allow, draft, "No roles: anyone may use it", draft.Access.Allow)),
                 new LabelledMenu(DenyLabel, RoleMenu(EditorIds.Deny, draft, "No roles", draft.Access.Deny))
             ], Status(draft), Some(new DiscordActionRowComponent(Buttons(draft))));
+
+    /// <summary>
+    ///     A message's heading, above the preview: <paramref name="title" />, then the preview's label.
+    /// </summary>
+    [Pure]
+    public static string Heading(string title) => $"{title}\n{Placeholders}";
+
+    /// <summary>
+    ///     The line just above a preview: where the preview starts, and what the sample fills the placeholders with.
+    /// </summary>
+    public const string Placeholders =
+        "-# **Preview** · how members will see it. `%Mention` shows you, `%Message` shows *your message here*.";
+
+    /// <summary>The command as members would see it, with the moderator as the sample mention.</summary>
+    [Pure]
+    public static BuiltMessage Preview(LearnedCommand command, UserId moderator, GuildId guild) =>
+        CommandMessage.Build(command, CommandMessage.Sample(moderator), guild);
+
+    private static BuiltMessage Preview(CommandDraft draft) =>
+        CommandMessage.Build(draft.Text, draft.Shown, CommandMessage.Sample(draft.Editor), draft.Guild);
+
+    public const string FormatLabel = "**Message type**";
+    public const string AllowLabel = "**Must have one of these roles**";
+
+    [Pure]
+    public static string Id(string action, DraftToken token) => EditorIds.Of(action, token);
+
+    private static string Id(string action, CommandDraft draft) => Id(action, draft.Token);
 
     /// <summary>
     ///     A component message, top to bottom: <paramref name="heading" /> and the preview (when there is a heading,
@@ -110,6 +108,17 @@ public static class EditorView
         return buttons.Match(row => builder.AddActionRowComponent(row), () => builder);
     }
 
+    private static DiscordRoleSelectComponent RoleMenu(string action, CommandDraft draft, string placeholder,
+        LanguageExt.HashSet<RoleId> roles) =>
+        new DiscordRoleSelectComponent(Id(action, draft), placeholder, minOptions: 0, maxOptions: 25)
+            .AddDefaultRoles(roles.OrderBy(role => role.Value).Select(role => role.Value));
+
+    public const string DenyLabel =
+        "**Must not have any of these roles**\n-# These take precedence: a member with one can't use it, even with a "
+        + "role above.";
+
+    private static string Status(CommandDraft draft) => string.Join('\n', StatusLines(draft));
+
     /// <summary>The modal for the text, filled with the draft's.</summary>
     [Pure]
     public static DiscordModalBuilder Modal(CommandDraft draft) =>
@@ -122,6 +131,11 @@ public static class EditorView
                 "What the command says")
             .AddTextDisplay("%mention is filled with who you name, %message with the rest of the line.");
 
+    public const string TextField = "text";
+    public const string ColourField = "colour";
+
+    private static string? Filled(string value) => string.IsNullOrEmpty(value) ? null : value;
+
     /// <summary>The modal for the embed colour, filled with the draft's.</summary>
     [Pure]
     public static DiscordModalBuilder ColourModal(CommandDraft draft) =>
@@ -132,6 +146,11 @@ public static class EditorView
                     false, DiscordTextInputStyle.Short, 0, 7),
                 "Embed colour (hex colour code)")
             .AddTextDisplay(ColourHelp);
+
+    /// <summary>The colour modal's note on what to type.</summary>
+    public const string ColourHelp =
+        "A hex colour code: 6 digits from 0–9 and A–F, with or without #, such as #9B59B6. Leave it empty for the "
+        + "default colour.";
 
     /// <summary>The editor closed after a save: the command as saved, and where members find it.</summary>
     [Pure]
@@ -178,35 +197,6 @@ public static class EditorView
                  + Roles(access.Deny)
         };
 
-    /// <summary>The command as members would see it, with the moderator as the sample mention.</summary>
-    [Pure]
-    public static BuiltMessage Preview(LearnedCommand command, UserId moderator, GuildId guild) =>
-        CommandMessage.Build(command, CommandMessage.Sample(moderator), guild);
-
-    [Pure]
-    public static string Id(string action, DraftToken token) => EditorIds.Of(action, token);
-
-    private static BuiltMessage Preview(CommandDraft draft) =>
-        CommandMessage.Build(draft.Text, draft.Shown, CommandMessage.Sample(draft.Editor), draft.Guild);
-
-    private static string Id(string action, CommandDraft draft) => Id(action, draft.Token);
-
-    private static DiscordInteractionResponseBuilder PreviewOf(DiscordInteractionResponseBuilder builder,
-        BuiltMessage preview, int room) =>
-        preview switch
-        {
-            BuiltMessage.Text(var content, _) => builder.AddTextDisplayComponent(
-                CommandMessage.Truncate(content, room)),
-            BuiltMessage.Embed(var description, var colour, _) => builder.AddContainerComponent(
-                new DiscordContainerComponent(
-                    [new DiscordTextDisplayComponent(CommandMessage.Truncate(description, room))],
-                    color: colour.Match(value => CustomCommandEmbeds.Colour(value),
-                        () => (DiscordColor?)null))),
-            BuiltMessage.Empty => builder.AddTextDisplayComponent(NothingToShow)
-        };
-
-    private static string Status(CommandDraft draft) => string.Join('\n', StatusLines(draft));
-
     private static IEnumerable<string> StatusLines(CommandDraft draft)
     {
         foreach (var problem in draft.Problems)
@@ -229,21 +219,31 @@ public static class EditorView
         yield return new DiscordButtonComponent(DiscordButtonStyle.Secondary, Id(EditorIds.Cancel, draft), "Cancel");
     }
 
-    private static DiscordRoleSelectComponent RoleMenu(string action, CommandDraft draft, string placeholder,
-        LanguageExt.HashSet<RoleId> roles) =>
-        new DiscordRoleSelectComponent(Id(action, draft), placeholder, minOptions: 0, maxOptions: 25)
-            .AddDefaultRoles(roles.OrderBy(role => role.Value).Select(role => role.Value));
-
     private static string OneOf(LanguageExt.HashSet<RoleId> roles) =>
         roles.Count == 1 ? Roles(roles) : $"one of {Roles(roles)}";
-
-    private static string AnyOf(LanguageExt.HashSet<RoleId> roles) =>
-        roles.Count == 1 ? Roles(roles) : $"any of {Roles(roles)}";
 
     private static string Roles(LanguageExt.HashSet<RoleId> roles) =>
         string.Join(", ", roles.OrderBy(role => role.Value).Select(role => $"<@&{role.Value}>"));
 
-    private static string? Filled(string value) => string.IsNullOrEmpty(value) ? null : value;
+    private static string AnyOf(LanguageExt.HashSet<RoleId> roles) =>
+        roles.Count == 1 ? Roles(roles) : $"any of {Roles(roles)}";
+
+    private static DiscordInteractionResponseBuilder PreviewOf(DiscordInteractionResponseBuilder builder,
+        BuiltMessage preview, int room) =>
+        preview switch
+        {
+            BuiltMessage.Text(var content, _) => builder.AddTextDisplayComponent(
+                CommandMessage.Truncate(content, room)),
+            BuiltMessage.Embed(var description, var colour, _) => builder.AddContainerComponent(
+                new DiscordContainerComponent(
+                    [new DiscordTextDisplayComponent(CommandMessage.Truncate(description, room))],
+                    color: colour.Match(value => CustomCommandEmbeds.Colour(value),
+                        () => (DiscordColor?)null))),
+            BuiltMessage.Empty => builder.AddTextDisplayComponent(NothingToShow)
+        };
+
+    /// <summary>What a preview of a command that shows nothing says.</summary>
+    public const string NothingToShow = "-# *Nothing to show.*";
 }
 
 /// <summary>A menu of the editor or the picker, and the line of text shown above it.</summary>
@@ -252,8 +252,6 @@ public sealed record LabelledMenu(string Label, DiscordComponent Menu);
 /// <summary>The custom ids of the editor's and the version picker's components: <c>cc:action:token</c>.</summary>
 public static class EditorIds
 {
-    public const string Feature = "cc";
-
     public const string Edit = "edit";
     public const string Submit = "submit";
     public const string Format = "format";
@@ -285,4 +283,6 @@ public static class EditorIds
     [Pure]
     public static string Of(string action, DraftToken token) =>
         new InteractionId(Feature, action, token.Value).ToString();
+
+    public const string Feature = "cc";
 }

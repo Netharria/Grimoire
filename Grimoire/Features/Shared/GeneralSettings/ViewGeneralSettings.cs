@@ -42,11 +42,11 @@ public static class ViewGeneralSettings<RT>
 
 public static class ViewGeneralSettings
 {
-    public const string Title = "General settings";
-
     [Pure]
     public static Reply Render(ChannelLine modLog, ChannelLine commands) =>
         Reply.Of(GrimoireColor.Purple,
             $"**Moderation log:** {ChannelLine.Text(modLog)}\n**User command channel:** {ChannelLine.Text(commands)}",
             Title);
+
+    public const string Title = "General settings";
 }

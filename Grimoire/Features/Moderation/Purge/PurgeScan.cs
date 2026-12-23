@@ -10,46 +10,6 @@ using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Purge;
 
-/// <summary>Whose messages a purge deletes.</summary>
-public closed record PurgeTarget
-{
-    /// <summary>Whether the purge deletes the message.</summary>
-    [Pure]
-    public abstract bool Matches(MessageSnapshot message);
-
-    /// <summary>Anyone's.</summary>
-    public sealed record Everyone : PurgeTarget
-    {
-        public override bool Matches(MessageSnapshot message) => true;
-    }
-
-    /// <summary>One user's, by id: a webhook's message is the webhook's, not its member's.</summary>
-    public sealed record Author(UserSnapshot User) : PurgeTarget
-    {
-        public override bool Matches(MessageSnapshot message) => message.Author == User.Id;
-    }
-}
-
-/// <summary>How many messages a purge deletes at most: 1 to 1000.</summary>
-public readonly record struct PurgeCount
-{
-    public const int Max = 1000;
-    public const string OutOfRange = "Purge between 1 and 1000 messages.";
-
-    private PurgeCount(int value)
-    {
-        Value = value;
-    }
-
-    public int Value { get; }
-
-    [Pure]
-    public static Validation<Error, PurgeCount> Of(int count) =>
-        count is >= 1 and <= Max
-            ? Success<Error, PurgeCount>(new PurgeCount(count))
-            : Fail<Error, PurgeCount>(new Invalid(OutOfRange));
-}
-
 /// <summary>Which messages Discord still bulk deletes. Pure.</summary>
 public static class PurgeWindow
 {
@@ -62,22 +22,6 @@ public static class PurgeWindow
     /// <summary>A message created at or before this is left alone.</summary>
     [Pure]
     public static DateTimeOffset Cutoff(DateTimeOffset now) => now - BulkDeleteLimit + Margin;
-}
-
-/// <summary>Why a scan ended.</summary>
-public enum PurgeStop
-{
-    /// <summary>It found as many as asked.</summary>
-    Count,
-
-    /// <summary>The channel had no more messages.</summary>
-    End,
-
-    /// <summary>It reached a message at or before the cut-off; every message after it is older.</summary>
-    Age,
-
-    /// <summary>A user's purge read <see cref="PurgeScan.UserScanLimit" /> messages.</summary>
-    ScanLimit
 }
 
 /// <summary>
@@ -98,9 +42,6 @@ public sealed record PurgeScan(
     /// <summary>How many messages a user's purge reads at most.</summary>
     public const int UserScanLimit = 1000;
 
-    /// <summary>The most messages one page holds.</summary>
-    public const int PageSize = 100;
-
     /// <summary>
     ///     The page to read: before <see cref="Before" />, at most <see cref="PageSize" />; for everyone's messages, only
     ///     as many as are still needed. None once stopped.
@@ -109,6 +50,9 @@ public sealed record PurgeScan(
         Stop.IsSome ? None : Some((Before, Limit));
 
     private int Limit => Target is PurgeTarget.Everyone ? Math.Min(PageSize, Count.Value - Found.Count) : PageSize;
+
+    /// <summary>The most messages one page holds.</summary>
+    public const int PageSize = 100;
 
     /// <summary>A scan that starts before <paramref name="before" />, or at the newest message.</summary>
     [Pure]
@@ -144,6 +88,85 @@ public sealed record PurgeScan(
     }
 }
 
+/// <summary>Whose messages a purge deletes.</summary>
+public closed record PurgeTarget
+{
+    /// <summary>Whether the purge deletes the message.</summary>
+    [Pure]
+    public abstract bool Matches(MessageSnapshot message);
+
+    /// <summary>Anyone's.</summary>
+    public sealed record Everyone : PurgeTarget
+    {
+        public override bool Matches(MessageSnapshot message) => true;
+    }
+
+    /// <summary>One user's, by id: a webhook's message is the webhook's, not its member's.</summary>
+    public sealed record Author(UserSnapshot User) : PurgeTarget
+    {
+        public override bool Matches(MessageSnapshot message) => message.Author == User.Id;
+    }
+}
+
+/// <summary>Why a scan ended.</summary>
+public enum PurgeStop
+{
+    /// <summary>It found as many as asked.</summary>
+    Count,
+
+    /// <summary>The channel had no more messages.</summary>
+    End,
+
+    /// <summary>It reached a message at or before the cut-off; every message after it is older.</summary>
+    Age,
+
+    /// <summary>A user's purge read <see cref="PurgeScan.UserScanLimit" /> messages.</summary>
+    ScanLimit
+}
+
+/// <summary>How many messages a purge deletes at most: 1 to 1000.</summary>
+public readonly record struct PurgeCount
+{
+    [Pure]
+    public static Validation<Error, PurgeCount> Of(int count) =>
+        count is >= 1 and <= Max
+            ? Success<Error, PurgeCount>(new PurgeCount(count))
+            : Fail<Error, PurgeCount>(new Invalid(OutOfRange));
+
+    private PurgeCount(int value)
+    {
+        Value = value;
+    }
+
+    public int Value { get; }
+
+    public const int Max = 1000;
+    public const string OutOfRange = "Purge between 1 and 1000 messages.";
+}
+
+/// <summary>How a purge's messages are split into delete requests. Pure.</summary>
+public static class PurgeBatches
+{
+    /// <summary>
+    ///     The messages, newest first, in batches of <see cref="BulkLimit" />, with <paramref name="commandMessage" />
+    ///     (the text command's own message, newer than all of them) at the front of the first. A batch of one is a
+    ///     <see cref="PurgeBatch.Single" />.
+    /// </summary>
+    [Pure]
+    public static Seq<PurgeBatch> Of(Seq<MessageId> found, Option<MessageId> commandMessage) =>
+        toSeq((commandMessage.ToSeq() + found).Chunk(BulkLimit).Select(PurgeBatch (chunk) => chunk.Length == 1
+            ? new PurgeBatch.Single(chunk[0])
+            : new PurgeBatch.Bulk(toSeq(chunk))));
+
+    /// <summary>The most messages one bulk delete takes.</summary>
+    public const int BulkLimit = 100;
+
+    /// <summary>How many of the batch's messages the purge counts: all but the command's own.</summary>
+    [Pure]
+    public static int Counted(PurgeBatch batch, Option<MessageId> commandMessage) =>
+        batch.Messages.Count(message => commandMessage != Some(message));
+}
+
 /// <summary>One delete request of a purge.</summary>
 public closed record PurgeBatch
 {
@@ -161,27 +184,4 @@ public closed record PurgeBatch
     {
         public override Seq<MessageId> Messages => Ids;
     }
-}
-
-/// <summary>How a purge's messages are split into delete requests. Pure.</summary>
-public static class PurgeBatches
-{
-    /// <summary>The most messages one bulk delete takes.</summary>
-    public const int BulkLimit = 100;
-
-    /// <summary>
-    ///     The messages, newest first, in batches of <see cref="BulkLimit" />, with <paramref name="commandMessage" />
-    ///     (the text command's own message, newer than all of them) at the front of the first. A batch of one is a
-    ///     <see cref="PurgeBatch.Single" />.
-    /// </summary>
-    [Pure]
-    public static Seq<PurgeBatch> Of(Seq<MessageId> found, Option<MessageId> commandMessage) =>
-        toSeq((commandMessage.ToSeq() + found).Chunk(BulkLimit).Select(PurgeBatch (chunk) => chunk.Length == 1
-            ? new PurgeBatch.Single(chunk[0])
-            : new PurgeBatch.Bulk(toSeq(chunk))));
-
-    /// <summary>How many of the batch's messages the purge counts: all but the command's own.</summary>
-    [Pure]
-    public static int Counted(PurgeBatch batch, Option<MessageId> commandMessage) =>
-        batch.Messages.Count(message => commandMessage != Some(message));
 }

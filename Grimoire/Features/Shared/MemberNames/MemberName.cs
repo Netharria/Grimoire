@@ -9,16 +9,6 @@ using LanguageExt;
 
 namespace Grimoire.Features.Shared.MemberNames;
 
-/// <summary>Which stored names a line showed.</summary>
-public enum MemberNameKind
-{
-    DisplayAndUsername,
-    Display,
-    Username,
-    Deleted,
-    Mention
-}
-
 /// <summary>
 ///     How a member is named in a ranked list: from their stored names, or by their mention when there are none. Pure.
 /// </summary>
@@ -51,4 +41,14 @@ public static class MemberName
             _ => (MentionText.Of(user), MemberNameKind.Mention)
         };
     }
+}
+
+/// <summary>Which stored names a line showed.</summary>
+public enum MemberNameKind
+{
+    DisplayAndUsername,
+    Display,
+    Username,
+    Deleted,
+    Mention
 }

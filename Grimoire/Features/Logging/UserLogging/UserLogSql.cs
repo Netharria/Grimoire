@@ -17,6 +17,14 @@ namespace Grimoire.Features.Logging.UserLogging;
 /// </summary>
 public static class UserLogSql
 {
+    /// <summary>The member's newest username, display name and avatar: always one row.</summary>
+    public static Sql Latest(GuildId guild, UserId user) =>
+        Sql.Read(LatestName, $"""
+                              SELECT {LatestColumns}
+                              FROM (SELECT @User::bigint AS "UserId") u
+                              {DisplayNameJoin}
+                              """, new { Guild = guild, User = user });
+
     public const string LatestName = "UserLog.Latest";
     public const string LatestOfName = "UserLog.LatestOf";
     public const string LockName = "UserLog.Lock";
@@ -41,14 +49,6 @@ public static class UserLogSql
                                                               WHERE n."UserId" = u."UserId" AND n."GuildId" = @Guild
                                                               ORDER BY n."Timestamp" DESC LIMIT 1) d ON true
                                            """;
-
-    /// <summary>The member's newest username, display name and avatar: always one row.</summary>
-    public static Sql Latest(GuildId guild, UserId user) =>
-        Sql.Read(LatestName, $"""
-                              SELECT {LatestColumns}
-                              FROM (SELECT @User::bigint AS "UserId") u
-                              {DisplayNameJoin}
-                              """, new { Guild = guild, User = user });
 
     /// <summary>The same for many members of one guild, one row each, for a streamed fold.</summary>
     public static Sql LatestOf(GuildId guild, Seq<UserId> users) =>

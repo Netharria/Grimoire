@@ -62,9 +62,6 @@ internal sealed class XpCompaction(GrimoireEnv env) : EffectBackgroundService(en
 public static class CompactXp<RT>
     where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, IAlertIO>, Has<Eff<RT>, ILogIO>
 {
-    /// <summary>The most members one batch folds.</summary>
-    public const int MemberBatch = 200;
-
     /// <summary>One batch: how many members it folded, 0 when none were left.</summary>
     public static Eff<RT, int> Batch(DateTimeOffset cutoff) =>
         from result in Boundary<RT>.Attempt(Db<RT>.Transaction(session => Fold(session, cutoff),
@@ -77,13 +74,6 @@ public static class CompactXp<RT>
         from candidates in session.Query<XpSql.Candidate>(XpSql.CompactionCandidates(cutoff, MemberBatch))
         from result in Fold(session, candidates.Map(candidate => candidate.Member), cutoff)
         select result;
-
-    /// <summary>Nothing to fold without candidates.</summary>
-    private static IO<(XpSql.Folded Folded, CompactionCheck Check)> Fold(IDatabaseSession session,
-        Seq<XpMember> members, DateTimeOffset cutoff) =>
-        members.IsEmpty
-            ? IO.pure((new XpSql.Folded(0, 0), (CompactionCheck)new CompactionCheck.Matched(0)))
-            : Folded(session, members, cutoff);
 
     private static IO<(XpSql.Folded Folded, CompactionCheck Check)> Folded(IDatabaseSession session,
         Seq<XpMember> members, DateTimeOffset cutoff) =>
@@ -104,6 +94,16 @@ public static class CompactXp<RT>
     [Pure]
     private static HashMap<XpMember, long> ByMember(Seq<XpSql.MemberTotal> totals) =>
         toHashMap(totals.Map(total => (total.Member, total.Total)));
+
+    /// <summary>The most members one batch folds.</summary>
+    public const int MemberBatch = 200;
+
+    /// <summary>Nothing to fold without candidates.</summary>
+    private static IO<(XpSql.Folded Folded, CompactionCheck Check)> Fold(IDatabaseSession session,
+        Seq<XpMember> members, DateTimeOffset cutoff) =>
+        members.IsEmpty
+            ? IO.pure((new XpSql.Folded(0, 0), (CompactionCheck)new CompactionCheck.Matched(0)))
+            : Folded(session, members, cutoff);
 
     /// <summary>The check on the span; a committed batch counted, a mismatch alerted and failed.</summary>
     private static Eff<RT, int> Reported(Fin<(XpSql.Folded Folded, CompactionCheck Check)> result) =>

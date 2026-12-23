@@ -14,9 +14,9 @@ namespace Grimoire.Features.Shared.Gateway;
 /// <summary>The gateway's health, as effects.</summary>
 public static class GatewayHealth<RT> where RT : Has<Eff<RT>, IGatewayHealthIO>
 {
-    private static Eff<RT, IGatewayHealthIO> Trait => Has<Eff<RT>, RT, IGatewayHealthIO>.ask.As();
-
     public static Eff<RT, Unit> SessionCreated => Trait.Bind(health => health.SessionCreated());
+
+    private static Eff<RT, IGatewayHealthIO> Trait => Has<Eff<RT>, RT, IGatewayHealthIO>.ask.As();
 
     public static Eff<RT, GatewayVerdict> Assess(DateTimeOffset now) => Trait.Bind(health => health.Assess(now));
 }
@@ -41,6 +41,9 @@ public sealed class LiveGatewayHealthIO(TimeProvider timeProvider) : IGatewayHea
             return unit;
         });
 
+    /// <summary>A frame arrived now: one swap, called by the transport for every frame.</summary>
+    internal void Saw(DateTimeOffset now) => this._state.Swap(state => state.Frame(now));
+
     public IO<Unit> SessionCreated() =>
         IO.lift(() =>
         {
@@ -59,9 +62,6 @@ public sealed class LiveGatewayHealthIO(TimeProvider timeProvider) : IGatewayHea
             });
             return verdict;
         });
-
-    /// <summary>A frame arrived now: one swap, called by the transport for every frame.</summary>
-    internal void Saw(DateTimeOffset now) => this._state.Swap(state => state.Frame(now));
 
     /// <summary>The silence past a minute, for the <c>grimoire.gateway.disconnected</c> gauge.</summary>
     internal TimeSpan SilentFor() => this._state.Value.SilentFor(timeProvider.GetUtcNow());
@@ -114,6 +114,12 @@ public sealed record GatewayState(DateTimeOffset LastSign, bool Seen, Option<Gat
     public TimeSpan SilentFor(DateTimeOffset now) => now - LastSign >= GapAfter ? now - LastSign : TimeSpan.Zero;
 }
 
+/// <summary>A time without frames from the gateway.</summary>
+public sealed record GatewayGap(DateTimeOffset From, DateTimeOffset To)
+{
+    public TimeSpan Length => To - From;
+}
+
 /// <summary>What the watchdog makes of the gateway now.</summary>
 public closed record GatewayVerdict
 {
@@ -122,12 +128,6 @@ public closed record GatewayVerdict
     public sealed record Silent(DateTimeOffset Since, TimeSpan For) : GatewayVerdict;
 
     public sealed record Recovered(GatewayGap Gap, Reconnection How) : GatewayVerdict;
-}
-
-/// <summary>A time without frames from the gateway.</summary>
-public sealed record GatewayGap(DateTimeOffset From, DateTimeOffset To)
-{
-    public TimeSpan Length => To - From;
 }
 
 /// <summary>How the gateway came back after a gap.</summary>

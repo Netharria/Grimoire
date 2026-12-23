@@ -13,9 +13,6 @@ using LanguageExt;
 
 namespace Grimoire.Features.Shared.Diagnostics;
 
-/// <summary>Bits the bot needs in a channel, and why: a change to the bot's own member overwrite there.</summary>
-public sealed record Repair(ChannelId Channel, Seq<DiscordPermission> Needs, FixReason Purpose);
-
 /// <summary>What <c>/Diagnostics Fix</c> gives the bot outside Moderation's edits. Pure.</summary>
 public static class Repairs
 {
@@ -74,3 +71,6 @@ public static class Repairs
             .Filter(missing => !missing.IsEmpty)
             .Map(missing => new Repair(channel, missing, purpose));
 }
+
+/// <summary>Bits the bot needs in a channel, and why: a change to the bot's own member overwrite there.</summary>
+public sealed record Repair(ChannelId Channel, Seq<DiscordPermission> Needs, FixReason Purpose);

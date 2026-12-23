@@ -12,12 +12,6 @@ namespace Grimoire.Features.Logging.UserLogging;
 /// <summary>Which invite a member joined through, as far as the bot can tell.</summary>
 public closed record InviteUsed
 {
-    /// <summary>How many invites <see cref="Several" /> names.</summary>
-    public const int SeveralShown = 3;
-
-    /// <summary>The <c>grimoire.join.invite</c> tag.</summary>
-    public abstract string Tag { get; }
-
     /// <summary>
     ///     Vanity only when the invites were compared and none matched, and the guild has a vanity URL. A refused
     ///     listing is <see cref="CannotSee" />; an untracked guild or a failed listing is <see cref="Unknown" />. Pure.
@@ -34,6 +28,12 @@ public closed record InviteUsed
                 InviteMatch.Untracked or InviteMatch.NoneFound => new Unknown()
             },
             error => error is Forbidden ? new CannotSee() : new Unknown());
+
+    /// <summary>The <c>grimoire.join.invite</c> tag.</summary>
+    public abstract string Tag { get; }
+
+    /// <summary>How many invites <see cref="Several" /> names.</summary>
+    public const int SeveralShown = 3;
 
     /// <param name="Uses">The invite's uses, this join included.</param>
     public sealed record Invite(InviteUrl Url, int Uses, Option<Username> Creator) : InviteUsed

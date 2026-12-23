@@ -32,14 +32,6 @@ public static class ChannelRuleRoutes<RT>
             from act in Act(set, id.Action, page)
             select new InteractionRoute<RT>($"{set.Editor}.{id.Action}", set.Module, set.Permission, act);
 
-    /// <summary>A channel menu's picks as channel ids; anything that isn't an id is left out.</summary>
-    [Pure]
-    public static Seq<ChannelId> Picked(Interaction interaction) =>
-        interaction.Values.Choose(value =>
-            ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
-                ? Some(new ChannelId(id))
-                : None);
-
     private static Option<Func<Interaction, ModeratorCall, Eff<RT, Answer>>> Act<TDoc>(ChannelRuleSet<TDoc> set,
         string action, int page) where TDoc : class, ISettingsDocument<TDoc> =>
         action switch
@@ -61,4 +53,12 @@ public static class ChannelRuleRoutes<RT>
         int page, Func<Seq<ChannelId>, ChannelRuleChange> change) where TDoc : class, ISettingsDocument<TDoc> =>
         Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>((interaction, call) =>
             ApplyChannelRule<RT>.Run(set, change(Picked(interaction)), page, call));
+
+    /// <summary>A channel menu's picks as channel ids; anything that isn't an id is left out.</summary>
+    [Pure]
+    public static Seq<ChannelId> Picked(Interaction interaction) =>
+        interaction.Values.Choose(value =>
+            ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+                ? Some(new ChannelId(id))
+                : None);
 }

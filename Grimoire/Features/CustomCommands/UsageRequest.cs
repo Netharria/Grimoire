@@ -12,6 +12,16 @@ using LanguageExt.Traits;
 
 namespace Grimoire.Features.CustomCommands;
 
+/// <summary>Finds a command the member can see, or fails with "No command named `x` exists."</summary>
+public static class VisibleCommand<RT>
+    where RT : Has<Eff<RT>, ICommandCatalogIO>
+{
+    public static Eff<RT, LearnedCommand> Find(UsageRequest request, CustomCommandName name) =>
+        CommandCatalog<RT>.Find(request.Guild, name).Bind(found => found.Filter(request.Viewer.Sees).Match(
+            Eff<RT, LearnedCommand>.Pure,
+            () => Eff<RT, LearnedCommand>.Fail(new NotFound(CustomCommandEmbeds.NotFound(name)))));
+}
+
 /// <summary>A member asking about one command, or (no name) every command.</summary>
 public sealed record UsageRequest
 {
@@ -35,14 +45,4 @@ public sealed record UsageRequest
             from invoker in member
             select new UsageRequest(guild, CommandViewer.Of(invocation, invoker), name, invocation.CreatedAt))
         .ToValidation<Error>(new Invalid("This command only works in a server."));
-}
-
-/// <summary>Finds a command the member can see, or fails with "No command named `x` exists."</summary>
-public static class VisibleCommand<RT>
-    where RT : Has<Eff<RT>, ICommandCatalogIO>
-{
-    public static Eff<RT, LearnedCommand> Find(UsageRequest request, CustomCommandName name) =>
-        CommandCatalog<RT>.Find(request.Guild, name).Bind(found => found.Filter(request.Viewer.Sees).Match(
-            Eff<RT, LearnedCommand>.Pure,
-            () => Eff<RT, LearnedCommand>.Fail(new NotFound(CustomCommandEmbeds.NotFound(name)))));
 }

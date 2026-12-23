@@ -10,14 +10,6 @@ using System.Text.RegularExpressions;
 
 namespace Grimoire.Domain;
 
-/// <summary>The unit a moderator gives a mute or lock's length in. The slash commands offer these as choices.</summary>
-public enum DurationType
-{
-    Minutes,
-    Hours,
-    Days
-}
-
 /// <summary>
 ///     How long a mute or lock lasts: 1 to 36,500 of one unit. An end time computed from it can't overflow. Only
 ///     <see cref="From" /> makes one.
@@ -100,4 +92,12 @@ public readonly record struct ModerationDuration
         };
         return Amount == 1 ? $"1 {unit}" : $"{Amount} {unit}s";
     }
+}
+
+/// <summary>The unit a moderator gives a mute or lock's length in. The slash commands offer these as choices.</summary>
+public enum DurationType
+{
+    Minutes,
+    Hours,
+    Days
 }

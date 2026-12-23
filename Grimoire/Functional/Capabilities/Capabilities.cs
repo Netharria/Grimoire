@@ -33,6 +33,11 @@ public interface ITimeIO
     IO<TimeSpan> ElapsedSince(long timestamp);
 }
 
+public interface ILogIO
+{
+    IO<Unit> Write(LogEntry entry);
+}
+
 /// <summary>A structured log line. <c>Template</c> is a message template, so Serilog keeps the properties.</summary>
 public sealed record LogEntry(
     LogLevel Level,
@@ -40,11 +45,6 @@ public sealed record LogEntry(
     string Template,
     Seq<object?> Args,
     Option<Exception> Exception);
-
-public interface ILogIO
-{
-    IO<Unit> Write(LogEntry entry);
-}
 
 /// <summary>Raises alerts: warnings are batched, urgent ones queued for the poster. Never fails or waits.</summary>
 public interface IAlertIO
@@ -267,14 +267,6 @@ public interface ITelemetryIO
     IO<Unit> Add(Counter counter, long amount, Tags tags);
 }
 
-/// <summary>How a command's replies go out. Decided once per run, before validation.</summary>
-public enum Delivery
-{
-    Public,
-    Ephemeral,
-    DirectMessage
-}
-
 /// <summary>
 ///     The reply side of one command invocation. Only <c>CommandRuntime</c> has one: an event handler or a worker
 ///     that tries to reply doesn't compile.
@@ -323,6 +315,14 @@ public interface ICommandIO
     ///     retried.
     /// </summary>
     IO<Unit> Open(Opening opening);
+}
+
+/// <summary>How a command's replies go out. Decided once per run, before validation.</summary>
+public enum Delivery
+{
+    Public,
+    Ephemeral,
+    DirectMessage
 }
 
 /// <summary>

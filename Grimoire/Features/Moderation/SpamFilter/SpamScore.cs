@@ -9,55 +9,11 @@ using LanguageExt;
 
 namespace Grimoire.Features.Moderation.SpamFilter;
 
-/// <summary>
-///     What the score needs from a message, copied by the shell. No Discord types.
-/// </summary>
-/// <param name="ContentHash">
-///     The content's hash, not the content: enough to spot a repeat. <c>string.GetHashCode</c> is randomised per
-///     process, so the hash means nothing outside it.
-/// </param>
-public sealed record MessageFacts(
-    MessageId Id,
-    DateTimeOffset SentAt,
-    int ContentLength,
-    int ContentHash,
-    int LineBreaks,
-    bool HasAttachments,
-    int Embeds,
-    int Mentions);
-
-/// <summary>One member's points in one guild. Immutable: <see cref="SpamScore.Next" /> makes the next one.</summary>
-public sealed record SpamState(double Points, MessageId LastMessage, int LastContentHash, DateTimeOffset At);
-
-/// <summary>A message's verdict.</summary>
-public closed record SpamVerdict
-{
-    public sealed record Clean : SpamVerdict;
-
-    /// <summary>Over the threshold. <paramref name="Points" /> are the total before the reset, for the span tag.</summary>
-    public sealed record Spam(double Points) : SpamVerdict;
-}
-
 /// <summary>The spam score. Pure.</summary>
 public static class SpamScore
 {
-    public const double BasePoints = 10.0;
-
-    /// <summary>Points for a message with attachments, however many it has.</summary>
-    public const double AttachmentPoints = 4.15;
-
-    public const double EmbedPoints = 4.15;
-    public const double Threshold = 60.0;
-
     /// <summary>Points lost per second since the member's last message.</summary>
     public const double DecayRate = 2.0;
-
-    public const double PointsPerCharacter = 0.00625;
-    public const double PointsPerLineBreak = 0.714;
-    public const double PointsPerMention = 2.5;
-    public const double DuplicatePoints = 10.0;
-
-    private static readonly SpamVerdict _clean = new SpamVerdict.Clean();
 
     /// <summary>
     ///     The member's next state and the message's verdict. A repeated event for the last message is clean and
@@ -80,6 +36,21 @@ public static class SpamScore
         + (facts.LineBreaks * PointsPerLineBreak)
         + (facts.Mentions * PointsPerMention);
 
+    public const double BasePoints = 10.0;
+
+    /// <summary>Points for a message with attachments, however many it has.</summary>
+    public const double AttachmentPoints = 4.15;
+
+    private static readonly SpamVerdict _clean = new SpamVerdict.Clean();
+
+    public const double EmbedPoints = 4.15;
+    public const double Threshold = 60.0;
+
+    public const double PointsPerCharacter = 0.00625;
+    public const double PointsPerLineBreak = 0.714;
+    public const double PointsPerMention = 2.5;
+    public const double DuplicatePoints = 10.0;
+
     [Pure]
     private static (SpamState, SpamVerdict) Scored(Option<SpamState> previous, MessageFacts facts)
     {
@@ -99,3 +70,32 @@ public static class SpamScore
     private static double Elapsed(SpamState state, MessageFacts facts) =>
         Math.Max(0, (facts.SentAt - state.At).TotalSeconds);
 }
+
+/// <summary>A message's verdict.</summary>
+public closed record SpamVerdict
+{
+    public sealed record Clean : SpamVerdict;
+
+    /// <summary>Over the threshold. <paramref name="Points" /> are the total before the reset, for the span tag.</summary>
+    public sealed record Spam(double Points) : SpamVerdict;
+}
+
+/// <summary>One member's points in one guild. Immutable: <see cref="SpamScore.Next" /> makes the next one.</summary>
+public sealed record SpamState(double Points, MessageId LastMessage, int LastContentHash, DateTimeOffset At);
+
+/// <summary>
+///     What the score needs from a message, copied by the shell. No Discord types.
+/// </summary>
+/// <param name="ContentHash">
+///     The content's hash, not the content: enough to spot a repeat. <c>string.GetHashCode</c> is randomised per
+///     process, so the hash means nothing outside it.
+/// </param>
+public sealed record MessageFacts(
+    MessageId Id,
+    DateTimeOffset SentAt,
+    int ContentLength,
+    int ContentHash,
+    int LineBreaks,
+    bool HasAttachments,
+    int Embeds,
+    int Mentions);

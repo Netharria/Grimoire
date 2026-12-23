@@ -29,6 +29,13 @@ public static class FixTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
 /// <summary>Fix's tag values. Every value is bounded. Pure.</summary>
 public static class FixTelemetry
 {
+    /// <summary>One write's counter tags, one set per purpose: what it's for and what became of it.</summary>
+    [Pure]
+    public static Seq<Tags> Write(StepResult result) =>
+        toSeq(result.Step.Purposes).Map(purpose => Functional.Telemetry.Tags.Of(
+            (TelemetryNames.DiagnosticsFixKind, purpose.Code),
+            (TelemetryNames.DiagnosticsFixOutcome, result.Outcome)));
+
     /// <summary>The counts on the command's root span: the writes by what became of them, and the problems before and after.</summary>
     [Pure]
     public static Tags Tags(FixOutcome outcome) =>
@@ -41,11 +48,4 @@ public static class FixTelemetry
             (TelemetryNames.DiagnosticsProblemsBefore, outcome.FoundProblems),
             (TelemetryNames.DiagnosticsProblemsAfter, outcome.LeftProblems),
             (TelemetryNames.DiagnosticsFixStopped, outcome.StoppedByOutage));
-
-    /// <summary>One write's counter tags, one set per purpose: what it's for and what became of it.</summary>
-    [Pure]
-    public static Seq<Tags> Write(StepResult result) =>
-        toSeq(result.Step.Purposes).Map(purpose => Functional.Telemetry.Tags.Of(
-            (TelemetryNames.DiagnosticsFixKind, purpose.Code),
-            (TelemetryNames.DiagnosticsFixOutcome, result.Outcome)));
 }

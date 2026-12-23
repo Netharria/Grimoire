@@ -37,8 +37,15 @@ public static class ApplyChannelRule<RT>
 
 public static class ApplyChannelRule
 {
-    /// <summary>At most this many channels are named in the status, then "and N more".</summary>
-    public const int Named = 5;
+    /// <summary>The moderation log line: "@Mara set ✖ Never log on #a, #b." or "@Mara removed the message log rule from #a."</summary>
+    [Pure]
+    public static GuildLogMessage Log(RuleWords words, ChannelRuleChange change, Seq<ChannelId> changed,
+        ModeratorCall call) =>
+        GuildLogMessage.Text(call.Guild, GuildLogType.Moderation, call.At,
+            $"{MentionText.Of(call.Acting.Moderator)} " + (change is ChannelRuleChange.Set set
+                ? $"set {words.Label(set.Option)} on {AllOf(changed)}."
+                : $"removed the {words.Noun} rule from {AllOf(changed)}."),
+            GrimoireColor.Purple);
 
     /// <summary>The document with the change made, and the channels it changed.</summary>
     [Pure]
@@ -90,21 +97,14 @@ public static class ApplyChannelRule
         };
     }
 
-    /// <summary>The moderation log line: "@Mara set ✖ Never log on #a, #b." or "@Mara removed the message log rule from #a."</summary>
-    [Pure]
-    public static GuildLogMessage Log(RuleWords words, ChannelRuleChange change, Seq<ChannelId> changed,
-        ModeratorCall call) =>
-        GuildLogMessage.Text(call.Guild, GuildLogType.Moderation, call.At,
-            $"{MentionText.Of(call.Acting.Moderator)} " + (change is ChannelRuleChange.Set set
-                ? $"set {words.Label(set.Option)} on {AllOf(changed)}."
-                : $"removed the {words.Noun} rule from {AllOf(changed)}."),
-            GrimoireColor.Purple);
+    private static string AllOf(Seq<ChannelId> channels) => string.Join(", ", channels.Map(MentionText.Of));
 
     private static string List(Seq<ChannelId> channels) =>
         string.Join(", ", channels.Take(Named).Map(MentionText.Of))
         + (channels.Count > Named ? $" and {channels.Count - Named} more" : string.Empty);
 
-    private static string AllOf(Seq<ChannelId> channels) => string.Join(", ", channels.Map(MentionText.Of));
+    /// <summary>At most this many channels are named in the status, then "and N more".</summary>
+    public const int Named = 5;
 
     private static string Lines(Seq<string> lines) =>
         string.Join('\n', lines.Take(Named))

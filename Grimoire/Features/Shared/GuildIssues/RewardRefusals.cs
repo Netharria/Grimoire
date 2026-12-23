@@ -9,19 +9,6 @@ using Grimoire.Functional.Discord;
 
 namespace Grimoire.Features.Shared.GuildIssues;
 
-/// <summary>Why Discord refuses the bot a role. Checked in this order.</summary>
-public enum RewardRefusal
-{
-    /// <summary>The role is @everyone, which every member already has.</summary>
-    Everyone,
-    NoManageRoles,
-    Managed,
-    AtOrAboveBot,
-
-    /// <summary>None of the reasons holds now: something changed after the refusal.</summary>
-    Unknown
-}
-
 /// <summary>Why the bot can't give a role. Pure.</summary>
 public static class RewardRefusals
 {
@@ -38,4 +25,17 @@ public static class RewardRefusals
                     : !BotRank.CanGive(bot, role)
                         ? RewardRefusal.AtOrAboveBot
                         : RewardRefusal.Unknown;
+}
+
+/// <summary>Why Discord refuses the bot a role. Checked in this order.</summary>
+public enum RewardRefusal
+{
+    /// <summary>The role is @everyone, which every member already has.</summary>
+    Everyone,
+    NoManageRoles,
+    Managed,
+    AtOrAboveBot,
+
+    /// <summary>None of the reasons holds now: something changed after the refusal.</summary>
+    Unknown
 }

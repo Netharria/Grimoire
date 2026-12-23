@@ -20,162 +20,6 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Shared.Diagnostics;
 
-/// <summary>One module's part of the report, rendered in one style.</summary>
-/// <param name="Problems">The module's problems: its setup problems and its findings.</param>
-/// <param name="Automatic">The problems <c>/Diagnostics Fix</c> can resolve.</param>
-/// <param name="Kinds">Each problem's kind, for the findings counter: <c>mute_role_not_denied</c>, ….</param>
-/// <param name="Summary">The section's part of the summary: no problems, or one line per kind.</param>
-/// <param name="Details">The section's part of the attached report, after every summary.</param>
-public sealed record DiagnosticsSection(
-    Module Module,
-    int Problems,
-    int Automatic,
-    Seq<string> Kinds,
-    string Summary,
-    string Details)
-{
-    /// <summary>
-    ///     What <c>/Diagnostics Fix</c> would do for the module, by purpose: "block muted members from posting in 7
-    ///     channels".
-    /// </summary>
-    public Seq<string> FixChanges { get; init; }
-
-    /// <summary>The module's own tags for the command's root span.</summary>
-    public Tags Tags { get; init; } = Tags.Empty;
-
-    /// <summary>
-    ///     This section with <paramref name="more" /> added: the counts and kinds joined, the summaries one after the
-    ///     other, the details too. Fix's changes and the tags stay this section's.
-    /// </summary>
-    [Pure]
-    public DiagnosticsSection Append(DiagnosticsSection more) =>
-        this with
-        {
-            Problems = Problems + more.Problems,
-            Automatic = Automatic + more.Automatic,
-            Kinds = Kinds + more.Kinds,
-            Summary = more.Summary.Length == 0 ? Summary : $"{Summary}\n\n{more.Summary}",
-            Details = Details + more.Details
-        };
-}
-
-/// <summary>One module's section, for the embed and for the attached file.</summary>
-public sealed record ModuleDiagnosis(DiagnosticsSection Embed, DiagnosticsSection File);
-
-/// <summary>A recorded issue that still holds or can't be checked, and whether Fix's plan would clear it.</summary>
-public sealed record RecentProblem(RecordedIssue Issue, IssueStatus Status, bool Automatic);
-
-/// <summary>The guild's recorded issues checked again: those shown, and those cleared because they're fixed.</summary>
-public sealed record RecentProblems(Seq<RecentProblem> Shown, Seq<RecordedIssue> Cleared)
-{
-    public static RecentProblems None { get; } = new([], []);
-}
-
-/// <summary>
-///     What <c>/Diagnostics Check</c> found in a guild: a section per module that's on, the modules skipped, what
-///     <c>/Diagnostics Fix</c> would change, and the recent problems.
-/// </summary>
-public sealed record Diagnosis(GuildLayout Layout, Seq<ModuleDiagnosis> Modules, Seq<Module> Skipped, FixPlan Plan)
-{
-    /// <summary>The recorded issues checked again.</summary>
-    public RecentProblems Recent { get; init; } = RecentProblems.None;
-
-    /// <summary>What Fix would do outside the modules' edits: "make sure I can post the delete log in 1 channel".</summary>
-    public Seq<string> RepairChanges { get; init; }
-
-    /// <summary>The settings check, for the telemetry.</summary>
-    public SettingsResult Settings { get; init; } = SettingsResult.Empty;
-
-    /// <summary>Every problem: each section's, and each recent problem still shown, which only people can clear.</summary>
-    public int Problems => Modules.Sum(module => module.Embed.Problems) + Recent.Shown.Count;
-
-    public int Automatic => Modules.Sum(module => module.Embed.Automatic);
-
-    /// <summary>The distinct channels Fix would change.</summary>
-    public int FixChannels => Plan.Channels;
-}
-
-/// <summary>
-///     What Check and Fix read of a guild: the layout, the documents of the modules that are on, what those settings
-///     point at, the lookups of configured channels the layout lacks, and the recent issues.
-/// </summary>
-public sealed record GuildState(
-    GuildLayout Layout,
-    ConfiguredSettings Settings,
-    Seq<SettingReference> References,
-    HashMap<ChannelId, ChannelLookup> Lookups,
-    Seq<RecordedIssue> Recent)
-{
-    /// <summary>The rules of each module with a part of the diagnostics, while it has any here.</summary>
-    public Seq<ModuleRules> Rules => DiagnosticsParts.All.Choose(part => part.Rules(this));
-
-    /// <summary>Each logged log that's on, with the channel whose overwrites it uses: a thread's parent.</summary>
-    public Seq<(GuildLogType Type, ChannelId At)> Logs =>
-        References.Choose(reference => reference is SettingReference.Log log
-            ? Some((log.Type, SettingsDiagnostics.Resolve(Layout, log.Channel, Lookups)
-                .Map(channel => LogChannelRules.IsThread(channel.Type)
-                    ? channel.Parent.IfNone(channel.Id)
-                    : channel.Id)
-                .IfNone(log.Channel)))
-            : None);
-
-    /// <summary>Each recorded issue checked again over <paramref name="layout" />.</summary>
-    [Pure]
-    public Seq<(RecordedIssue Issue, IssueStatus Status)> Rechecked(GuildLayout layout) =>
-        Recent.Map(issue => (issue, IssueChecks.StillHolds(issue.Check, layout, Settings)));
-
-    /// <summary>The repairs Fix makes over <paramref name="layout" />: the logs, and the issues that still hold there.</summary>
-    [Pure]
-    public Seq<ChannelChange> RepairChanges(GuildLayout layout) =>
-        Repairs.Changes(layout, Repairs.Of(layout, References, Lookups,
-            Rechecked(layout).Filter(entry => entry.Status is IssueStatus.Holds).Map(entry => entry.Issue)));
-
-    /// <summary>Everything Fix would change over <paramref name="layout" />: each module's, and the repairs.</summary>
-    [Pure]
-    public FixPlan Plan(GuildLayout layout) =>
-        FixPlan.Of(layout, FixChanges.Of(layout, Rules, RepairChanges));
-
-    /// <summary>The settings check over <paramref name="layout" />, with Fix's plan over it for the automatic findings.</summary>
-    [Pure]
-    public SettingsResult Check(GuildLayout layout) =>
-        SettingsDiagnostics.Check(layout, Applied(layout, Plan(layout)), References, Lookups);
-
-    /// <summary>
-    ///     The recorded issues checked again over <paramref name="layout" />: those still holding or unknown are shown,
-    ///     each automatic when Fix's plan over that layout would resolve it; the rest are cleared.
-    /// </summary>
-    [Pure]
-    public RecentProblems Problems(GuildLayout layout)
-    {
-        var afterFix = Applied(layout, Plan(layout));
-        var rechecked = Rechecked(layout);
-        return new RecentProblems(
-            rechecked.Filter(entry => entry.Status is not IssueStatus.Resolved)
-                .Map(entry => new RecentProblem(entry.Issue, entry.Status,
-                    entry.Status is IssueStatus.Holds
-                    && IssueChecks.StillHolds(entry.Issue.Check, afterFix, Settings) is IssueStatus.Resolved)),
-            rechecked.Filter(entry => entry.Status is IssueStatus.Resolved).Map(entry => entry.Issue));
-    }
-
-    /// <summary>The layout with the plan's edits made.</summary>
-    [Pure]
-    public static GuildLayout Applied(GuildLayout layout, FixPlan plan) =>
-        layout.Apply(plan.Edits.Map(edit => (edit.Channel.Id, edit.Target, edit.After)));
-
-    /// <summary>Whether the module is on. General always is.</summary>
-    [Pure]
-    public bool IsOn(Module module) => module switch
-    {
-        Module.General => true,
-        Module.Moderation => Settings.Moderation.IsSome,
-        Module.AntiSpam => Settings.SpamFilter.IsSome,
-        Module.MessageLog => Settings.MessageLog.IsSome,
-        Module.UserLog => Settings.UserLog.IsSome,
-        Module.Leveling => Settings.Leveling.IsSome,
-        _ => false
-    };
-}
-
 /// <summary>
 ///     The diagnostics as an effect: the guild's state, then each module's checks, with the command's progress between
 ///     the steps, then the settings check, the recent issues checked again (the fixed ones
@@ -186,8 +30,6 @@ public static class GuildDiagnostics<RT>
     where RT : Has<Eff<RT>, ICommandIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, ITelemetryIO>,
     Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>
 {
-    private const string Category = "Grimoire.Diagnostics";
-
     public static Eff<RT, Diagnosis> Report(GuildId guild) =>
         from _ in Command<RT>.Progress(DiagnosticsEmbeds.Title, DiagnosticsEmbeds.Reading)
         from state in Read(guild)
@@ -225,6 +67,8 @@ public static class GuildDiagnostics<RT>
                         error.Message),
                     Effect.Done<RT>),
                 Eff<RT, Unit>.Fail));
+
+    private const string Category = "Grimoire.Diagnostics";
 
     /// <summary>The sections, in the report's order, from the state, what each module found and Fix's plan.</summary>
     [Pure]
@@ -271,4 +115,160 @@ public static class GuildDiagnostics
     }
 
     public const string Planning = "Step 3 of 3: working out what /Diagnostics Fix can do…";
+}
+
+/// <summary>One module's section, for the embed and for the attached file.</summary>
+public sealed record ModuleDiagnosis(DiagnosticsSection Embed, DiagnosticsSection File);
+
+/// <summary>One module's part of the report, rendered in one style.</summary>
+/// <param name="Problems">The module's problems: its setup problems and its findings.</param>
+/// <param name="Automatic">The problems <c>/Diagnostics Fix</c> can resolve.</param>
+/// <param name="Kinds">Each problem's kind, for the findings counter: <c>mute_role_not_denied</c>, ….</param>
+/// <param name="Summary">The section's part of the summary: no problems, or one line per kind.</param>
+/// <param name="Details">The section's part of the attached report, after every summary.</param>
+public sealed record DiagnosticsSection(
+    Module Module,
+    int Problems,
+    int Automatic,
+    Seq<string> Kinds,
+    string Summary,
+    string Details)
+{
+    /// <summary>
+    ///     What <c>/Diagnostics Fix</c> would do for the module, by purpose: "block muted members from posting in 7
+    ///     channels".
+    /// </summary>
+    public Seq<string> FixChanges { get; init; }
+
+    /// <summary>The module's own tags for the command's root span.</summary>
+    public Tags Tags { get; init; } = Tags.Empty;
+
+    /// <summary>
+    ///     This section with <paramref name="more" /> added: the counts and kinds joined, the summaries one after the
+    ///     other, the details too. Fix's changes and the tags stay this section's.
+    /// </summary>
+    [Pure]
+    public DiagnosticsSection Append(DiagnosticsSection more) =>
+        this with
+        {
+            Problems = Problems + more.Problems,
+            Automatic = Automatic + more.Automatic,
+            Kinds = Kinds + more.Kinds,
+            Summary = more.Summary.Length == 0 ? Summary : $"{Summary}\n\n{more.Summary}",
+            Details = Details + more.Details
+        };
+}
+
+/// <summary>
+///     What Check and Fix read of a guild: the layout, the documents of the modules that are on, what those settings
+///     point at, the lookups of configured channels the layout lacks, and the recent issues.
+/// </summary>
+public sealed record GuildState(
+    GuildLayout Layout,
+    ConfiguredSettings Settings,
+    Seq<SettingReference> References,
+    HashMap<ChannelId, ChannelLookup> Lookups,
+    Seq<RecordedIssue> Recent)
+{
+    /// <summary>Each logged log that's on, with the channel whose overwrites it uses: a thread's parent.</summary>
+    public Seq<(GuildLogType Type, ChannelId At)> Logs =>
+        References.Choose(reference => reference is SettingReference.Log log
+            ? Some((log.Type, SettingsDiagnostics.Resolve(Layout, log.Channel, Lookups)
+                .Map(channel => LogChannelRules.IsThread(channel.Type)
+                    ? channel.Parent.IfNone(channel.Id)
+                    : channel.Id)
+                .IfNone(log.Channel)))
+            : None);
+
+    /// <summary>The settings check over <paramref name="layout" />, with Fix's plan over it for the automatic findings.</summary>
+    [Pure]
+    public SettingsResult Check(GuildLayout layout) =>
+        SettingsDiagnostics.Check(layout, Applied(layout, Plan(layout)), References, Lookups);
+
+    /// <summary>The layout with the plan's edits made.</summary>
+    [Pure]
+    public static GuildLayout Applied(GuildLayout layout, FixPlan plan) =>
+        layout.Apply(plan.Edits.Map(edit => (edit.Channel.Id, edit.Target, edit.After)));
+
+    /// <summary>Everything Fix would change over <paramref name="layout" />: each module's, and the repairs.</summary>
+    [Pure]
+    public FixPlan Plan(GuildLayout layout) =>
+        FixPlan.Of(layout, FixChanges.Of(layout, Rules, RepairChanges));
+
+    /// <summary>The rules of each module with a part of the diagnostics, while it has any here.</summary>
+    public Seq<ModuleRules> Rules => DiagnosticsParts.All.Choose(part => part.Rules(this));
+
+    /// <summary>The repairs Fix makes over <paramref name="layout" />: the logs, and the issues that still hold there.</summary>
+    [Pure]
+    public Seq<ChannelChange> RepairChanges(GuildLayout layout) =>
+        Repairs.Changes(layout, Repairs.Of(layout, References, Lookups,
+            Rechecked(layout).Filter(entry => entry.Status is IssueStatus.Holds).Map(entry => entry.Issue)));
+
+    /// <summary>
+    ///     The recorded issues checked again over <paramref name="layout" />: those still holding or unknown are shown,
+    ///     each automatic when Fix's plan over that layout would resolve it; the rest are cleared.
+    /// </summary>
+    [Pure]
+    public RecentProblems Problems(GuildLayout layout)
+    {
+        var afterFix = Applied(layout, Plan(layout));
+        var rechecked = Rechecked(layout);
+        return new RecentProblems(
+            rechecked.Filter(entry => entry.Status is not IssueStatus.Resolved)
+                .Map(entry => new RecentProblem(entry.Issue, entry.Status,
+                    entry.Status is IssueStatus.Holds
+                    && IssueChecks.StillHolds(entry.Issue.Check, afterFix, Settings) is IssueStatus.Resolved)),
+            rechecked.Filter(entry => entry.Status is IssueStatus.Resolved).Map(entry => entry.Issue));
+    }
+
+    /// <summary>Each recorded issue checked again over <paramref name="layout" />.</summary>
+    [Pure]
+    public Seq<(RecordedIssue Issue, IssueStatus Status)> Rechecked(GuildLayout layout) =>
+        Recent.Map(issue => (issue, IssueChecks.StillHolds(issue.Check, layout, Settings)));
+
+    /// <summary>Whether the module is on. General always is.</summary>
+    [Pure]
+    public bool IsOn(Module module) => module switch
+    {
+        Module.General => true,
+        Module.Moderation => Settings.Moderation.IsSome,
+        Module.AntiSpam => Settings.SpamFilter.IsSome,
+        Module.MessageLog => Settings.MessageLog.IsSome,
+        Module.UserLog => Settings.UserLog.IsSome,
+        Module.Leveling => Settings.Leveling.IsSome,
+        _ => false
+    };
+}
+
+/// <summary>The guild's recorded issues checked again: those shown, and those cleared because they're fixed.</summary>
+public sealed record RecentProblems(Seq<RecentProblem> Shown, Seq<RecordedIssue> Cleared)
+{
+    public static RecentProblems None { get; } = new([], []);
+}
+
+/// <summary>A recorded issue that still holds or can't be checked, and whether Fix's plan would clear it.</summary>
+public sealed record RecentProblem(RecordedIssue Issue, IssueStatus Status, bool Automatic);
+
+/// <summary>
+///     What <c>/Diagnostics Check</c> found in a guild: a section per module that's on, the modules skipped, what
+///     <c>/Diagnostics Fix</c> would change, and the recent problems.
+/// </summary>
+public sealed record Diagnosis(GuildLayout Layout, Seq<ModuleDiagnosis> Modules, Seq<Module> Skipped, FixPlan Plan)
+{
+    /// <summary>The recorded issues checked again.</summary>
+    public RecentProblems Recent { get; init; } = RecentProblems.None;
+
+    /// <summary>What Fix would do outside the modules' edits: "make sure I can post the delete log in 1 channel".</summary>
+    public Seq<string> RepairChanges { get; init; }
+
+    /// <summary>The settings check, for the telemetry.</summary>
+    public SettingsResult Settings { get; init; } = SettingsResult.Empty;
+
+    /// <summary>Every problem: each section's, and each recent problem still shown, which only people can clear.</summary>
+    public int Problems => Modules.Sum(module => module.Embed.Problems) + Recent.Shown.Count;
+
+    public int Automatic => Modules.Sum(module => module.Embed.Automatic);
+
+    /// <summary>The distinct channels Fix would change.</summary>
+    public int FixChannels => Plan.Channels;
 }

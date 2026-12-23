@@ -28,8 +28,6 @@ public static class AlertMessages
     /// <summary>Room kept for the "…and N more" line.</summary>
     private const int MoreLineLength = 64;
 
-    private const string Ellipsis = "…";
-
     /// <summary>
     ///     "[View trace](&lt;url&gt;)" for an alert that carries a trace id, when a trace link is set. A random error id
     ///     (raised outside any span) gets no link.
@@ -39,6 +37,10 @@ public static class AlertMessages
         from traceId in alert.TraceId.Filter(id => id.Length == 32)
         from template in traceUrl.Filter(url => url.Contains("{traceId}", StringComparison.Ordinal))
         select $"[View trace](<{template.Replace("{traceId}", traceId, StringComparison.Ordinal)}>)";
+
+    /// <summary>A repeat count's words: "repeated 1 more time", "repeated 3 more times".</summary>
+    [Pure]
+    public static string Repeated(int repeats) => $"repeated {repeats} more {(repeats == 1 ? "time" : "times")}";
 
     /// <summary>
     ///     The urgent post: a header, the message, the trace link and the exception in a code block. Over 2,000
@@ -61,9 +63,8 @@ public static class AlertMessages
         return head + message + link + block;
     }
 
-    /// <summary>A repeat count's words: "repeated 1 more time", "repeated 3 more times".</summary>
     [Pure]
-    public static string Repeated(int repeats) => $"repeated {repeats} more {(repeats == 1 ? "time" : "times")}";
+    private static string Block(string text) => MarkdownText.Fence(text).TrimEnd('\n');
 
     /// <summary>
     ///     The report as a message: the embed, and when it couldn't show every warning, a Markdown file with all of them
@@ -159,9 +160,6 @@ public static class AlertMessages
             : None;
     }
 
-    [Pure]
-    private static string Block(string text) => MarkdownText.Fence(text).TrimEnd('\n');
-
     /// <summary>The text, or its start and "…" in <paramref name="max" /> characters.</summary>
     [Pure]
     private static string Cut(string text, int max) =>
@@ -170,6 +168,8 @@ public static class AlertMessages
             : max < Ellipsis.Length
                 ? string.Empty
                 : text[..(max - Ellipsis.Length)] + Ellipsis;
+
+    private const string Ellipsis = "…";
 
     [Pure]
     private static string ExceptionText(Exception exception)

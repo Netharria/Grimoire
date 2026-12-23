@@ -17,6 +17,32 @@ using static DSharpPlus.Entities.Optional;
 namespace Grimoire.Features.Moderation.Lock;
 
 /// <summary>
+///     Reads <see cref="LockLead" />: slash's length, or text's optional channel then the length. After a channel, the
+///     length is the next word (and its unit); with no word left the length is empty, which validation refuses.
+/// </summary>
+public sealed class LockLeadConverter : ITextArgumentConverter<LockLead>, ISlashArgumentConverter<LockLead>
+{
+    public DiscordApplicationCommandOptionType ParameterType => DiscordApplicationCommandOptionType.String;
+    public string ReadableName => "Duration";
+    public ConverterInputType RequiresText => ConverterInputType.Always;
+
+    public Task<Optional<LockLead>> ConvertAsync(ConverterContext context)
+    {
+        var word = context.Argument?.ToString() ?? string.Empty;
+        if (context is not TextConverterContext text)
+            return Task.FromResult(FromValue(new LockLead(None, new DurationText(word))));
+
+        var target = LockArguments.Shape(context, word);
+        if (target.IsNone)
+            return Task.FromResult(FromValue(new LockLead(None,
+                new DurationText(DurationArgumentConverter.ReadLength(text, word)))));
+
+        var length = text.NextArgument() ? DurationArgumentConverter.ReadLength(text, text.Argument) : string.Empty;
+        return Task.FromResult(FromValue(new LockLead(target, new DurationText(length))));
+    }
+}
+
+/// <summary>
 ///     <c>/Lock</c>'s first parameter. Slash: the length. Text: an optional channel (a mention, link or id, never a
 ///     name), then the length.
 /// </summary>
@@ -25,37 +51,6 @@ public readonly record struct LockLead(Option<ChannelId> Target, DurationText Du
     /// <summary>The length's tags, and <c>channel</c>: the target's id when text gave one.</summary>
     public Seq<OptionTag> SpanTags =>
         Duration.SpanTags + Target.Map(id => new OptionTag("channel", CommandOptions.Id(id.Value))).ToSeq();
-}
-
-/// <summary>
-///     A channel parameter. Slash: Discord's picker, so <see cref="Picked" />. Text: a channel by its shape
-///     (<see cref="Named" />), or the raw rest of the text from this word on (<see cref="Rest" />), which is the reason.
-///     Default: nothing given.
-/// </summary>
-public readonly record struct ChannelArgument(
-    Option<ChannelSnapshot> Picked,
-    Option<ChannelId> Named,
-    Option<string> Rest) : ISpanOption
-{
-    /// <summary>The picked or named channel's id; <c>text</c> for the rest of a text command, never the text.</summary>
-    public Seq<OptionTag> SpanTags => TagsOf(Picked, Named, Rest.IsSome);
-
-    private static Seq<OptionTag> TagsOf(Option<ChannelSnapshot> picked, Option<ChannelId> named, bool isText) =>
-        (picked.Map(channel => channel.Id) | named).Match(
-            id => Seq(OptionTag.Of(CommandOptions.Id(id.Value))),
-            () => isText ? Seq(OptionTag.Of("text")) : Seq<OptionTag>());
-}
-
-/// <summary><c>/Lock</c>'s channel: in text it comes first (in <see cref="LockLead" />), so here it's always the reason.</summary>
-public readonly record struct TrailingChannel(ChannelArgument Value) : ISpanOption
-{
-    public Seq<OptionTag> SpanTags => Value.SpanTags;
-}
-
-/// <summary><c>/Unlock</c>'s channel: in text a channel when the first word has its shape, else the reason.</summary>
-public readonly record struct LeadingChannel(ChannelArgument Value) : ISpanOption
-{
-    public Seq<OptionTag> SpanTags => Value.SpanTags;
 }
 
 /// <summary>
@@ -96,29 +91,22 @@ public static class LockArguments
 }
 
 /// <summary>
-///     Reads <see cref="LockLead" />: slash's length, or text's optional channel then the length. After a channel, the
-///     length is the next word (and its unit); with no word left the length is empty, which validation refuses.
+///     A channel parameter. Slash: Discord's picker, so <see cref="Picked" />. Text: a channel by its shape
+///     (<see cref="Named" />), or the raw rest of the text from this word on (<see cref="Rest" />), which is the reason.
+///     Default: nothing given.
 /// </summary>
-public sealed class LockLeadConverter : ITextArgumentConverter<LockLead>, ISlashArgumentConverter<LockLead>
+public readonly record struct ChannelArgument(
+    Option<ChannelSnapshot> Picked,
+    Option<ChannelId> Named,
+    Option<string> Rest) : ISpanOption
 {
-    public DiscordApplicationCommandOptionType ParameterType => DiscordApplicationCommandOptionType.String;
-    public string ReadableName => "Duration";
-    public ConverterInputType RequiresText => ConverterInputType.Always;
+    /// <summary>The picked or named channel's id; <c>text</c> for the rest of a text command, never the text.</summary>
+    public Seq<OptionTag> SpanTags => TagsOf(Picked, Named, Rest.IsSome);
 
-    public Task<Optional<LockLead>> ConvertAsync(ConverterContext context)
-    {
-        var word = context.Argument?.ToString() ?? string.Empty;
-        if (context is not TextConverterContext text)
-            return Task.FromResult(FromValue(new LockLead(None, new DurationText(word))));
-
-        var target = LockArguments.Shape(context, word);
-        if (target.IsNone)
-            return Task.FromResult(FromValue(new LockLead(None,
-                new DurationText(DurationArgumentConverter.ReadLength(text, word)))));
-
-        var length = text.NextArgument() ? DurationArgumentConverter.ReadLength(text, text.Argument) : string.Empty;
-        return Task.FromResult(FromValue(new LockLead(target, new DurationText(length))));
-    }
+    private static Seq<OptionTag> TagsOf(Option<ChannelSnapshot> picked, Option<ChannelId> named, bool isText) =>
+        (picked.Map(channel => channel.Id) | named).Match(
+            id => Seq(OptionTag.Of(CommandOptions.Id(id.Value))),
+            () => isText ? Seq(OptionTag.Of("text")) : Seq<OptionTag>());
 }
 
 /// <summary>Reads <see cref="TrailingChannel" />: slash's pick; in text, always the rest (the reason).</summary>
@@ -138,6 +126,12 @@ public sealed class TrailingChannelConverter
         })));
 }
 
+/// <summary><c>/Lock</c>'s channel: in text it comes first (in <see cref="LockLead" />), so here it's always the reason.</summary>
+public readonly record struct TrailingChannel(ChannelArgument Value) : ISpanOption
+{
+    public Seq<OptionTag> SpanTags => Value.SpanTags;
+}
+
 /// <summary>Reads <see cref="LeadingChannel" />: slash's pick; in text a channel by shape, else the rest.</summary>
 public sealed class LeadingChannelConverter
     : ITextArgumentConverter<LeadingChannel>, ISlashArgumentConverter<LeadingChannel>
@@ -155,4 +149,10 @@ public sealed class LeadingChannelConverter
                 () => new ChannelArgument(None, None, Some(LockArguments.RestOf(text)))),
             _ => default
         })));
+}
+
+/// <summary><c>/Unlock</c>'s channel: in text a channel when the first word has its shape, else the reason.</summary>
+public readonly record struct LeadingChannel(ChannelArgument Value) : ISpanOption
+{
+    public Seq<OptionTag> SpanTags => Value.SpanTags;
 }

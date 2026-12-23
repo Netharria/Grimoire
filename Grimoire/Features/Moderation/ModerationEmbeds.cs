@@ -16,7 +16,16 @@ namespace Grimoire.Features.Moderation;
 /// </summary>
 public static class ModerationEmbeds
 {
-    public const string NoReason = "No reason given";
+    /// <summary>
+    ///     What the member is sent: the author line, the text and the colour. Callers name the server in bold.
+    /// </summary>
+    [Pure]
+    public static DiscordEmbed DirectMessage(string author, string text, DiscordColor colour) =>
+        new DiscordEmbedBuilder()
+            .WithAuthor(author)
+            .WithDescription(text)
+            .WithColor(colour)
+            .Build();
 
     /// <summary>
     ///     Author, User, Sin Id, Moderator, Reason, Notified, colour and time. A part with no value is left out, except
@@ -38,21 +47,15 @@ public static class ModerationEmbeds
         return embed.WithColor(colour).WithTimestamp(at);
     }
 
-    /// <summary>
-    ///     What the member is sent: the author line, the text and the colour. Callers name the server in bold.
-    /// </summary>
-    [Pure]
-    public static DiscordEmbed DirectMessage(string author, string text, DiscordColor colour) =>
-        new DiscordEmbedBuilder()
-            .WithAuthor(author)
-            .WithDescription(text)
-            .WithColor(colour)
-            .Build();
-
     /// <summary>" for {reason}", or nothing without one.</summary>
     [Pure]
     public static string ForReason(Option<ModerationReason> reason) =>
         reason.Match(value => $" for {value.Value}", () => string.Empty);
+
+    /// <summary>The reason as written, or <see cref="NoReason" />.</summary>
+    [Pure]
+    public static string ReasonText(Option<ModerationReason> reason) =>
+        reason.Match(value => value.Value, () => NoReason);
 
     /// <summary>Whether the member was told.</summary>
     [Pure]
@@ -65,10 +68,7 @@ public static class ModerationEmbeds
         DirectMessageOutcome.Failed => "No: the DM couldn't be sent"
     };
 
-    /// <summary>The reason as written, or <see cref="NoReason" />.</summary>
-    [Pure]
-    public static string ReasonText(Option<ModerationReason> reason) =>
-        reason.Match(value => value.Value, () => NoReason);
+    public const string NoReason = "No reason given";
 
     /// <summary>A moderator's mention; None for the system, which has nobody to name.</summary>
     [Pure]

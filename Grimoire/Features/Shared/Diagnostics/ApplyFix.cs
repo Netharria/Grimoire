@@ -16,19 +16,6 @@ using Grimoire.Settings.Enums;
 
 namespace Grimoire.Features.Shared.Diagnostics;
 
-/// <summary>The command that runs Fix: its progress title and its name in the audit log and the mod log.</summary>
-public sealed record FixCaller(string Title, string Command);
-
-/// <summary>Every change Fix makes over a layout. Pure.</summary>
-public static class FixChanges
-{
-    /// <summary>Every change Fix makes over a layout: each module's, then the repairs.</summary>
-    [Pure]
-    public static Seq<ChannelChange> Of(GuildLayout layout, Seq<ModuleRules> modules,
-        Func<GuildLayout, Seq<ChannelChange>> repairs) =>
-        modules.Bind(module => module.Changes(layout)) + repairs(layout);
-}
-
 /// <summary>
 ///     Fix's work, shared by <c>/Diagnostics Fix</c> and <c>/Mutes Create</c>: plan from the layout (each module's
 ///     changes, and the repairs), write the plan's overwrites one at a time with the command's progress
@@ -104,6 +91,16 @@ public static class ApplyFix<RT>
         Effect.When(outcome.ChannelsChanged > 0, GuildLogs<RT>.Post(ApplyFix.Logged(call, caller, outcome)));
 }
 
+/// <summary>Every change Fix makes over a layout. Pure.</summary>
+public static class FixChanges
+{
+    /// <summary>Every change Fix makes over a layout: each module's, then the repairs.</summary>
+    [Pure]
+    public static Seq<ChannelChange> Of(GuildLayout layout, Seq<ModuleRules> modules,
+        Func<GuildLayout, Seq<ChannelChange>> repairs) =>
+        modules.Bind(module => module.Changes(layout)) + repairs(layout);
+}
+
 public static class ApplyFix
 {
     public const string CheckingAgain = "Step 3 of 3: checking again…";
@@ -135,3 +132,6 @@ public static class ApplyFix
     public static string Updating(int channels) =>
         $"Step 2 of 3: updating {DiagnosticsEmbeds.Count(channels, "channel")}…";
 }
+
+/// <summary>The command that runs Fix: its progress title and its name in the audit log and the mod log.</summary>
+public sealed record FixCaller(string Title, string Command);

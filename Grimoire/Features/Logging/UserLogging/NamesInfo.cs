@@ -28,9 +28,6 @@ public static class NamesInfo<RT>
         select NamesInfo.Fields(new NameHistory(usernames, displayNames)));
 }
 
-/// <summary>The newest usernames and display names, newest first.</summary>
-public sealed record NameHistory(Seq<Username> Usernames, Seq<DisplayName> DisplayNames);
-
 public static class NamesInfo
 {
     /// <summary>"Usernames" and "Display Names", each saying so when none are known.</summary>
@@ -41,3 +38,6 @@ public static class NamesInfo
         new("Display Names", InfoField.List(history.DisplayNames.Map(name => name.Value), "Unknown Display Names"))
     ];
 }
+
+/// <summary>The newest usernames and display names, newest first.</summary>
+public sealed record NameHistory(Seq<Username> Usernames, Seq<DisplayName> DisplayNames);

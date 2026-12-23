@@ -69,13 +69,6 @@ public static class SyncProfiles<RT>
 {
     public const string Handler = "ProfileSync";
 
-    public const string ForgetHandler = "ProfileForget";
-    private const string Category = "Grimoire.UserLog";
-
-    private static readonly UserLogSql.RecordedCounts Nothing = new(0, 0, 0);
-
-    private static StoredProfile Unrecorded => new(None, new StoredDisplayName.Missing(), None);
-
     public static Eff<RT, Unit> Run(Seq<GuildMembers> guilds) =>
         from written in SyncEach(guilds)
         let members = guilds.Sum(guild => guild.Members.Count)
@@ -84,6 +77,8 @@ public static class SyncProfiles<RT>
             "The profile sync saw {Members} members in {Guilds} guilds and recorded {Usernames} usernames, {DisplayNames} display names and {Avatars} avatars",
             members, guilds.Count, written.Usernames, written.DisplayNames, written.Avatars)
         select unit;
+
+    private static readonly UserLogSql.RecordedCounts Nothing = new(0, 0, 0);
 
     /// <summary>What every guild wrote, added up, each guild synced one after another.</summary>
     private static Eff<RT, UserLogSql.RecordedCounts> SyncEach(Seq<GuildMembers> guilds) =>
@@ -128,9 +123,14 @@ public static class SyncProfiles<RT>
                 .Map(change => change.Field)))
             .Filter(write => !write.Item2.IsEmpty);
 
+    private static StoredProfile Unrecorded => new(None, new StoredDisplayName.Missing(), None);
+
     private static Eff<RT, UserLogSql.RecordedCounts> Write(GuildId guild,
         Seq<(MemberProfile Profile, Seq<ProfileField> Fields)> writes, DateTimeOffset at) =>
         writes.IsEmpty
             ? Eff<RT, UserLogSql.RecordedCounts>.Pure(Nothing)
             : Db<RT>.WriteReturning<UserLogSql.RecordedCounts>(UserLogSql.RecordMany(guild, writes, at));
+
+    public const string ForgetHandler = "ProfileForget";
+    private const string Category = "Grimoire.UserLog";
 }

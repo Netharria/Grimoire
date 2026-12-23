@@ -14,15 +14,6 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Logging.Retention;
 
-/// <summary>A table the retention worker deletes from.</summary>
-public enum RetainedTable
-{
-    Messages,
-    Avatars,
-    DisplayNames,
-    Usernames
-}
-
 public static class RetentionTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
 {
     /// <summary>Adds the deleted rows to <c>grimoire.retention.rows</c>; nothing when none were deleted.</summary>
@@ -43,4 +34,13 @@ public static class RetentionTelemetry
         RetainedTable.Usernames => "usernames",
         _ => throw new ArgumentOutOfRangeException(nameof(table), table, null)
     };
+}
+
+/// <summary>A table the retention worker deletes from.</summary>
+public enum RetainedTable
+{
+    Messages,
+    Avatars,
+    DisplayNames,
+    Usernames
 }

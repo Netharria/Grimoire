@@ -10,6 +10,17 @@ using LanguageExt;
 
 namespace Grimoire.Features.Shared.Compaction;
 
+/// <summary>
+///     A fold whose totals didn't match: its transaction was rolled back. <paramref name="what" /> names the log and
+///     <paramref name="keys" /> what its keys are, such as "member".
+/// </summary>
+public sealed class CompactionMismatchException(string what, string keys, CompactionCheck.Mismatched check)
+    : Exception($"{what} compaction changed the totals of {check.Keys} {keys}(s) by {check.Difference} in all; "
+                + "the batch was rolled back.")
+{
+    public CompactionCheck.Mismatched Check { get; } = check;
+}
+
 /// <summary>Whether a fold kept every key's total.</summary>
 public closed record CompactionCheck
 {
@@ -31,17 +42,6 @@ public closed record CompactionCheck
     /// <param name="Keys">How many keys' totals differ, or are missing from one read.</param>
     /// <param name="Difference">The sum of after minus before over those keys.</param>
     public sealed record Mismatched(int Keys, long Difference) : CompactionCheck;
-}
-
-/// <summary>
-///     A fold whose totals didn't match: its transaction was rolled back. <paramref name="what" /> names the log and
-///     <paramref name="keys" /> what its keys are, such as "member".
-/// </summary>
-public sealed class CompactionMismatchException(string what, string keys, CompactionCheck.Mismatched check)
-    : Exception($"{what} compaction changed the totals of {check.Keys} {keys}(s) by {check.Difference} in all; "
-                + "the batch was rolled back.")
-{
-    public CompactionCheck.Mismatched Check { get; } = check;
 }
 
 /// <summary>Where a daily compaction stands between ticks: idle since its last run, or folding one batch per tick.</summary>

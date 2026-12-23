@@ -41,15 +41,15 @@ public static class ViewRewards<RT>
 /// <summary>The view's rendering. Pure.</summary>
 public static class ViewRewards
 {
-    public const string Title = "Rewards";
-    public const string Empty = "This server does not have any rewards.";
-
     [Pure]
     public static Reply Render(LevelRewards rewards) =>
         rewards.Roles.IsEmpty
             ? Reply.Of(GrimoireColor.DarkPurple, Empty, Title)
             : Reply.Pages(GrimoireColor.DarkPurple, Title, TextPages.Of(Lines(rewards))
                 .Map(page => page.TrimEnd('\n')));
+
+    public const string Title = "Rewards";
+    public const string Empty = "This server does not have any rewards.";
 
     /// <summary>One line per reward, by level, with the role as a mention.</summary>
     [Pure]

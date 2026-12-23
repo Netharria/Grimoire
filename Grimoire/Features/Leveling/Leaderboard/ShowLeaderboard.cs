@@ -49,18 +49,6 @@ public sealed record LeaderboardInput(LeaderboardLead Lead, Option<UserId> User)
 /// <summary>Which page to show: the top, or the page around <see cref="Centre" />.</summary>
 public sealed record LeaderboardRequest
 {
-    public const string UserMissing = "You must specify a user when selecting the 'User' option.";
-    public const string Unreadable = "Use `!leaderboard`, `!leaderboard me` or `!leaderboard @user`.";
-
-    private LeaderboardRequest(GuildId guild, Option<UserId> centre)
-    {
-        Guild = guild;
-        Centre = centre;
-    }
-
-    public GuildId Guild { get; }
-    public Option<UserId> Centre { get; }
-
     /// <summary>
     ///     Pure. Top ignores a user; Me is the invoker; User needs one, from text's word or slash's option.
     /// </summary>
@@ -78,14 +66,24 @@ public sealed record LeaderboardRequest
                 _ => Success<Error, LeaderboardRequest>(new LeaderboardRequest(guild, None))
             },
             () => Fail<Error, LeaderboardRequest>(new Invalid("This command only works in a server.")));
+
+    private LeaderboardRequest(GuildId guild, Option<UserId> centre)
+    {
+        Guild = guild;
+        Centre = centre;
+    }
+
+    public GuildId Guild { get; }
+    public Option<UserId> Centre { get; }
+
+    public const string UserMissing = "You must specify a user when selecting the 'User' option.";
+    public const string Unreadable = "Use `!leaderboard`, `!leaderboard me` or `!leaderboard @user`.";
 }
 
 /// <summary><c>/Leaderboard</c>: two reads, the names from the history, then the reply.</summary>
 public static class ShowLeaderboard<RT>
     where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>
 {
-    public const string NotRanked = "User not found on the leaderboard";
-
     public static Eff<RT, Reply> Run(LeaderboardRequest request) =>
         from position in Db<RT>.QuerySingle<LeaderboardSql.Position>(LeaderboardSql.Find(request.Guild, request.Centre))
         from first in FirstRank(request, position)
@@ -99,18 +97,8 @@ public static class ShowLeaderboard<RT>
         request.Centre.IsSome && position.Rank is null
             ? Eff<RT, long>.Fail(new NotFound(NotRanked))
             : Eff<RT, long>.Pure(LeaderboardWindow.Of(position.Total, Optional(position.Rank)));
-}
 
-/// <summary>The page's first rank. Pure.</summary>
-public static class LeaderboardWindow
-{
-    /// <summary>
-    ///     1 for the top; otherwise five above the centre, moved up near the bottom so a full page still shows, and
-    ///     never below 1.
-    /// </summary>
-    [Pure]
-    public static long Of(long total, Option<long> centreRank) =>
-        centreRank.Match(rank => Math.Max(1, Math.Min(rank - 5, total - (ShowLeaderboard.PageSize - 1))), () => 1L);
+    public const string NotRanked = "User not found on the leaderboard";
 }
 
 /// <summary>The reply. Pure.</summary>
@@ -138,4 +126,16 @@ public static class ShowLeaderboard
             .WithFooter(refreshedAt.IsSome ? $"Total Users {total} · Ranks updated" : $"Total Users {total}")
             .WithTimestamp(refreshedAt.Map(at => (DateTimeOffset?)at).IfNone((DateTimeOffset?)null))
             .Build());
+}
+
+/// <summary>The page's first rank. Pure.</summary>
+public static class LeaderboardWindow
+{
+    /// <summary>
+    ///     1 for the top; otherwise five above the centre, moved up near the bottom so a full page still shows, and
+    ///     never below 1.
+    /// </summary>
+    [Pure]
+    public static long Of(long total, Option<long> centreRank) =>
+        centreRank.Match(rank => Math.Max(1, Math.Min(rank - 5, total - (ShowLeaderboard.PageSize - 1))), () => 1L);
 }

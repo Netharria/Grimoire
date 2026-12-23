@@ -18,31 +18,6 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Logging.MessageLogging;
 
-/// <summary>Who deleted a message, as the delete log names them.</summary>
-public closed record Deleter
-{
-    /// <summary>The <c>grimoire.message.deleter</c> tag.</summary>
-    public abstract string Tag { get; }
-
-    /// <summary>The bot, which said why before it deleted.</summary>
-    public sealed record Bot(BotDeletion Reason) : Deleter
-    {
-        public override string Tag => "bot";
-    }
-
-    /// <summary>Whoever an audit entry names. <paramref name="Reason" /> is the entry's, shown for a bulk delete.</summary>
-    public sealed record Moderator(UserId Id, Option<string> Reason) : Deleter
-    {
-        public override string Tag => "moderator";
-    }
-
-    /// <summary>The author themselves, or nobody the audit log names.</summary>
-    public sealed record Unknown : Deleter
-    {
-        public override string Tag => "unknown";
-    }
-}
-
 /// <summary>
 ///     Who deleted a message, from the audit log. Never fails, except at shutdown: a refused read is the guild issue,
 ///     any other failure a log line and a counter, and either way the delete is logged without a deleter.
@@ -51,33 +26,11 @@ public static class DeleteAttribution<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, ITimeIO>,
     Has<Eff<RT>, IGuildIssueIO>, Has<Eff<RT>, IDeleteClaimIO>
 {
-    private const string Category = "Grimoire.MessageLog";
-
-    private static Eff<RT, IDeleteClaimIO> Claims => Has<Eff<RT>, RT, IDeleteClaimIO>.ask.As();
-
     /// <summary>The newest entry for the author in the channel with a unit left, one unit taken.</summary>
     public static Eff<RT, Deleter> Claim(GuildId guild, ChannelId channel, UserId author) =>
         Attributed(guild, DeleteAuditKind.Message,
             (entries, now) => (DeleteClaims.ForAuthor(entries, channel, author, now), ClaimRule.Newest),
             entry => entry.Responsible.Map(id => (Deleter)new Deleter.Moderator(id, None)));
-
-    /// <summary>
-    ///     A delete of a message the log never saved still uses up its unit. By the author when the cache knew them;
-    ///     otherwise only when one entry in the channel has a unit left.
-    /// </summary>
-    public static Eff<RT, Unit> AbsorbUnsaved(GuildId guild, ChannelId channel, Option<UserId> author) =>
-        Attributed(guild, DeleteAuditKind.Message,
-                (entries, now) => author.Match(
-                    id => (DeleteClaims.ForAuthor(entries, channel, id, now), ClaimRule.Newest),
-                    () => (DeleteClaims.InChannel(entries, channel, now), ClaimRule.OnlyOneLeft)),
-                _ => Option<Deleter>.None)
-            .Map(_ => unit);
-
-    /// <summary>The bulk entry for this channel and count from the last minute, claimed whole, with its reason.</summary>
-    public static Eff<RT, Deleter> ClaimBulk(GuildId guild, ChannelId channel, int count) =>
-        Attributed(guild, DeleteAuditKind.Bulk,
-            (entries, now) => (DeleteClaims.ForBulk(entries, channel, count, now), ClaimRule.Whole),
-            entry => entry.Responsible.Map(id => (Deleter)new Deleter.Moderator(id, entry.Reason)));
 
     private static Eff<RT, Deleter> Attributed(GuildId guild, DeleteAuditKind kind,
         Func<Seq<DeleteAuditEntry>, DateTimeOffset, (Seq<DeleteAuditEntry>, ClaimRule)> candidates,
@@ -97,6 +50,11 @@ public static class DeleteAttribution<RT>
         let found = claimed.Bind(deleter)
         from _ in Tagged(found.IsSome ? "claimed" : "none")
         select found.IfNone(() => new Deleter.Unknown());
+
+    private static Eff<RT, IDeleteClaimIO> Claims => Has<Eff<RT>, RT, IDeleteClaimIO>.ask.As();
+
+    private static Eff<RT, Unit> Tagged(string attribution) =>
+        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MessageAttribution, attribution)));
 
     /// <summary>Shutdown gets through; anything else is logged, counted and answered as Unknown.</summary>
     private static Eff<RT, Deleter> Failed(GuildId guild, Error error) =>
@@ -120,6 +78,48 @@ public static class DeleteAttribution<RT>
                 guild.Value, error.Message)
             select unit;
 
-    private static Eff<RT, Unit> Tagged(string attribution) =>
-        Telemetry<RT>.Tag(Tags.Of((TelemetryNames.MessageAttribution, attribution)));
+    private const string Category = "Grimoire.MessageLog";
+
+    /// <summary>
+    ///     A delete of a message the log never saved still uses up its unit. By the author when the cache knew them;
+    ///     otherwise only when one entry in the channel has a unit left.
+    /// </summary>
+    public static Eff<RT, Unit> AbsorbUnsaved(GuildId guild, ChannelId channel, Option<UserId> author) =>
+        Attributed(guild, DeleteAuditKind.Message,
+                (entries, now) => author.Match(
+                    id => (DeleteClaims.ForAuthor(entries, channel, id, now), ClaimRule.Newest),
+                    () => (DeleteClaims.InChannel(entries, channel, now), ClaimRule.OnlyOneLeft)),
+                _ => Option<Deleter>.None)
+            .Map(_ => unit);
+
+    /// <summary>The bulk entry for this channel and count from the last minute, claimed whole, with its reason.</summary>
+    public static Eff<RT, Deleter> ClaimBulk(GuildId guild, ChannelId channel, int count) =>
+        Attributed(guild, DeleteAuditKind.Bulk,
+            (entries, now) => (DeleteClaims.ForBulk(entries, channel, count, now), ClaimRule.Whole),
+            entry => entry.Responsible.Map(id => (Deleter)new Deleter.Moderator(id, entry.Reason)));
+}
+
+/// <summary>Who deleted a message, as the delete log names them.</summary>
+public closed record Deleter
+{
+    /// <summary>The <c>grimoire.message.deleter</c> tag.</summary>
+    public abstract string Tag { get; }
+
+    /// <summary>The bot, which said why before it deleted.</summary>
+    public sealed record Bot(BotDeletion Reason) : Deleter
+    {
+        public override string Tag => "bot";
+    }
+
+    /// <summary>Whoever an audit entry names. <paramref name="Reason" /> is the entry's, shown for a bulk delete.</summary>
+    public sealed record Moderator(UserId Id, Option<string> Reason) : Deleter
+    {
+        public override string Tag => "moderator";
+    }
+
+    /// <summary>The author themselves, or nobody the audit log names.</summary>
+    public sealed record Unknown : Deleter
+    {
+        public override string Tag => "unknown";
+    }
 }

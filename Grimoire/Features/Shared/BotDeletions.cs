@@ -13,12 +13,12 @@ namespace Grimoire.Features.Shared;
 
 public static class BotDeletions<RT> where RT : Has<Eff<RT>, IBotDeletionIO>
 {
-    private static Eff<RT, IBotDeletionIO> Trait => Has<Eff<RT>, RT, IBotDeletionIO>.ask.As();
-
     public static Eff<RT, Unit> Expect(MessageId message, BotDeletion reason) => Expect([message], reason);
 
     public static Eff<RT, Unit> Expect(Seq<MessageId> messages, BotDeletion reason) =>
         Trait.Bind(handoff => handoff.Expect(messages, reason).As());
+
+    private static Eff<RT, IBotDeletionIO> Trait => Has<Eff<RT>, RT, IBotDeletionIO>.ask.As();
 
     /// <summary>Why the bot deleted the message, removed; None when the bot didn't say it would.</summary>
     public static Eff<RT, Option<BotDeletion>> Take(MessageId message) =>

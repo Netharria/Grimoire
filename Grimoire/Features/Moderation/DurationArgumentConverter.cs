@@ -14,19 +14,6 @@ using static DSharpPlus.Entities.Optional;
 namespace Grimoire.Features.Moderation;
 
 /// <summary>
-///     A moderation length as typed, unparsed: "5m", "2 hours". The command's validation parses it with
-///     <see cref="ModerationDuration.Parse" />.
-/// </summary>
-public readonly record struct DurationText(string Value) : ISpanOption
-{
-    /// <summary>The parsed length in seconds, or <c>invalid</c>; never the text, which can be a reason's first word.</summary>
-    public Seq<OptionTag> SpanTags =>
-        ModerationDuration.Parse(Value).Match(
-            Succ: duration => Seq(new OptionTag("seconds", duration.Value.TotalSeconds)),
-            Fail: _ => Seq(OptionTag.Of("invalid")));
-}
-
-/// <summary>
 ///     Reads a <see cref="DurationText" />. Slash sends it as one string. Text gives a converter one word, so "5
 ///     minutes" arrives as "5": when the word is a bare number and the next word is a unit, that word is taken too. The
 ///     next word is only looked at, never taken otherwise, so <c>!mute @x 5 spamming</c> keeps its reason whole and
@@ -68,4 +55,17 @@ public sealed class DurationArgumentConverter
         var next = end < 0 ? rest : rest[..end];
         return next.Length == 0 ? null : next;
     }
+}
+
+/// <summary>
+///     A moderation length as typed, unparsed: "5m", "2 hours". The command's validation parses it with
+///     <see cref="ModerationDuration.Parse" />.
+/// </summary>
+public readonly record struct DurationText(string Value) : ISpanOption
+{
+    /// <summary>The parsed length in seconds, or <c>invalid</c>; never the text, which can be a reason's first word.</summary>
+    public Seq<OptionTag> SpanTags =>
+        ModerationDuration.Parse(Value).Match(
+            Succ: duration => Seq(new OptionTag("seconds", duration.Value.TotalSeconds)),
+            Fail: _ => Seq(OptionTag.Of("invalid")));
 }

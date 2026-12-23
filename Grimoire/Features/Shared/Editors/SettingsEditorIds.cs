@@ -17,8 +17,6 @@ public static class SettingsEditorIds
     public const string Open = "open";
     public const string Page = "page";
 
-    private const long StampModulus = 1_000_000;
-
     /// <summary>"<paramref name="feature" />:<paramref name="action" />:<paramref name="page" />".</summary>
     [Pure]
     public static InteractionId Of(string feature, string action, int page) =>
@@ -32,6 +30,8 @@ public static class SettingsEditorIds
     public static InteractionId Menu(string feature, string action, int page, DateTimeOffset drawn) =>
         new(feature, action, string.Create(CultureInfo.InvariantCulture,
             $"{page}.{drawn.ToUnixTimeMilliseconds() % StampModulus}"));
+
+    private const long StampModulus = 1_000_000;
 
     /// <summary>
     ///     The page in an id's last part ("3", or a menu's "3.123456"), or None when it isn't a page number.

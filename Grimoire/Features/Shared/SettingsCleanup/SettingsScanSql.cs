@@ -14,9 +14,6 @@ namespace Grimoire.Features.Shared.SettingsCleanup;
 /// <summary>The settings scan's statements. Pure: each builds a <see cref="Sql" /> value.</summary>
 public static class SettingsScanSql
 {
-    public const string DueName = "SettingsScans.Due";
-    public const string RecordName = "SettingsScans.Record";
-
     /// <summary>
     ///     The joined guilds never scanned, or last scanned before <paramref name="before" />: never scanned first, then
     ///     the longest ago, at most <paramref name="limit" />.
@@ -30,6 +27,9 @@ public static class SettingsScanSql
                           ORDER BY scans."ScannedAt" NULLS FIRST, joined."GuildId"
                           LIMIT @Limit
                           """, new { Joined = DatabaseColumns.Ids(joined), Before = before, Limit = limit });
+
+    public const string DueName = "SettingsScans.Due";
+    public const string RecordName = "SettingsScans.Record";
 
     /// <summary>The guild was scanned at <paramref name="at" />, to the microsecond.</summary>
     public static Sql Record(GuildId guild, DateTimeOffset at) =>

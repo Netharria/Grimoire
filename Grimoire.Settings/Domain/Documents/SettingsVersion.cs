@@ -7,6 +7,12 @@
 
 namespace Grimoire.Settings.Domain.Documents;
 
+/// <summary>The newest versions of a document, newest first, and how many versions there are in all.</summary>
+public sealed record SettingsHistory<T>(Seq<SettingsVersion<T>> Newest, int Total);
+
+/// <summary>One stored version of a document, with who made it.</summary>
+public sealed record SettingsVersion<T>(int Version, T Document, Provenance Provenance);
+
 /// <summary>Who made a version of a settings document.</summary>
 public closed record Provenance
 {
@@ -25,9 +31,3 @@ public closed record Provenance
 
     public sealed record SetBy(ModeratorId Moderator, DateTimeOffset At) : Provenance;
 }
-
-/// <summary>One stored version of a document, with who made it.</summary>
-public sealed record SettingsVersion<T>(int Version, T Document, Provenance Provenance);
-
-/// <summary>The newest versions of a document, newest first, and how many versions there are in all.</summary>
-public sealed record SettingsHistory<T>(Seq<SettingsVersion<T>> Newest, int Total);

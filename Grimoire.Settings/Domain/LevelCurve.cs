@@ -9,11 +9,6 @@ using Grimoire.Settings.Domain.Values;
 
 namespace Grimoire.Settings.Domain;
 
-/// <summary>Where a member stands in their level: how far into it, and how much it spans.</summary>
-/// <param name="Into">The XP past the level's threshold.</param>
-/// <param name="Span">The XP between the level's threshold and the next one's.</param>
-public sealed record LevelProgress(Level Level, long Into, long Span);
-
 /// <summary>
 ///     A guild's level curve: the XP each level starts at. Level 1 starts at 0; level <c>n</c> (2 or more) at
 ///     <c>Base + round(Base * Modifier / 100 * s) * s</c> for <c>s = n - 2</c>. Pure.
@@ -73,3 +68,8 @@ public sealed record LevelCurve(LevelScalingBase Base, LevelScalingModifier Modi
     private Int128 Step(long step)
         => Base.Value + ((Int128)(long)Math.Round(Base.Value * (Modifier.Value / 100.0) * step) * step);
 }
+
+/// <summary>Where a member stands in their level: how far into it, and how much it spans.</summary>
+/// <param name="Into">The XP past the level's threshold.</param>
+/// <param name="Span">The XP between the level's threshold and the next one's.</param>
+public sealed record LevelProgress(Level Level, long Into, long Span);

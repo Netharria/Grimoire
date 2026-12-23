@@ -38,6 +38,29 @@ internal sealed class SettingsCommands(CommandRunner runner)
             ShowSettingsHistory.Run<CommandRuntime>);
 }
 
+/// <summary>A history request that may go ahead. Only <see cref="Validate" /> makes one.</summary>
+public sealed record SettingsHistoryRequest
+{
+    private SettingsHistoryRequest(ModeratorCall call, SettingsHistoryChoice setting)
+    {
+        Call = call;
+        Setting = setting;
+    }
+
+    public ModeratorCall Call { get; }
+    public SettingsHistoryChoice Setting { get; }
+
+    /// <summary>Pure and applicative: the moderator call and a listed setting.</summary>
+    public static Validation<Error, SettingsHistoryRequest> Validate(Invocation invocation, ModeratorCallInput call,
+        SettingsHistoryChoice setting) =>
+        (ModeratorCall.Of(invocation, call),
+            Enum.IsDefined(setting)
+                ? Success<Error, SettingsHistoryChoice>(setting)
+                : Fail<Error, SettingsHistoryChoice>(new Invalid("Choose one of the listed settings.")))
+        .Apply((valid, chosen) => new SettingsHistoryRequest(valid, chosen))
+        .As();
+}
+
 /// <summary>The settings documents, named as the commands that change them name them.</summary>
 public enum SettingsHistoryChoice
 {
@@ -62,35 +85,9 @@ public enum SettingsHistoryChoice
     [ChoiceDisplayName("User log")] UserLog
 }
 
-/// <summary>A history request that may go ahead. Only <see cref="Validate" /> makes one.</summary>
-public sealed record SettingsHistoryRequest
-{
-    private SettingsHistoryRequest(ModeratorCall call, SettingsHistoryChoice setting)
-    {
-        Call = call;
-        Setting = setting;
-    }
-
-    public ModeratorCall Call { get; }
-    public SettingsHistoryChoice Setting { get; }
-
-    /// <summary>Pure and applicative: the moderator call and a listed setting.</summary>
-    public static Validation<Error, SettingsHistoryRequest> Validate(Invocation invocation, ModeratorCallInput call,
-        SettingsHistoryChoice setting) =>
-        (ModeratorCall.Of(invocation, call),
-            Enum.IsDefined(setting)
-                ? Success<Error, SettingsHistoryChoice>(setting)
-                : Fail<Error, SettingsHistoryChoice>(new Invalid("Choose one of the listed settings.")))
-        .Apply((valid, chosen) => new SettingsHistoryRequest(valid, chosen))
-        .As();
-}
-
 /// <summary>The history command's core: pure validation, then one read and a pure render.</summary>
 public static class ShowSettingsHistory
 {
-    /// <summary>The newest versions shown, plus one to describe the oldest shown against.</summary>
-    internal const int Read = SettingsHistoryView.Shown + 1;
-
     public static Eff<RT, Reply> Run<RT>(SettingsHistoryRequest request)
         where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO> =>
         request.Setting switch
@@ -124,4 +121,7 @@ public static class ShowSettingsHistory
         where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
         where T : class, ISettingsDocument<T> =>
         Settings<RT>.History<T>(guild, Read).Map(history => SettingsHistoryView.Render(name, history, changes));
+
+    /// <summary>The newest versions shown, plus one to describe the oldest shown against.</summary>
+    internal const int Read = SettingsHistoryView.Shown + 1;
 }

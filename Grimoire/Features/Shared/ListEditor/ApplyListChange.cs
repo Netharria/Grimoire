@@ -41,9 +41,6 @@ public static class ApplyListChange<RT>
 
 public static class ApplyListChange
 {
-    /// <summary>At most this many members and roles are named in the status, then "and N more".</summary>
-    public const int Named = 5;
-
     public const string Everyone = "@everyone can't be on the list.";
 
     /// <summary>
@@ -61,6 +58,17 @@ public static class ApplyListChange
                 ? new ListTarget.Role(new RoleId(id))
                 : new ListTarget.Member(new UserId(id)))
             .Distinct();
+
+    /// <summary>"@Mara added @a, @b to the XP ignore list." or "@Mara removed @a from the XP ignore list."</summary>
+    [Pure]
+    public static GuildLogMessage Log<TDoc>(ListEditorSet<TDoc> set, ListChange change, Seq<ListTarget> changed,
+        ModeratorCall call) where TDoc : class, ISettingsDocument<TDoc> =>
+        GuildLogMessage.Text(call.Guild, GuildLogType.Moderation, call.At,
+            $"{MentionText.Of(call.Acting.Moderator)} "
+            + (change is ListChange.Add
+                ? $"added {AllOf(changed)} to {set.Noun}."
+                : $"removed {AllOf(changed)} from {set.Noun}."),
+            GrimoireColor.Purple);
 
     /// <summary>The editor redrawn with the status, logged when something changed.</summary>
     [Pure]
@@ -90,20 +98,12 @@ public static class ApplyListChange
         return string.Join('\n', lines.Filter(line => line.Length > 0));
     }
 
-    /// <summary>"@Mara added @a, @b to the XP ignore list." or "@Mara removed @a from the XP ignore list."</summary>
-    [Pure]
-    public static GuildLogMessage Log<TDoc>(ListEditorSet<TDoc> set, ListChange change, Seq<ListTarget> changed,
-        ModeratorCall call) where TDoc : class, ISettingsDocument<TDoc> =>
-        GuildLogMessage.Text(call.Guild, GuildLogType.Moderation, call.At,
-            $"{MentionText.Of(call.Acting.Moderator)} "
-            + (change is ListChange.Add
-                ? $"added {AllOf(changed)} to {set.Noun}."
-                : $"removed {AllOf(changed)} from {set.Noun}."),
-            GrimoireColor.Purple);
+    private static string AllOf(Seq<ListTarget> targets) => string.Join(", ", targets.Map(target => target.Mention));
 
     private static string List(Seq<ListTarget> targets) =>
         string.Join(", ", targets.Take(Named).Map(target => target.Mention))
         + (targets.Count > Named ? $" and {targets.Count - Named} more" : string.Empty);
 
-    private static string AllOf(Seq<ListTarget> targets) => string.Join(", ", targets.Map(target => target.Mention));
+    /// <summary>At most this many members and roles are named in the status, then "and N more".</summary>
+    public const int Named = 5;
 }

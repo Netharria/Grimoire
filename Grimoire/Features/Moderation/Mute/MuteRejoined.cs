@@ -45,9 +45,6 @@ public static class MuteRejoined<RT>
     Has<Eff<RT>, IAlertIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IGuildLogIO>,
     Has<Eff<RT>, IGuildIssueIO>
 {
-    public const string Handler = "MuteRejoined";
-    private const string Category = "Grimoire.Moderation.Mute";
-
     public static Eff<RT, Unit> Handle(GuildId guild, UserId user) =>
         Settings<RT>.IsEnabled(guild, Module.Moderation)
             .Bind(enabled => enabled ? Reapply(guild, user) : Effect.Done<RT>());
@@ -96,6 +93,9 @@ public static class MuteRejoined<RT>
                 }),
             MuteApplication.AwaitingRejoin => Effect.Done<RT>()
         };
+
+    public const string Handler = "MuteRejoined";
+    private const string Category = "Grimoire.Moderation.Mute";
 }
 
 public static class MuteRejoined

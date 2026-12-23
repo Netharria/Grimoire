@@ -54,10 +54,6 @@ public sealed record ForgetRequest
 
 public static class Forget<RT> where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>
 {
-    public const string Action = "forget";
-
-    public const string MuteInForce = "This sin's mute is still in force. Use `/Unmute` first, then forget it.";
-
     /// <summary>
     ///     Refuses a mute that's still in force. The delete cascades.
     /// </summary>
@@ -69,6 +65,10 @@ public static class Forget<RT> where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>
         from ___ in ModerationTelemetry<RT>.Acted(Action)
         select Reply.Of(ForgetSin.Forgotten(found, request.Call))
             .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
+
+    public const string MuteInForce = "This sin's mute is still in force. Use `/Unmute` first, then forget it.";
+
+    public const string Action = "forget";
 }
 
 public static class ForgetSin

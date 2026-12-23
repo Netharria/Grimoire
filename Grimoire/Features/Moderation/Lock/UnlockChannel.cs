@@ -85,6 +85,90 @@ public sealed record UnlockRequest
         .As();
 }
 
+/// <summary>
+///     Everything <c>/Unlock</c> does, in order: the target, the moderator's check, the case, then the overwrite before
+///     the record, so a refusal leaves the lock in force to try again.
+/// </summary>
+public static class UnlockChannel<RT>
+    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
+    Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IThreadLockIO>
+{
+    public static Eff<RT, Reply> Run(UnlockRequest request) =>
+        from target in LockChecks<RT>.Resolve(request.Call.Guild, request.Target)
+        from _ in LockChecks<RT>.Moderator(request.Call.Guild, target, request.Call.Acting.Invoker.User.Id)
+        from found in Find(request.Call.Guild, target)
+        from __ in Unlock(request, target, found)
+        from ___ in ModerationTelemetry<RT>.Acted(Action)
+        select Reply.Of(UnlockChannel.Unlocked(target.Snapshot.Id, request.Call.Acting.Moderator, request.Reason,
+                request.Call.At))
+            .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
+
+    private static Eff<RT, UnlockCase> Find(GuildId guild, LockTarget target) =>
+        target is LockTarget.Thread
+            ? Db<RT>.QueryOptional<LockSql.ThreadLockRecord>(LockSql.ThreadInForce(guild, target.Snapshot.Id))
+                .Map(row => UnlockCase.Of(target, None, row.Map(found => found.ToLock()), None))
+            : from inForce in Db<RT>.QueryOptional<LockSql.ChannelLockRecord>(
+                LockSql.ChannelInForce(guild, target.Snapshot.Id))
+            from latest in LatestUnlessInForce(guild, target, inForce)
+            select UnlockCase.Of(target, inForce.Map(row => row.ToLock()), None, latest.Map(row => row.ToLock()));
+
+    /// <summary>The latest lock, read only when none is in force: it may be an expiry that gave up.</summary>
+    private static Eff<RT, Option<LockSql.ChannelLockRecord>> LatestUnlessInForce(GuildId guild, LockTarget target,
+        Option<LockSql.ChannelLockRecord> inForce) =>
+        inForce.IsSome
+            ? Eff<RT, Option<LockSql.ChannelLockRecord>>.Pure(None)
+            : Db<RT>.QueryOptional<LockSql.ChannelLockRecord>(LockSql.ChannelLatest(guild, target.Snapshot.Id));
+
+    /// <summary>The overwrite before the record, so a refusal leaves the lock in force to try again.</summary>
+    private static Eff<RT, Unit> Unlock(UnlockRequest request, LockTarget target, UnlockCase found) =>
+        found switch
+        {
+            UnlockCase.NotLocked =>
+                Eff<RT, Unit>.Fail(new NotFound($"{LockEmbeds.Mention(target.Snapshot.Id)} is not locked.")),
+            UnlockCase.Channel(var channelLock) =>
+                from checkedBot in LockChecks<RT>.Bot(request.Call.Guild, target, request.Call.Acting.Bot)
+                from restored in LockActions<RT>.Restore(channelLock, target.Snapshot, request.AuditReason)
+                from removed in Db<RT>.Execute(LockSql.RemoveChannel(request.Call.Guild, target.Snapshot.Id,
+                    request.Call.Acting.Moderator, request.Reason, request.Call.At))
+                from counted in Counted(removed, LockTelemetry.Channel)
+                select unit,
+            UnlockCase.Thread =>
+                from removed in Db<RT>.Execute(LockSql.RemoveThread(request.Call.Guild, target.Snapshot.Id,
+                    request.Call.Acting.Moderator, request.Reason, request.Call.At))
+                from unindexed in ThreadLocks<RT>.Remove(request.Call.Guild, target.Snapshot.Id)
+                from counted in Counted(removed, LockTelemetry.Thread)
+                select unit,
+            UnlockCase.GaveUp(var channelLock) =>
+                from checkedBot in LockChecks<RT>.Bot(request.Call.Guild, target, request.Call.Acting.Bot)
+                from restored in LockActions<RT>.Restore(channelLock, target.Snapshot, request.AuditReason)
+                select unit
+        };
+
+    /// <summary>A Remove that updated no row lost a race with the processor's expiry: done, and not counted.</summary>
+    private static Eff<RT, Unit> Counted(int removed, string kind) =>
+        removed > 0 ? LockTelemetry<RT>.Transition("removed", LockTelemetry.ViaCommand, kind) : Effect.Done<RT>();
+
+    public const string Action = "unlock";
+}
+
+public static class UnlockChannel
+{
+    /// <summary>The <c>/Unlock</c> reply and log.</summary>
+    [Pure]
+    public static DiscordEmbed Unlocked(ChannelId channel, ModeratorId moderator, Option<ModerationReason> reason,
+        DateTimeOffset at)
+    {
+        var embed = new DiscordEmbedBuilder()
+            .WithAuthor("Unlock")
+            .AddField("Channel", LockEmbeds.Mention(channel), true)
+            .AddField("Moderator", MentionText.Of(moderator), true)
+            .WithColor(GrimoireColor.Purple)
+            .WithTimestamp(at);
+        reason.IfSome(value => embed.AddField("Reason", value.Value));
+        return embed.Build();
+    }
+}
+
 /// <summary>What <c>/Unlock</c> has to do, from what it found. Pure: <see cref="Of" />.</summary>
 public closed record UnlockCase
 {
@@ -115,88 +199,4 @@ public closed record UnlockCase
     ///     restore only; the lock did end.
     /// </summary>
     public sealed record GaveUp(ChannelLock Lock) : UnlockCase;
-}
-
-/// <summary>
-///     Everything <c>/Unlock</c> does, in order: the target, the moderator's check, the case, then the overwrite before
-///     the record, so a refusal leaves the lock in force to try again.
-/// </summary>
-public static class UnlockChannel<RT>
-    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
-    Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IThreadLockIO>
-{
-    public const string Action = "unlock";
-
-    public static Eff<RT, Reply> Run(UnlockRequest request) =>
-        from target in LockChecks<RT>.Resolve(request.Call.Guild, request.Target)
-        from _ in LockChecks<RT>.Moderator(request.Call.Guild, target, request.Call.Acting.Invoker.User.Id)
-        from found in Find(request.Call.Guild, target)
-        from __ in Unlock(request, target, found)
-        from ___ in ModerationTelemetry<RT>.Acted(Action)
-        select Reply.Of(UnlockChannel.Unlocked(target.Snapshot.Id, request.Call.Acting.Moderator, request.Reason,
-                request.Call.At))
-            .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
-
-    /// <summary>The overwrite before the record, so a refusal leaves the lock in force to try again.</summary>
-    private static Eff<RT, Unit> Unlock(UnlockRequest request, LockTarget target, UnlockCase found) =>
-        found switch
-        {
-            UnlockCase.NotLocked =>
-                Eff<RT, Unit>.Fail(new NotFound($"{LockEmbeds.Mention(target.Snapshot.Id)} is not locked.")),
-            UnlockCase.Channel(var channelLock) =>
-                from checkedBot in LockChecks<RT>.Bot(request.Call.Guild, target, request.Call.Acting.Bot)
-                from restored in LockActions<RT>.Restore(channelLock, target.Snapshot, request.AuditReason)
-                from removed in Db<RT>.Execute(LockSql.RemoveChannel(request.Call.Guild, target.Snapshot.Id,
-                    request.Call.Acting.Moderator, request.Reason, request.Call.At))
-                from counted in Counted(removed, LockTelemetry.Channel)
-                select unit,
-            UnlockCase.Thread =>
-                from removed in Db<RT>.Execute(LockSql.RemoveThread(request.Call.Guild, target.Snapshot.Id,
-                    request.Call.Acting.Moderator, request.Reason, request.Call.At))
-                from unindexed in ThreadLocks<RT>.Remove(request.Call.Guild, target.Snapshot.Id)
-                from counted in Counted(removed, LockTelemetry.Thread)
-                select unit,
-            UnlockCase.GaveUp(var channelLock) =>
-                from checkedBot in LockChecks<RT>.Bot(request.Call.Guild, target, request.Call.Acting.Bot)
-                from restored in LockActions<RT>.Restore(channelLock, target.Snapshot, request.AuditReason)
-                select unit
-        };
-
-    private static Eff<RT, UnlockCase> Find(GuildId guild, LockTarget target) =>
-        target is LockTarget.Thread
-            ? Db<RT>.QueryOptional<LockSql.ThreadLockRecord>(LockSql.ThreadInForce(guild, target.Snapshot.Id))
-                .Map(row => UnlockCase.Of(target, None, row.Map(found => found.ToLock()), None))
-            : from inForce in Db<RT>.QueryOptional<LockSql.ChannelLockRecord>(
-                LockSql.ChannelInForce(guild, target.Snapshot.Id))
-            from latest in LatestUnlessInForce(guild, target, inForce)
-            select UnlockCase.Of(target, inForce.Map(row => row.ToLock()), None, latest.Map(row => row.ToLock()));
-
-    /// <summary>The latest lock, read only when none is in force: it may be an expiry that gave up.</summary>
-    private static Eff<RT, Option<LockSql.ChannelLockRecord>> LatestUnlessInForce(GuildId guild, LockTarget target,
-        Option<LockSql.ChannelLockRecord> inForce) =>
-        inForce.IsSome
-            ? Eff<RT, Option<LockSql.ChannelLockRecord>>.Pure(None)
-            : Db<RT>.QueryOptional<LockSql.ChannelLockRecord>(LockSql.ChannelLatest(guild, target.Snapshot.Id));
-
-    /// <summary>A Remove that updated no row lost a race with the processor's expiry: done, and not counted.</summary>
-    private static Eff<RT, Unit> Counted(int removed, string kind) =>
-        removed > 0 ? LockTelemetry<RT>.Transition("removed", LockTelemetry.ViaCommand, kind) : Effect.Done<RT>();
-}
-
-public static class UnlockChannel
-{
-    /// <summary>The <c>/Unlock</c> reply and log.</summary>
-    [Pure]
-    public static DiscordEmbed Unlocked(ChannelId channel, ModeratorId moderator, Option<ModerationReason> reason,
-        DateTimeOffset at)
-    {
-        var embed = new DiscordEmbedBuilder()
-            .WithAuthor("Unlock")
-            .AddField("Channel", LockEmbeds.Mention(channel), true)
-            .AddField("Moderator", MentionText.Of(moderator), true)
-            .WithColor(GrimoireColor.Purple)
-            .WithTimestamp(at);
-        reason.IfSome(value => embed.AddField("Reason", value.Value));
-        return embed.Build();
-    }
 }

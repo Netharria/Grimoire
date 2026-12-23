@@ -9,27 +9,6 @@ using Grimoire.Functional.Telemetry;
 
 namespace Grimoire.Features.Shared.Alerts;
 
-/// <summary>What came of an urgent alert, for <c>grimoire.alert.post</c> and <c>grimoire.alerts.posts</c>.</summary>
-public enum UrgentOutcome
-{
-    Posted,
-    Held,
-    NoChannel,
-    NotFound,
-    Refused,
-    Failed
-}
-
-/// <summary>What the report item did on a tick, for <c>grimoire.alert.report</c>.</summary>
-public enum ReportOutcome
-{
-    NotDue,
-    DoneBeforeRestart,
-    NoChannel,
-    Empty,
-    Posted
-}
-
 /// <summary>The alert tags. Pure.</summary>
 public static class AlertTelemetry
 {
@@ -62,4 +41,25 @@ public static class AlertTelemetry
 
     [Pure]
     public static Tags Flushed(int kinds) => Tags.Of((TelemetryNames.AlertFlushed, kinds));
+}
+
+/// <summary>What came of an urgent alert, for <c>grimoire.alert.post</c> and <c>grimoire.alerts.posts</c>.</summary>
+public enum UrgentOutcome
+{
+    Posted,
+    Held,
+    NoChannel,
+    NotFound,
+    Refused,
+    Failed
+}
+
+/// <summary>What the report item did on a tick, for <c>grimoire.alert.report</c>.</summary>
+public enum ReportOutcome
+{
+    NotDue,
+    DoneBeforeRestart,
+    NoChannel,
+    Empty,
+    Posted
 }

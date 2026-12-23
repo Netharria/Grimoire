@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Data.Dapper;
-using Grimoire.Features.Leveling.Gain;
 using Grimoire.Functional.Data;
 using LanguageExt;
 
@@ -15,31 +14,6 @@ namespace Grimoire.Features.Leveling;
 /// <summary>The XP ledger's statements. Pure: each builds a <see cref="Sql" /> value.</summary>
 public static class XpSql
 {
-    public const string EarnName = "Xp.Earn";
-    public const string CompactionCandidatesName = "Xp.CompactionCandidates";
-    public const string TotalsName = "Xp.Totals";
-    public const string FoldName = "Xp.Fold";
-    public const string TotalName = "Xp.Total";
-    public const string AwardName = "Xp.Award";
-    public const string ReclaimLockName = "Xp.ReclaimLock";
-    public const string ReclaimName = "Xp.Reclaim";
-
-    /// <summary>The first key of the reclaim lock: the class of every member's reclaim lock.</summary>
-    public const int ReclaimLockClass = 3_150;
-
-    /// <summary>The entry's stored columns: its type, its signed amount and the moderator, if one did it.</summary>
-    [Pure]
-    public static (string Type, long Xp, ModeratorId? AwarderId) Columns(XpEntry entry) =>
-        entry switch
-        {
-            XpEntry.Earned earned => (Types.Earned, earned.Amount.Value, null),
-            XpEntry.Awarded awarded => (Types.Awarded, awarded.Amount.Value, awarded.By),
-            XpEntry.Reclaimed reclaimed => (Types.Reclaimed, reclaimed.Amount.Value,
-                reclaimed.By is ModerationActor.Moderator moderator ? moderator.Id : null),
-            XpEntry.Migrated migrated => (Types.Migrated, migrated.Amount.Value, null),
-            XpEntry.EarnedCompacted compacted => (Types.EarnedCompacted, compacted.Amount.Value, null)
-        };
-
     /// <summary>
     ///     Records the earned entry unless the member has an earned entry after <paramref name="cooledSince" /> (the
     ///     stored cooldown) or one at the same time, and returns the member's total before it. Run it with
@@ -72,13 +46,27 @@ public static class XpSql
                 CooledSince = StoredTime.Of(cooledSince)
             });
 
-    /// <summary>The member's total over every entry; 0 with none. A negative legacy sum is returned as it is.</summary>
-    public static Sql Total(GuildId guild, UserId user) =>
-        Sql.Read(TotalName, """
-                            SELECT coalesce(sum("Xp"), 0)::bigint
-                            FROM "XpHistory"
-                            WHERE "UserId" = @User AND "GuildId" = @Guild
-                            """, new { Guild = guild, User = user });
+    public const string EarnName = "Xp.Earn";
+    public const string CompactionCandidatesName = "Xp.CompactionCandidates";
+    public const string TotalsName = "Xp.Totals";
+    public const string FoldName = "Xp.Fold";
+    public const string TotalName = "Xp.Total";
+    public const string AwardName = "Xp.Award";
+    public const string ReclaimLockName = "Xp.ReclaimLock";
+    public const string ReclaimName = "Xp.Reclaim";
+
+    /// <summary>The entry's stored columns: its type, its signed amount and the moderator, if one did it.</summary>
+    [Pure]
+    public static (string Type, long Xp, ModeratorId? AwarderId) Columns(XpEntry entry) =>
+        entry switch
+        {
+            XpEntry.Earned earned => (Types.Earned, earned.Amount.Value, null),
+            XpEntry.Awarded awarded => (Types.Awarded, awarded.Amount.Value, awarded.By),
+            XpEntry.Reclaimed reclaimed => (Types.Reclaimed, reclaimed.Amount.Value,
+                reclaimed.By is ModerationActor.Moderator moderator ? moderator.Id : null),
+            XpEntry.Migrated migrated => (Types.Migrated, migrated.Amount.Value, null),
+            XpEntry.EarnedCompacted compacted => (Types.EarnedCompacted, compacted.Amount.Value, null)
+        };
 
     /// <summary>
     ///     Records the award unless the member already has an entry at the same time, and returns the member's total
@@ -116,6 +104,9 @@ public static class XpSql
         Sql.Write(ReclaimLockName, """
                                    SELECT pg_advisory_xact_lock(@Class, hashtext(@Guild::text || ':' || @User::text))
                                    """, new { Class = ReclaimLockClass, Guild = guild, User = user });
+
+    /// <summary>The first key of the reclaim lock: the class of every member's reclaim lock.</summary>
+    public const int ReclaimLockClass = 3_150;
 
     /// <summary>
     ///     Takes <paramref name="amount" /> from the member, capped at their total (all of it with None), as a reclaimed
@@ -180,6 +171,14 @@ public static class XpSql
                              JOIN "XpHistory" x ON x."GuildId" = m."GuildId" AND x."UserId" = m."UserId"
                              GROUP BY x."GuildId", x."UserId"
                              """, MemberArrays(members));
+
+    /// <summary>The member's total over every entry; 0 with none. A negative legacy sum is returned as it is.</summary>
+    public static Sql Total(GuildId guild, UserId user) =>
+        Sql.Read(TotalName, """
+                            SELECT coalesce(sum("Xp"), 0)::bigint
+                            FROM "XpHistory"
+                            WHERE "UserId" = @User AND "GuildId" = @Guild
+                            """, new { Guild = guild, User = user });
 
     /// <summary>
     ///     Replaces each member's earned and compacted entries before <paramref name="cutoff" /> with one compacted

@@ -18,30 +18,6 @@ using System.Text;
 namespace Grimoire.Features.Moderation.Diagnostics;
 
 /// <summary>
-///     The guild-wide half of the analysis, worked out once: what's left out, who's checked, the setup problems, and
-///     the channels to check.
-/// </summary>
-/// <param name="Candidates">The roles checked in each channel: all but @everyone, the mute role and those left out.</param>
-/// <param name="ChecksBot">False for an Administrator bot, or one without Manage Roles in the server.</param>
-/// <param name="Plan">What <c>/Diagnostics Fix</c> would change, for the bits it would leave out.</param>
-public sealed record DiagnosticsScope(
-    GuildLayout Layout,
-    SyncGroups Groups,
-    MuteRoleState MuteRole,
-    Seq<RoleSnapshot> AdministratorRoles,
-    Seq<RoleSnapshot> BotRoles,
-    Seq<RoleSnapshot> IgnoredRoles,
-    Set<UserId> IgnoredMembers,
-    Seq<RoleSnapshot> Candidates,
-    Seq<GuildFinding> Setup,
-    bool ChecksBot,
-    FixPlan Plan)
-{
-    /// <summary>The layout as the plan's category edits leave it, which says what the bot may write elsewhere.</summary>
-    public GuildLayout Writable { get; } = Plan.CategoriesApplied(Layout);
-}
-
-/// <summary>
 ///     Where the mute role and channel locks would fail to stop someone, and where the bot couldn't lock or reply.
 ///     Pure. <see cref="Analyze" /> is <see cref="Scope" />, then <see cref="Check" /> on each channel (nothing for a
 ///     channel without checks), then <see cref="Result" />; <see cref="Part" /> hands the same steps to the shared
@@ -183,6 +159,9 @@ public static class ModerationDiagnostics
             or Remedy.RemoveReward => []
     };
 
+    public const string NothingToChange =
+        "Nothing to change: every channel already has what mutes and locks need.";
+
     /// <summary>Moderation's tags on the command's root span: the setup problems and the channels each action fails in.</summary>
     [Pure]
     public static Tags Tags(DiagnosticsResult result) =>
@@ -197,15 +176,15 @@ public static class ModerationDiagnostics
         type is DiscordChannelType.Text or DiscordChannelType.GuildForum or DiscordChannelType.Voice
             or DiscordChannelType.Stage or DiscordChannelType.GuildMedia;
 
+    [Pure]
+    private static bool IsLockable(DiscordChannelType type) =>
+        IsLeakChecked(type) || type is DiscordChannelType.Category;
+
     /// <summary>The channels <c>/Lock</c> locks through @everyone's overwrite, but not categories.</summary>
     [Pure]
     private static bool IsLeakChecked(DiscordChannelType type) =>
         type is DiscordChannelType.Text or DiscordChannelType.GuildForum or DiscordChannelType.Voice
             or DiscordChannelType.Stage;
-
-    [Pure]
-    private static bool IsLockable(DiscordChannelType type) =>
-        IsLeakChecked(type) || type is DiscordChannelType.Category;
 
     [Pure]
     private static bool HasThreads(DiscordChannelType type) =>
@@ -214,10 +193,6 @@ public static class ModerationDiagnostics
     [Pure]
     private static bool CanReply(DiscordChannelType type) =>
         type is DiscordChannelType.Text or DiscordChannelType.Voice or DiscordChannelType.Stage;
-
-    [Pure]
-    private static bool IsAdministrator(RoleSnapshot role) =>
-        role.Permissions.HasPermission(DiscordPermission.Administrator);
 
     [Pure]
     private static Seq<GuildFinding> Setup(MemberSnapshot bot, MuteRoleState muteRole)
@@ -352,6 +327,10 @@ public static class ModerationDiagnostics
             () => remedy);
     }
 
+    [Pure]
+    private static bool IsAdministrator(RoleSnapshot role) =>
+        role.Permissions.HasPermission(DiscordPermission.Administrator);
+
     /// <summary>
     ///     <c>/Lock</c>'s missing permission: View Channel, Connect or Manage Roles as Fix's remedy; a lock bit only by
     ///     hand.
@@ -362,11 +341,6 @@ public static class ModerationDiagnostics
         || (missing is DiscordPermission.Connect && !EffectivePermissions.OfBot(scope.Layout, channel).HasPermission(missing))
             ? BotRemedy(scope, channel, DiscordPermissions.None)
             : new Remedy.GrantInServer(FixedAt(scope, channel), missing);
-
-    /// <summary>Where the channel's overwrites are fixed: its category when it's synced with one.</summary>
-    [Pure]
-    private static ChannelId FixedAt(DiagnosticsScope scope, ChannelLayout channel) =>
-        scope.Groups.For(channel).Head.Map(head => head.Channel.Id).IfNone(channel.Channel.Id);
 
     /// <summary>The channel with the lock's change to @everyone's overwrite.</summary>
     [Pure]
@@ -381,12 +355,10 @@ public static class ModerationDiagnostics
         };
     }
 
-    /// <summary>
-    ///     The mute role's deny on channels a muted member could post in but where nobody muted can post today, which
-    ///     Fix adds.
-    /// </summary>
+    /// <summary>Where the channel's overwrites are fixed: its category when it's synced with one.</summary>
     [Pure]
-    public static int Preventive(FixPlan plan, DiagnosticsResult result) => PreventiveChannels(plan, result).Count;
+    private static ChannelId FixedAt(DiagnosticsScope scope, ChannelLayout channel) =>
+        scope.Groups.For(channel).Head.Map(head => head.Channel.Id).IfNone(channel.Channel.Id);
 
     /// <summary>The channels <see cref="Preventive" /> counts.</summary>
     [Pure]
@@ -529,10 +501,12 @@ public static class ModerationDiagnostics
             throw new UnreachableException($"Unhandled remedy {remedy}.")
     };
 
+    /// <summary>
+    ///     The mute role's deny on channels a muted member could post in but where nobody muted can post today, which
+    ///     Fix adds.
+    /// </summary>
     [Pure]
-    private static string Grant(Seq<DiscordPermission> permissions) =>
-        $"give my role {string.Join(" and ", permissions.Map(PermissionNames.Of))} in the channel's permissions, or "
-        + (permissions.Count == 1 ? "remove the deny that takes it away" : "remove the denies that take them away");
+    public static int Preventive(FixPlan plan, DiagnosticsResult result) => PreventiveChannels(plan, result).Count;
 
     /// <summary>
     ///     The attached report's findings for one action, by issue: each kind with its channel count, then its channels
@@ -566,13 +540,15 @@ public static class ModerationDiagnostics
         return text.ToString();
     }
 
+    [Pure]
+    private static string Grant(Seq<DiscordPermission> permissions) =>
+        $"give my role {string.Join(" and ", permissions.Map(PermissionNames.Of))} in the channel's permissions, or "
+        + (permissions.Count == 1 ? "remove the deny that takes it away" : "remove the denies that take them away");
+
     /// <summary>The section for the embed and for the file.</summary>
     [Pure]
     public static ModuleDiagnosis ModuleSection(GuildLayout layout, DiagnosticsResult result, FixPlan plan) =>
         new(Section(result, plan, TextStyle.Markdown), Section(result, plan, TextStyle.File(layout)));
-
-    public const string NothingToChange =
-        "Nothing to change: every channel already has what mutes and locks need.";
 
     /// <summary>What Fix would change, by purpose, each with the places it would change.</summary>
     [Pure]
@@ -672,4 +648,28 @@ public static class ModerationDiagnostics
                + fixedAt.Filter(where => where != finding.Channel.Id)
                    .Match(where => $" (fixed at {style.Channel(where)})", () => string.Empty);
     }
+}
+
+/// <summary>
+///     The guild-wide half of the analysis, worked out once: what's left out, who's checked, the setup problems, and
+///     the channels to check.
+/// </summary>
+/// <param name="Candidates">The roles checked in each channel: all but @everyone, the mute role and those left out.</param>
+/// <param name="ChecksBot">False for an Administrator bot, or one without Manage Roles in the server.</param>
+/// <param name="Plan">What <c>/Diagnostics Fix</c> would change, for the bits it would leave out.</param>
+public sealed record DiagnosticsScope(
+    GuildLayout Layout,
+    SyncGroups Groups,
+    MuteRoleState MuteRole,
+    Seq<RoleSnapshot> AdministratorRoles,
+    Seq<RoleSnapshot> BotRoles,
+    Seq<RoleSnapshot> IgnoredRoles,
+    Set<UserId> IgnoredMembers,
+    Seq<RoleSnapshot> Candidates,
+    Seq<GuildFinding> Setup,
+    bool ChecksBot,
+    FixPlan Plan)
+{
+    /// <summary>The layout as the plan's category edits leave it, which says what the bot may write elsewhere.</summary>
+    public GuildLayout Writable { get; } = Plan.CategoriesApplied(Layout);
 }

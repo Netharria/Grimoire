@@ -12,74 +12,6 @@ using LanguageExt;
 
 namespace Grimoire.Features.Shared;
 
-/// <summary>How the report names things: Discord markdown and mentions, or plain text with names.</summary>
-public sealed record TextStyle(
-    Func<string, string> Heading,
-    Func<string, string> Bold,
-    Func<string, string> Italic,
-    Func<string, string> Code,
-    Func<ChannelId, string> Channel,
-    Func<RoleSnapshot, string> Role,
-    Func<UserId, string> Member)
-{
-    /// <summary>For an embed or a reply: bold, italics, code and mentions.</summary>
-    public static TextStyle Markdown { get; } = new(
-        text => $"### {text}", text => $"**{text}**", text => $"*{text}*", text => $"`{text}`",
-        channel => $"<#{channel.Value}>", role => $"<@&{role.Id.Value}>", member => $"<@{member.Value}>");
-
-    /// <summary>
-    ///     For the attached Markdown file: the same Markdown, with names instead of mentions, escaped; members by id.
-    /// </summary>
-    [Pure]
-    public static TextStyle File(GuildLayout layout) => new(
-        text => $"## {text}", text => $"**{text}**", text => $"*{text}*", text => $"`{text}`",
-        channel => "#" + MarkdownText.Escape(layout.Channel(channel).Map(found => found.Channel.Name)
-            .IfNone(channel.Value.ToString())),
-        role => MarkdownText.Escape(role.Name), member => member.Value.ToString());
-}
-
-/// <summary>Which kind of overwrite a leak is, for the wording of its fix.</summary>
-public enum LeakOf
-{
-    Roles,
-    Members
-}
-
-/// <summary>What resolves a finding. The wording is the renderer's.</summary>
-public closed record Remedy
-{
-    /// <summary><c>/Diagnostics Fix</c> can do it.</summary>
-    public sealed record Automatic : Remedy;
-
-    /// <summary>
-    ///     The bot's role needs <paramref name="Permissions" /> in <paramref name="Where" />: granted there, or a deny
-    ///     there removed. <paramref name="Where" /> is the category for a channel synced with it, and a thread's parent.
-    /// </summary>
-    public sealed record GrantIn(ChannelId Where, Seq<DiscordPermission> Permissions) : Remedy;
-
-    /// <summary>
-    ///     The bot's role needs <paramref name="Permission" /> in the server, which covers every channel; or Manage
-    ///     Permissions in <paramref name="Where" />, which lets it write any bit there. <paramref name="Where" /> is the
-    ///     category for a channel synced with it.
-    /// </summary>
-    public sealed record GrantInServer(ChannelId Where, DiscordPermission Permission) : Remedy;
-
-    /// <summary>
-    ///     A role's or member's allow overwrite in <paramref name="Where" />: remove it, or ignore them if it's
-    ///     intended. Never automatic.
-    /// </summary>
-    public sealed record AllowOrIgnore(ChannelId Where) : Remedy;
-
-    /// <summary>Choose another channel with the command that sets it, or turn the setting off.</summary>
-    public sealed record ChooseAnotherChannel(SettingReference Setting) : Remedy;
-
-    /// <summary>Drag the bot's role above <paramref name="Role" /> in Server Settings > Roles.</summary>
-    public sealed record MoveBotAbove(RoleId Role) : Remedy;
-
-    /// <summary>Remove the reward with <c>/Rewards Remove</c>: nobody can give a managed role.</summary>
-    public sealed record RemoveReward(RoleId Role) : Remedy;
-}
-
 /// <summary>Who can make a fix, and its wording. Pure.</summary>
 public static class Remedies
 {
@@ -167,4 +99,72 @@ public static class Remedies
         SettingReference.Reward or SettingReference.Entry =>
             throw new UnreachableException($"A {setting.GetType().Name} isn't a channel setting.")
     };
+}
+
+/// <summary>What resolves a finding. The wording is the renderer's.</summary>
+public closed record Remedy
+{
+    /// <summary><c>/Diagnostics Fix</c> can do it.</summary>
+    public sealed record Automatic : Remedy;
+
+    /// <summary>
+    ///     The bot's role needs <paramref name="Permissions" /> in <paramref name="Where" />: granted there, or a deny
+    ///     there removed. <paramref name="Where" /> is the category for a channel synced with it, and a thread's parent.
+    /// </summary>
+    public sealed record GrantIn(ChannelId Where, Seq<DiscordPermission> Permissions) : Remedy;
+
+    /// <summary>
+    ///     The bot's role needs <paramref name="Permission" /> in the server, which covers every channel; or Manage
+    ///     Permissions in <paramref name="Where" />, which lets it write any bit there. <paramref name="Where" /> is the
+    ///     category for a channel synced with it.
+    /// </summary>
+    public sealed record GrantInServer(ChannelId Where, DiscordPermission Permission) : Remedy;
+
+    /// <summary>
+    ///     A role's or member's allow overwrite in <paramref name="Where" />: remove it, or ignore them if it's
+    ///     intended. Never automatic.
+    /// </summary>
+    public sealed record AllowOrIgnore(ChannelId Where) : Remedy;
+
+    /// <summary>Choose another channel with the command that sets it, or turn the setting off.</summary>
+    public sealed record ChooseAnotherChannel(SettingReference Setting) : Remedy;
+
+    /// <summary>Drag the bot's role above <paramref name="Role" /> in Server Settings > Roles.</summary>
+    public sealed record MoveBotAbove(RoleId Role) : Remedy;
+
+    /// <summary>Remove the reward with <c>/Rewards Remove</c>: nobody can give a managed role.</summary>
+    public sealed record RemoveReward(RoleId Role) : Remedy;
+}
+
+/// <summary>Which kind of overwrite a leak is, for the wording of its fix.</summary>
+public enum LeakOf
+{
+    Roles,
+    Members
+}
+
+/// <summary>How the report names things: Discord markdown and mentions, or plain text with names.</summary>
+public sealed record TextStyle(
+    Func<string, string> Heading,
+    Func<string, string> Bold,
+    Func<string, string> Italic,
+    Func<string, string> Code,
+    Func<ChannelId, string> Channel,
+    Func<RoleSnapshot, string> Role,
+    Func<UserId, string> Member)
+{
+    /// <summary>For an embed or a reply: bold, italics, code and mentions.</summary>
+    public static TextStyle Markdown { get; } = new(
+        text => $"### {text}", text => $"**{text}**", text => $"*{text}*", text => $"`{text}`",
+        channel => $"<#{channel.Value}>", role => $"<@&{role.Id.Value}>", member => $"<@{member.Value}>");
+
+    /// <summary>
+    ///     For the attached Markdown file: the same Markdown, with names instead of mentions, escaped; members by id.
+    /// </summary>
+    [Pure]
+    public static TextStyle File(GuildLayout layout) => new(
+        text => $"## {text}", text => $"**{text}**", text => $"*{text}*", text => $"`{text}`",
+        channel => "#" + MarkdownText.Escape(layout.Channel(channel).Map(found => found.Channel.Name)
+            .IfNone(channel.Value.ToString())),
+        role => MarkdownText.Escape(role.Name), member => member.Value.ToString());
 }

@@ -15,11 +15,6 @@ namespace Grimoire.Features.Shared.Diagnostics;
 /// </summary>
 public static class BotOverwrite
 {
-    /// <summary>View Channel, Send Messages, Embed Links, Add Reactions and Manage Messages.</summary>
-    public static DiscordPermissions Allows =>
-        new(DiscordPermission.ViewChannel, DiscordPermission.SendMessages, DiscordPermission.EmbedLinks,
-            DiscordPermission.AddReactions, DiscordPermission.ManageMessages);
-
     /// <summary>
     ///     The bot's overwrite with <see cref="Allows" /> added; everything else in it stays, a Manage Roles allow a
     ///     person gave it included.
@@ -27,4 +22,9 @@ public static class BotOverwrite
     [Pure]
     public static Overwrite Merge(Overwrite existing) =>
         new(existing.Allowed | Allows, existing.Denied & ~Allows);
+
+    /// <summary>View Channel, Send Messages, Embed Links, Add Reactions and Manage Messages.</summary>
+    public static DiscordPermissions Allows =>
+        new(DiscordPermission.ViewChannel, DiscordPermission.SendMessages, DiscordPermission.EmbedLinks,
+            DiscordPermission.AddReactions, DiscordPermission.ManageMessages);
 }

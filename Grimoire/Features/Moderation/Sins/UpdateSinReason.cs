@@ -65,8 +65,6 @@ public sealed record UpdateReasonRequest
 
 public static class UpdateReason<RT> where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>
 {
-    public const string Action = "reason";
-
     /// <summary>The new reason becomes the sin's newest; the reply and the log show the previous one too.</summary>
     public static Eff<RT, Reply> Run(UpdateReasonRequest request) =>
         from found in SinLookup<RT>.Find(request.Call.Guild, request.Sin)
@@ -76,6 +74,8 @@ public static class UpdateReason<RT> where RT : Has<Eff<RT>, IDatabaseIO>, Has<E
         from __ in ModerationTelemetry<RT>.Acted(Action)
         select Reply.Of(UpdateSinReason.ReasonUpdated(found, request.Call, request.Reason))
             .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
+
+    public const string Action = "reason";
 }
 
 public static class UpdateSinReason

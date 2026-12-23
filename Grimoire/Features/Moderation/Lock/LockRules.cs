@@ -22,11 +22,14 @@ public static class LockRules
         new(new PreviouslyAllowedPermissions(ToBits(current.Allowed & lockSet)),
             new PreviouslyDeniedPermissions(ToBits(current.Denied & lockSet)));
 
-    /// <summary>The lock set's bits back to what they were before the lock; every other bit as it is now.</summary>
+    /// <summary>
+    ///     The stored form of a lock's bits, built from the flags. Bits from 63 up are left out, so the result fits a
+    ///     <c>bigint</c>.
+    /// </summary>
     [Pure]
-    public static Overwrite Restored(Overwrite current, CapturedOverwrite before, DiscordPermissions lockSet) =>
-        new((current.Allowed & ~lockSet) | (before.AllowedPermissions & lockSet),
-            (current.Denied & ~lockSet) | (before.DeniedPermissions & lockSet));
+    public static long ToBits(DiscordPermissions permissions) =>
+        toSeq(permissions).Fold(0L, (bits, permission) =>
+            (int)permission < 63 ? bits | (1L << (int)permission) : bits);
 
     /// <summary>Already locked: setting it again would change nothing.</summary>
     [Pure]
@@ -37,6 +40,12 @@ public static class LockRules
     public static bool IsRestored(Overwrite current, CapturedOverwrite before, DiscordPermissions lockSet) =>
         Restored(current, before, lockSet) == current;
 
+    /// <summary>The lock set's bits back to what they were before the lock; every other bit as it is now.</summary>
+    [Pure]
+    public static Overwrite Restored(Overwrite current, CapturedOverwrite before, DiscordPermissions lockSet) =>
+        new((current.Allowed & ~lockSet) | (before.AllowedPermissions & lockSet),
+            (current.Denied & ~lockSet) | (before.DeniedPermissions & lockSet));
+
     /// <summary>
     ///     Whether the moderator may lock or unlock the target: true with Administrator or Manage Messages in the
     ///     target channel itself.
@@ -45,11 +54,6 @@ public static class LockRules
     public static bool ModeratorCan(DiscordPermissions inTarget) =>
         inTarget.HasPermission(DiscordPermission.Administrator)
         || inTarget.HasPermission(DiscordPermission.ManageMessages);
-
-    /// <summary>The moderator's refusal.</summary>
-    [Pure]
-    public static Forbidden ModeratorRefusal(ChannelId channel) =>
-        new($"You need **Manage Messages** in <#{channel.Value}> to lock or unlock it.");
 
     /// <summary>
     ///     The bot's refusal: the missing-permission reply and the guild issue, naming the permission and what fixes
@@ -65,6 +69,11 @@ public static class LockRules
             new BotRefusal(guild, channel.Id, name, $"lock or unlock <#{channel.Id.Value}>"));
     }
 
+    /// <summary>The moderator's refusal.</summary>
+    [Pure]
+    public static Forbidden ModeratorRefusal(ChannelId channel) =>
+        new($"You need **Manage Messages** in <#{channel.Value}> to lock or unlock it.");
+
     /// <summary>
     ///     What fixes the bot's lack of <paramref name="missing" /> in the target: View Channel, Connect or Manage Roles
     ///     as <c>Remedies.ForBot</c> says; a lock bit only by hand, in the server or with Manage Permissions in the
@@ -77,15 +86,6 @@ public static class LockRules
                                                  || inTarget.HasPermission(missing))
             ? new Remedy.GrantInServer(target.Snapshot.Id, missing)
             : Remedies.ForBot([(target.Snapshot, inTarget)]);
-
-    /// <summary>
-    ///     The stored form of a lock's bits, built from the flags. Bits from 63 up are left out, so the result fits a
-    ///     <c>bigint</c>.
-    /// </summary>
-    [Pure]
-    public static long ToBits(DiscordPermissions permissions) =>
-        toSeq(permissions).Fold(0L, (bits, permission) =>
-            (int)permission < 63 ? bits | (1L << (int)permission) : bits);
 }
 
 /// <summary>The lock bits of @everyone's overwrite from before a lock, as stored.</summary>

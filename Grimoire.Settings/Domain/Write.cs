@@ -14,18 +14,18 @@ namespace Grimoire.Settings.Domain;
 /// </summary>
 public closed record Write<T>
 {
+    /// <summary>Maps a saved value. An unchanged write stays unchanged.</summary>
+    public Write<TOut> Map<TOut>(Func<T, TOut> mapper)
+        => Match<Write<TOut>>(
+            value => new Write<TOut>.Saved(mapper(value)),
+            () => new Write<TOut>.Unchanged());
+
     public TOut Match<TOut>(Func<T, TOut> saved, Func<TOut> unchanged)
         => this switch
         {
             Saved(var value) => saved(value),
             Unchanged => unchanged()
         };
-
-    /// <summary>Maps a saved value. An unchanged write stays unchanged.</summary>
-    public Write<TOut> Map<TOut>(Func<T, TOut> mapper)
-        => Match<Write<TOut>>(
-            value => new Write<TOut>.Saved(mapper(value)),
-            () => new Write<TOut>.Unchanged());
 
     public sealed record Saved(T Value) : Write<T>;
 

@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
@@ -30,7 +29,8 @@ internal sealed class InviteEvents(EventRunner runner)
 {
     public Task HandleEventAsync(DiscordClient sender, GuildAvailableEventArgs args) => Sync(args.Guild.GetGuildId());
 
-    public Task HandleEventAsync(DiscordClient sender, GuildCreatedEventArgs args) => Sync(args.Guild.GetGuildId());
+    private Task Sync(GuildId guild) =>
+        runner.Run(TrackInvites<GrimoireRuntime>.SyncHandler, guild, () => TrackInvites<GrimoireRuntime>.Guild(guild));
 
     public Task HandleEventAsync(DiscordClient sender, GuildDeletedEventArgs args)
     {
@@ -55,20 +55,7 @@ internal sealed class InviteEvents(EventRunner runner)
             () => TrackInvites<GrimoireRuntime>.Deleted(guild, code));
     }
 
-    private Task Sync(GuildId guild) =>
-        runner.Run(TrackInvites<GrimoireRuntime>.SyncHandler, guild, () => TrackInvites<GrimoireRuntime>.Guild(guild));
-}
-
-/// <summary>How a guild's invite listing went.</summary>
-public enum InviteSyncOutcome
-{
-    Tracked,
-
-    /// <summary>The bot lacks Manage Server: the guild is untracked.</summary>
-    CannotSee,
-
-    /// <summary>The bot is no longer in the guild.</summary>
-    Gone
+    public Task HandleEventAsync(DiscordClient sender, GuildCreatedEventArgs args) => Sync(args.Guild.GetGuildId());
 }
 
 public static class TrackInvites<RT>
@@ -90,13 +77,6 @@ public static class TrackInvites<RT>
         from _ in UserLogTelemetry<RT>.InviteSync(outcome)
         select unit;
 
-    /// <summary>Marks the invite gone; never reads the audit log.</summary>
-    public static Eff<RT, Unit> Deleted(GuildId guild, InviteCode code) =>
-        from at in Clock<RT>.UtcNow
-        from marked in InviteTracker<RT>.Deleted(guild, code, at)
-        from _ in UserLogTelemetry<RT>.InviteDeleted(marked)
-        select unit;
-
     private static Eff<RT, InviteSyncOutcome> Synced(GuildId guild, Fin<InviteListing> read) =>
         read.Match(
             listing => Clock<RT>.UtcNow
@@ -108,4 +88,23 @@ public static class TrackInvites<RT>
                 NotFound => Eff<RT, InviteSyncOutcome>.Pure(InviteSyncOutcome.Gone),
                 _ => Eff<RT, InviteSyncOutcome>.Fail(error)
             });
+
+    /// <summary>Marks the invite gone; never reads the audit log.</summary>
+    public static Eff<RT, Unit> Deleted(GuildId guild, InviteCode code) =>
+        from at in Clock<RT>.UtcNow
+        from marked in InviteTracker<RT>.Deleted(guild, code, at)
+        from _ in UserLogTelemetry<RT>.InviteDeleted(marked)
+        select unit;
+}
+
+/// <summary>How a guild's invite listing went.</summary>
+public enum InviteSyncOutcome
+{
+    Tracked,
+
+    /// <summary>The bot lacks Manage Server: the guild is untracked.</summary>
+    CannotSee,
+
+    /// <summary>The bot is no longer in the guild.</summary>
+    Gone
 }

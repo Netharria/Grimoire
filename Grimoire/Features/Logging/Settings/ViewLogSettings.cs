@@ -58,9 +58,6 @@ public static class ViewLogSettings<RT>
         Run<MessageLogConfig>(call, Module.MessageLog, MessageLogs.Title, MessageLogs.All,
             config => [ViewLogSettings.WindowLine(config.Window)]);
 
-    public static Eff<RT, Reply> User(ModeratorCall call) =>
-        Run<UserLogConfig>(call, Module.UserLog, UserLogs.Title, UserLogs.All, _ => []);
-
     private static Eff<RT, Reply> Run<T>(ModeratorCall call, Module module, string title, Seq<LogListing> logs,
         Func<T, Seq<string>> extra)
         where T : class, ILogChannelDocument<T> =>
@@ -73,6 +70,9 @@ public static class ViewLogSettings<RT>
     private static Eff<RT, Seq<ChannelLine>> Lines<T>(T config, Seq<LogListing> logs)
         where T : class, ILogChannelDocument<T> =>
         logs.Traverse(log => ChannelLine<RT>.Of(config.LogChannel(log.Kind.Type))).As();
+
+    public static Eff<RT, Reply> User(ModeratorCall call) =>
+        Run<UserLogConfig>(call, Module.UserLog, UserLogs.Title, UserLogs.All, _ => []);
 }
 
 public static class ViewLogSettings

@@ -48,8 +48,6 @@ public static class ViewModSettings<RT>
 
 public static class ViewModSettings
 {
-    public const string Title = "Moderation settings";
-
     [Pure]
     public static Reply Render(bool enabled, AutoPardonWindow window, ChannelLine banLog, MuteRoleState muteRole) =>
         Reply.Of(GrimoireColor.Purple,
@@ -58,4 +56,6 @@ public static class ViewModSettings
             + $"**Public ban log:** {ChannelLine.Text(banLog)}\n"
             + $"**Mute role:** {MuteRoleLookup.Text(muteRole)}",
             Title);
+
+    public const string Title = "Moderation settings";
 }

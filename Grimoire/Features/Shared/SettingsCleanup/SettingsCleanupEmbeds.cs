@@ -23,12 +23,6 @@ public static class SettingsCleanupEmbeds
         GuildIssueCatalog.SettingsRemoved(deleted.Guild, deleted.Channel.Value, Line(deleted, removed),
             Fix(removed), removed);
 
-    /// <summary>The guild issue for a deleted role.</summary>
-    [Pure]
-    public static GuildIssue Issue(DeletedRole deleted, Seq<RemovedSetting> removed) =>
-        GuildIssueCatalog.SettingsRemoved(deleted.Guild, deleted.Role.Value, Line(deleted, removed), Fix(removed),
-            removed);
-
     /// <summary>What the deletion removed, describing the channel or thread by what it was set up as.</summary>
     [Pure]
     public static string Line(DeletedChannel deleted, Seq<RemovedSetting> removed) =>
@@ -38,6 +32,12 @@ public static class SettingsCleanupEmbeds
     [Pure]
     public static string Line(DeletedRole deleted, Seq<RemovedSetting> removed) =>
         Sentence("role", deleted.Name.Map(name => $"@{name}"), removed);
+
+    /// <summary>The guild issue for a deleted role.</summary>
+    [Pure]
+    public static GuildIssue Issue(DeletedRole deleted, Seq<RemovedSetting> removed) =>
+        GuildIssueCatalog.SettingsRemoved(deleted.Guild, deleted.Role.Value, Line(deleted, removed), Fix(removed),
+            removed);
 
     /// <summary>
     ///     "{subject} was deleted, so I …". The subject is what the channel or role was set up as, the setting that

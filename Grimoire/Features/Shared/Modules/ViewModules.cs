@@ -52,12 +52,12 @@ public static class ViewModules
         _ => throw new InvariantViolationException($"Unknown module {module}.")
     };
 
-    public const string Title = "Modules";
-
     /// <summary>One line per module, "**Leveling:** On".</summary>
     [Pure]
     public static Reply View(ModuleStates states) =>
         Reply.Of(GrimoireColor.Purple,
             string.Join('\n', ModuleEmbeds.All.Map(module => $"**{Label(module)}:** {ModuleEmbeds.OnOff(states.IsEnabled(module.Module))}")),
             Title);
+
+    public const string Title = "Modules";
 }

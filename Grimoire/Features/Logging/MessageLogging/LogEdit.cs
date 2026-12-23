@@ -53,25 +53,6 @@ public sealed record EditedMessage(
                 args.Message.GetMessageId(), args.Message.Content, args.Message.EditedTimestamp.Value);
 }
 
-/// <summary>What an edit does to the log.</summary>
-public closed record EditDecision
-{
-    /// <summary>Ignored when deleted or unchanged (compared ordinally); otherwise recorded. Pure.</summary>
-    [Pure]
-    public static EditDecision Of(StoredMessage stored, MessageContent after) => stored.State switch
-    {
-        MessageState.Live(var before) when before.Map(text => text.Value) == Some(after.Value) =>
-            new Ignore(MessageLogged.Unchanged),
-        MessageState.Live(var before) => new Record(before, after),
-        MessageState.Deleted => new Ignore(MessageLogged.AlreadyDeleted)
-    };
-
-    /// <summary>The message is deleted, or its text didn't change.</summary>
-    public sealed record Ignore(MessageLogged Why) : EditDecision;
-
-    public sealed record Record(Option<MessageContent> Before, MessageContent After) : EditDecision;
-}
-
 public static class LogEdit<RT>
     where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>,
     Has<Eff<RT>, IGuildLogIO>
@@ -113,4 +94,23 @@ public static class LogEdit<RT>
             .Map(embed => GuildLogs<RT>.Post(GuildLogMessage.Embed(edit.Guild, GuildLogType.MessageEdited, edit.At,
                 embed.Build())))
             .Fold(Effect.Done<RT>(), (posted, next) => posted.Bind(_ => next));
+}
+
+/// <summary>What an edit does to the log.</summary>
+public closed record EditDecision
+{
+    /// <summary>Ignored when deleted or unchanged (compared ordinally); otherwise recorded. Pure.</summary>
+    [Pure]
+    public static EditDecision Of(StoredMessage stored, MessageContent after) => stored.State switch
+    {
+        MessageState.Live(var before) when before.Map(text => text.Value) == Some(after.Value) =>
+            new Ignore(MessageLogged.Unchanged),
+        MessageState.Live(var before) => new Record(before, after),
+        MessageState.Deleted => new Ignore(MessageLogged.AlreadyDeleted)
+    };
+
+    /// <summary>The message is deleted, or its text didn't change.</summary>
+    public sealed record Ignore(MessageLogged Why) : EditDecision;
+
+    public sealed record Record(Option<MessageContent> Before, MessageContent After) : EditDecision;
 }

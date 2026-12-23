@@ -19,12 +19,12 @@ namespace Grimoire.Features.CustomCommands;
 public static class CommandCatalog<RT>
     where RT : Has<Eff<RT>, ICommandCatalogIO>
 {
-    private static Eff<RT, ICommandCatalogIO> Trait => Has<Eff<RT>, RT, ICommandCatalogIO>.ask.As();
+    public static Eff<RT, Option<LearnedCommand>> Find(GuildId guild, CustomCommandName name) =>
+        Of(guild).Map(catalog => catalog.Find(name));
 
     public static Eff<RT, Catalog> Of(GuildId guild) => Trait.Bind(catalog => catalog.Get(guild).As());
 
-    public static Eff<RT, Option<LearnedCommand>> Find(GuildId guild, CustomCommandName name) =>
-        Of(guild).Map(catalog => catalog.Find(name));
+    private static Eff<RT, ICommandCatalogIO> Trait => Has<Eff<RT>, RT, ICommandCatalogIO>.ask.As();
 
     /// <summary>After a write: the next read loads the server's commands again.</summary>
     public static Eff<RT, Unit> Forget(GuildId guild) => Trait.Bind(catalog => catalog.Forget(guild).As());
@@ -38,6 +38,24 @@ public interface ICommandCatalogIO
 
     /// <summary>Drops the server's entry after a write: the next read loads the commands again.</summary>
     IO<Unit> Forget(GuildId guild);
+}
+
+/// <summary>A server's current commands, by name, as one load read them.</summary>
+/// <param name="Generation">How many writes the server had had in this process when the load began.</param>
+public sealed record Catalog(HashMap<CustomCommandName, LearnedCommand> Commands, long Generation)
+{
+    public static Catalog Empty { get; } = new(HashMap<CustomCommandName, LearnedCommand>(), 0);
+
+    [Pure]
+    public Option<LearnedCommand> Find(CustomCommandName name) => Commands.Find(name);
+
+    /// <summary>The newest version per name: of two versions of one name, the later. Pure.</summary>
+    [Pure]
+    public static Catalog Of(Seq<LearnedCommand> commands, long generation) =>
+        new(commands.Fold(HashMap<CustomCommandName, LearnedCommand>(), (map, command) =>
+            map.Find(command.Name).Exists(known => known.CreatedAt >= command.CreatedAt)
+                ? map
+                : map.AddOrUpdate(command.Name, command)), generation);
 }
 
 internal sealed class LiveCommandCatalogIO(
@@ -89,8 +107,6 @@ internal sealed class LiveCommandCatalogIO(
         }
     }
 
-    private long Generation(GuildId guild) => this._generations.GetValueOrDefault(guild);
-
     /// <summary>
     ///     Reads through the cache. A failed load with a stale catalog cached is answered with that catalog by
     ///     fail-safe; with none, the load's error is thrown as it is.
@@ -106,6 +122,8 @@ internal sealed class LiveCommandCatalogIO(
                 .RunAsync(linkedEnvIO.Env);
             return Catalog.Of(rows.Map(row => row.ToCommand()), generation);
         }, token: token);
+
+    private long Generation(GuildId guild) => this._generations.GetValueOrDefault(guild);
 }
 
 public static class CommandCatalogCache
@@ -119,22 +137,4 @@ public static class CommandCatalogCache
     public static readonly TimeSpan FailSafeMaxDuration = TimeSpan.FromDays(1);
 
     public static string Key(GuildId guild) => $"CustomCommands_{guild}";
-}
-
-/// <summary>A server's current commands, by name, as one load read them.</summary>
-/// <param name="Generation">How many writes the server had had in this process when the load began.</param>
-public sealed record Catalog(HashMap<CustomCommandName, LearnedCommand> Commands, long Generation)
-{
-    public static Catalog Empty { get; } = new(HashMap<CustomCommandName, LearnedCommand>(), 0);
-
-    [Pure]
-    public Option<LearnedCommand> Find(CustomCommandName name) => Commands.Find(name);
-
-    /// <summary>The newest version per name: of two versions of one name, the later. Pure.</summary>
-    [Pure]
-    public static Catalog Of(Seq<LearnedCommand> commands, long generation) =>
-        new(commands.Fold(HashMap<CustomCommandName, LearnedCommand>(), (map, command) =>
-            map.Find(command.Name).Exists(known => known.CreatedAt >= command.CreatedAt)
-                ? map
-                : map.AddOrUpdate(command.Name, command)), generation);
 }

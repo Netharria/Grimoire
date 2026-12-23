@@ -15,27 +15,6 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Lock;
 
-/// <summary>The checks <c>/Lock</c> and <c>/Unlock</c> share.</summary>
-public static class LockChecks
-{
-    /// <summary>A known channel's kind; a text id passes until it's looked up.</summary>
-    [Pure]
-    public static Validation<Error, Unit> KindOf(TargetInput target) => target switch
-    {
-        TargetInput.Known(var channel) => LockTarget.Of(channel).Map(_ => unit),
-        TargetInput.ById => Success<Error, Unit>(unit)
-    };
-
-    /// <summary>"Locked by name" or "Locked by name: reason", for the audit log.</summary>
-    [Pure]
-    public static string AuditReason(string action, string moderatorName, Option<ModerationReason> reason) =>
-        reason.Match(value => $"{action} by {moderatorName}: {value.Value}", () => $"{action} by {moderatorName}");
-
-    [Pure]
-    public static NotFound NotInThisServer(ChannelId channel) =>
-        new($"I can't find <#{channel.Value}> in this server.");
-}
-
 /// <summary>The effects of the shared checks.</summary>
 public static class LockChecks<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>
@@ -96,4 +75,25 @@ public static class LockChecks<RT>
         target is LockTarget.Channel
             ? Discord<RT>.GetOverwrites(guild, target.Snapshot.Id)
             : Eff<RT, Seq<OverwriteSnapshot>>.Pure([]);
+}
+
+/// <summary>The checks <c>/Lock</c> and <c>/Unlock</c> share.</summary>
+public static class LockChecks
+{
+    /// <summary>A known channel's kind; a text id passes until it's looked up.</summary>
+    [Pure]
+    public static Validation<Error, Unit> KindOf(TargetInput target) => target switch
+    {
+        TargetInput.Known(var channel) => LockTarget.Of(channel).Map(_ => unit),
+        TargetInput.ById => Success<Error, Unit>(unit)
+    };
+
+    /// <summary>"Locked by name" or "Locked by name: reason", for the audit log.</summary>
+    [Pure]
+    public static string AuditReason(string action, string moderatorName, Option<ModerationReason> reason) =>
+        reason.Match(value => $"{action} by {moderatorName}: {value.Value}", () => $"{action} by {moderatorName}");
+
+    [Pure]
+    public static NotFound NotInThisServer(ChannelId channel) =>
+        new($"I can't find <#{channel.Value}> in this server.");
 }

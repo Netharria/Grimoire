@@ -92,11 +92,6 @@ public static class PublishLog<RT>
     where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>,
     Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IGuildIssueIO>
 {
-    /// <summary>The module or the channel was turned off while the post waited.</summary>
-    public const string Off = "Off";
-
-    private const string Category = "Grimoire.Features.Shared.GuildLog.GuildLogPublisher";
-
     /// <returns>The post's outcome, for its span: "Success", "Off", or the error's case and tags.</returns>
     public static Eff<RT, SpanEnd> Post(GuildLogMessage message) =>
         from channel in LogChannels<RT>.Of(message.Guild, message.Type)
@@ -129,4 +124,9 @@ public static class PublishLog<RT>
                 "A guild log post was lost, not retried. GuildId={GuildId}, GuildLogType={GuildLogType}: {Reason}",
                 message.Guild, message.Type, error.Message)
         };
+
+    private const string Category = "Grimoire.Features.Shared.GuildLog.GuildLogPublisher";
+
+    /// <summary>The module or the channel was turned off while the post waited.</summary>
+    public const string Off = "Off";
 }

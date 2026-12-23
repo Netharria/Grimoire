@@ -12,6 +12,17 @@ using LanguageExt.Traits;
 
 namespace Grimoire.Features.Shared.Commands;
 
+public static class ChannelLine<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>
+{
+    /// <summary>Off without a lookup; otherwise the channel, cache first, with NotFound as deleted.</summary>
+    public static Eff<RT, ChannelLine> Of(ChannelId? channel) =>
+        channel is { } id
+            ? Effect.OrNone(Discord<RT>.GetChannel(id)).Map(found => found.Match<ChannelLine>(
+                _ => new ChannelLine.Found(id),
+                () => new ChannelLine.Deleted(id)))
+            : Eff<RT, ChannelLine>.Pure(new ChannelLine.Off());
+}
+
 /// <summary>How a settings View shows a channel setting: off, the channel, or a channel Discord no longer has.</summary>
 public closed record ChannelLine
 {
@@ -29,15 +40,4 @@ public closed record ChannelLine
     public sealed record Found(ChannelId Channel) : ChannelLine;
 
     public sealed record Deleted(ChannelId Channel) : ChannelLine;
-}
-
-public static class ChannelLine<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>
-{
-    /// <summary>Off without a lookup; otherwise the channel, cache first, with NotFound as deleted.</summary>
-    public static Eff<RT, ChannelLine> Of(ChannelId? channel) =>
-        channel is { } id
-            ? Effect.OrNone(Discord<RT>.GetChannel(id)).Map(found => found.Match<ChannelLine>(
-                _ => new ChannelLine.Found(id),
-                () => new ChannelLine.Deleted(id)))
-            : Eff<RT, ChannelLine>.Pure(new ChannelLine.Off());
 }

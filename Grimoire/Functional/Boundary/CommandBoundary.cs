@@ -16,16 +16,6 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Functional.Boundary;
 
-/// <summary>What every command's boundary shares, whatever its runtime.</summary>
-public static class CommandBoundary
-{
-    /// <summary>A command taking longer than this in total, deferred or not, raises a slow-command warning.</summary>
-    public const long SlowCommandMs = 2000;
-
-    /// <summary>What a ported command or interaction whose module is off is refused with. No guild issue.</summary>
-    public static readonly Forbidden ModuleDisabled = new("This module is disabled in this server.");
-}
-
 /// <summary>
 ///     The command boundary: privacy, then the module gate, then the command's reads, then validate, then defer,
 ///     then act, then render. Every
@@ -43,11 +33,6 @@ public static class CommandBoundary<RT>
     Has<Eff<RT>, ITimeIO>,
     Has<Eff<RT>, ISettingsIO>
 {
-    private const string Category = "Grimoire.Commands";
-
-    /// <summary>What a ported command whose module is off is refused with. No guild issue.</summary>
-    public static readonly Forbidden ModuleDisabled = CommandBoundary.ModuleDisabled;
-
     /// <summary>
     ///     The whole run inside the command's root span, so every call it makes nests under it and the
     ///     generic reply's id is its trace id. <paramref name="gate" /> is the command's <c>[ModuleGate]</c>.
@@ -59,6 +44,9 @@ public static class CommandBoundary<RT>
         Func<TIn, Eff<RT, Reply>> act,
         Option<Module> gate = default) =>
         Run(invocation, privacy, _ => Eff<RT, Unit>.Pure(unit), (valid, _) => input(valid), act, gate);
+
+    /// <summary>What a ported command whose module is off is refused with. No guild issue.</summary>
+    public static readonly Forbidden ModuleDisabled = CommandBoundary.ModuleDisabled;
 
     /// <summary>
     ///     A command that reads before it validates: <paramref name="read" /> runs after the module gate, inside the
@@ -74,21 +62,6 @@ public static class CommandBoundary<RT>
         Traced(invocation, privacy, gate, read, input,
             (valid, delivery, value) => DeferAndAct(valid, delivery, value, act));
 
-    /// <summary>
-    ///     A command whose first response opens something, a modal or a message with components, instead of a reply:
-    ///     the same privacy, gate, read and validation, then <paramref name="open" /> with no defer. A modal is always
-    ///     the first response; a failure after the opening is refused as before the defer.
-    /// </summary>
-    public static Eff<RT, CommandOutcome> Open<TRead, TIn>(
-        Invocation invocation,
-        Eff<RT, Privacy> privacy,
-        Func<Invocation, Eff<RT, TRead>> read,
-        Func<Invocation, TRead, Validation<Error, TIn>> input,
-        Func<TIn, Eff<RT, Opening>> open,
-        Option<Module> gate = default) =>
-        Traced(invocation, privacy, gate, read, input,
-            (valid, delivery, value) => ActAndOpen(valid, delivery, value, open));
-
     private static Eff<RT, CommandOutcome> Traced<TRead, TIn>(
         Invocation invocation,
         Eff<RT, Privacy> privacy,
@@ -100,6 +73,158 @@ public static class CommandBoundary<RT>
             Operation.Command(invocation, now - invocation.CreatedAt),
             Untraced(invocation, privacy, gate, read, input, finish)
                 .Bind(outcome => Finished(invocation, outcome).Map(_ => outcome))));
+
+    private static Eff<RT, CommandOutcome> Untraced<TRead, TIn>(
+        Invocation invocation,
+        Eff<RT, Privacy> privacy,
+        Option<Module> gate,
+        Func<Invocation, Eff<RT, TRead>> read,
+        Func<Invocation, TRead, Validation<Error, TIn>> input,
+        Func<Invocation, Delivery, TIn, Eff<RT, CommandOutcome>> finish) =>
+        Boundary<RT>.Attempt(privacy).Bind(privacyRead => privacyRead.Match(
+            Fail: error => Failed(invocation, Delivery.Public, error),
+            Succ: chosen => DeliveryRules.For(chosen, invocation.Kind).Match(
+                None: () => PrivateOnText(invocation),
+                Some: delivery => Gate(invocation, delivery, gate, read, input, finish))));
+
+    private static Eff<RT, CommandOutcome> Failed(Invocation invocation, Delivery delivery, Error error) =>
+        from shuttingDown in Boundary<RT>.ShuttingDown
+        let outcome = Outcome.Classify(error, shuttingDown)
+        let refuseVia = RefusalDelivery(invocation.Kind, delivery)
+        from result in Respond(invocation, refuseVia, outcome, error)
+        from __ in BotRefusals<RT>.Report(error, Category)
+        select outcome;
+
+    /// <summary>
+    ///     Every refusal and the generic reply are ephemeral on slash, even for a public command. A text command
+    ///     answers the way its replies go: publicly, or by DM.
+    /// </summary>
+    private static Delivery RefusalDelivery(InvocationKind kind, Delivery delivery) =>
+        kind is InvocationKind.Slash ? Delivery.Ephemeral : delivery;
+
+    /// <summary>A refusal gets its reasons, a shutdown only a log line, anything else the generic reply.</summary>
+    private static Eff<RT, Unit> Respond(Invocation invocation, Delivery refuseVia, CommandOutcome outcome,
+        Error error) =>
+        outcome switch
+        {
+            _ when Outcome.IsRefusal(outcome) => Refused(invocation, refuseVia, error),
+            CommandOutcome.Cancelled => Log<RT>.Information(Category,
+                "Command {Command} was cancelled by shutdown", invocation.Command),
+            _ => Crashed(invocation, refuseVia, outcome, error)
+        };
+
+    private static Eff<RT, Unit> Refused(Invocation invocation, Delivery delivery, Error error) =>
+        from _ in Log<RT>.Information(Category, "Command {Command} rejected in guild {GuildId}: {Reason}",
+            invocation.Command, GuildOf(invocation), error.Messages)
+        from __ in SendRefusal(invocation, delivery, Replies.Refusal(error))
+        select unit;
+
+    private const string Category = "Grimoire.Commands";
+
+    private static ulong? GuildOf(Invocation invocation) => invocation.Guild.Map(id => id.Value).ToNullable();
+
+    /// <summary>Sends a refusal or the generic reply. Its failure is only logged: the alert, if any, already went.</summary>
+    private static Eff<RT, Unit> SendRefusal(Invocation invocation, Delivery delivery, DiscordEmbed embed) =>
+        Boundary<RT>.Attempt(Command<RT>.Refuse(delivery, embed)).Bind(sent => sent.Match(
+            Eff<RT, Unit>.Pure,
+            error => IsDirectMessageClosed(delivery, error)
+                ? DirectMessageClosed(invocation, error).Map(_ => unit)
+                : Log<RT>.Warning(Category, Boundary<RT>.ExceptionOf(error),
+                    "Could not send the error reply for {Command}: {Reason}", invocation.Command, error.Message)));
+
+    /// <summary>
+    ///     A DM-only text command finds the member's DMs closed at the defer or at the first reply. Either way it
+    ///     answers with the 🔒 reaction instead.
+    /// </summary>
+    private static bool IsDirectMessageClosed(Delivery delivery, Error error) =>
+        delivery is Delivery.DirectMessage && Outcome.Classify(error, false) is CommandOutcome.Forbidden;
+
+    private static Eff<RT, CommandOutcome> DirectMessageClosed(Invocation invocation, Error error) =>
+        from _ in Log<RT>.Debug(Category, "Could not DM the invoker of {Command}: {Reason}",
+            invocation.Command, error.Message)
+        from __ in Boundary<RT>.Quietly(Command<RT>.React(DeliveryRules.PrivateOnTextEmoji), Category,
+            "Could not react to the text use of {Command}", invocation.Command)
+        select CommandOutcome.Forbidden;
+
+    /// <summary>An outage or a defect: logged and alerted first, then the reply is sent.</summary>
+    private static Eff<RT, Unit> Crashed(Invocation invocation, Delivery delivery, CommandOutcome outcome,
+        Error error) =>
+        from errorId in Telemetry<RT>.ErrorId
+        from _ in Log<RT>.Error(Category, Boundary<RT>.ExceptionOf(error),
+            "Error on Command: [ID {ErrorId}] {InteractionName} ({Outcome}) in guild {GuildId}: {Reason}",
+            errorId, invocation.Command, outcome, GuildOf(invocation), error.Message)
+        from __ in Alerts<RT>.Send(new Alert
+        {
+            Severity = AlertSeverity.Urgent,
+            Type = outcome is CommandOutcome.Unavailable ? AlertType.Unavailable : AlertType.UnhandledException,
+            Discriminator = invocation.Command,
+            Message = outcome is CommandOutcome.Unavailable
+                ? $"{invocation.Command} could not reach a dependency [Id `{errorId}`]: {error.Message}"
+                : $"Encountered exception while executing {invocation.Command} [Id `{errorId}`]",
+            Exception = Boundary<RT>.ExceptionOf(error),
+            Guild = invocation.Guild,
+            TraceId = errorId
+        })
+        from ___ in SendRefusal(invocation, delivery, Replies.Generic(invocation.Command, errorId))
+        select unit;
+
+    private static Eff<RT, CommandOutcome> PrivateOnText(Invocation invocation) =>
+        from _ in Log<RT>.Debug(Category, "Command {Command} is private; reacted to its text use in guild {GuildId}",
+            invocation.Command, GuildOf(invocation))
+        from __ in Boundary<RT>.Quietly(Command<RT>.React(DeliveryRules.PrivateOnTextEmoji), Category,
+            "Could not react to the text use of {Command}", invocation.Command)
+        select CommandOutcome.PrivateOnText;
+
+    /// <summary>
+    ///     The module gate: before validation, so a disabled module's command says so whatever its input, and before
+    ///     the defer, so the refusal is the initial response. A failed lookup is a failure like any other: the generic
+    ///     reply and an alert. A gated command run outside a guild is a defect.
+    /// </summary>
+    private static Eff<RT, CommandOutcome> Gate<TRead, TIn>(
+        Invocation invocation,
+        Delivery delivery,
+        Option<Module> gate,
+        Func<Invocation, Eff<RT, TRead>> read,
+        Func<Invocation, TRead, Validation<Error, TIn>> input,
+        Func<Invocation, Delivery, TIn, Eff<RT, CommandOutcome>> finish) =>
+        gate.Match(
+            None: () => Read(invocation, delivery, read, input, finish),
+            Some: module => invocation.Guild.Match(
+                None: () => Failed(invocation, delivery,
+                    Error.New(new InvariantViolationException(
+                        $"{invocation.Command} is gated on a module outside a guild."))),
+                Some: guild => Boundary<RT>.Attempt(Settings<RT>.IsEnabled(guild, module)).Bind(gateRead =>
+                    gateRead.Match(
+                        Fail: error => Failed(invocation, delivery, error),
+                        Succ: enabled => enabled
+                            ? Read(invocation, delivery, read, input, finish)
+                            : Failed(invocation, delivery, ModuleDisabled)))));
+
+    /// <summary>
+    ///     The command's reads, after the gate and before validation, so a refusal is still the initial response. A
+    ///     failed read is answered as any failure.
+    /// </summary>
+    private static Eff<RT, CommandOutcome> Read<TRead, TIn>(
+        Invocation invocation,
+        Delivery delivery,
+        Func<Invocation, Eff<RT, TRead>> read,
+        Func<Invocation, TRead, Validation<Error, TIn>> input,
+        Func<Invocation, Delivery, TIn, Eff<RT, CommandOutcome>> finish) =>
+        Boundary<RT>.Attempt(Eff<RT, Unit>.Pure(unit).Bind(_ => read(invocation))).Bind(result => result.Match(
+            Fail: error => Failed(invocation, delivery, error),
+            Succ: value => Validate(invocation, delivery, value, input, finish)));
+
+    private static Eff<RT, CommandOutcome> Validate<TRead, TIn>(
+        Invocation invocation,
+        Delivery delivery,
+        TRead read,
+        Func<Invocation, TRead, Validation<Error, TIn>> input,
+        Func<Invocation, Delivery, TIn, Eff<RT, CommandOutcome>> finish) =>
+        Boundary<RT>.Attempt(Eff<RT, Validation<Error, TIn>>.Lift(() => input(invocation, read))
+                .Bind(Effect.Validated<RT, TIn>))
+            .Bind(valid => valid.Match(
+                Fail: error => Failed(invocation, delivery, error),
+                Succ: value => finish(invocation, delivery, value)));
 
     /// <summary>
     ///     The "finished" line, and past <see cref="CommandBoundary.SlowCommandMs" /> a warning and an alert with the
@@ -131,77 +256,6 @@ public static class CommandBoundary<RT>
         })
         select unit;
 
-    private static Eff<RT, CommandOutcome> Untraced<TRead, TIn>(
-        Invocation invocation,
-        Eff<RT, Privacy> privacy,
-        Option<Module> gate,
-        Func<Invocation, Eff<RT, TRead>> read,
-        Func<Invocation, TRead, Validation<Error, TIn>> input,
-        Func<Invocation, Delivery, TIn, Eff<RT, CommandOutcome>> finish) =>
-        Boundary<RT>.Attempt(privacy).Bind(privacyRead => privacyRead.Match(
-            Fail: error => Failed(invocation, Delivery.Public, error),
-            Succ: chosen => DeliveryRules.For(chosen, invocation.Kind).Match(
-                None: () => PrivateOnText(invocation),
-                Some: delivery => Gate(invocation, delivery, gate, read, input, finish))));
-
-    /// <summary>
-    ///     The module gate: before validation, so a disabled module's command says so whatever its input, and before
-    ///     the defer, so the refusal is the initial response. A failed lookup is a failure like any other: the generic
-    ///     reply and an alert. A gated command run outside a guild is a defect.
-    /// </summary>
-    private static Eff<RT, CommandOutcome> Gate<TRead, TIn>(
-        Invocation invocation,
-        Delivery delivery,
-        Option<Module> gate,
-        Func<Invocation, Eff<RT, TRead>> read,
-        Func<Invocation, TRead, Validation<Error, TIn>> input,
-        Func<Invocation, Delivery, TIn, Eff<RT, CommandOutcome>> finish) =>
-        gate.Match(
-            None: () => Read(invocation, delivery, read, input, finish),
-            Some: module => invocation.Guild.Match(
-                None: () => Failed(invocation, delivery,
-                    Error.New(new InvariantViolationException(
-                        $"{invocation.Command} is gated on a module outside a guild."))),
-                Some: guild => Boundary<RT>.Attempt(Settings<RT>.IsEnabled(guild, module)).Bind(gateRead =>
-                    gateRead.Match(
-                        Fail: error => Failed(invocation, delivery, error),
-                        Succ: enabled => enabled
-                            ? Read(invocation, delivery, read, input, finish)
-                            : Failed(invocation, delivery, ModuleDisabled)))));
-
-    private static Eff<RT, CommandOutcome> PrivateOnText(Invocation invocation) =>
-        from _ in Log<RT>.Debug(Category, "Command {Command} is private; reacted to its text use in guild {GuildId}",
-            invocation.Command, GuildOf(invocation))
-        from __ in Boundary<RT>.Quietly(Command<RT>.React(DeliveryRules.PrivateOnTextEmoji), Category,
-            "Could not react to the text use of {Command}", invocation.Command)
-        select CommandOutcome.PrivateOnText;
-
-    /// <summary>
-    ///     The command's reads, after the gate and before validation, so a refusal is still the initial response. A
-    ///     failed read is answered as any failure.
-    /// </summary>
-    private static Eff<RT, CommandOutcome> Read<TRead, TIn>(
-        Invocation invocation,
-        Delivery delivery,
-        Func<Invocation, Eff<RT, TRead>> read,
-        Func<Invocation, TRead, Validation<Error, TIn>> input,
-        Func<Invocation, Delivery, TIn, Eff<RT, CommandOutcome>> finish) =>
-        Boundary<RT>.Attempt(Eff<RT, Unit>.Pure(unit).Bind(_ => read(invocation))).Bind(result => result.Match(
-            Fail: error => Failed(invocation, delivery, error),
-            Succ: value => Validate(invocation, delivery, value, input, finish)));
-
-    private static Eff<RT, CommandOutcome> Validate<TRead, TIn>(
-        Invocation invocation,
-        Delivery delivery,
-        TRead read,
-        Func<Invocation, TRead, Validation<Error, TIn>> input,
-        Func<Invocation, Delivery, TIn, Eff<RT, CommandOutcome>> finish) =>
-        Boundary<RT>.Attempt(Eff<RT, Validation<Error, TIn>>.Lift(() => input(invocation, read))
-                .Bind(Effect.Validated<RT, TIn>))
-            .Bind(valid => valid.Match(
-                Fail: error => Failed(invocation, delivery, error),
-                Succ: value => finish(invocation, delivery, value)));
-
     private static Eff<RT, CommandOutcome> DeferAndAct<TIn>(
         Invocation invocation,
         Delivery delivery,
@@ -213,21 +267,6 @@ public static class CommandBoundary<RT>
                 Fail: error => Failed(invocation, delivery, error),
                 Succ: reply => Render(invocation, delivery, reply)))));
 
-    /// <summary>
-    ///     The act, then its opening as the first response. A failure is refused as the initial response; a failed
-    ///     opening is reported, never retried.
-    /// </summary>
-    private static Eff<RT, CommandOutcome> ActAndOpen<TIn>(
-        Invocation invocation,
-        Delivery delivery,
-        TIn value,
-        Func<TIn, Eff<RT, Opening>> open) =>
-        Boundary<RT>.Attempt(Eff<RT, Unit>.Pure(unit).Bind(_ => open(value))).Bind(acted => acted.Match(
-            Fail: error => Failed(invocation, delivery, error),
-            Succ: opening => Boundary<RT>.Attempt(Command<RT>.Open(opening)).Bind(sent => sent.Match(
-                Fail: error => ReportReplyFailure(invocation, "opening", error).Map(_ => CommandOutcome.Success),
-                Succ: _ => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success)))));
-
     /// <summary>A failed defer leaves nothing to reply to: it's logged and alerted, and the act doesn't run.</summary>
     private static Eff<RT, CommandOutcome> DeferFailed(Invocation invocation, Delivery delivery, Error error) =>
         IsDirectMessageClosed(delivery, error)
@@ -237,28 +276,20 @@ public static class CommandBoundary<RT>
             from _ in ReportReplyFailure(invocation, "defer", error)
             select outcome;
 
-    /// <summary>
-    ///     A DM-only text command finds the member's DMs closed at the defer or at the first reply. Either way it
-    ///     answers with the 🔒 reaction instead.
-    /// </summary>
-    private static bool IsDirectMessageClosed(Delivery delivery, Error error) =>
-        delivery is Delivery.DirectMessage && Outcome.Classify(error, false) is CommandOutcome.Forbidden;
-
-    private static Eff<RT, CommandOutcome> DirectMessageClosed(Invocation invocation, Error error) =>
-        from _ in Log<RT>.Debug(Category, "Could not DM the invoker of {Command}: {Reason}",
-            invocation.Command, error.Message)
-        from __ in Boundary<RT>.Quietly(Command<RT>.React(DeliveryRules.PrivateOnTextEmoji), Category,
-            "Could not react to the text use of {Command}", invocation.Command)
-        select CommandOutcome.Forbidden;
-
-    /// <summary>Sends a refusal or the generic reply. Its failure is only logged: the alert, if any, already went.</summary>
-    private static Eff<RT, Unit> SendRefusal(Invocation invocation, Delivery delivery, DiscordEmbed embed) =>
-        Boundary<RT>.Attempt(Command<RT>.Refuse(delivery, embed)).Bind(sent => sent.Match(
-            Eff<RT, Unit>.Pure,
-            error => IsDirectMessageClosed(delivery, error)
-                ? DirectMessageClosed(invocation, error).Map(_ => unit)
-                : Log<RT>.Warning(Category, Boundary<RT>.ExceptionOf(error),
-                    "Could not send the error reply for {Command}: {Reason}", invocation.Command, error.Message)));
+    private static Eff<RT, Unit> ReportReplyFailure(Invocation invocation, string step, Error error) =>
+        from _ in Log<RT>.Warning(Category, Boundary<RT>.ExceptionOf(error),
+            "Command {Command}: the {Step} failed: {Reason}", invocation.Command, step, error.Message)
+        from __ in Alerts<RT>.Send(new Alert
+        {
+            Severity = AlertSeverity.Warning,
+            Type = AlertType.CommandReplyFailure,
+            Discriminator = invocation.Command,
+            Message = $"{invocation.Command}: the {step} failed: {error.Message}",
+            Exception = Boundary<RT>.ExceptionOf(error),
+            Guild = invocation.Guild
+        })
+        from ___ in BotRefusals<RT>.Report(error, Category)
+        select unit;
 
     /// <summary>Sends the reply, then posts the log. A failed reply is reported, never retried.</summary>
     private static Eff<RT, CommandOutcome> Render(Invocation invocation, Delivery delivery, Reply reply) =>
@@ -279,74 +310,43 @@ public static class CommandBoundary<RT>
             body => Command<RT>.ReplyMessage(delivery, body),
             () => Command<RT>.Reply(delivery, reply.Embed, reply.FollowUps, reply.File));
 
-    private static Eff<RT, CommandOutcome> Failed(Invocation invocation, Delivery delivery, Error error) =>
-        from shuttingDown in Boundary<RT>.ShuttingDown
-        let outcome = Outcome.Classify(error, shuttingDown)
-        let refuseVia = RefusalDelivery(invocation.Kind, delivery)
-        from result in Respond(invocation, refuseVia, outcome, error)
-        from __ in BotRefusals<RT>.Report(error, Category)
-        select outcome;
-
-    /// <summary>A refusal gets its reasons, a shutdown only a log line, anything else the generic reply.</summary>
-    private static Eff<RT, Unit> Respond(Invocation invocation, Delivery refuseVia, CommandOutcome outcome,
-        Error error) =>
-        outcome switch
-        {
-            _ when Outcome.IsRefusal(outcome) => Refused(invocation, refuseVia, error),
-            CommandOutcome.Cancelled => Log<RT>.Information(Category,
-                "Command {Command} was cancelled by shutdown", invocation.Command),
-            _ => Crashed(invocation, refuseVia, outcome, error)
-        };
+    /// <summary>
+    ///     A command whose first response opens something, a modal or a message with components, instead of a reply:
+    ///     the same privacy, gate, read and validation, then <paramref name="open" /> with no defer. A modal is always
+    ///     the first response; a failure after the opening is refused as before the defer.
+    /// </summary>
+    public static Eff<RT, CommandOutcome> Open<TRead, TIn>(
+        Invocation invocation,
+        Eff<RT, Privacy> privacy,
+        Func<Invocation, Eff<RT, TRead>> read,
+        Func<Invocation, TRead, Validation<Error, TIn>> input,
+        Func<TIn, Eff<RT, Opening>> open,
+        Option<Module> gate = default) =>
+        Traced(invocation, privacy, gate, read, input,
+            (valid, delivery, value) => ActAndOpen(valid, delivery, value, open));
 
     /// <summary>
-    ///     Every refusal and the generic reply are ephemeral on slash, even for a public command. A text command
-    ///     answers the way its replies go: publicly, or by DM.
+    ///     The act, then its opening as the first response. A failure is refused as the initial response; a failed
+    ///     opening is reported, never retried.
     /// </summary>
-    private static Delivery RefusalDelivery(InvocationKind kind, Delivery delivery) =>
-        kind is InvocationKind.Slash ? Delivery.Ephemeral : delivery;
+    private static Eff<RT, CommandOutcome> ActAndOpen<TIn>(
+        Invocation invocation,
+        Delivery delivery,
+        TIn value,
+        Func<TIn, Eff<RT, Opening>> open) =>
+        Boundary<RT>.Attempt(Eff<RT, Unit>.Pure(unit).Bind(_ => open(value))).Bind(acted => acted.Match(
+            Fail: error => Failed(invocation, delivery, error),
+            Succ: opening => Boundary<RT>.Attempt(Command<RT>.Open(opening)).Bind(sent => sent.Match(
+                Fail: error => ReportReplyFailure(invocation, "opening", error).Map(_ => CommandOutcome.Success),
+                Succ: _ => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success)))));
+}
 
-    private static Eff<RT, Unit> Refused(Invocation invocation, Delivery delivery, Error error) =>
-        from _ in Log<RT>.Information(Category, "Command {Command} rejected in guild {GuildId}: {Reason}",
-            invocation.Command, GuildOf(invocation), error.Messages)
-        from __ in SendRefusal(invocation, delivery, Replies.Refusal(error))
-        select unit;
+/// <summary>What every command's boundary shares, whatever its runtime.</summary>
+public static class CommandBoundary
+{
+    /// <summary>A command taking longer than this in total, deferred or not, raises a slow-command warning.</summary>
+    public const long SlowCommandMs = 2000;
 
-    /// <summary>An outage or a defect: logged and alerted first, then the reply is sent.</summary>
-    private static Eff<RT, Unit> Crashed(Invocation invocation, Delivery delivery, CommandOutcome outcome,
-        Error error) =>
-        from errorId in Telemetry<RT>.ErrorId
-        from _ in Log<RT>.Error(Category, Boundary<RT>.ExceptionOf(error),
-            "Error on Command: [ID {ErrorId}] {InteractionName} ({Outcome}) in guild {GuildId}: {Reason}",
-            errorId, invocation.Command, outcome, GuildOf(invocation), error.Message)
-        from __ in Alerts<RT>.Send(new Alert
-        {
-            Severity = AlertSeverity.Urgent,
-            Type = outcome is CommandOutcome.Unavailable ? AlertType.Unavailable : AlertType.UnhandledException,
-            Discriminator = invocation.Command,
-            Message = outcome is CommandOutcome.Unavailable
-                ? $"{invocation.Command} could not reach a dependency [Id `{errorId}`]: {error.Message}"
-                : $"Encountered exception while executing {invocation.Command} [Id `{errorId}`]",
-            Exception = Boundary<RT>.ExceptionOf(error),
-            Guild = invocation.Guild,
-            TraceId = errorId
-        })
-        from ___ in SendRefusal(invocation, delivery, Replies.Generic(invocation.Command, errorId))
-        select unit;
-
-    private static Eff<RT, Unit> ReportReplyFailure(Invocation invocation, string step, Error error) =>
-        from _ in Log<RT>.Warning(Category, Boundary<RT>.ExceptionOf(error),
-            "Command {Command}: the {Step} failed: {Reason}", invocation.Command, step, error.Message)
-        from __ in Alerts<RT>.Send(new Alert
-        {
-            Severity = AlertSeverity.Warning,
-            Type = AlertType.CommandReplyFailure,
-            Discriminator = invocation.Command,
-            Message = $"{invocation.Command}: the {step} failed: {error.Message}",
-            Exception = Boundary<RT>.ExceptionOf(error),
-            Guild = invocation.Guild
-        })
-        from ___ in BotRefusals<RT>.Report(error, Category)
-        select unit;
-
-    private static ulong? GuildOf(Invocation invocation) => invocation.Guild.Map(id => id.Value).ToNullable();
+    /// <summary>What a ported command or interaction whose module is off is refused with. No guild issue.</summary>
+    public static readonly Forbidden ModuleDisabled = new("This module is disabled in this server.");
 }

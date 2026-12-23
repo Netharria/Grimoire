@@ -52,11 +52,6 @@ namespace Grimoire.Features.CustomCommands.Leaderboard
         public static Eff<RT, Reply> Run(UsageRequest request) =>
             request.Name.Match(name => One(request, name), () => Overall(request));
 
-        private static Eff<RT, Reply> Overall(UsageRequest request) =>
-            from ranked in CommandPopularity<RT>.Ranked(request)
-            from reply in Shown(ShowCommandLeaderboard.Overall(ranked), ShowCommandLeaderboard.NoneUsedYet)
-            select reply;
-
         private static Eff<RT, Reply> One(UsageRequest request, CustomCommandName name) =>
             from _ in VisibleCommand<RT>.Find(request, name)
             from rows in Db<RT>.Query<CustomCommandSql.RankingRow>(
@@ -69,20 +64,15 @@ namespace Grimoire.Features.CustomCommands.Leaderboard
             embed.Match(
                 board => Eff<RT, Reply>.Pure(Reply.Of(board)),
                 () => Eff<RT, Reply>.Fail(new Invalid(none)));
+
+        private static Eff<RT, Reply> Overall(UsageRequest request) =>
+            from ranked in CommandPopularity<RT>.Ranked(request)
+            from reply in Shown(ShowCommandLeaderboard.Overall(ranked), ShowCommandLeaderboard.NoneUsedYet)
+            select reply;
     }
 
     public static class ShowCommandLeaderboard
     {
-        private static DiscordEmbed Board(string title, string lines, string footer) =>
-            new DiscordEmbedBuilder()
-                .WithColor(GrimoireColor.Purple)
-                .WithAuthor(title)
-                .WithDescription(lines)
-                .WithFooter(footer)
-                .Build();
-
-        public const int LeaderboardSize = 15;
-
         public const string NoneUsedYet = "No commands have been used yet.";
 
         [Pure]
@@ -100,6 +90,16 @@ namespace Grimoire.Features.CustomCommands.Leaderboard
                     string.Join("\n", ranked.Take(LeaderboardSize)
                         .Select((row, index) => $"**{index + 1}.** `!{row.Name}` — {row.Uses} uses")),
                     $"{ranked.Count} commands, {ranked.Sum(row => row.Uses)} uses"));
+
+        private static DiscordEmbed Board(string title, string lines, string footer) =>
+            new DiscordEmbedBuilder()
+                .WithColor(GrimoireColor.Purple)
+                .WithAuthor(title)
+                .WithDescription(lines)
+                .WithFooter(footer)
+                .Build();
+
+        public const int LeaderboardSize = 15;
 
         /// <summary>
         ///     The command's top members, with its uses and its place among the server's commands in the footer, or None

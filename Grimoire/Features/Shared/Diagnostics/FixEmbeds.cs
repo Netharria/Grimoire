@@ -14,41 +14,12 @@ using LanguageExt;
 namespace Grimoire.Features.Shared.Diagnostics;
 
 /// <summary>
-///     What the rest of the diagnostics add to Fix's reply, besides Moderation's: whether Moderation is on, the other
-///     problems before and after, the logs Fix may repair with where their overwrites are, and what's still to do.
-/// </summary>
-/// <param name="FoundBefore">The settings findings and recorded issues that held before Fix.</param>
-/// <param name="LeftAfter">Those that still hold after it.</param>
-/// <param name="ByHandAfter">Those of <paramref name="LeftAfter" /> that only people can fix.</param>
-/// <param name="Logs">Each log that's on, with the channel whose overwrites it uses.</param>
-/// <param name="StillToDo">The embed's "Still to do by hand" list, or empty.</param>
-/// <param name="StillToDoFile">The same for the attached report, a section per module, or empty.</param>
-public sealed record FixExtras(
-    int FoundBefore,
-    int LeftAfter,
-    int ByHandAfter,
-    Seq<(GuildLogType Type, ChannelId At)> Logs,
-    string StillToDo,
-    string StillToDoFile)
-{
-    /// <summary><c>/Mutes Create</c>'s: the modules' own findings alone.</summary>
-    public static FixExtras None { get; } = new(0, 0, 0, [], string.Empty, string.Empty);
-}
-
-/// <summary>
 ///     <c>/Diagnostics Fix</c>'s wording: the progress, the reply and its attached report, the audit log reason and
 ///     the mod log line. Pure.
 /// </summary>
 public static class FixEmbeds
 {
-    public const string Title = "Diagnostics fix";
-    public const string FileName = "diagnostics-fix.md";
-    public const string FixCommand = "/Diagnostics Fix";
-
     public const string NothingICanChange = "There's nothing I can change myself.";
-
-    /// <summary>Who runs Fix: <c>/Diagnostics Fix</c>.</summary>
-    public static FixCaller Fix { get; } = new(Title, FixCommand);
 
     /// <summary>
     ///     The audit log reason for a write with these purposes, worded by the first of them: "/Diagnostics Fix, run by
@@ -59,9 +30,16 @@ public static class FixEmbeds
         $"{caller.Command}, run by {call.Acting.ModeratorName}: "
         + purposes.Min.Map(purpose => purpose.AuditReason).IfNone(FixReasons.RefusedPermission.AuditReason);
 
-    /// <summary><c>/Diagnostics Fix</c>'s reply: the summary embed, with the whole report attached.</summary>
+    /// <summary>Who runs Fix: <c>/Diagnostics Fix</c>.</summary>
+    public static FixCaller Fix { get; } = new(Title, FixCommand);
+
+    /// <summary>The problems left that only people can fix: those the checks find after the run, less those Fix could.</summary>
     [Pure]
-    public static Reply Reply(FixOutcome outcome) => Reply(outcome, FixExtras.None);
+    public static int ByHand(FixOutcome outcome) => outcome.LeftProblems - outcome.LeftAutomatic;
+
+    [Pure]
+    public static Reply WithReport(DiscordEmbed embed, FixOutcome outcome) =>
+        WithReport(embed, outcome, FixExtras.None);
 
     /// <summary><c>/Diagnostics Fix</c>'s reply with the rest of the diagnostics: what's still to do by hand after it.</summary>
     [Pure]
@@ -72,9 +50,9 @@ public static class FixEmbeds
             extras.StillToDo.Length > 0 ? $"{body}\n\n{extras.StillToDo}" : body), outcome, extras);
     }
 
-    /// <summary>The attached Markdown report: the reply's text, what changed, what couldn't, and what's still to do.</summary>
+    /// <summary><c>/Diagnostics Fix</c>'s reply: the summary embed, with the whole report attached.</summary>
     [Pure]
-    public static string Text(FixOutcome outcome) => Text(outcome, FixExtras.None);
+    public static Reply Reply(FixOutcome outcome) => Reply(outcome, FixExtras.None);
 
     /// <summary>The attached report with the rest of the diagnostics' "Still to do".</summary>
     [Pure]
@@ -96,17 +74,17 @@ public static class FixEmbeds
         return text.ToString().TrimEnd('\n') + "\n";
     }
 
-    /// <summary>The problems left that only people can fix: those the checks find after the run, less those Fix could.</summary>
-    [Pure]
-    public static int ByHand(FixOutcome outcome) => outcome.LeftProblems - outcome.LeftAutomatic;
-
-    [Pure]
-    public static Reply WithReport(DiscordEmbed embed, FixOutcome outcome) =>
-        WithReport(embed, outcome, FixExtras.None);
-
     [Pure]
     public static Reply WithReport(DiscordEmbed embed, FixOutcome outcome, FixExtras extras) =>
         Functional.Boundary.Reply.Of(embed).WithFile(FileName, Text(outcome, extras));
+
+    public const string Title = "Diagnostics fix";
+    public const string FileName = "diagnostics-fix.md";
+    public const string FixCommand = "/Diagnostics Fix";
+
+    /// <summary>The attached Markdown report: the reply's text, what changed, what couldn't, and what's still to do.</summary>
+    [Pure]
+    public static string Text(FixOutcome outcome) => Text(outcome, FixExtras.None);
 
     [Pure]
     public static DiscordEmbed Embed(string title, DiscordColor colour, string description) =>
@@ -290,4 +268,26 @@ public static class FixEmbeds
             + "as they are.",
         _ => "not tried."
     };
+}
+
+/// <summary>
+///     What the rest of the diagnostics add to Fix's reply, besides Moderation's: whether Moderation is on, the other
+///     problems before and after, the logs Fix may repair with where their overwrites are, and what's still to do.
+/// </summary>
+/// <param name="FoundBefore">The settings findings and recorded issues that held before Fix.</param>
+/// <param name="LeftAfter">Those that still hold after it.</param>
+/// <param name="ByHandAfter">Those of <paramref name="LeftAfter" /> that only people can fix.</param>
+/// <param name="Logs">Each log that's on, with the channel whose overwrites it uses.</param>
+/// <param name="StillToDo">The embed's "Still to do by hand" list, or empty.</param>
+/// <param name="StillToDoFile">The same for the attached report, a section per module, or empty.</param>
+public sealed record FixExtras(
+    int FoundBefore,
+    int LeftAfter,
+    int ByHandAfter,
+    Seq<(GuildLogType Type, ChannelId At)> Logs,
+    string StillToDo,
+    string StillToDoFile)
+{
+    /// <summary><c>/Mutes Create</c>'s: the modules' own findings alone.</summary>
+    public static FixExtras None { get; } = new(0, 0, 0, [], string.Empty, string.Empty);
 }

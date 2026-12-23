@@ -8,7 +8,6 @@
 using Grimoire.Data.Dapper;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Data;
-using Grimoire.Settings.Domain;
 using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Lock;
@@ -21,6 +20,22 @@ namespace Grimoire.Features.Moderation.Lock;
 /// </summary>
 public static class LockSql
 {
+    /// <summary>
+    ///     The processor's channel work: Pending locks past their lease or retry time, and locks in force past their
+    ///     end, in the bot's guilds, by end time.
+    /// </summary>
+    public static Sql ChannelDue(DateTimeOffset now, Seq<GuildId> guilds, int limit) =>
+        Sql.Read(ChannelDueName, $"""
+                                  SELECT {ChannelColumns}
+                                  FROM "Settings"."ChannelLocks"
+                                  WHERE "State" IN ('Pending', 'Active')
+                                    AND ("State" = 'Pending' OR "EndTime" <= @Now)
+                                    AND ("NextAttemptAt" IS NULL OR "NextAttemptAt" <= @Now)
+                                    AND "GuildId" = ANY(@Guilds)
+                                  ORDER BY "EndTime"
+                                  LIMIT @Limit
+                                  """, new { Now = now, Guilds = DatabaseColumns.Ids(guilds), Limit = limit });
+
     public const string ChannelDueName = "ChannelLocks.Due";
     public const string ThreadDueName = "ThreadLocks.Due";
     public const string ChannelInForceName = "ChannelLocks.InForce";
@@ -42,30 +57,14 @@ public static class LockSql
     public const string ExpireStrandedThreadsName = "ThreadLocks.ExpireStranded";
     public const string ChannelsBotRemovedSinceName = "ChannelLocks.BotRemovedSince";
 
-    private const string ItemColumns = """
-                                       "GuildId", "ChannelId", "SetAt", "Reason", "ModeratorId", "EndTime", "State", "ActivatedAt", "EndedAt",
-                                       "RemovedBy", "RemoveReason", "Attempts", "NextAttemptAt", "LastFailure"
-                                       """;
-
     private const string ChannelColumns = ItemColumns + """
                                                         , "PreviouslyAllowed", "PreviouslyDenied"
                                                         """;
 
-    /// <summary>
-    ///     The processor's channel work: Pending locks past their lease or retry time, and locks in force past their
-    ///     end, in the bot's guilds, by end time.
-    /// </summary>
-    public static Sql ChannelDue(DateTimeOffset now, Seq<GuildId> guilds, int limit) =>
-        Sql.Read(ChannelDueName, $"""
-                                  SELECT {ChannelColumns}
-                                  FROM "Settings"."ChannelLocks"
-                                  WHERE "State" IN ('Pending', 'Active')
-                                    AND ("State" = 'Pending' OR "EndTime" <= @Now)
-                                    AND ("NextAttemptAt" IS NULL OR "NextAttemptAt" <= @Now)
-                                    AND "GuildId" = ANY(@Guilds)
-                                  ORDER BY "EndTime"
-                                  LIMIT @Limit
-                                  """, new { Now = now, Guilds = DatabaseColumns.Ids(guilds), Limit = limit });
+    private const string ItemColumns = """
+                                       "GuildId", "ChannelId", "SetAt", "Reason", "ModeratorId", "EndTime", "State", "ActivatedAt", "EndedAt",
+                                       "RemovedBy", "RemoveReason", "Attempts", "NextAttemptAt", "LastFailure"
+                                       """;
 
     /// <summary>Thread locks past their end, in the bot's guilds. A thread lock is never Pending.</summary>
     public static Sql ThreadDue(DateTimeOffset now, Seq<GuildId> guilds, int limit) =>
@@ -132,15 +131,6 @@ public static class LockSql
             from _ in session.Execute(InsertChannel(kept))
             select RecordedChannel(kept);
 
-    /// <summary>
-    ///     Records a thread lock in one transaction: the thread's lock in force replaced, the new one Active.
-    /// </summary>
-    public static Func<IDatabaseSession, IO<ThreadLock>> RecordThread(NewThreadLock threadLock) =>
-        session =>
-            from _ in session.Execute(ReplaceThread(threadLock.Order))
-            from __ in session.Execute(InsertThread(threadLock))
-            select RecordedThread(threadLock);
-
     /// <summary>The channel's lock in force is ended by the new one, which takes its captured overwrite.</summary>
     public static Sql ReplaceChannel(LockOrder order) =>
         Sql.Write(ChannelReplaceName, """
@@ -170,6 +160,26 @@ public static class LockSql
                 LeasedUntil = channelLock.Order.SetAt + OutboxSchedule.Lease
             });
 
+    private static string? ReasonOf(LockOrder order) => order.Reason.Map(reason => reason.Value).OrNull();
+
+    /// <summary>The channel lock as the insert left it: Pending, leased.</summary>
+    private static ChannelLock RecordedChannel(NewChannelLock channelLock) =>
+        new(channelLock.Order.Guild, channelLock.Order.Channel, channelLock.Order.Reason,
+            channelLock.Order.SetBy, channelLock.Order.SetAt, channelLock.Order.EndTime, channelLock.PreviouslyAllowed,
+            channelLock.PreviouslyDenied, new ItemState.Pending())
+        {
+            Retry = OutboxRetry.None with { NextAttempt = channelLock.Order.SetAt + OutboxSchedule.Lease }
+        };
+
+    /// <summary>
+    ///     Records a thread lock in one transaction: the thread's lock in force replaced, the new one Active.
+    /// </summary>
+    public static Func<IDatabaseSession, IO<ThreadLock>> RecordThread(NewThreadLock threadLock) =>
+        session =>
+            from _ in session.Execute(ReplaceThread(threadLock.Order))
+            from __ in session.Execute(InsertThread(threadLock))
+            select RecordedThread(threadLock);
+
     public static Sql ReplaceThread(LockOrder order) =>
         Sql.Write(ThreadReplaceName, """
                                      UPDATE "Settings"."ThreadLocks"
@@ -194,6 +204,11 @@ public static class LockSql
                 threadLock.Order.EndTime
             });
 
+    private static ThreadLock RecordedThread(NewThreadLock threadLock) =>
+        new(threadLock.Order.Guild, threadLock.Order.Channel, threadLock.Order.Reason,
+            threadLock.Order.SetBy, threadLock.Order.SetAt, threadLock.Order.EndTime,
+            new ItemState.Active(threadLock.Order.SetAt));
+
     /// <summary>Pending → Active, with the retry state cleared. 0 rows: already Active, or ended meanwhile.</summary>
     public static Sql ActivateChannel(ChannelLock channelLock, DateTimeOffset at) =>
         Sql.Write(ChannelActivateName, """
@@ -211,6 +226,22 @@ public static class LockSql
         Expire(ChannelExpireName, "ChannelLocks", channelLock.Guild, channelLock.Channel, channelLock.SetAt, at,
             gaveUp);
 
+    private static Sql Expire(string name, string table, GuildId guild, ChannelId channel, DateTimeOffset setAt,
+        DateTimeOffset at, Option<ItemFailure> gaveUp) =>
+        Sql.Write(name, $"""
+                         UPDATE "Settings"."{table}"
+                         SET "State" = 'Expired', "EndedAt" = @At, "NextAttemptAt" = NULL, "LastFailure" = @GaveUp
+                         WHERE "GuildId" = @Guild AND "ChannelId" = @Channel AND "SetAt" = @SetAt
+                           AND "State" IN ('Pending', 'Active')
+                         """, new
+        {
+            Guild = guild,
+            Channel = channel,
+            SetAt = setAt,
+            At = at,
+            GaveUp = gaveUp.Map(failure => failure.ToString()).OrNull()
+        });
+
     /// <summary>In force → Expired; <c>TargetGone</c> when the thread was deleted. 0 rows: removed meanwhile.</summary>
     public static Sql ExpireThread(ThreadLock threadLock, DateTimeOffset at, Option<ItemFailure> gaveUp) =>
         Expire(ThreadExpireName, "ThreadLocks", threadLock.Guild, threadLock.Channel, threadLock.SetAt, at,
@@ -222,6 +253,23 @@ public static class LockSql
     public static Sql RemoveChannel(GuildId guild, ChannelId channel, ModeratorId by, Option<ModerationReason> reason,
         DateTimeOffset at) =>
         Remove(ChannelRemoveName, "ChannelLocks", guild, channel, by, reason, at);
+
+    private static Sql Remove(string name, string table, GuildId guild, ChannelId channel, ModeratorId by,
+        Option<ModerationReason> reason, DateTimeOffset at) =>
+        Sql.Write(name, $"""
+                         UPDATE "Settings"."{table}"
+                         SET "State" = 'Removed', "EndedAt" = @At, "RemovedBy" = @By, "RemoveReason" = @Reason,
+                             "NextAttemptAt" = NULL
+                         WHERE "GuildId" = @Guild AND "ChannelId" = @Channel AND "State" IN ('Pending', 'Active')
+                         """,
+            new
+            {
+                Guild = guild,
+                Channel = channel,
+                By = by,
+                Reason = reason.Map(value => value.Value).OrNull(),
+                At = at
+            });
 
     public static Sql RemoveThread(GuildId guild, ChannelId thread, ModeratorId by, Option<ModerationReason> reason,
         DateTimeOffset at) =>
@@ -261,6 +309,14 @@ public static class LockSql
     public static Sql ExpireStrandedChannels(GuildId guild, DateTimeOffset now) =>
         ExpireStranded(ExpireStrandedChannelsName, "ChannelLocks", "'BotRemoved'", guild, now);
 
+    private static Sql ExpireStranded(string name, string table, string failure, GuildId guild, DateTimeOffset now) =>
+        Sql.Write(name, $"""
+                         UPDATE "Settings"."{table}"
+                         SET "State" = 'Expired', "EndedAt" = "EndTime", "NextAttemptAt" = NULL, "LastFailure" = {failure}
+                         WHERE "GuildId" = @Guild AND "State" IN ('Pending', 'Active') AND "EndTime" <= @Now
+                         RETURNING "ChannelId", "EndTime"
+                         """, new { Guild = guild, Now = now });
+
     /// <summary>The server's thread locks in force past their end → Expired at their end; a thread lock needs no undo.</summary>
     public static Sql ExpireStrandedThreads(GuildId guild, DateTimeOffset now) =>
         ExpireStranded(ExpireStrandedThreadsName, "ThreadLocks", "NULL", guild, now);
@@ -273,63 +329,6 @@ public static class LockSql
                                               WHERE "GuildId" = @Guild AND "State" = 'Expired' AND "LastFailure" = 'BotRemoved' AND "EndedAt" >= @Since
                                               ORDER BY "EndTime", "ChannelId"
                                               """, new { Guild = guild, Since = since });
-
-    private static Sql ExpireStranded(string name, string table, string failure, GuildId guild, DateTimeOffset now) =>
-        Sql.Write(name, $"""
-                         UPDATE "Settings"."{table}"
-                         SET "State" = 'Expired', "EndedAt" = "EndTime", "NextAttemptAt" = NULL, "LastFailure" = {failure}
-                         WHERE "GuildId" = @Guild AND "State" IN ('Pending', 'Active') AND "EndTime" <= @Now
-                         RETURNING "ChannelId", "EndTime"
-                         """, new { Guild = guild, Now = now });
-
-    private static Sql Expire(string name, string table, GuildId guild, ChannelId channel, DateTimeOffset setAt,
-        DateTimeOffset at, Option<ItemFailure> gaveUp) =>
-        Sql.Write(name, $"""
-                         UPDATE "Settings"."{table}"
-                         SET "State" = 'Expired', "EndedAt" = @At, "NextAttemptAt" = NULL, "LastFailure" = @GaveUp
-                         WHERE "GuildId" = @Guild AND "ChannelId" = @Channel AND "SetAt" = @SetAt
-                           AND "State" IN ('Pending', 'Active')
-                         """, new
-        {
-            Guild = guild,
-            Channel = channel,
-            SetAt = setAt,
-            At = at,
-            GaveUp = gaveUp.Map(failure => failure.ToString()).OrNull()
-        });
-
-    private static Sql Remove(string name, string table, GuildId guild, ChannelId channel, ModeratorId by,
-        Option<ModerationReason> reason, DateTimeOffset at) =>
-        Sql.Write(name, $"""
-                         UPDATE "Settings"."{table}"
-                         SET "State" = 'Removed', "EndedAt" = @At, "RemovedBy" = @By, "RemoveReason" = @Reason,
-                             "NextAttemptAt" = NULL
-                         WHERE "GuildId" = @Guild AND "ChannelId" = @Channel AND "State" IN ('Pending', 'Active')
-                         """,
-            new
-            {
-                Guild = guild,
-                Channel = channel,
-                By = by,
-                Reason = reason.Map(value => value.Value).OrNull(),
-                At = at
-            });
-
-    private static string? ReasonOf(LockOrder order) => order.Reason.Map(reason => reason.Value).OrNull();
-
-    /// <summary>The channel lock as the insert left it: Pending, leased.</summary>
-    private static ChannelLock RecordedChannel(NewChannelLock channelLock) =>
-        new(channelLock.Order.Guild, channelLock.Order.Channel, channelLock.Order.Reason,
-            channelLock.Order.SetBy, channelLock.Order.SetAt, channelLock.Order.EndTime, channelLock.PreviouslyAllowed,
-            channelLock.PreviouslyDenied, new ItemState.Pending())
-        {
-            Retry = OutboxRetry.None with { NextAttempt = channelLock.Order.SetAt + OutboxSchedule.Lease }
-        };
-
-    private static ThreadLock RecordedThread(NewThreadLock threadLock) =>
-        new(threadLock.Order.Guild, threadLock.Order.Channel, threadLock.Order.Reason,
-            threadLock.Order.SetBy, threadLock.Order.SetAt, threadLock.Order.EndTime,
-            new ItemState.Active(threadLock.Order.SetAt));
 
     /// <summary>A lock expired while the bot was out of its server.</summary>
     public sealed record StrandedLockRecord(long ChannelId, DateTimeOffset EndTime)

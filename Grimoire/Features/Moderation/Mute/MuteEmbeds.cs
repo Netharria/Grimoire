@@ -11,25 +11,6 @@ using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Mute;
 
-/// <summary>
-///     What a mute's embeds show, whether <c>/Mute</c> or the spam filter recorded it: both build the same embed.
-/// </summary>
-public sealed record MuteNotice(
-    GuildId Guild,
-    string GuildName,
-    UserId Target,
-    SinId Sin,
-    ModerationActor Actor,
-    ModerationDuration Duration,
-    Option<ModerationReason> Reason,
-    DateTimeOffset At)
-{
-    [Pure]
-    public static MuteNotice Of(MuteRequest request, SinId sin) =>
-        new(request.Call.Guild, request.Call.GuildName, request.Target.Id, sin, request.Call.Acting.Actor,
-            request.Duration, request.Reason, request.Call.At);
-}
-
 /// <summary>The mute's embeds. Pure.</summary>
 public static class MuteEmbeds
 {
@@ -39,11 +20,13 @@ public static class MuteEmbeds
     /// <summary>Who runs Fix: <c>/Mutes Create</c>, once the role is made.</summary>
     public static FixCaller Create { get; } = new(CreateTitle, CreateCommand);
 
-    /// <inheritdoc cref="Muted(MuteNotice, DirectMessageOutcome, MuteApplication, Option{ChannelId})" />
+    /// <summary>What the muted member is sent, with the server's name in bold.</summary>
     [Pure]
-    public static DiscordEmbed Muted(MuteRequest request, SinId sin, DirectMessageOutcome dm,
-        MuteApplication application) =>
-        Muted(MuteNotice.Of(request, sin), dm, application);
+    public static DiscordEmbed DirectMessage(MuteRequest request) =>
+        ModerationEmbeds.DirectMessage("Muted",
+            $"You have been muted in **{request.Call.GuildName}** for {request.Duration} by "
+            + $"{MentionText.Of(request.Call.Acting.Moderator)}{ModerationEmbeds.ForReason(request.Reason)}",
+            GrimoireColor.Red);
 
     /// <summary>
     ///     The reply, and the mod log post: User, Sin Id and Moderator on the first row (no Moderator for the system),
@@ -64,13 +47,30 @@ public static class MuteEmbeds
         return embed.Build();
     }
 
-    /// <summary>What the muted member is sent, with the server's name in bold.</summary>
+    /// <inheritdoc cref="Muted(MuteNotice, DirectMessageOutcome, MuteApplication, Option{ChannelId})" />
     [Pure]
-    public static DiscordEmbed DirectMessage(MuteRequest request) =>
-        ModerationEmbeds.DirectMessage("Muted",
-            $"You have been muted in **{request.Call.GuildName}** for {request.Duration} by "
-            + $"{MentionText.Of(request.Call.Acting.Moderator)}{ModerationEmbeds.ForReason(request.Reason)}",
-            GrimoireColor.Red);
+    public static DiscordEmbed Muted(MuteRequest request, SinId sin, DirectMessageOutcome dm,
+        MuteApplication application) =>
+        Muted(MuteNotice.Of(request, sin), dm, application);
+}
+
+/// <summary>
+///     What a mute's embeds show, whether <c>/Mute</c> or the spam filter recorded it: both build the same embed.
+/// </summary>
+public sealed record MuteNotice(
+    GuildId Guild,
+    string GuildName,
+    UserId Target,
+    SinId Sin,
+    ModerationActor Actor,
+    ModerationDuration Duration,
+    Option<ModerationReason> Reason,
+    DateTimeOffset At)
+{
+    [Pure]
+    public static MuteNotice Of(MuteRequest request, SinId sin) =>
+        new(request.Call.Guild, request.Call.GuildName, request.Target.Id, sin, request.Call.Acting.Actor,
+            request.Duration, request.Reason, request.Call.At);
 }
 
 /// <summary>The unmute's embeds. Pure.</summary>

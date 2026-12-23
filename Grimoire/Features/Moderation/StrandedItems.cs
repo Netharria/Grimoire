@@ -46,8 +46,6 @@ internal sealed class StrandedItemsService(GrimoireEnv env) : EffectBackgroundSe
 public static class StrandedItems<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>
 {
-    private const string Category = "Grimoire.Moderation.Outbox";
-
     /// <summary>The servers not in <paramref name="joined" /> with a mute or lock in force past its end.</summary>
     public static Eff<RT, Seq<GuildId>> Guilds(Seq<GuildId> joined, DateTimeOffset now) =>
         from mutes in Db<RT>.Query<StrandedGuildRecord>(MuteSql.StrandedGuilds(joined, now))
@@ -83,6 +81,8 @@ public static class StrandedItems<RT>
             mute.SinId, guild.Value, mute.EndTime)
         from __ in MuteTelemetry<RT>.Transition("expired", MuteTelemetry.ViaLeftServer)
         select unit;
+
+    private const string Category = "Grimoire.Moderation.Outbox";
 
     private static Eff<RT, Unit> Lock(GuildId guild, LockSql.StrandedLockRecord locked, string kind) =>
         from _ in Log<RT>.Information(Category,

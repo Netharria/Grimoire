@@ -18,31 +18,6 @@ namespace Grimoire.Features.Moderation;
 /// </summary>
 public static class SinSql
 {
-    public const string InsertName = "Sins.Insert";
-    public const string LatestBanName = "Sins.LatestBan";
-    public const string FindName = "Sins.Find";
-    public const string ForUserName = "Sins.ForUser";
-    public const string MutesSinceName = "Sins.MutesSince";
-    public const string CountsByModeratorName = "Sins.CountsByModerator";
-    public const string PardonName = "Sins.Pardon";
-    public const string AddReasonName = "Sins.AddReason";
-    public const string ForgetName = "Sins.Forget";
-
-    /// <summary>A sin with its newest reason, its pardon and that pardon's newest reason.</summary>
-    private const string SinColumns = """
-                                      s."Id", s."SinType" AS "Type", s."UserId", s."GuildId", s."ModeratorId" AS "ActorId", s."SinOn",
-                                      r."Reason", p."ModeratorId" AS "PardonedBy", p."SetAt" AS "PardonedAt", pr."Reason" AS "PardonReason"
-                                      """;
-
-    /// <summary>Joins a sin's newest reason, its pardon and the pardon's newest reason, by <c>"SetAt"</c>.</summary>
-    private const string SinJoins = """
-                                    LEFT JOIN LATERAL (SELECT "Reason" FROM "SinReasonHistory"
-                                                       WHERE "SinId" = s."Id" ORDER BY "SetAt" DESC LIMIT 1) r ON true
-                                    LEFT JOIN "Pardons" p ON p."SinId" = s."Id"
-                                    LEFT JOIN LATERAL (SELECT "Reason" FROM "PardonReasonHistory"
-                                                       WHERE "SinId" = s."Id" ORDER BY "SetAt" DESC LIMIT 1) pr ON true
-                                    """;
-
     /// <summary>
     ///     Records the sin, and its first reason when it has one, in one statement: a failure leaves neither. Returns
     ///     the id the database assigned. Run it with <c>Db.WriteReturning</c>: it is a write, never retried. The type
@@ -70,6 +45,16 @@ public static class SinSql
                 sin.At,
                 Reason = sin.Reason.Map(reason => reason.Value).OrNull()
             });
+
+    public const string InsertName = "Sins.Insert";
+    public const string LatestBanName = "Sins.LatestBan";
+    public const string FindName = "Sins.Find";
+    public const string ForUserName = "Sins.ForUser";
+    public const string MutesSinceName = "Sins.MutesSince";
+    public const string CountsByModeratorName = "Sins.CountsByModerator";
+    public const string PardonName = "Sins.Pardon";
+    public const string AddReasonName = "Sins.AddReason";
+    public const string ForgetName = "Sins.Forget";
 
     /// <summary>
     ///     The newest ban of a user in a guild, for the unban log. A read, so it's retried. The id breaks a tie between
@@ -101,6 +86,21 @@ public static class SinSql
                                                WHERE "UserId" = s."UserId" ORDER BY "Timestamp" DESC LIMIT 1) u ON true
                             WHERE s."Id" = @Sin AND s."GuildId" = @Guild
                             """, new { Sin = sin, Guild = guild });
+
+    /// <summary>A sin with its newest reason, its pardon and that pardon's newest reason.</summary>
+    private const string SinColumns = """
+                                      s."Id", s."SinType" AS "Type", s."UserId", s."GuildId", s."ModeratorId" AS "ActorId", s."SinOn",
+                                      r."Reason", p."ModeratorId" AS "PardonedBy", p."SetAt" AS "PardonedAt", pr."Reason" AS "PardonReason"
+                                      """;
+
+    /// <summary>Joins a sin's newest reason, its pardon and the pardon's newest reason, by <c>"SetAt"</c>.</summary>
+    private const string SinJoins = """
+                                    LEFT JOIN LATERAL (SELECT "Reason" FROM "SinReasonHistory"
+                                                       WHERE "SinId" = s."Id" ORDER BY "SetAt" DESC LIMIT 1) r ON true
+                                    LEFT JOIN "Pardons" p ON p."SinId" = s."Id"
+                                    LEFT JOIN LATERAL (SELECT "Reason" FROM "PardonReasonHistory"
+                                                       WHERE "SinId" = s."Id" ORDER BY "SetAt" DESC LIMIT 1) pr ON true
+                                    """;
 
     /// <summary>
     ///     A user's sins in a guild, oldest first, of one type or all, with no time window.
@@ -259,6 +259,9 @@ public static class SinSql
     }
 }
 
+/// <summary>The newest ban sin of a user: its id and who banned them.</summary>
+public sealed record LatestBan(SinId Sin, ModerationActor BannedBy);
+
 /// <summary>
 ///     A sin found in the invoker's guild, with what the admin commands show and check: the user's newest username,
 ///     whether its mute is in force and whether it was published.
@@ -268,6 +271,3 @@ public sealed record FoundSin(Sin Sin, Option<Username> Username, bool MuteInFor
     /// <summary>The newest username, or the mention when the user has no history.</summary>
     public string ShownName => Username.Match(name => name.Value, () => MentionText.Of(Sin.User));
 }
-
-/// <summary>The newest ban sin of a user: its id and who banned them.</summary>
-public sealed record LatestBan(SinId Sin, ModerationActor BannedBy);

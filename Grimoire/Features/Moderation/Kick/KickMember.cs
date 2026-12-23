@@ -75,8 +75,6 @@ public static class KickMember<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
     Has<Eff<RT>, IAlertIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>
 {
-    public const string Action = "kick";
-
     public static Eff<RT, Reply> Run(KickRequest request) =>
         from config in Settings<RT>.Read<ModerationConfig>(request.Call.Guild)
         from _ in ModerationRank.Check(request.Call.Acting, request.Target, Optional(config.MuteRole), Action)
@@ -91,6 +89,8 @@ public static class KickMember<RT>
         from ___ in ModerationTelemetry<RT>.Acted(Action, dm)
         select Reply.Of(KickMember.Kicked(request, sin, dm))
             .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
+
+    public const string Action = "kick";
 }
 
 public static class KickMember

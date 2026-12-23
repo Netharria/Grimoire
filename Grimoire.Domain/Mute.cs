@@ -30,6 +30,27 @@ public sealed record Mute(
     public OutboxRetry Retry { get; init; } = OutboxRetry.None;
 }
 
+/// <summary>A mute to record: an order with the sin the same transaction just inserted.</summary>
+public sealed record NewMute
+{
+    private NewMute(MuteOrder order, SinId sin)
+    {
+        Order = order;
+        Sin = sin;
+    }
+
+    public MuteOrder Order { get; }
+    public SinId Sin { get; }
+
+    /// <summary>
+    ///     Fails with <see cref="Invalid" /> only for a self-mute, which every command's validation refuses first.
+    /// </summary>
+    public static Validation<Error, NewMute> Create(MuteOrder order, SinId sin)
+        => order.SetBy is ModerationActor.Moderator(var moderator) && moderator.Value == order.User.Value
+            ? new Invalid("A moderator cannot mute themselves.")
+            : Success<Error, NewMute>(new NewMute(order, sin));
+}
+
 /// <summary>
 ///     What a mute is about to be: everything but its sin, which the insert gives it. The set time is held as Postgres
 ///     stores it, to the microsecond, so the code's value equals the stored one.
@@ -60,25 +81,4 @@ public sealed record MuteOrder
 
     /// <summary>The set time plus the duration, so it can't come before the set time.</summary>
     public DateTimeOffset EndTime => SetAt + Duration.Value;
-}
-
-/// <summary>A mute to record: an order with the sin the same transaction just inserted.</summary>
-public sealed record NewMute
-{
-    private NewMute(MuteOrder order, SinId sin)
-    {
-        Order = order;
-        Sin = sin;
-    }
-
-    public MuteOrder Order { get; }
-    public SinId Sin { get; }
-
-    /// <summary>
-    ///     Fails with <see cref="Invalid" /> only for a self-mute, which every command's validation refuses first.
-    /// </summary>
-    public static Validation<Error, NewMute> Create(MuteOrder order, SinId sin)
-        => order.SetBy is ModerationActor.Moderator(var moderator) && moderator.Value == order.User.Value
-            ? new Invalid("A moderator cannot mute themselves.")
-            : Success<Error, NewMute>(new NewMute(order, sin));
 }

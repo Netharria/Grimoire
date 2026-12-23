@@ -15,9 +15,9 @@ namespace Grimoire.Features.CustomCommands;
 
 public static class CommandDrafts<RT> where RT : Has<Eff<RT>, ICommandDraftsIO>
 {
-    private static Eff<RT, ICommandDraftsIO> Trait => Has<Eff<RT>, RT, ICommandDraftsIO>.ask.As();
-
     public static Eff<RT, DraftToken> NewToken => Trait.Bind(drafts => drafts.NewToken);
+
+    private static Eff<RT, ICommandDraftsIO> Trait => Has<Eff<RT>, RT, ICommandDraftsIO>.ask.As();
 
     public static Eff<RT, Option<EditorSession>> Get(GuildId guild, UserId editor, DraftToken token,
         DateTimeOffset now) =>
@@ -69,14 +69,23 @@ public sealed class LiveCommandDraftsIO : ICommandDraftsIO
         });
 }
 
+/// <summary>Names one editor or version picker in its components' custom ids: eight base-36 characters.</summary>
+public readonly record struct DraftToken(string Value)
+{
+    /// <summary>A new random token.</summary>
+    public static DraftToken New() => new(RandomNumberGenerator.GetString(Characters, Length));
+
+    public const int Length = 8;
+    private const string Characters = "0123456789abcdefghijklmnopqrstuvwxyz";
+
+    public override string ToString() => Value;
+}
+
 /// <summary>The open sessions, one per moderator per server. Pure.</summary>
 public static class EditorSessions
 {
     /// <summary>How long a session lasts after its last change.</summary>
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(30);
-
-    [Pure]
-    public static bool Expired(EditorSession session, DateTimeOffset now) => now - session.TouchedAt >= Lifetime;
 
     /// <summary>
     ///     The moderator's session, when it's the one <paramref name="token" /> names and it hasn't expired. The token
@@ -86,6 +95,9 @@ public static class EditorSessions
     public static Option<EditorSession> Find(HashMap<(GuildId, UserId), EditorSession> sessions, GuildId guild,
         UserId editor, DraftToken token, DateTimeOffset now) =>
         sessions.Find((guild, editor)).Filter(session => session.Token == token && !Expired(session, now));
+
+    [Pure]
+    public static bool Expired(EditorSession session, DateTimeOffset now) => now - session.TouchedAt >= Lifetime;
 
     /// <summary>Keeps <paramref name="session" /> in place of the moderator's older one, and drops expired ones.</summary>
     [Pure]
@@ -129,18 +141,6 @@ public closed record EditorSession
     }
 }
 
-/// <summary>Names one editor or version picker in its components' custom ids: eight base-36 characters.</summary>
-public readonly record struct DraftToken(string Value)
-{
-    public const int Length = 8;
-    private const string Characters = "0123456789abcdefghijklmnopqrstuvwxyz";
-
-    /// <summary>A new random token.</summary>
-    public static DraftToken New() => new(RandomNumberGenerator.GetString(Characters, Length));
-
-    public override string ToString() => Value;
-}
-
 /// <summary>What the editor and the version picker answer alike: Cancel, and closing the message.</summary>
 public static class SessionAnswers<RT> where RT : Has<Eff<RT>, ICommandDraftsIO>
 {
@@ -153,14 +153,14 @@ public static class SessionAnswers<RT> where RT : Has<Eff<RT>, ICommandDraftsIO>
                     : "Nothing was saved.")),
                 () => Eff<RT, Answer>.Pure(Close("Nothing was saved."))));
 
-    /// <summary>Keeps <paramref name="draft" /> and redraws the editor with it.</summary>
-    public static Eff<RT, Answer> Redraw(CommandDraft draft, ModeratorCall call) =>
-        CommandDrafts<RT>.Put(new EditorSession.Editing(draft), call.At)
-            .Map(Answer (_) => new Answer.Update(EditorView.Of(draft)));
-
     /// <summary>The session token in an interaction's custom id.</summary>
     public static DraftToken TokenOf(Interaction interaction) => new(interaction.Id.Token);
 
     /// <summary>The message closed with <paramref name="text" />.</summary>
     public static Answer Close(string text) => new Answer.Update(EditorView.Closed(text));
+
+    /// <summary>Keeps <paramref name="draft" /> and redraws the editor with it.</summary>
+    public static Eff<RT, Answer> Redraw(CommandDraft draft, ModeratorCall call) =>
+        CommandDrafts<RT>.Put(new EditorSession.Editing(draft), call.At)
+            .Map(Answer (_) => new Answer.Update(EditorView.Of(draft)));
 }

@@ -10,6 +10,16 @@ using JetBrains.Annotations;
 namespace Grimoire.Domain;
 
 /// <summary>
+///     How the outbox's work on an item is going: the tries used in its current phase (applying it, or lifting
+///     it), when it may next be tried, and what last went wrong. Reset when the item becomes Active. On an Expired item a
+///     failure means the expiry gave up: it couldn't do its work.
+/// </summary>
+public sealed record OutboxRetry(int Attempts, Option<DateTimeOffset> NextAttempt, Option<ItemFailure> LastFailure)
+{
+    public static OutboxRetry None { get; } = new(0, Option<DateTimeOffset>.None, Option<ItemFailure>.None);
+}
+
+/// <summary>
 ///     Why the outbox couldn't do a mute's or lock's work. Stored as its name in <c>LastFailure</c>. An outage is never
 ///     one: it doesn't use up a try.
 /// </summary>
@@ -29,16 +39,6 @@ public enum ItemFailure
 
     /// <summary>The bot wasn't in the server when the item ended, so its role or overwrite was never taken off.</summary>
     BotRemoved
-}
-
-/// <summary>
-///     How the outbox's work on an item is going: the tries used in its current phase (applying it, or lifting
-///     it), when it may next be tried, and what last went wrong. Reset when the item becomes Active. On an Expired item a
-///     failure means the expiry gave up: it couldn't do its work.
-/// </summary>
-public sealed record OutboxRetry(int Attempts, Option<DateTimeOffset> NextAttempt, Option<ItemFailure> LastFailure)
-{
-    public static OutboxRetry None { get; } = new(0, Option<DateTimeOffset>.None, Option<ItemFailure>.None);
 }
 
 /// <summary>Which errors use up an outbox try, and as what. Pure.</summary>

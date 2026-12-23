@@ -14,10 +14,10 @@ namespace Grimoire.Features.Moderation.Ban;
 /// <summary>The handoff as effects, for any runtime that has it.</summary>
 public static class BanHandoff<RT> where RT : Has<Eff<RT>, IBanHandoffIO>
 {
-    private static Eff<RT, IBanHandoffIO> Trait => Has<Eff<RT>, RT, IBanHandoffIO>.ask.As();
-
     public static Eff<RT, PendingBan> ExpectBan(GuildId guild, UserId user, BanClaim claim) =>
         Trait.Bind(handoff => handoff.ExpectBan(guild, user, claim));
+
+    private static Eff<RT, IBanHandoffIO> Trait => Has<Eff<RT>, RT, IBanHandoffIO>.ask.As();
 
     public static Eff<RT, Option<PendingBan>> TakeBan(GuildId guild, UserId user) =>
         Trait.Bind(handoff => handoff.TakeBan(guild, user));
@@ -108,37 +108,6 @@ public sealed class LiveBanHandoffIO(TimeProvider time) : IBanHandoffIO
     public IO<Unit> CancelUnban(GuildId guild, UserId user) => IO.lift(() => this._unbans.Cancel(guild, user));
 }
 
-/// <summary>Who asked, per guild and user, until the event takes it. An entry older than 2 minutes lost its event.</summary>
-internal sealed class HandoffTable<T>(TimeProvider time)
-{
-    /// <summary>The age at which an entry counts as having lost its event: <see cref="Take" /> ignores it.</summary>
-    private static readonly TimeSpan _maxAge = TimeSpan.FromMinutes(2);
-
-    private readonly AtomHashMap<(GuildId, UserId), (T Value, DateTimeOffset At)> _entries =
-        AtomHashMap<(GuildId, UserId), (T Value, DateTimeOffset At)>();
-
-    public void Expect(GuildId guild, UserId user, T value) =>
-        this._entries.AddOrUpdate((guild, user), (value, time.GetUtcNow()));
-
-    /// <summary>Removes and returns the entry in one atomic swap, so two events can't both take it.</summary>
-    public Option<T> Take(GuildId guild, UserId user)
-    {
-        Option<(T Value, DateTimeOffset At)> taken = None;
-        this._entries.SwapKey((guild, user), current =>
-        {
-            taken = current;
-            return None;
-        });
-        return taken.Filter(entry => time.GetUtcNow() - entry.At < _maxAge).Map(entry => entry.Value);
-    }
-
-    public Unit Cancel(GuildId guild, UserId user)
-    {
-        this._entries.Remove((guild, user));
-        return unit;
-    }
-}
-
 /// <summary>A claim the command is waiting on. Only the handoff makes one.</summary>
 public sealed class PendingBan
 {
@@ -175,3 +144,34 @@ public sealed record BanClaim(
     Option<ModerationReason> Reason,
     DateTimeOffset At,
     DirectMessageOutcome Dm);
+
+/// <summary>Who asked, per guild and user, until the event takes it. An entry older than 2 minutes lost its event.</summary>
+internal sealed class HandoffTable<T>(TimeProvider time)
+{
+    /// <summary>The age at which an entry counts as having lost its event: <see cref="Take" /> ignores it.</summary>
+    private static readonly TimeSpan _maxAge = TimeSpan.FromMinutes(2);
+
+    private readonly AtomHashMap<(GuildId, UserId), (T Value, DateTimeOffset At)> _entries =
+        AtomHashMap<(GuildId, UserId), (T Value, DateTimeOffset At)>();
+
+    public void Expect(GuildId guild, UserId user, T value) =>
+        this._entries.AddOrUpdate((guild, user), (value, time.GetUtcNow()));
+
+    /// <summary>Removes and returns the entry in one atomic swap, so two events can't both take it.</summary>
+    public Option<T> Take(GuildId guild, UserId user)
+    {
+        Option<(T Value, DateTimeOffset At)> taken = None;
+        this._entries.SwapKey((guild, user), current =>
+        {
+            taken = current;
+            return None;
+        });
+        return taken.Filter(entry => time.GetUtcNow() - entry.At < _maxAge).Map(entry => entry.Value);
+    }
+
+    public Unit Cancel(GuildId guild, UserId user)
+    {
+        this._entries.Remove((guild, user));
+        return unit;
+    }
+}

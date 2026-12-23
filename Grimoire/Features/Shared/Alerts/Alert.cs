@@ -12,36 +12,6 @@ using LanguageExt;
 
 namespace Grimoire.Features.Shared.Alerts;
 
-public enum AlertSeverity
-{
-    /// <summary>Batched, stored, and shown in the daily warning report.</summary>
-    Warning,
-
-    /// <summary>Posted to the urgent channel as soon as it's raised, at most once in five minutes per problem.</summary>
-    Urgent
-}
-
-/// <summary>The closed set of alert types. Stored and tagged by name.</summary>
-public enum AlertType
-{
-    BackgroundTaskFailure,
-    BackgroundTaskItemFailure,
-    CommandReplyFailure,
-    CompactionMismatch,
-    EventHandlerFailure,
-    GatewayDisconnected,
-    GatewayError,
-    GatewayResumed,
-    GatewaySessionRecreated,
-    GuildIssue,
-    InteractionAnswerFailure,
-    ModerationDirectMessageFailure,
-    PluralKitLookupFailed,
-    SlowCommand,
-    Unavailable,
-    UnhandledException
-}
-
 /// <summary>A problem for the bot's operators: posted at once when urgent, reported daily when a warning.</summary>
 public sealed record Alert
 {
@@ -101,10 +71,42 @@ public readonly record struct AlertKey
             .Map(frame => frame.Split(" in ", 2)[0]);
 }
 
+/// <summary>The closed set of alert types. Stored and tagged by name.</summary>
+public enum AlertType
+{
+    BackgroundTaskFailure,
+    BackgroundTaskItemFailure,
+    CommandReplyFailure,
+    CompactionMismatch,
+    EventHandlerFailure,
+    GatewayDisconnected,
+    GatewayError,
+    GatewayResumed,
+    GatewaySessionRecreated,
+    GuildIssue,
+    InteractionAnswerFailure,
+    ModerationDirectMessageFailure,
+    PluralKitLookupFailed,
+    SlowCommand,
+    Unavailable,
+    UnhandledException
+}
+
+public enum AlertSeverity
+{
+    /// <summary>Batched, stored, and shown in the daily warning report.</summary>
+    Warning,
+
+    /// <summary>Posted to the urgent channel as soon as it's raised, at most once in five minutes per problem.</summary>
+    Urgent
+}
+
 /// <summary>An exception's full type name, cut to 300 characters.</summary>
 public readonly record struct ExceptionTypeName
 {
-    public const int MaxLength = 300;
+    [Pure]
+    public static ExceptionTypeName Of(Exception exception) =>
+        FromDatabase(exception.GetType().FullName ?? exception.GetType().Name);
 
     private ExceptionTypeName(string value)
     {
@@ -113,12 +115,10 @@ public readonly record struct ExceptionTypeName
 
     public string Value { get; }
 
-    [Pure]
-    public static ExceptionTypeName Of(Exception exception) =>
-        FromDatabase(exception.GetType().FullName ?? exception.GetType().Name);
-
     internal static ExceptionTypeName FromDatabase(string value) =>
         new(value.Length > MaxLength ? value[..MaxLength] : value);
+
+    public const int MaxLength = 300;
 
     public override string ToString() => Value;
 }

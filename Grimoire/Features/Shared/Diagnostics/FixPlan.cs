@@ -10,19 +10,6 @@ using LanguageExt;
 
 namespace Grimoire.Features.Shared.Diagnostics;
 
-/// <summary>Why <c>/Diagnostics Fix</c> changes an overwrite, worded by the module that asks for it.</summary>
-/// <param name="Code">The counter's tag: <c>log_channel</c>, ….</param>
-/// <param name="Order">Where the reason comes in the reports and which audit log wording a write takes: lowest first.</param>
-/// <param name="Heading">The attached report's heading over the channels changed for it.</param>
-/// <param name="AuditReason">The audit log reason's end: "so I can post the logs here."</param>
-public sealed record FixReason(string Code, int Order, string Heading, string AuditReason) : IComparable<FixReason>
-{
-    /// <summary>What a run whose every write is for this reason keeps working: "mutes and locks".</summary>
-    public Option<string> KeepsWorking { get; init; }
-
-    public int CompareTo(FixReason? other) => other is null ? 1 : Order.CompareTo(other.Order);
-}
-
 /// <summary>The reasons Fix's repairs change an overwrite, whatever modules are on.</summary>
 public static class FixReasons
 {
@@ -35,34 +22,18 @@ public static class FixReasons
         new("refused_permission", 30, "Give myself what Discord refused me", "so I can do what Discord refused here.");
 }
 
-/// <summary>
-///     One overwrite change a module needs in a channel: what to allow and deny for one target, and why. A module
-///     reports its changes; it never writes.
-/// </summary>
-public sealed record ChannelChange(
-    ChannelId Channel,
-    OverwriteTarget Target,
-    DiscordPermissions Allow,
-    DiscordPermissions Deny,
-    FixReason Purpose);
+/// <summary>Why <c>/Diagnostics Fix</c> changes an overwrite, worded by the module that asks for it.</summary>
+/// <param name="Code">The counter's tag: <c>log_channel</c>, ….</param>
+/// <param name="Order">Where the reason comes in the reports and which audit log wording a write takes: lowest first.</param>
+/// <param name="Heading">The attached report's heading over the channels changed for it.</param>
+/// <param name="AuditReason">The audit log reason's end: "so I can post the logs here."</param>
+public sealed record FixReason(string Code, int Order, string Heading, string AuditReason) : IComparable<FixReason>
+{
+    /// <summary>What a run whose every write is for this reason keeps working: "mutes and locks".</summary>
+    public Option<string> KeepsWorking { get; init; }
 
-/// <summary>One overwrite Fix would write: from what the channel has now to what it should have.</summary>
-/// <param name="FixedAt">Where the change is made: the channel, or the category it's synced with.</param>
-/// <param name="Purposes">Why: every change merged into this edit.</param>
-public sealed record PlannedEdit(
-    ChannelSnapshot Channel,
-    ChannelId FixedAt,
-    OverwriteTarget Target,
-    Overwrite Before,
-    Overwrite After,
-    Set<FixReason> Purposes);
-
-/// <summary>A channel Fix would change but can't, and what the moderators must grant first.</summary>
-public sealed record BlockedFix(ChannelSnapshot Channel, ChannelId FixedAt, Remedy Remedy);
-
-/// <summary>A bit Fix would write in a channel but may not, so it's left out of the channel's edit.</summary>
-/// <param name="FixedAt">Where the change would be made: the channel, or the category it's synced with.</param>
-public sealed record TrimmedBit(ChannelSnapshot Channel, ChannelId FixedAt, DiscordPermission Permission);
+    public int CompareTo(FixReason? other) => other is null ? 1 : Order.CompareTo(other.Order);
+}
 
 /// <summary>
 ///     What <c>/Diagnostics Fix</c> would change, and the channels it can't. Pure: Check reports it and Fix carries it
@@ -200,3 +171,32 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
             new Overwrite((before.Allowed & ~deny) | allow, (before.Denied & ~allow) | deny), purposes);
     }
 }
+
+/// <summary>A channel Fix would change but can't, and what the moderators must grant first.</summary>
+public sealed record BlockedFix(ChannelSnapshot Channel, ChannelId FixedAt, Remedy Remedy);
+
+/// <summary>A bit Fix would write in a channel but may not, so it's left out of the channel's edit.</summary>
+/// <param name="FixedAt">Where the change would be made: the channel, or the category it's synced with.</param>
+public sealed record TrimmedBit(ChannelSnapshot Channel, ChannelId FixedAt, DiscordPermission Permission);
+
+/// <summary>One overwrite Fix would write: from what the channel has now to what it should have.</summary>
+/// <param name="FixedAt">Where the change is made: the channel, or the category it's synced with.</param>
+/// <param name="Purposes">Why: every change merged into this edit.</param>
+public sealed record PlannedEdit(
+    ChannelSnapshot Channel,
+    ChannelId FixedAt,
+    OverwriteTarget Target,
+    Overwrite Before,
+    Overwrite After,
+    Set<FixReason> Purposes);
+
+/// <summary>
+///     One overwrite change a module needs in a channel: what to allow and deny for one target, and why. A module
+///     reports its changes; it never writes.
+/// </summary>
+public sealed record ChannelChange(
+    ChannelId Channel,
+    OverwriteTarget Target,
+    DiscordPermissions Allow,
+    DiscordPermissions Deny,
+    FixReason Purpose);

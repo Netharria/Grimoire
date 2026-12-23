@@ -86,11 +86,6 @@ public static class BanUser<RT>
     where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IAlertIO>,
     Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IBanHandoffIO>
 {
-    public const string Action = "ban";
-
-    /// <summary>How long the reply waits for the gateway event to record the sin.</summary>
-    public static readonly TimeSpan RecordTimeout = TimeSpan.FromSeconds(5);
-
     public static Eff<RT, Reply> Run(BanRequest request) =>
         from member in Discord<RT>.FindMember(request.Call.Guild, request.Target.Id)
         from _ in Effect.ForSome(member, found => Ranked(request, found))
@@ -104,10 +99,15 @@ public static class BanUser<RT>
         from ____ in ModerationTelemetry<RT>.Acted(Action, dm)
         select Reply.Of(BanEmbeds.Banned(request, sin, dm));
 
+    /// <summary>How long the reply waits for the gateway event to record the sin.</summary>
+    public static readonly TimeSpan RecordTimeout = TimeSpan.FromSeconds(5);
+
     private static Eff<RT, Unit> Ranked(BanRequest request, MemberSnapshot member) =>
         Settings<RT>.Read<ModerationConfig>(request.Call.Guild).Bind(config =>
             ModerationRank.Check(request.Call.Acting, member, Optional(config.MuteRole), Action)
                 .Match(Eff<RT, Unit>.Pure, Eff<RT, Unit>.Fail));
+
+    public const string Action = "ban";
 
     /// <summary>The ban, cancelling the claim on any failure.</summary>
     private static Eff<RT, Unit> Banned(BanRequest request) =>

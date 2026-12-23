@@ -15,6 +15,29 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Logging.MessageLogging;
 
+/// <summary>
+///     The <c>message_log</c> step of <c>HandleMessage</c>, which applies the module, kind and poster gate: saves the
+///     message unless an override says its channel isn't logged.
+/// </summary>
+public static class SaveMessage<RT>
+    where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
+{
+    public static Eff<RT, Unit> Run(MessageContext message) =>
+        Settings<RT>.Read<MessageLogOverrides>(message.Guild)
+            .Bind(overrides => overrides.ShouldLog(message.Channel, message.Parents)
+                ? Save(message)
+                : MessageLogTelemetry<RT>.Logged(MessageLogged.NotLogged));
+
+    private static Eff<RT, Unit> Save(MessageContext message) =>
+        from record in Checked(message)
+        from saved in Db<RT>.WriteReturning<int>(MessageLogSql.Save(record))
+        from _ in MessageLogTelemetry<RT>.Logged(saved > 0 ? MessageLogged.Saved : MessageLogged.Replayed)
+        select unit;
+
+    private static Eff<RT, MessageRecord> Checked(MessageContext message) =>
+        MessageRecord.Of(message).ToFin().Match(Eff<RT, MessageRecord>.Pure, Eff<RT, MessageRecord>.Fail);
+}
+
 /// <summary>A message as the log saves it, checked.</summary>
 public sealed record MessageRecord(
     MessageId Id,
@@ -38,27 +61,4 @@ public sealed record MessageRecord(
             content,
             message.Copy.ReplyTo,
             message.Copy.Attachments));
-}
-
-/// <summary>
-///     The <c>message_log</c> step of <c>HandleMessage</c>, which applies the module, kind and poster gate: saves the
-///     message unless an override says its channel isn't logged.
-/// </summary>
-public static class SaveMessage<RT>
-    where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
-{
-    public static Eff<RT, Unit> Run(MessageContext message) =>
-        Settings<RT>.Read<MessageLogOverrides>(message.Guild)
-            .Bind(overrides => overrides.ShouldLog(message.Channel, message.Parents)
-                ? Save(message)
-                : MessageLogTelemetry<RT>.Logged(MessageLogged.NotLogged));
-
-    private static Eff<RT, Unit> Save(MessageContext message) =>
-        from record in Checked(message)
-        from saved in Db<RT>.WriteReturning<int>(MessageLogSql.Save(record))
-        from _ in MessageLogTelemetry<RT>.Logged(saved > 0 ? MessageLogged.Saved : MessageLogged.Replayed)
-        select unit;
-
-    private static Eff<RT, MessageRecord> Checked(MessageContext message) =>
-        MessageRecord.Of(message).ToFin().Match(Eff<RT, MessageRecord>.Pure, Eff<RT, MessageRecord>.Fail);
 }

@@ -24,36 +24,6 @@ using LanguageExt.Traits;
 namespace Grimoire.Functional.Runtime;
 
 /// <summary>
-///     The capabilities every runtime shares. Production builds it once from DI; a unit test builds one from fakes.
-///     Each capability is a field here and a <c>Has</c> on each runtime.
-/// </summary>
-public sealed record GrimoireEnv(
-    ITimeIO Time,
-    ILogIO Log,
-    IAlertIO Alerts,
-    IGuildLogIO GuildLog,
-    ITelemetryIO Telemetry,
-    IDatabaseIO Database,
-    IDiscordIO Discord,
-    IGuildIssueIO GuildIssues,
-    IPluralKitIO PluralKit,
-    ISettingsIO Settings,
-    IBanHandoffIO BanHandoff,
-    IThreadLockIO ThreadLocks,
-    IBotDeletionIO BotDeletions,
-    ISpamTrackerIO SpamTracker,
-    IDeleteClaimIO DeleteClaims,
-    IAttachmentIO Attachments,
-    IKnownProfilesIO KnownProfiles,
-    IInviteTrackerIO Invites,
-    IXpCooldownIO XpCooldowns,
-    ICommandCatalogIO CommandCatalog,
-    ICommandDraftsIO CommandDrafts,
-    IWarningsIO Warnings,
-    IIssueThrottleIO IssueThrottle,
-    IGatewayHealthIO GatewayHealth);
-
-/// <summary>
 ///     The runtime for event handlers and background workers. Each <c>Has</c> tells language-ext where to find a
 ///     capability: <c>Clock&lt;RT&gt;</c> and the other modules work with any runtime that has it.
 /// </summary>
@@ -154,6 +124,36 @@ public sealed record GrimoireRuntime(GrimoireEnv Env) :
     private static Eff<GrimoireRuntime, A> Get<A>(Func<GrimoireRuntime, A> select) =>
         Eff<GrimoireRuntime, A>.Lift(select);
 }
+
+/// <summary>
+///     The capabilities every runtime shares. Production builds it once from DI; a unit test builds one from fakes.
+///     Each capability is a field here and a <c>Has</c> on each runtime.
+/// </summary>
+public sealed record GrimoireEnv(
+    ITimeIO Time,
+    ILogIO Log,
+    IAlertIO Alerts,
+    IGuildLogIO GuildLog,
+    ITelemetryIO Telemetry,
+    IDatabaseIO Database,
+    IDiscordIO Discord,
+    IGuildIssueIO GuildIssues,
+    IPluralKitIO PluralKit,
+    ISettingsIO Settings,
+    IBanHandoffIO BanHandoff,
+    IThreadLockIO ThreadLocks,
+    IBotDeletionIO BotDeletions,
+    ISpamTrackerIO SpamTracker,
+    IDeleteClaimIO DeleteClaims,
+    IAttachmentIO Attachments,
+    IKnownProfilesIO KnownProfiles,
+    IInviteTrackerIO Invites,
+    IXpCooldownIO XpCooldowns,
+    ICommandCatalogIO CommandCatalog,
+    ICommandDraftsIO CommandDrafts,
+    IWarningsIO Warnings,
+    IIssueThrottleIO IssueThrottle,
+    IGatewayHealthIO GatewayHealth);
 
 /// <summary>
 ///     The runtime for one command invocation: everything in <see cref="GrimoireRuntime" /> plus the reply capability.

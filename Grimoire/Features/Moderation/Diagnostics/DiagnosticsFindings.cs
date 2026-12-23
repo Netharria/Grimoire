@@ -11,6 +11,36 @@ using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Diagnostics;
 
+/// <summary>What the diagnostics found, and the roles and members they left out.</summary>
+/// <param name="AdministratorRoles">Roles with Administrator, which ignores channel permissions: left out.</param>
+/// <param name="BotRoles">Bot integrations' roles, this bot's included: left out.</param>
+/// <param name="IgnoredRoles">Roles left out because the moderators asked; deleted roles aren't listed.</param>
+/// <param name="IgnoredMembers">Members whose own overwrites are left out because the moderators asked.</param>
+public sealed record DiagnosticsResult(
+    Seq<RoleSnapshot> AdministratorRoles,
+    Seq<RoleSnapshot> BotRoles,
+    Seq<RoleSnapshot> IgnoredRoles,
+    Seq<UserId> IgnoredMembers,
+    Seq<GuildFinding> Setup,
+    Seq<ChannelFinding> Channels)
+{
+    /// <summary>Nothing checked: Moderation is off.</summary>
+    public static DiagnosticsResult Empty { get; } = new([], [], [], [], [], []);
+
+    public bool HasFindings => !Setup.IsEmpty || !Channels.IsEmpty;
+
+    /// <summary>Every problem: the setup problems and the channel findings.</summary>
+    public int Problems => Setup.Count + Channels.Count;
+
+    /// <summary>The channel findings <c>/Diagnostics Fix</c> can resolve.</summary>
+    public int Automatic => Channels.Count(finding => finding.Remedy is Remedy.Automatic);
+
+    /// <summary>The distinct channels where <paramref name="affects" /> may not work.</summary>
+    [Pure]
+    public int ChannelsAffected(Affects affects) =>
+        Channels.Filter(finding => finding.Affects == affects).Map(finding => finding.Channel.Id).Distinct().Count;
+}
+
 /// <summary>A server-wide setup problem.</summary>
 public closed record GuildFinding
 {
@@ -55,13 +85,6 @@ public enum SetupKind
 
 /// <summary>A server permission the bot lacks, and the channels where mutes or locks fall short for want of it.</summary>
 public sealed record MissingPermission(DiscordPermission Permission, Seq<ChannelSnapshot> Channels);
-
-/// <summary>Which moderation action a channel finding stops working.</summary>
-public enum Affects
-{
-    Mutes,
-    Locks
-}
 
 /// <summary>Why mutes or locks may not work in one channel, and what resolves it. Each case holds what it's about.</summary>
 public closed record ChannelFinding
@@ -128,32 +151,9 @@ public enum FindingKind
     MembersLeakWhenLocked
 }
 
-/// <summary>What the diagnostics found, and the roles and members they left out.</summary>
-/// <param name="AdministratorRoles">Roles with Administrator, which ignores channel permissions: left out.</param>
-/// <param name="BotRoles">Bot integrations' roles, this bot's included: left out.</param>
-/// <param name="IgnoredRoles">Roles left out because the moderators asked; deleted roles aren't listed.</param>
-/// <param name="IgnoredMembers">Members whose own overwrites are left out because the moderators asked.</param>
-public sealed record DiagnosticsResult(
-    Seq<RoleSnapshot> AdministratorRoles,
-    Seq<RoleSnapshot> BotRoles,
-    Seq<RoleSnapshot> IgnoredRoles,
-    Seq<UserId> IgnoredMembers,
-    Seq<GuildFinding> Setup,
-    Seq<ChannelFinding> Channels)
+/// <summary>Which moderation action a channel finding stops working.</summary>
+public enum Affects
 {
-    /// <summary>Nothing checked: Moderation is off.</summary>
-    public static DiagnosticsResult Empty { get; } = new([], [], [], [], [], []);
-
-    public bool HasFindings => !Setup.IsEmpty || !Channels.IsEmpty;
-
-    /// <summary>Every problem: the setup problems and the channel findings.</summary>
-    public int Problems => Setup.Count + Channels.Count;
-
-    /// <summary>The channel findings <c>/Diagnostics Fix</c> can resolve.</summary>
-    public int Automatic => Channels.Count(finding => finding.Remedy is Remedy.Automatic);
-
-    /// <summary>The distinct channels where <paramref name="affects" /> may not work.</summary>
-    [Pure]
-    public int ChannelsAffected(Affects affects) =>
-        Channels.Filter(finding => finding.Affects == affects).Map(finding => finding.Channel.Id).Distinct().Count;
+    Mutes,
+    Locks
 }

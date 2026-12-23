@@ -13,6 +13,15 @@ using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation;
 
+/// <summary>The slash command's autocomplete for a <c>duration</c> option: <see cref="DurationSuggestions" />.</summary>
+[UsedImplicitly]
+internal sealed class DurationAutoCompleteProvider : IAutoCompleteProvider
+{
+    public ValueTask<IEnumerable<DiscordAutoCompleteChoice>> AutoCompleteAsync(AutoCompleteContext context) =>
+        ValueTask.FromResult<IEnumerable<DiscordAutoCompleteChoice>>(DurationSuggestions.For(context.UserInput)
+            .Map(choice => new DiscordAutoCompleteChoice(choice.Name, choice.Value)));
+}
+
 /// <summary>
 ///     What the slash command's <c>duration</c> box suggests as the moderator types. Pure. Each suggestion's value is a
 ///     length <see cref="ModerationDuration.Parse" /> accepts; the moderator can still type anything else.
@@ -60,13 +69,4 @@ public static partial class DurationSuggestions
 
     [GeneratedRegex(@"^\s*(\d{1,6})\s*([a-z]*)\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Shape();
-}
-
-/// <summary>The slash command's autocomplete for a <c>duration</c> option: <see cref="DurationSuggestions" />.</summary>
-[UsedImplicitly]
-internal sealed class DurationAutoCompleteProvider : IAutoCompleteProvider
-{
-    public ValueTask<IEnumerable<DiscordAutoCompleteChoice>> AutoCompleteAsync(AutoCompleteContext context) =>
-        ValueTask.FromResult<IEnumerable<DiscordAutoCompleteChoice>>(DurationSuggestions.For(context.UserInput)
-            .Map(choice => new DiscordAutoCompleteChoice(choice.Name, choice.Value)));
 }

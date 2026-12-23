@@ -51,34 +51,6 @@ internal sealed class CommandCommand(CommandRunner runner)
     };
 }
 
-/// <summary>A member's <c>/Command</c>: the command's name and what fills it.</summary>
-public sealed record SlashUse
-{
-    private SlashUse(GuildId guild, MemberSnapshot member, CustomCommandName name, CommandArguments arguments,
-        DateTimeOffset at)
-    {
-        Guild = guild;
-        Member = member;
-        Name = name;
-        Arguments = arguments;
-        At = at;
-    }
-
-    public GuildId Guild { get; }
-    public MemberSnapshot Member { get; }
-    public CustomCommandName Name { get; }
-    public CommandArguments Arguments { get; }
-    public DateTimeOffset At { get; }
-
-    [Pure]
-    public static Validation<Error, SlashUse> Validate(Invocation invocation, Option<MemberSnapshot> member,
-        CustomCommandName name, CommandArguments arguments) =>
-        (from guild in invocation.Guild
-            from invoker in member
-            select new SlashUse(guild, invoker, name, arguments, invocation.CreatedAt))
-        .ToValidation<Error>(new Invalid("This command only works in a server."));
-}
-
 /// <summary>
 ///     Who sees <c>/Command</c>'s reply: only the invoker in a channel or thread whose lock is in force against them,
 ///     everyone otherwise.
@@ -113,13 +85,39 @@ public static class CustomCommandPrivacy
         LocksInForce.Spares(lockOn, inChannel) ? Privacy.Public : Privacy.Private;
 }
 
+/// <summary>A member's <c>/Command</c>: the command's name and what fills it.</summary>
+public sealed record SlashUse
+{
+    private SlashUse(GuildId guild, MemberSnapshot member, CustomCommandName name, CommandArguments arguments,
+        DateTimeOffset at)
+    {
+        Guild = guild;
+        Member = member;
+        Name = name;
+        Arguments = arguments;
+        At = at;
+    }
+
+    public GuildId Guild { get; }
+    public MemberSnapshot Member { get; }
+    public CustomCommandName Name { get; }
+    public CommandArguments Arguments { get; }
+    public DateTimeOffset At { get; }
+
+    [Pure]
+    public static Validation<Error, SlashUse> Validate(Invocation invocation, Option<MemberSnapshot> member,
+        CustomCommandName name, CommandArguments arguments) =>
+        (from guild in invocation.Guild
+            from invoker in member
+            select new SlashUse(guild, invoker, name, arguments, invocation.CreatedAt))
+        .ToValidation<Error>(new Invalid("This command only works in a server."));
+}
+
 /// <summary><c>/Command</c>: the command the member may use, built, as the reply; then the use is counted.</summary>
 public static class RunSlashCommand<RT>
     where RT : Has<Eff<RT>, ICommandCatalogIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>,
     Has<Eff<RT>, ILogIO>
 {
-    private const string Category = "Grimoire.CustomCommands";
-
     public static Eff<RT, Reply> Run(SlashUse use) =>
         from found in CommandCatalog<RT>.Find(use.Guild, use.Name)
         from command in Usable(found, use)
@@ -146,4 +144,6 @@ public static class RunSlashCommand<RT>
                 .Bind(_ => Eff<RT, BuiltMessage>.Fail(new Invalid("This command needs a mention or a message."))),
             (BuiltMessage.Text or BuiltMessage.Embed) and var built => Eff<RT, BuiltMessage>.Pure(built)
         };
+
+    private const string Category = "Grimoire.CustomCommands";
 }

@@ -16,17 +16,6 @@ namespace Grimoire.Features.Shared.GuildIssues;
 /// </summary>
 public static class GuildIssueSql
 {
-    public const string RecordName = "GuildIssues.Record";
-    public const string RecentName = "GuildIssues.Recent";
-    public const string ResolveName = "GuildIssues.Resolve";
-    public const string PruneName = "GuildIssues.Prune";
-
-    /// <summary>How many issues a guild's list shows at most.</summary>
-    public const int RecentLimit = 25;
-
-    /// <summary>How long an issue is kept after it was last seen.</summary>
-    public static readonly TimeSpan Kept = TimeSpan.FromDays(7);
-
     /// <summary>
     ///     A new issue, or a repeat: the newest wording and check, the last time, one more in the count; the first time
     ///     kept. Counts, so it isn't retried.
@@ -51,6 +40,14 @@ public static class GuildIssueSql
             At = StoredTime.Of(at)
         });
 
+    public const string RecordName = "GuildIssues.Record";
+    public const string RecentName = "GuildIssues.Recent";
+    public const string ResolveName = "GuildIssues.Resolve";
+    public const string PruneName = "GuildIssues.Prune";
+
+    /// <summary>How long an issue is kept after it was last seen.</summary>
+    public static readonly TimeSpan Kept = TimeSpan.FromDays(7);
+
     /// <summary>The guild's issues last seen at or after <paramref name="since" />, newest first, at most 25.</summary>
     public static Sql Recent(GuildId guild, DateTimeOffset since) =>
         Sql.Read(RecentName, """
@@ -60,6 +57,9 @@ public static class GuildIssueSql
                              ORDER BY "LastSeen" DESC, "Code"
                              LIMIT @Limit
                              """, new { Guild = guild, Since = since, Limit = RecentLimit });
+
+    /// <summary>How many issues a guild's list shows at most.</summary>
+    public const int RecentLimit = 25;
 
     /// <summary>
     ///     Deletes the guild's issues that are fixed, each only while its last time is still the one read, so an issue

@@ -12,11 +12,24 @@ using LanguageExt;
 
 namespace Grimoire.Features.CustomCommands;
 
-/// <summary>One server's command and member: the key of a usage row, apart from its time.</summary>
-public readonly record struct UsageKey(GuildId Guild, CustomCommandName Name, UserId User);
-
 public static class CustomCommandSql
 {
+    /// <summary>The newest version of each of the server's commands, with its allow and deny roles.</summary>
+    public static Sql Current(GuildId guild) =>
+        Sql.Read(CurrentName, """
+                              SELECT DISTINCT ON (c."Name")
+                                     c."Name", c."CommandType", c."Content", c."EmbedColor", c."ModeratorId",
+                                     c."CreatedAt",
+                                     coalesce(array_agg(r."RoleId") FILTER (WHERE r."RoleType" = @Allow), '{}') AS "Allow",
+                                     coalesce(array_agg(r."RoleId") FILTER (WHERE r."RoleType" = @Deny), '{}') AS "Deny"
+                              FROM "CustomCommands" c
+                              LEFT JOIN "CustomCommandsRole" r
+                                  ON r."Name" = c."Name" AND r."GuildId" = c."GuildId" AND r."CreatedAt" = c."CreatedAt"
+                              WHERE c."GuildId" = @Guild
+                              GROUP BY c."Name", c."GuildId", c."CreatedAt"
+                              ORDER BY c."Name", c."CreatedAt" DESC
+                              """, new { Guild = guild, Allow = AllowType, Deny = DenyType });
+
     public const string CurrentName = "CustomCommands.Current";
     public const string SaveName = "CustomCommands.Save";
     public const string ForgetName = "CustomCommands.Forget";
@@ -34,22 +47,6 @@ public static class CustomCommandSql
     private const string EmbedType = "Embed";
     private const string AllowType = "Allow";
     private const string DenyType = "Deny";
-
-    /// <summary>The newest version of each of the server's commands, with its allow and deny roles.</summary>
-    public static Sql Current(GuildId guild) =>
-        Sql.Read(CurrentName, """
-                              SELECT DISTINCT ON (c."Name")
-                                     c."Name", c."CommandType", c."Content", c."EmbedColor", c."ModeratorId",
-                                     c."CreatedAt",
-                                     coalesce(array_agg(r."RoleId") FILTER (WHERE r."RoleType" = @Allow), '{}') AS "Allow",
-                                     coalesce(array_agg(r."RoleId") FILTER (WHERE r."RoleType" = @Deny), '{}') AS "Deny"
-                              FROM "CustomCommands" c
-                              LEFT JOIN "CustomCommandsRole" r
-                                  ON r."Name" = c."Name" AND r."GuildId" = c."GuildId" AND r."CreatedAt" = c."CreatedAt"
-                              WHERE c."GuildId" = @Guild
-                              GROUP BY c."Name", c."GuildId", c."CreatedAt"
-                              ORDER BY c."Name", c."CreatedAt" DESC
-                              """, new { Guild = guild, Allow = AllowType, Deny = DenyType });
 
     /// <summary>One version of the command, the one saved at <paramref name="at" />, with its roles.</summary>
     public static Sql Version(GuildId guild, CustomCommandName name, DateTimeOffset at) =>
@@ -144,6 +141,9 @@ public static class CustomCommandSql
             Deny = DatabaseColumns.Ids(command.Access.Deny)
         });
 
+    private static string? Colour(CommandFormat format) =>
+        format is CommandFormat.Embed(var colour) ? colour.Match(value => value.Value, () => (string?)null) : null;
+
     /// <summary>
     ///     Deletes every version of the command, their roles and its uses. Returns how many versions were deleted: run
     ///     it with <c>WriteReturning</c>.
@@ -236,6 +236,12 @@ public static class CustomCommandSql
                                 GROUP BY u."GuildId", u."Name", u."UserId"
                                 """, KeyArrays(keys));
 
+    private static KeyParameters KeyArrays(Seq<UsageKey> keys) => new(
+        DatabaseColumns.Ids(keys.Map(key => key.Guild)),
+        keys.Map(key => key.Name.Value).ToArray(),
+        DatabaseColumns.Ids(keys.Map(key => key.User)),
+        default);
+
     /// <summary>
     ///     Replaces each key's rows before <paramref name="cutoff" /> with one row holding their uses, at the newest
     ///     one's time. Returns how many keys and rows it folded: run it with <c>WriteReturning</c>.
@@ -257,15 +263,6 @@ public static class CustomCommandSql
                                 SELECT (SELECT count(*) FROM inserted)::int AS "Keys",
                                        (SELECT count(*) FROM folded)::int AS "Rows"
                                 """, KeyArrays(keys) with { Cutoff = cutoff });
-
-    private static string? Colour(CommandFormat format) =>
-        format is CommandFormat.Embed(var colour) ? colour.Match(value => value.Value, () => (string?)null) : null;
-
-    private static KeyParameters KeyArrays(Seq<UsageKey> keys) => new(
-        DatabaseColumns.Ids(keys.Map(key => key.Guild)),
-        keys.Map(key => key.Name.Value).ToArray(),
-        DatabaseColumns.Ids(keys.Map(key => key.User)),
-        default);
 
     internal sealed record KeyParameters(long[] Guilds, string[] Names, long[] Users, DateTimeOffset Cutoff);
 
@@ -355,3 +352,6 @@ public closed record SaveBasis
     /// <summary>Saves only if the newest version is still the one at this time; None means there must be none.</summary>
     public sealed record Newest(Option<DateTimeOffset> At) : SaveBasis;
 }
+
+/// <summary>One server's command and member: the key of a usage row, apart from its time.</summary>
+public readonly record struct UsageKey(GuildId Guild, CustomCommandName Name, UserId User);

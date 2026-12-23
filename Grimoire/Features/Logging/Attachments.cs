@@ -55,16 +55,6 @@ public static class Attachments<RT> where RT : Has<Eff<RT>, IAttachmentIO>
             : Has<Eff<RT>, RT, IAttachmentIO>.ask.As().Bind(io => io.Download(urls).As());
 }
 
-/// <summary>A stored attachment's name and where to fetch it.</summary>
-internal sealed record AttachmentRef(string Name, Uri? Uri)
-{
-    /// <summary>Parses a stored attachment. The name comes from the URL's path, without its query string.</summary>
-    public static AttachmentRef Parse(string stored)
-        => Uri.TryCreate(stored, UriKind.Absolute, out var uri)
-            ? new AttachmentRef(Uri.UnescapeDataString(Path.GetFileName(uri.AbsolutePath)), uri)
-            : new AttachmentRef(stored, null);
-}
-
 public sealed partial class LiveAttachmentIO : IAttachmentIO
 {
     /// <summary>Discord's upload limit for a server without boosts.</summary>
@@ -130,4 +120,14 @@ public sealed partial class LiveAttachmentIO : IAttachmentIO
 
     [LoggerMessage(LogLevel.Warning, "Could not download the image {FileName} from {Host}")]
     static partial void LogDownloadFailed(ILogger logger, Exception ex, string host, string fileName);
+}
+
+/// <summary>A stored attachment's name and where to fetch it.</summary>
+internal sealed record AttachmentRef(string Name, Uri? Uri)
+{
+    /// <summary>Parses a stored attachment. The name comes from the URL's path, without its query string.</summary>
+    public static AttachmentRef Parse(string stored)
+        => Uri.TryCreate(stored, UriKind.Absolute, out var uri)
+            ? new AttachmentRef(Uri.UnescapeDataString(Path.GetFileName(uri.AbsolutePath)), uri)
+            : new AttachmentRef(stored, null);
 }

@@ -55,11 +55,14 @@ public static class ViewDiagnosticsIgnores
             layout.Roles.Map(role => role.Id).Filter(role => ignores.Roles.Contains(role)),
             toSeq(ignores.Members.OrderBy(member => member.Value)));
 
-    private const int MaxFieldLength = 1024;
-    private const int MaxFieldsPerPage = 25;
-
     /// <summary>Room for field names and values, under Discord's 6,000 for a whole embed with title and footer.</summary>
     private const int MaxFieldTextPerPage = 5500;
+
+    [Pure]
+    private static IEnumerable<(string Name, string Value)> Section(string name, Seq<string> mentions) =>
+        TextPages.Joined(mentions, MaxFieldLength)
+            .DefaultIfEmpty("None")
+            .Select((text, index) => (index == 0 ? name : $"{name} (continued)", text.Replace('\n', ' ')));
 
     [Pure]
     private static IEnumerable<IReadOnlyList<(string Name, string Value)>> PackFields(
@@ -85,11 +88,8 @@ public static class ViewDiagnosticsIgnores
             yield return page;
     }
 
-    [Pure]
-    private static IEnumerable<(string Name, string Value)> Section(string name, Seq<string> mentions) =>
-        TextPages.Joined(mentions, MaxFieldLength)
-            .DefaultIfEmpty("None")
-            .Select((text, index) => (index == 0 ? name : $"{name} (continued)", text.Replace('\n', ' ')));
+    private const int MaxFieldLength = 1024;
+    private const int MaxFieldsPerPage = 25;
 
     /// <summary>
     ///     The ignore list as embed fields: Roles, then Members, each split between mentions into "(continued)"

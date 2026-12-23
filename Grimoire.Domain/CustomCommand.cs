@@ -66,16 +66,6 @@ public readonly partial record struct CustomCommandEmbedColor
     }
 }
 
-/// <summary>Which length limit a custom command's text is checked against.</summary>
-public enum ContentLimit
-{
-    /// <summary>A plain message: <see cref="CustomCommandContent.PlainMaxLength" /> characters.</summary>
-    Plain,
-
-    /// <summary>An embed's description: <see cref="CustomCommandContent.EmbedMaxLength" /> characters.</summary>
-    Embed
-}
-
 public readonly record struct CustomCommandContent
 {
     /// <summary>The longest text a plain message command may have: a Discord message's limit.</summary>
@@ -114,4 +104,14 @@ public readonly record struct CustomCommandContent
     }
 
     public override string ToString() => Value;
+}
+
+/// <summary>Which length limit a custom command's text is checked against.</summary>
+public enum ContentLimit
+{
+    /// <summary>A plain message: <see cref="CustomCommandContent.PlainMaxLength" /> characters.</summary>
+    Plain,
+
+    /// <summary>An embed's description: <see cref="CustomCommandContent.EmbedMaxLength" /> characters.</summary>
+    Embed
 }

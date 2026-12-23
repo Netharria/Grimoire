@@ -15,32 +15,6 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Leveling;
 
-/// <summary>What the XP step did with a message.</summary>
-public enum XpOutcome
-{
-    /// <summary>The channel, the member or one of their roles is left out of XP.</summary>
-    Excluded,
-
-    /// <summary>The member's cooldown, in memory or stored, hasn't ended.</summary>
-    Cooling,
-
-    /// <summary>XP was earned without a new level.</summary>
-    Earned,
-
-    /// <summary>XP was earned and a new level reached.</summary>
-    LevelUp
-}
-
-/// <summary>What came of giving one due reward.</summary>
-public enum RewardResult
-{
-    Granted,
-    Refused,
-    Missing,
-    Failed,
-    DmFailed
-}
-
 public static class LevelingTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
 {
     /// <summary>The outcome on the root span, and counted.</summary>
@@ -121,4 +95,30 @@ public static class LevelingTelemetry
         MemberNameKind.Mention => "mention",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
     };
+}
+
+/// <summary>What the XP step did with a message.</summary>
+public enum XpOutcome
+{
+    /// <summary>The channel, the member or one of their roles is left out of XP.</summary>
+    Excluded,
+
+    /// <summary>The member's cooldown, in memory or stored, hasn't ended.</summary>
+    Cooling,
+
+    /// <summary>XP was earned without a new level.</summary>
+    Earned,
+
+    /// <summary>XP was earned and a new level reached.</summary>
+    LevelUp
+}
+
+/// <summary>What came of giving one due reward.</summary>
+public enum RewardResult
+{
+    Granted,
+    Refused,
+    Missing,
+    Failed,
+    DmFailed
 }

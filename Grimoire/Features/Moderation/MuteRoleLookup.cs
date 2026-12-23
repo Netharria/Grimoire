@@ -24,18 +24,6 @@ public static class MuteRoleLookup<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<
             : Eff<RT, MuteRoleState>.Pure(new MuteRoleState.NotConfigured());
 }
 
-public static class MuteRoleLookup
-{
-    /// <summary>"Off", the role's mention, or "deleted role (`id`)".</summary>
-    [Pure]
-    public static string Text(MuteRoleState state) => state switch
-    {
-        MuteRoleState.Present present => MentionText.Of(present.Role.Id),
-        MuteRoleState.Missing missing => $"deleted role (`{missing.Id.Value}`)",
-        MuteRoleState.NotConfigured => "Off"
-    };
-}
-
 /// <summary>The configured mute role, as the guild has it now.</summary>
 public closed record MuteRoleState
 {
@@ -54,4 +42,16 @@ public closed record MuteRoleState
     public sealed record Missing(RoleId Id) : MuteRoleState;
 
     public sealed record Present(RoleSnapshot Role) : MuteRoleState;
+}
+
+public static class MuteRoleLookup
+{
+    /// <summary>"Off", the role's mention, or "deleted role (`id`)".</summary>
+    [Pure]
+    public static string Text(MuteRoleState state) => state switch
+    {
+        MuteRoleState.Present present => MentionText.Of(present.Role.Id),
+        MuteRoleState.Missing missing => $"deleted role (`{missing.Id.Value}`)",
+        MuteRoleState.NotConfigured => "Off"
+    };
 }
