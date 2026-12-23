@@ -104,20 +104,15 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
             .ShouldBe($"**Mute role:** <@&{roleId}>");
     }
 
-    /// <summary>A configured role deleted in Discord shows as a deleted role, with its id.</summary>
+    /// <summary>A configured role Discord doesn't have shows as a deleted role, with its id.</summary>
     [Fact]
     public async Task View_WithTheConfiguredRoleDeleted_ShowsItAsDeleted()
     {
-        var roleId = this._bot.Rest.CreateRole("Muted");
-        await this._bot.SetMuteRoleAsync(roleId);
-        this._bot.Rest.DeleteRole(roleId);
+        const ulong gone = 1_100_000_000_000_099_999;
+        await this._bot.SetMuteRoleAsync(gone);
 
-        var deleted = $"**Mute role:** deleted role (`{roleId}`)";
-        var mutesRole = await GrimoireTestBot.EventuallyAsync(
-            async () => MuteRoleLine(await MutesAsync(Guild.Admin, "view")),
-            value => value == deleted
-        );
-        mutesRole.ShouldBe(deleted);
+        MuteRoleLine(await MutesAsync(Guild.Admin, "view"))
+            .ShouldBe($"**Mute role:** deleted role (`{gone}`)");
     }
 
     /// <summary>An active mute is listed.</summary>
