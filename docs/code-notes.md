@@ -281,6 +281,8 @@ cache first. Reading the cache directly misses anything not cached, so each exce
 - `LiveTelemetryIO` runs a span's body inside one async method because `Activity.Current` is an `AsyncLocal`.
 - Ids go on tags as text: an exporter would send a `ulong` past `long`'s range as a double.
 - An item's key goes in a tag, never the span name, so span names stay bounded.
+- A feature tag-name constant that shares its name with an enum in the same class ends in `Tag`
+  (`GuildIssueTelemetry.IssuePostTag`): without it the constant hides the enum inside that class.
 
 ### Workers (`Functional/Workers`)
 
@@ -411,6 +413,18 @@ A folder or type named like a namespace segment hides a type elsewhere, so some 
 `Moderation/ModSettings` (a `Moderation.Settings` namespace hides `Grimoire.Settings`), `Leveling/MemberLevel` (a
 `Level` namespace hides the `Level` type), `Cleanup` in `Shared/SettingsCleanup` (a `SettingsCleanup` class would
 resolve to the namespace), and `MentionText` (DSharpPlus has `DSharpPlus.Entities.Mentions`).
+
+### Layout exceptions
+
+- Static fields, initialized properties and constructors keep their place when a file is put in call-tree order:
+  static initializers run in the order they are written.
+- A worker's wording and pure helpers are in a class named after its core (`MuteProcessing`, `LockProcessing`),
+  because the service class already has the file's name. The Sins command shells end in `Command` (`SinLogCommand`)
+  for the same reason: the action's pure class has the action's name.
+- `ModerationDiagnostics.ModuleSection` isn't `Module`: a member named `Module` hides the `Module` enum in that class.
+- `GuildIssue` stays in `Shared/GuildIssues`, not beside `IGuildIssueIO` in `Functional/Capabilities`:
+  `IssueCheck.SetAgain` holds a settings-cleanup `RemovedSetting`, and moving the check would put feature types in
+  the runtime layer.
 
 ### Module gates
 
