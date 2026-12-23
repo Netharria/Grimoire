@@ -5,6 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Functional.Capabilities;
+
 namespace Grimoire.Functional.Boundary;
 
 public static class Outcome
@@ -67,6 +69,19 @@ public static class Outcome
         {
             [] => error,
             var errors => errors.MaxBy(single => Severity(CaseOf(single, shuttingDown)))!,
+        };
+
+    /// <summary>
+    ///     The alert type for a run that failed with <paramref name="outcome" />: a defect is an unhandled exception, an
+    ///     outage is unavailable, anything else <paramref name="otherwise" />.
+    /// </summary>
+    [Pure]
+    public static AlertType AlertTypeOf(CommandOutcome outcome, AlertType otherwise) =>
+        outcome switch
+        {
+            CommandOutcome.Defect => AlertType.UnhandledException,
+            CommandOutcome.Unavailable => AlertType.Unavailable,
+            _ => otherwise,
         };
 
     /// <summary>True for the cases whose message is shown to the user.</summary>

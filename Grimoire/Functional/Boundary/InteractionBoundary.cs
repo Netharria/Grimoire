@@ -167,10 +167,7 @@ public static class InteractionBoundary<RT>
             new Alert
             {
                 Severity = AlertSeverity.Urgent,
-                Type =
-                    outcome is CommandOutcome.Unavailable
-                        ? AlertType.Unavailable
-                        : AlertType.UnhandledException,
+                Type = Outcome.AlertTypeOf(outcome, AlertType.UnhandledException),
                 Discriminator = $"interaction {route.Name}",
                 Message =
                     outcome is CommandOutcome.Unavailable
@@ -243,25 +240,8 @@ public static class InteractionBoundary<RT>
                         ReportAnswerFailure(interaction, route, "answer", error)
                             .Map(_ => CommandOutcome.Success),
                     Succ: _ =>
-                        answer.Log.Match(
-                            log =>
-                                Boundary<RT>
-                                    .Attempt(GuildLogs<RT>.Post(log))
-                                    .Bind(posted =>
-                                        posted.Match(
-                                            Fail: error =>
-                                                ReportAnswerFailure(
-                                                        interaction,
-                                                        route,
-                                                        "guild log post",
-                                                        error
-                                                    )
-                                                    .Map(_ => CommandOutcome.Success),
-                                            Succ: _ =>
-                                                Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success)
-                                        )
-                                    ),
-                            () => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success)
+                        ReplyLogs<RT>.Post(answer.Log, error =>
+                            ReportAnswerFailure(interaction, route, "guild log post", error)
                         )
                 )
             );

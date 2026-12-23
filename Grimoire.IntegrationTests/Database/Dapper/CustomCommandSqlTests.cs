@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Logging.UserLogging;
+using Grimoire.Features.Shared.Compaction;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Effects;
 using LanguageExt;
@@ -333,14 +334,14 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
 
         var folded = await this
             ._env.Run(
-                Db<DatabaseRuntime>.WriteReturning<CustomCommandSql.Folded>(
+                Db<DatabaseRuntime>.WriteReturning<CompactionSql.Folded>(
                     CustomCommandSql.FoldUses(keys, cutoff)
                 ),
                 Token
             )
             .ShouldSucceed();
 
-        folded.ShouldBe(new CustomCommandSql.Folded(1, 3));
+        folded.ShouldBe(new CompactionSql.Folded(1, 3));
         (
             await this
                 ._env.Run(

@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Globalization;
+using System.Text;
 using Grimoire.Functional.Discord;
 using Grimoire.Settings.Enums;
 using LanguageExt;
@@ -102,6 +103,37 @@ public static class DiagnosticsEmbeds
         text.Length > 1 && char.IsUpper(text[0]) && !char.IsUpper(text[1])
             ? char.ToLowerInvariant(text[0]) + text[1..]
             : text;
+
+    /// <summary>
+    ///     For each purpose in turn, a bold heading with its channel count and a table of the distinct channels written
+    ///     for it. A purpose without a channel is left out.
+    /// </summary>
+    [Pure]
+    public static string ByPurpose(
+        Seq<FixReason> purposes,
+        Seq<(Set<FixReason> Purposes, ChannelSnapshot Channel)> writes,
+        TextStyle style
+    )
+    {
+        var text = new StringBuilder();
+        foreach (var purpose in purposes)
+        {
+            var channels = toSeq(
+                writes
+                    .Filter(write => write.Purposes.Contains(purpose))
+                    .Map(write => write.Channel)
+                    .DistinctBy(channel => channel.Id)
+            );
+            if (channels.IsEmpty)
+                continue;
+
+            text.Append($"{style.Bold(purpose.Heading)} ({Count(channels.Count, "channel")})\n\n");
+            text.Append(MarkdownText.Table(channels.Map(channel => Named(channel, style)), 3))
+                .Append('\n');
+        }
+
+        return text.ToString();
+    }
 
     /// <summary>The channel as the report names it, a category marked as one.</summary>
     [Pure]

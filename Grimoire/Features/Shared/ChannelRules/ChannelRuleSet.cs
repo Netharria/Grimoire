@@ -15,7 +15,7 @@ namespace Grimoire.Features.Shared.ChannelRules;
 
 /// <summary>
 ///     One setting shown by the channel rules editor: its custom id prefix, telemetry name, wording, module and
-///     permission, and how to read and change its rules in its document.
+///     permission. Its rules are the document's <see cref="IChannelRuleDocument{TSelf}.Channels" />.
 /// </summary>
 /// <param name="Feature">The custom ids' prefix, at most five characters.</param>
 /// <param name="Editor">The bounded telemetry name: <c>log_channels</c>.</param>
@@ -28,11 +28,9 @@ public sealed record ChannelRuleSet<TDoc>(
     string Default,
     RuleWords Words,
     Module Module,
-    DiscordPermission Permission,
-    Func<TDoc, Map<ChannelId, ChannelRule>> Rules,
-    Func<TDoc, ChannelId, Option<ChannelRule>, TDoc> With
+    DiscordPermission Permission
 )
-    where TDoc : class, ISettingsDocument<TDoc>
+    where TDoc : class, IChannelRuleDocument<TDoc>
 {
     /// <summary>Buttons beside the pager: another view of the same editor.</summary>
     public Func<int, Seq<DiscordButtonComponent>> Tabs { get; init; } = _ => [];

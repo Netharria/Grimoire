@@ -242,7 +242,7 @@ public static class XpSql
                 FROM folded
                 GROUP BY "GuildId", "UserId"
                 RETURNING 1)
-            SELECT (SELECT count(*) FROM inserted)::int AS "Members",
+            SELECT (SELECT count(*) FROM inserted)::int AS "Keys",
                    (SELECT count(*) FROM folded)::int AS "Rows"
             """,
             new
@@ -279,9 +279,6 @@ public static class XpSql
     {
         public XpMember Member => new(Guild, User);
     }
-
-    /// <summary>What <see cref="Fold" /> returns.</summary>
-    public sealed record Folded(int Members, int Rows);
 
     /// <summary>The stored <c>Type</c> of each kind of entry.</summary>
     public static class Types

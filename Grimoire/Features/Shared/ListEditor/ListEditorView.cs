@@ -52,12 +52,7 @@ public static class ListEditorView
                     )
             )
             .AddSeparatorComponent(new DiscordSeparatorComponent(true));
-        var footer = string.Join(
-            '\n',
-            new[] { status, pages > 1 ? $"-# Page {shown + 1} of {pages}" : string.Empty }.Where(
-                text => text.Length > 0
-            )
-        );
+        var footer = SettingsEditorView.Footer(status, shown, pages);
         if (footer.Length > 0)
             builder.AddTextDisplayComponent(footer);
         builder
@@ -65,7 +60,7 @@ public static class ListEditorView
             .AddActionRowComponent(
                 Menu(set.Feature, ListEditorIds.Remove, shown, drawn, set.RemoveMenu)
             );
-        var buttons = Pager(set.Feature, shown, pages) + set.Tabs(shown);
+        var buttons = SettingsEditorView.Pager(set.Feature, shown, pages) + set.Tabs(shown);
         return buttons.IsEmpty
             ? builder
             : builder.AddActionRowComponent(new DiscordActionRowComponent(buttons));
@@ -86,23 +81,4 @@ public static class ListEditorView
                 maxOptions: 25
             ),
         ]);
-
-    private static Seq<DiscordButtonComponent> Pager(string feature, int page, int pages) =>
-        pages <= 1
-            ? []
-            :
-            [
-                new DiscordButtonComponent(
-                    DiscordButtonStyle.Secondary,
-                    SettingsEditorIds.Of(feature, SettingsEditorIds.Page, page - 1).ToString(),
-                    "◀",
-                    page == 0
-                ),
-                new DiscordButtonComponent(
-                    DiscordButtonStyle.Secondary,
-                    SettingsEditorIds.Of(feature, SettingsEditorIds.Page, page + 1).ToString(),
-                    "▶",
-                    page >= pages - 1
-                ),
-            ];
 }

@@ -113,12 +113,7 @@ public static class EventBoundary<RT>
             new Alert
             {
                 Severity = severity,
-                Type = outcome switch
-                {
-                    CommandOutcome.Defect => AlertType.UnhandledException,
-                    CommandOutcome.Unavailable => AlertType.Unavailable,
-                    _ => AlertType.EventHandlerFailure,
-                },
+                Type = Outcome.AlertTypeOf(outcome, AlertType.EventHandlerFailure),
                 Discriminator = handler,
                 Message = $"{handler} failed ({outcome}) [Id `{errorId}`]: {error.Messages}",
                 Exception = Boundary<RT>.ExceptionOf(error),

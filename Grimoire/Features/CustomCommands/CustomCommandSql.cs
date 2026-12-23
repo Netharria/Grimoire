@@ -455,9 +455,6 @@ public static class CustomCommandSql
     {
         public UsageKey Key => new(Guild, Name, User);
     }
-
-    /// <summary>What <see cref="FoldUses" /> returns.</summary>
-    public sealed record Folded(int Keys, int Rows);
 }
 
 /// <summary>What a save must find as the newest version before it adds its own.</summary>

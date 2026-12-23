@@ -69,15 +69,11 @@ public static class BanAdded<RT>
             Tags.Of((ModerationTelemetry.BanSource, SourceOf(attribution)))
         )
         from ___ in GuildLogs<RT>.Post(
-            guild,
-            GuildLogType.Moderation,
-            Eff<RT, GuildLogMessage>.Pure(
-                GuildLogMessage.Embed(
-                    guild,
-                    GuildLogType.Moderation,
-                    newSin.At,
-                    BanAdded.Logged(user, sin, attribution, newSin.At)
-                )
+            GuildLogMessage.Embed(
+                guild,
+                GuildLogType.Moderation,
+                newSin.At,
+                BanAdded.Logged(user, sin, attribution, newSin.At)
             )
         )
         select unit;

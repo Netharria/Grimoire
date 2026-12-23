@@ -353,6 +353,50 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         ).IsNone.ShouldBeTrue();
     }
 
+    /// <summary>
+    ///     The lowest reward level is 1. The option is registered with that minimum, so Discord's client refuses 0, and
+    ///     a request that sends it anyway fails DSharpPlus's own check before the command runs. Nothing is stored
+    ///     either way.
+    /// </summary>
+    [Fact]
+    public async Task Add_AtLevelZero_IsRefused()
+    {
+        var level = this._bot.Rest.RegisteredCommands["rewards"]["options"]!
+            .AsArray()
+            .Single(option => option!["name"]!.GetValue<string>() == "add")!["options"]!
+            .AsArray()
+            .Single(option => option!["name"]!.GetValue<string>() == "level")!;
+        level["min_value"]!.GetValue<int>().ShouldBe(1);
+
+        (
+            await RewardsCommandAsync(
+                "add",
+                SlashOption.Role("role", Guild.KickerRoleId),
+                SlashOption.Integer("level", 0)
+            )
+        )
+            .Description.ShouldNotBeNull()
+            .ShouldNotContain("is now a reward");
+
+        (await this._bot.RewardsAsync()).ShouldBeEmpty();
+    }
+
+    /// <summary>A message of only spaces is refused, and nothing is stored.</summary>
+    [Fact]
+    public async Task Add_WithABlankMessage_IsRefused()
+    {
+        (
+            await RewardsCommandAsync(
+                "add",
+                SlashOption.Role("role", Guild.KickerRoleId),
+                SlashOption.Integer("level", 2),
+                SlashOption.String("message", "   ")
+            )
+        ).Description.ShouldBe("Reward message must be 1–4096 non-whitespace characters.");
+
+        (await this._bot.RewardsAsync()).ShouldBeEmpty();
+    }
+
     private Task AddRewardDirectlyAsync(ulong roleId, int level, string? message) =>
         this._bot.AddRewardAsync(roleId, level, message);
 

@@ -43,37 +43,6 @@ public static class CustomCommandTelemetry<RT>
             Counter.CustomCommandSaves,
             Tags.Of((CustomCommandTelemetry.CustomCommandSave, CustomCommandTelemetry.Of(save)))
         );
-
-    /// <summary>The rows and keys a committed batch folded.</summary>
-    public static Eff<RT, Unit> Compacted(int keys, int rows) =>
-        from _ in Effect.When(
-            rows > 0,
-            Telemetry<RT>.Add(
-                Counter.CustomCommandUsageCompacted,
-                rows,
-                Tags.Of((CustomCommandTelemetry.CustomCommandCompactedKind, "rows"))
-            )
-        )
-        from __ in Effect.When(
-            keys > 0,
-            Telemetry<RT>.Add(
-                Counter.CustomCommandUsageCompacted,
-                keys,
-                Tags.Of((CustomCommandTelemetry.CustomCommandCompactedKind, "keys"))
-            )
-        )
-        select unit;
-
-    /// <summary>Whether the last batch's totals matched, on the item span.</summary>
-    public static Eff<RT, Unit> Checked(bool matched) =>
-        Telemetry<RT>.Tag(
-            Tags.Of(
-                (
-                    CustomCommandTelemetry.CustomCommandCompactionCheck,
-                    matched ? "matched" : "mismatched"
-                )
-            )
-        );
 }
 
 /// <summary>Where a use came from.</summary>

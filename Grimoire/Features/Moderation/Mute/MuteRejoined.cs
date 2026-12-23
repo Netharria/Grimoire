@@ -92,18 +92,7 @@ public static class MuteRejoined<RT>
         application switch
         {
             MuteApplication.Applied => from _ in MuteTelemetry<RT>.Restored(MuteTelemetry.ViaRejoin)
-            from __ in GuildLogs<RT>.Post(
-                mute.Guild,
-                GuildLogType.Moderation,
-                Eff<RT, GuildLogMessage>.Pure(
-                    GuildLogMessage.Text(
-                        mute.Guild,
-                        GuildLogType.Moderation,
-                        now,
-                        MuteRejoined.RejoinedLog(mute.User)
-                    )
-                )
-            )
+            from __ in ModerationLog<RT>.Line(mute.Guild, now, MuteRejoined.RejoinedLog(mute.User))
             select unit,
             MuteApplication.Queued(var error, var failure) => failure.Match(
                 None: () => Eff<RT, Unit>.Fail(error),

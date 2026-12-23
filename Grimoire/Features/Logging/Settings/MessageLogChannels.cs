@@ -61,19 +61,6 @@ public partial class LogSettingsCommands
 /// <summary>The message log's channel rules: Never log and Always log.</summary>
 public static class MessageLogChannels
 {
-    /// <summary>The tree's lines, paged, or "None" without rules.</summary>
-    [System.Diagnostics.Contracts.Pure]
-    public static Reply Render(ChannelRuleTree tree) =>
-        Reply.Pages(
-            GrimoireColor.Purple,
-            Title,
-            tree.Lines.IsEmpty
-                ? ["None"]
-                : TextPages.Of(
-                    tree.Lines.Map(line => ChannelRulesView.Line(line, Rules.Words) + "\n")
-                )
-        );
-
     public static ChannelRuleSet<MessageLogOverrides> Rules { get; } =
         new(
             "mlog",
@@ -90,9 +77,7 @@ public static class MessageLogChannels
                 "✔ Always log these channels…"
             ),
             Module.MessageLog,
-            DiscordPermission.ManageGuild,
-            overrides => overrides.Channels,
-            (overrides, channel, rule) => overrides.With(channel, rule)
+            DiscordPermission.ManageGuild
         );
 
     public const string Title = "Message log channel rules";
@@ -107,8 +92,10 @@ public static class ViewMessageLogChannels<RT>
     public static Eff<RT, Reply> Run(ModeratorCall call) =>
         from overrides in Settings<RT>.Read<MessageLogOverrides>(call.Guild)
         from layout in Discord<RT>.GetLayout(call.Guild)
-        select MessageLogChannels.Render(
-            ChannelRuleTree.Of(MessageLogChannels.Rules.Rules(overrides), layout)
+        select ChannelRulesView.Pages(
+            ChannelRuleTree.Of(overrides.Channels, layout),
+            MessageLogChannels.Rules.Words,
+            MessageLogChannels.Title
         );
 }
 

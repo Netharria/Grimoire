@@ -8,6 +8,7 @@
 using System.Data;
 using Grimoire.Features.Leveling;
 using Grimoire.Features.Leveling.Gain;
+using Grimoire.Features.Shared.Compaction;
 using Grimoire.Functional.Data;
 using Grimoire.Functional.Effects;
 using LanguageExt;
@@ -133,10 +134,10 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
             )
             .ShouldSucceed();
 
-    private Task<XpSql.Folded> Fold(params XpMember[] members) =>
+    private Task<CompactionSql.Folded> Fold(params XpMember[] members) =>
         this
             ._env.Run(
-                Db<DatabaseRuntime>.WriteReturning<XpSql.Folded>(
+                Db<DatabaseRuntime>.WriteReturning<CompactionSql.Folded>(
                     XpSql.Fold(toSeq(members), _cutoff)
                 ),
                 Token
@@ -255,7 +256,7 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         await Insert("Earned", _cutoff, 5);
         var before = await Totals(Member());
 
-        (await Fold(Member())).ShouldBe(new XpSql.Folded(1, 3));
+        (await Fold(Member())).ShouldBe(new CompactionSql.Folded(1, 3));
 
         (await Totals(Member())).ShouldBe(before);
         (await Rows()).ShouldBe([
@@ -322,7 +323,9 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
                                 Token
                             )
                         )
-                        from __ in session.QuerySingle<XpSql.Folded>(XpSql.Fold(members, _cutoff))
+                        from __ in session.QuerySingle<CompactionSql.Folded>(
+                            XpSql.Fold(members, _cutoff)
+                        )
                         from second in session.Query<XpSql.MemberTotal>(XpSql.Totals(members))
                         select (first, second),
                     IsolationLevel.RepeatableRead
@@ -347,7 +350,9 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
             await this._env.Run(
                 Db<DatabaseRuntime>.Transaction(
                     session =>
-                        from _ in session.QuerySingle<XpSql.Folded>(XpSql.Fold(members, _cutoff))
+                        from _ in session.QuerySingle<CompactionSql.Folded>(
+                            XpSql.Fold(members, _cutoff)
+                        )
                         from failed in IO.fail<Unit>(Error.New("mismatch"))
                         select failed,
                     IsolationLevel.RepeatableRead

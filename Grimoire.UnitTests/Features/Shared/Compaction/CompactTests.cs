@@ -5,6 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.CustomCommands;
+using Grimoire.Features.CustomCommands.Compaction;
 using Grimoire.Features.Leveling;
 using Grimoire.Features.Leveling.Compaction;
 using Grimoire.Features.Shared.Compaction;
@@ -16,7 +18,7 @@ using Grimoire.UnitTests.Features.Moderation;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 
-namespace Grimoire.UnitTests.Features.Leveling.Compaction;
+namespace Grimoire.UnitTests.Features.Shared.Compaction;
 
 /// <summary>Whether a batch's totals survived the fold.</summary>
 public sealed class CompactionCheckTests
@@ -73,8 +75,8 @@ public sealed class CompactionCheckTests
             .ShouldBe(new CompactionCheck.Mismatched(2, -5));
 }
 
-/// <summary>The compaction run and worker against the fake runtime.</summary>
-public sealed class CompactXpTests
+/// <summary>The compaction run and worker against the fake runtime, with the XP ledger.</summary>
+public sealed class CompactTests
 {
     private static readonly XpSql.Candidate _first = new(new GuildId(1), new UserId(10));
     private static readonly XpSql.Candidate _second = new(new GuildId(1), new UserId(11));
@@ -109,11 +111,13 @@ public sealed class CompactXpTests
                     new XpSql.MemberTotal(_second.Guild, _second.User, 100)
                 );
             })
-            .Returns(XpSql.FoldName, new XpSql.Folded(2, 9));
+            .Returns(XpSql.FoldName, new CompactionSql.Folded(2, 9));
     }
 
     private Task<Fin<int>> Batch() =>
-        this._env.Run(CompactXp<GrimoireRuntime>.Batch(TestEnv.Start - XpCompaction.Kept));
+        this._env.Run(
+            Compact<GrimoireRuntime>.Batch(XpLedger.Value, TestEnv.Start - XpLedger.Value.Kept)
+        );
 
     [Fact]
     public async Task ABatch_SaysHowManyMembersItFolded()
@@ -172,7 +176,7 @@ public sealed class CompactXpTests
         this._env.Run(
             Telemetry<GrimoireRuntime>.Span(
                 Operation.Event("probe", None),
-                CompactXp<GrimoireRuntime>.Batch(TestEnv.Start - XpCompaction.Kept)
+                Compact<GrimoireRuntime>.Batch(XpLedger.Value, TestEnv.Start - XpLedger.Value.Kept)
             )
         );
 
@@ -306,6 +310,103 @@ public sealed class CompactXpTests
         this._env.Database.Calls.Filter(call => call.Name == XpSql.CompactionCandidatesName)
             .Map(call => ModerationFixture.Value(call.Parameters!, "Cutoff"))
             .ShouldBe([TestEnv.Start.AddDays(-30), TestEnv.Start.AddDays(-30)]);
+    }
+}
+
+/// <summary>The command usage ledger's own names and cutoff, through the shared compaction.</summary>
+public sealed class CompactUsageTests
+{
+    private static readonly CustomCommandSql.Candidate _first = new(
+        new GuildId(1),
+        CustomCommandName.Create("wave").ShouldSucceed(),
+        new UserId(10)
+    );
+
+    private readonly TestEnv _env = new();
+    private int _totalsRead;
+
+    private void Ledger(Func<int, long>? totalAfterRead = null) =>
+        this
+            ._env.Database.Returns(CustomCommandSql.CompactionCandidatesName, _first)
+            .Returns(CustomCommandSql.UseTotalsName, _ =>
+            {
+                var read = ++this._totalsRead;
+                return Seq(
+                    new CustomCommandSql.KeyTotal(
+                        _first.Guild,
+                        _first.Name,
+                        _first.User,
+                        totalAfterRead?.Invoke(read) ?? 100
+                    )
+                );
+            })
+            .Returns(CustomCommandSql.FoldUsesName, new CompactionSql.Folded(1, 4));
+
+    private Task<Fin<int>> RunInASpan() =>
+        this._env.Run(
+            Telemetry<GrimoireRuntime>.Span(
+                Operation.Event("probe", None),
+                Compact<GrimoireRuntime>.Batch(
+                    UsageLedger.Value,
+                    TestEnv.Start - UsageLedger.Value.Kept
+                )
+            )
+        );
+
+    [Fact]
+    public async Task TheWorker_FoldsWhatIs366DaysOld()
+    {
+        this._env.Database.Returns<CustomCommandSql.Candidate>(
+            CustomCommandSql.CompactionCandidatesName
+        );
+
+        await new UsageCompaction(this._env.Env).RunTickAsync(CancellationToken.None);
+
+        ModerationFixture
+            .Value(this._env.Database.Calls.Single().Parameters!, "Cutoff")
+            .ShouldBe(TestEnv.Start.AddDays(-366));
+    }
+
+    [Fact]
+    public async Task ACommittedBatch_IsCountedAsRowsAndKeys_AndTaggedMatched()
+    {
+        Ledger();
+
+        (await RunInASpan().ShouldSucceed()).ShouldBe(1);
+
+        this._env.Telemetry.Added.Filter(added =>
+                added.Counter == Counter.CustomCommandUsageCompacted
+            )
+            .Map(added =>
+                (
+                    added.Amount,
+                    (string)
+                        added
+                            .Tags.Find(CustomCommandTelemetry.CustomCommandCompactedKind)
+                            .IfNone("")
+                )
+            )
+            .ShouldBe([(4L, "rows"), (1L, "keys")]);
+        this._env.Telemetry.Spans.Last()
+            .Tagged.Find(CustomCommandTelemetry.CustomCommandCompactionCheck)
+            .ShouldBe(Some((object)"matched"));
+    }
+
+    [Fact]
+    public async Task AMismatch_AlertsInTheLedgersWords_AndTagsTheCheckMismatched()
+    {
+        Ledger(read => read == 2 ? 99 : 100);
+
+        (await RunInASpan()).ShouldFail();
+
+        this._env.Alerts.Sent.Single()
+            .Message.ShouldBe(
+                "Command usage compaction changed the totals of 1 member command(s) by -1 in all; "
+                    + "the batch was rolled back."
+            );
+        this._env.Telemetry.Spans.Last()
+            .Tagged.Find(CustomCommandTelemetry.CustomCommandCompactionCheck)
+            .ShouldBe(Some((object)"mismatched"));
     }
 }
 

@@ -229,29 +229,13 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
     }
 
     private Task<FakeReply> MessageAsync(SlashOption subcommand) =>
-        this._bot.RunSlashCommandAndWaitAsync(
-            "log",
-            Guild.Admin,
-            SlashOption.Group("message", subcommand)
-        );
+        this._bot.LogCommandAsync("message", subcommand);
 
     private Task<FakeReply> SetAsync(
         LogSetting setting,
         ChannelOption option,
         FakeChannel? channel = null
-    ) =>
-        MessageAsync(
-            SlashOption.Subcommand(
-                "set",
-                [
-                    SlashOption.Enum("setting", setting),
-                    SlashOption.Enum("option", option),
-                    .. channel is null
-                        ? Array.Empty<SlashOption>()
-                        : [SlashOption.Channel("value", channel)],
-                ]
-            )
-        );
+    ) => this._bot.SetLogAsync("message", setting, option, channel);
 
     private async Task RuleAsync(string action, params FakeChannel[] channels)
     {
@@ -270,11 +254,8 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
         );
     }
 
-    private async Task<ulong?> LogChannelAsync(GuildLogType logType) =>
-        (await this._bot.Settings.LogChannelAsync(logType, GuildId)).Match(
-            channel => (ulong?)channel.Value,
-            () => null
-        );
+    private Task<ulong?> LogChannelAsync(GuildLogType logType) =>
+        this._bot.LogChannelOfAsync(logType);
 
     private int ModLogPostsWith(string description) =>
         this._bot.Rest.Requests.Count(request =>

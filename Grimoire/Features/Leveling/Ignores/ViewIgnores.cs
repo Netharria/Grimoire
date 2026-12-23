@@ -43,10 +43,10 @@ public static class ViewIgnores<RT>
     public static Eff<RT, Reply> Run(ModeratorCall call) =>
         from exclusions in Settings<RT>.Read<XpExclusions>(call.Guild)
         from layout in Discord<RT>.GetLayout(call.Guild)
-        let rules = ChannelRuleTree.Of(XpIgnoreEditors.Channels.Rules(exclusions), layout)
+        let rules = ChannelRuleTree.Of(exclusions.Channels, layout)
         select ViewIgnores.Render(
             exclusions,
-            rules.Lines.Map(line => ChannelRulesView.Line(line, XpIgnoreEditors.Channels.Words))
+            ChannelRulesView.Lines(rules, XpIgnoreEditors.Channels.Words)
         );
 }
 

@@ -6,10 +6,12 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.Json.Nodes;
+using DSharpPlus.Entities;
 using Grimoire.Features.Leveling.Leaderboard;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
 using LeaderboardOption = Grimoire.Features.Leveling.Leaderboard.LeaderboardOption;
+using XpOption = Grimoire.Features.Leveling.Awards.XpOption;
 
 namespace Grimoire.IntegrationTests.Leveling;
 
@@ -256,6 +258,98 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
             .ShouldBe($"**1** {Guild.Moderator.Username} **XP:** 50");
     }
 
+    /// <summary>
+    ///     <c>/Level</c> for a user who left still shows their XP, under their username, with their user avatar (the
+    ///     default one here) and blurple, as they have no banner color.
+    /// </summary>
+    [Fact]
+    public async Task Level_ForAUserWhoLeft_ShowsTheirXp_WithTheirUserProfile()
+    {
+        await SeedXpAsync((Guild.User1, 20));
+        this._bot.MemberLeaves(Guild.User1);
+
+        var embed = (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "level",
+                Guild.Admin,
+                SlashOption.User("user", Guild.User1)
+            )
+        ).Embed!;
+
+        embed["title"]!.GetValue<string>().ShouldBe($"Level and EXP for {Guild.User1.Username}");
+        Field(embed, "XP").ShouldBe("20");
+        Field(embed, "Level").ShouldBe("2");
+        embed["color"]!.GetValue<int>().ShouldBe(DiscordColor.Blurple.Value);
+        embed["thumbnail"]!["url"]!.GetValue<string>().ShouldContain("/embed/avatars/");
+        this._bot.Logs.Errors.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    ///     When the nearest reward's role was deleted and no XP gain has removed that reward yet, Next Reward shows the
+    ///     next reward that still has a role.
+    /// </summary>
+    [Fact]
+    public async Task Level_WhenTheNearestRewardsRoleWasDeleted_ShowsTheNextReward()
+    {
+        var doomed = this._bot.Rest.CreateRole("doomed");
+        await AddRewardAsync(doomed, 3);
+        await AddRewardAsync(Guild.KickerRoleId, 5);
+        this._bot.Rest.DeleteRole(doomed);
+        await this._bot.SettleAsync();
+
+        var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1)).Embed!;
+
+        Field(embed, "Next Reward").ShouldBe($"<@&{Guild.KickerRoleId}>\n at level 5");
+    }
+
+    /// <summary>
+    ///     Top ignores the <c>user</c> option and shows the top of the list, not the rows around that user, who
+    ///     ranks last of 21 here.
+    /// </summary>
+    [Fact]
+    public async Task Leaderboard_Top_WithAUser_IgnoresTheUser()
+    {
+        var others = Enumerable
+            .Range(1, 20)
+            .Select(i => new FakeUser(1_100_000_000_000_007_000 + (ulong)i, $"u{i}"))
+            .ToArray();
+        await SeedXpAsync([
+            .. others.Select((user, i) => (user, 1000 - (i * 10))),
+            (Guild.User1, 1),
+        ]);
+
+        var reply = await LeaderboardAsync(LeaderboardOption.Top, Guild.User1);
+
+        var lines = reply.Description!.Split('\n');
+        lines.Length.ShouldBe(15);
+        lines[0].ShouldBe($"**1** {others[0].Mention} **XP:** 1000");
+        lines.ShouldNotContain(line =>
+            line.Contains(Guild.User1.Username, StringComparison.Ordinal)
+        );
+        reply.Embed!["footer"]!["text"]!
+            .GetValue<string>()
+            .ShouldBe("Total Users 21 · Ranks updated");
+    }
+
+    /// <summary>A member whose XP was all reclaimed leaves the leaderboard.</summary>
+    [Fact]
+    public async Task Leaderboard_LeavesOutAMemberReclaimedToZero()
+    {
+        await SeedXpAsync((Guild.User1, 10), (Guild.Moderator, 30));
+        await this._bot.RunSlashCommandAndWaitAsync(
+            "reclaim",
+            Guild.Moderator,
+            SlashOption.User("user", Guild.User1),
+            SlashOption.Enum("option", XpOption.All)
+        );
+        await GrimoireTestBot.EventuallyAsync(XpOfUser1Async, xp => xp == 0);
+        await RefreshLeaderboardAsync();
+
+        var reply = await LeaderboardAsync(LeaderboardOption.Top);
+
+        reply.Description.ShouldBe($"**1** {Guild.Moderator.Username} **XP:** 30");
+    }
+
     private Task<FakeReply> LeaderboardAsync(LeaderboardOption option, FakeUser? user = null) =>
         this._bot.RunSlashCommandAndWaitAsync(
             "leaderboard",
@@ -287,4 +381,7 @@ public sealed class LevelAndLeaderboardTests(GrimoireCoreFactory database) : IAs
         embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)![
             "value"
         ]!.GetValue<string>();
+
+    private async Task<long> XpOfUser1Async() =>
+        await database.Rows.TotalAsync(GuildId, new UserId(Guild.User1.Id));
 }

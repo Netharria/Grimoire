@@ -142,17 +142,10 @@ public static class MuteRestore<RT>
                                 AuditReason
                             )
                             from __ in MuteTelemetry<RT>.Restored(MuteTelemetry.ViaStartup)
-                            from ___ in GuildLogs<RT>.Post(
+                            from ___ in ModerationLog<RT>.Line(
                                 mute.Guild,
-                                GuildLogType.Moderation,
-                                Eff<RT, GuildLogMessage>.Pure(
-                                    GuildLogMessage.Text(
-                                        mute.Guild,
-                                        GuildLogType.Moderation,
-                                        now,
-                                        MuteRestore.RestoredLog(mute.User)
-                                    )
-                                )
+                                now,
+                                MuteRestore.RestoredLog(mute.User)
                             )
                             select true
                 )

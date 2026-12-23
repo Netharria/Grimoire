@@ -23,6 +23,7 @@ using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Shared.Alerts;
+using Grimoire.Features.Shared.Commands;
 using Grimoire.Features.Shared.Gateway;
 using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.SettingsCleanup;
@@ -389,6 +390,13 @@ public sealed class GrimoireTestBot : IAsyncDisposable
             channel is null ? null : new ChannelId(channel.Id)
         );
 
+    /// <summary>The id of the channel a guild log posts in, or null while the log is off.</summary>
+    public async Task<ulong?> LogChannelOfAsync(GuildLogType type, FakeGuild? guild = null) =>
+        (await Settings.LogChannelAsync(type, new GuildId((guild ?? Guild).Id))).Match(
+            channel => (ulong?)channel.Value,
+            () => null
+        );
+
     /// <summary>Points a guild log at the channel with this id, or turns it off when null, as the guild's owner.</summary>
     public Task SetLogChannelIdAsync(
         GuildLogType type,
@@ -464,6 +472,59 @@ public sealed class GrimoireTestBot : IAsyncDisposable
                 IsLevelLogPost(request) && request.Json?["embeds"]?[0] is { } embed && match(embed)
             )
         ).Json!["embeds"]![0]!;
+
+    /// <summary>Runs <c>/Log</c> <paramref name="group" /> with <paramref name="subcommand" />, as the guild's admin.</summary>
+    public Task<FakeReply> LogCommandAsync(string group, SlashOption subcommand) =>
+        RunSlashCommandAndWaitAsync("log", Guild.Admin, SlashOption.Group(group, subcommand));
+
+    /// <summary><c>/Log</c> <paramref name="group" /> <c>Set</c>: the setting, the option, and the channel when given.</summary>
+    public Task<FakeReply> SetLogAsync<TSetting>(
+        string group,
+        TSetting setting,
+        ChannelOption option,
+        FakeChannel? channel = null
+    )
+        where TSetting : struct, Enum =>
+        LogCommandAsync(
+            group,
+            SlashOption.Subcommand(
+                "set",
+                [
+                    SlashOption.Enum("setting", setting),
+                    SlashOption.Enum("option", option),
+                    .. channel is null
+                        ? Array.Empty<SlashOption>()
+                        : [SlashOption.Channel("value", channel)],
+                ]
+            )
+        );
+
+    /// <summary>
+    ///     Waits for a message posted in <paramref name="channel" />, containing <paramref name="containing" /> when
+    ///     given, and returns its body.
+    /// </summary>
+    public async Task<JsonNode> WaitForPostAsync(FakeChannel channel, string? containing = null) =>
+        (
+            await Rest.WaitForRequestAsync(request =>
+                request.Method == HttpMethod.Post
+                && request.Path == $"channels/{channel.Id}/messages"
+                && (
+                    containing is null
+                    || request.Body?.Contains(containing, StringComparison.Ordinal) == true
+                )
+            )
+        ).Json!;
+
+    /// <summary>Whether a request posts a message containing the text, in the channel or, with none given, in any channel.</summary>
+    public static Func<RecordedRequest, bool> IsPost(FakeChannel? channel, string containing) =>
+        request =>
+            request.Method == HttpMethod.Post
+            && (
+                channel is null
+                    ? request.Path.StartsWith("channels/", StringComparison.Ordinal)
+                    : request.Path == $"channels/{channel.Id}/messages"
+            )
+            && request.Body?.Contains(containing, StringComparison.Ordinal) == true;
 
     /// <summary>Runs a slash command and waits for the reply the invoking member sees.</summary>
     public Task<FakeReply> RunSlashCommandAndWaitAsync(

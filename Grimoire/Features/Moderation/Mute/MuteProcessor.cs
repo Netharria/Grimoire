@@ -179,7 +179,7 @@ public static class MuteProcessing<RT>
     /// <summary>The role is off: the DM and the log, unless the mute was never applied.</summary>
     private static Eff<RT, Unit> Expired(Mute mute, MemberSnapshot member, DateTimeOffset now) =>
         mute.State is ItemState.Pending
-            ? MuteOutcomes<RT>.Log(mute.Guild, now, MuteProcessing.EndedUnappliedLog(mute.User))
+            ? ModerationLog<RT>.Line(mute.Guild, now, MuteProcessing.EndedUnappliedLog(mute.User))
             : from name in GuildName(mute.Guild)
             from _ in ModerationDirectMessages<RT>.Send(
                 "mute expiry",
@@ -188,7 +188,7 @@ public static class MuteProcessing<RT>
                 Some(member),
                 MuteProcessing.Ended(name)
             )
-            from __ in MuteOutcomes<RT>.Log(mute.Guild, now, MuteProcessing.ExpiredLog(mute.User))
+            from __ in ModerationLog<RT>.Line(mute.Guild, now, MuteProcessing.ExpiredLog(mute.User))
             select unit;
 
     /// <summary>The server's name for the DM; "the server" if it can't be looked up. Never fails.</summary>
@@ -231,7 +231,7 @@ public static class MuteProcessing<RT>
         )
         from __ in Effect.When(
             mute.State is ItemState.Pending,
-            MuteOutcomes<RT>.Log(mute.Guild, now, MuteProcessing.EndedUnappliedLog(mute.User))
+            ModerationLog<RT>.Line(mute.Guild, now, MuteProcessing.EndedUnappliedLog(mute.User))
         )
         select unit;
 
@@ -255,17 +255,13 @@ public static class MuteProcessing<RT>
                             MuteTelemetry.ViaProcessor
                         )
                         from logged in GuildLogs<RT>.Post(
-                            mute.Guild,
-                            GuildLogType.Moderation,
-                            Eff<RT, GuildLogMessage>.Pure(
-                                GuildLogMessage.Text(
-                                    mute.Guild,
-                                    GuildLogType.Moderation,
-                                    now,
-                                    MuteProcessing.GaveUpLog(mute.User, failure),
-                                    GrimoireColor.Red,
-                                    "Mute ended"
-                                )
+                            GuildLogMessage.Text(
+                                mute.Guild,
+                                GuildLogType.Moderation,
+                                now,
+                                MuteProcessing.GaveUpLog(mute.User, failure),
+                                GrimoireColor.Red,
+                                "Mute ended"
                             )
                         )
                         select logged

@@ -60,6 +60,16 @@ public interface ILogChannelDocument<TSelf> : ISettingsDocument<TSelf>
     TSelf WithLogChannel(GuildLogType type, ChannelId? channel);
 }
 
+/// <summary>A module document holding a rule per channel, the nearest one deciding (<see cref="ChannelRules" />).</summary>
+public interface IChannelRuleDocument<TSelf> : IModuleDocument<TSelf>
+    where TSelf : class, IChannelRuleDocument<TSelf>
+{
+    Map<ChannelId, ChannelRule> Channels { get; }
+
+    /// <summary>Sets the channel's rule, or with <c>None</c> clears it.</summary>
+    TSelf With(ChannelId channel, Option<ChannelRule> rule);
+}
+
 public static class SettingsDocumentExtensions
 {
     extension(GuildLogType guildLogType)

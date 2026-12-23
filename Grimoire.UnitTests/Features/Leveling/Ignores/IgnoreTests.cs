@@ -103,12 +103,11 @@ public sealed class IgnoreTests
     [Fact]
     public void TheChannelRules_ReadAndWriteXpOptions()
     {
-        var set = XpIgnoreEditors.Channels;
-        var document = set.With(XpExclusions.Empty, General, ChannelRule.Always);
+        var document = XpExclusions.Empty.With(General, ChannelRule.Always);
 
         document.Channels.Find(General).ShouldBe(Some(ChannelRule.Always));
-        set.Rules(document).Find(General).ShouldBe(Some(ChannelRule.Always));
-        set.With(document, General, None).ShouldBe(XpExclusions.Empty);
+        document.For(General).ShouldBe(Some(ChannelRule.Always));
+        document.With(General, None).ShouldBe(XpExclusions.Empty);
     }
 
     [Fact]

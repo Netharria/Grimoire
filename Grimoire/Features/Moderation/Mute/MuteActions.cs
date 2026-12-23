@@ -54,7 +54,7 @@ public static class MuteOutcomes<RT>
         application switch
         {
             MuteApplication.Applied applied => from _ in MuteTelemetry<RT>.Applied(applied, via)
-            from __ in Log(mute.Guild, now, MuteActions.NowInForceLog(mute.User))
+            from __ in ModerationLog<RT>.Line(mute.Guild, now, MuteActions.NowInForceLog(mute.User))
             select unit,
             MuteApplication.AwaitingRejoin
             or MuteApplication.Queued(_, { IsSome: true, Case: ItemFailure.TargetGone }) => Db<RT>
@@ -73,16 +73,6 @@ public static class MuteOutcomes<RT>
                     select unit
             ),
         };
-
-    /// <summary>A line in the moderation log.</summary>
-    public static Eff<RT, Unit> Log(GuildId guild, DateTimeOffset now, string text) =>
-        GuildLogs<RT>.Post(
-            guild,
-            GuildLogType.Moderation,
-            Eff<RT, GuildLogMessage>.Pure(
-                GuildLogMessage.Text(guild, GuildLogType.Moderation, now, text)
-            )
-        );
 
     /// <summary>A try that failed: the failure stored and the next try scheduled.</summary>
     public static Eff<RT, Unit> Failed(Mute mute, DateTimeOffset next, ItemFailure failure) =>

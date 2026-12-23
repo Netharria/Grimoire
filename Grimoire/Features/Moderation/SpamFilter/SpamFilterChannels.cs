@@ -67,9 +67,7 @@ public static class SpamFilterChannels
                 "✔ Always filter these channels…"
             ),
             Module.AntiSpam,
-            DiscordPermission.ManageChannels,
-            overrides => overrides.Channels,
-            (overrides, channel, rule) => overrides.With(channel, rule)
+            DiscordPermission.ManageChannels
         );
 }
 

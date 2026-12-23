@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
@@ -252,8 +251,8 @@ public static class IssueCheckJson
         Converters =
         {
             new JsonStringEnumConverter(),
-            new ChannelIdConverter(),
-            new SeqConverterFactory(),
+            JsonConverters.Snowflake<ChannelId>(id => id.Value, value => new ChannelId(value)),
+            JsonConverters.Seqs(),
         },
         TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { Polymorphism } },
     };
@@ -306,55 +305,5 @@ public static class IssueCheckJson
         foreach (var type in types)
             options.DerivedTypes.Add(new JsonDerivedType(type, type.Name));
         return options;
-    }
-
-    private sealed class ChannelIdConverter : JsonConverter<ChannelId>
-    {
-        public override ChannelId Read(
-            ref Utf8JsonReader reader,
-            Type typeToConvert,
-            JsonSerializerOptions options
-        ) => new(ulong.Parse(reader.GetString()!, NumberStyles.None, CultureInfo.InvariantCulture));
-
-        public override void Write(
-            Utf8JsonWriter writer,
-            ChannelId value,
-            JsonSerializerOptions options
-        ) => writer.WriteStringValue(value.Value.ToString(CultureInfo.InvariantCulture));
-    }
-
-    private sealed class SeqConverterFactory : JsonConverterFactory
-    {
-        public override bool CanConvert(Type typeToConvert) =>
-            typeToConvert.IsGenericType
-            && typeToConvert.GetGenericTypeDefinition() == typeof(Seq<>);
-
-        public override JsonConverter CreateConverter(
-            Type typeToConvert,
-            JsonSerializerOptions options
-        ) =>
-            (JsonConverter)
-                Activator.CreateInstance(
-                    typeof(SeqConverter<>).MakeGenericType(typeToConvert.GetGenericArguments())
-                )!;
-    }
-
-    private sealed class SeqConverter<T> : JsonConverter<Seq<T>>
-    {
-        public override Seq<T> Read(
-            ref Utf8JsonReader reader,
-            Type typeToConvert,
-            JsonSerializerOptions options
-        ) =>
-            toSeq(
-                JsonSerializer.Deserialize<T[]>(ref reader, options)
-                    ?? throw new JsonException("A list is null.")
-            );
-
-        public override void Write(
-            Utf8JsonWriter writer,
-            Seq<T> value,
-            JsonSerializerOptions options
-        ) => JsonSerializer.Serialize(writer, value.ToArray(), options);
     }
 }

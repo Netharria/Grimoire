@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using System.Text;
 using DSharpPlus.Commands.ContextChecks;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
@@ -128,30 +127,11 @@ public static class CheckDiagnostics
     [Pure]
     private static string RepairSection(FixPlan plan, TextStyle style)
     {
-        var text = new StringBuilder();
-        foreach (var purpose in Seq(FixReasons.LogChannel, FixReasons.RefusedPermission))
-        {
-            var channels = toSeq(
-                plan.Edits.Filter(edit => edit.Purposes.Contains(purpose))
-                    .Map(edit => edit.Channel)
-                    .DistinctBy(channel => channel.Id)
-            );
-            if (channels.IsEmpty)
-                continue;
-
-            text.Append(
-                $"{style.Bold(purpose.Heading)} "
-                    + $"({DiagnosticsEmbeds.Count(channels.Count, "channel")})\n\n"
-            );
-            text.Append(
-                    MarkdownText.Table(
-                        channels.Map(channel => DiagnosticsEmbeds.Named(channel, style)),
-                        3
-                    )
-                )
-                .Append('\n');
-        }
-
+        var text = DiagnosticsEmbeds.ByPurpose(
+            [FixReasons.LogChannel, FixReasons.RefusedPermission],
+            plan.Edits.Map(edit => (edit.Purposes, edit.Channel)),
+            style
+        );
         return text.Length == 0
             ? string.Empty
             : DiagnosticsEmbeds.Heading(

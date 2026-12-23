@@ -33,10 +33,10 @@ public static class ApplyChannelRule<RT>
         int page,
         ModeratorCall call
     )
-        where TDoc : class, ISettingsDocument<TDoc> =>
+        where TDoc : class, IChannelRuleDocument<TDoc> =>
         from layout in Discord<RT>.GetLayout(call.Guild)
         from write in Settings<RT>.Update<TDoc, Seq<ChannelId>>(call, document =>
-            Fin.Succ(ApplyChannelRule.Change(set, document, change))
+            Fin.Succ(ApplyChannelRule.Change(document, change))
         )
         from document in Settings<RT>.Read<TDoc>(call.Guild)
         let changed = write.Match(channels => channels, () => Seq<ChannelId>())
@@ -45,7 +45,7 @@ public static class ApplyChannelRule<RT>
             set,
             change,
             changed,
-            set.Rules(document),
+            document.Channels,
             layout,
             page,
             call
@@ -78,16 +78,15 @@ public static class ApplyChannelRule
     /// <summary>The document with the change made, and the channels it changed.</summary>
     [Pure]
     public static (TDoc Document, Seq<ChannelId> Changed) Change<TDoc>(
-        ChannelRuleSet<TDoc> set,
         TDoc document,
         ChannelRuleChange change
     )
-        where TDoc : class, ISettingsDocument<TDoc>
+        where TDoc : class, IChannelRuleDocument<TDoc>
     {
-        var (rules, changed) = change.Apply(set.Rules(document));
+        var (rules, changed) = change.Apply(document.Channels);
         return (
             changed.Fold(document, (current, channel) =>
-                set.With(current, channel, rules.Find(channel))
+                current.With(channel, rules.Find(channel))
             ),
             changed
         );
@@ -104,7 +103,7 @@ public static class ApplyChannelRule
         int page,
         ModeratorCall call
     )
-        where TDoc : class, ISettingsDocument<TDoc>
+        where TDoc : class, IChannelRuleDocument<TDoc>
     {
         var view = ChannelRulesView.Of(
             set,

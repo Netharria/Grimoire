@@ -265,35 +265,16 @@ public static class FixEmbeds
         if (done.IsEmpty)
             return string.Empty;
 
-        var text = new StringBuilder("## What I changed\n\n");
-        foreach (
-            var purpose in done.Bind(result => toSeq(result.Step.Purposes))
-                .Distinct()
-                .OrderBy(purpose => purpose.Order)
-        )
-        {
-            var channels = toSeq(
-                done.Filter(result => result.Step.Purposes.Contains(purpose))
-                    .Map(result => result.Step.Channel)
-                    .DistinctBy(channel => channel.Id)
+        return "## What I changed\n\n"
+            + DiagnosticsEmbeds.ByPurpose(
+                toSeq(
+                    done.Bind(result => toSeq(result.Step.Purposes))
+                        .Distinct()
+                        .OrderBy(purpose => purpose.Order)
+                ),
+                done.Map(result => (result.Step.Purposes, result.Step.Channel)),
+                style
             );
-            if (channels.IsEmpty)
-                continue;
-
-            text.Append(
-                $"{style.Bold(purpose.Heading)} "
-                    + $"({DiagnosticsEmbeds.Count(channels.Count, "channel")})\n\n"
-            );
-            text.Append(
-                    MarkdownText.Table(
-                        channels.Map(channel => DiagnosticsEmbeds.Named(channel, style)),
-                        3
-                    )
-                )
-                .Append('\n');
-        }
-
-        return text.ToString();
     }
 
     /// <summary>"## What I couldn't change": each failed or untried channel with why, the unsynced, the deleted.</summary>

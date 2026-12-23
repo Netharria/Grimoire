@@ -23,7 +23,7 @@ public static class OpenChannelRules<RT>
 {
     /// <summary>A slash command's opening: the editor on its first page.</summary>
     public static Eff<RT, Opening> Run<TDoc>(ChannelRuleSet<TDoc> set, ModeratorCall call)
-        where TDoc : class, ISettingsDocument<TDoc> =>
+        where TDoc : class, IChannelRuleDocument<TDoc> =>
         View(set, call, 0, string.Empty).Map(Opening (view) => new Opening.Message(view));
 
     /// <summary>The editor on <paramref name="page" />, with <paramref name="status" /> under the rules.</summary>
@@ -33,12 +33,12 @@ public static class OpenChannelRules<RT>
         int page,
         string status
     )
-        where TDoc : class, ISettingsDocument<TDoc> =>
+        where TDoc : class, IChannelRuleDocument<TDoc> =>
         from document in Settings<RT>.Read<TDoc>(call.Guild)
         from layout in Discord<RT>.GetLayout(call.Guild)
         select ChannelRulesView.Of(
             set,
-            ChannelRuleTree.Of(set.Rules(document), layout),
+            ChannelRuleTree.Of(document.Channels, layout),
             page,
             status,
             call.At

@@ -10,15 +10,13 @@ using Grimoire.Settings.Enums;
 namespace Grimoire.Settings.Domain.Documents;
 
 /// <summary>The channels whose messages are always or never logged.</summary>
-public sealed record MessageLogOverrides : IModuleDocument<MessageLogOverrides>
+public sealed record MessageLogOverrides : IChannelRuleDocument<MessageLogOverrides>
 {
     public Map<ChannelId, ChannelRule> Channels { get; init; }
 
     public static SettingsDocument Kind => SettingsDocument.MessageLogOverrides;
     public static MessageLogOverrides Empty { get; } = new();
     public static Module Module => Module.MessageLog;
-
-    public Option<ChannelRule> For(ChannelId channel) => Channels.Find(channel);
 
     /// <summary>Sets the channel's rule, or with <c>None</c> clears it.</summary>
     public MessageLogOverrides With(ChannelId channel, Option<ChannelRule> rule) =>
@@ -32,21 +30,17 @@ public sealed record MessageLogOverrides : IModuleDocument<MessageLogOverrides>
     ///     with none the message is logged.
     /// </summary>
     public bool ShouldLog(ChannelId channel, IReadOnlyDictionary<ChannelId, ChannelId?> parents) =>
-        ChannelRules
-            .Nearest(Channels, channel, parents)
-            .Match(rule => rule is ChannelRule.Always, () => true);
+        this.Applies(channel, parents);
 }
 
 /// <summary>The channels whose messages are always or never checked for spam.</summary>
-public sealed record SpamFilterOverrides : IModuleDocument<SpamFilterOverrides>
+public sealed record SpamFilterOverrides : IChannelRuleDocument<SpamFilterOverrides>
 {
     public Map<ChannelId, ChannelRule> Channels { get; init; }
 
     public static SettingsDocument Kind => SettingsDocument.SpamFilterOverrides;
     public static SpamFilterOverrides Empty { get; } = new();
     public static Module Module => Module.AntiSpam;
-
-    public Option<ChannelRule> For(ChannelId channel) => Channels.Find(channel);
 
     /// <summary>Sets the channel's rule, or with <c>None</c> clears it.</summary>
     public SpamFilterOverrides With(ChannelId channel, Option<ChannelRule> rule) =>
@@ -60,7 +54,5 @@ public sealed record SpamFilterOverrides : IModuleDocument<SpamFilterOverrides>
     ///     with none the message is filtered.
     /// </summary>
     public bool Filters(ChannelId channel, IReadOnlyDictionary<ChannelId, ChannelId?> parents) =>
-        ChannelRules
-            .Nearest(Channels, channel, parents)
-            .Match(rule => rule is ChannelRule.Always, () => true);
+        this.Applies(channel, parents);
 }

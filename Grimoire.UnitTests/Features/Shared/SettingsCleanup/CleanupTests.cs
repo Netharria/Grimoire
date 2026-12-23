@@ -53,6 +53,39 @@ public sealed class CleanupTests
     }
 
     [Fact]
+    public void A_channel_rule_goes_and_is_reported_as_an_entry_of_its_collection()
+    {
+        Cleanup
+            .WithoutChannel(MessageLogOverrides.Empty.With(Deleted, ChannelRule.Never), Deleted)
+            .ShouldBe(
+                (
+                    MessageLogOverrides.Empty,
+                    [new RemovedSetting.Entry(SettingsCollection.MessageLogOverrides)]
+                )
+            );
+        Cleanup
+            .WithoutChannel(SpamFilterOverrides.Empty.With(Deleted, ChannelRule.Always), Deleted)
+            .ShouldBe(
+                (
+                    SpamFilterOverrides.Empty,
+                    [new RemovedSetting.Entry(SettingsCollection.SpamFilterOverrides)]
+                )
+            );
+        Cleanup
+            .WithoutChannel(XpExclusions.Empty.With(Deleted, ChannelRule.Never), Deleted)
+            .ShouldBe(
+                (XpExclusions.Empty, [new RemovedSetting.Entry(SettingsCollection.XpExclusions)])
+            );
+    }
+
+    [Fact]
+    public void A_channel_rule_document_without_the_channel_comes_back_the_same()
+    {
+        var overrides = MessageLogOverrides.Empty.With(Kept, ChannelRule.Never);
+        Cleanup.WithoutChannel(overrides, Deleted).ShouldBe((overrides, Seq<RemovedSetting>()));
+    }
+
+    [Fact]
     public void A_document_that_does_not_name_it_comes_back_the_same()
     {
         var general = new GeneralConfig { ModerationLogChannel = Kept, UserCommandChannel = Kept };

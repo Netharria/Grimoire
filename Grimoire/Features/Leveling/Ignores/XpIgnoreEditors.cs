@@ -68,9 +68,7 @@ public static class XpIgnoreEditors
                 "✔ Always earn XP in these channels…"
             ),
             Module.Leveling,
-            DiscordPermission.ManageGuild,
-            exclusions => exclusions.Channels,
-            (exclusions, channel, rule) => exclusions.With(channel, rule)
+            DiscordPermission.ManageGuild
         )
         {
             Tabs = _ => Tabs(true),

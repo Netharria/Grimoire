@@ -158,12 +158,16 @@ public sealed class SettingReferencesTests
                     or "LevelRewards.Roles"
                     or "XpExclusions.Roles"
                     or "DiagnosticsIgnoreList.Roles";
-            var method = typeof(Cleanup)
-                .GetMethod(
-                    role ? nameof(Cleanup.WithoutRole) : nameof(Cleanup.WithoutChannel),
-                    [type, role ? typeof(RoleId) : typeof(ChannelId)]
-                )
-                .ShouldNotBeNull(key);
+            var name = role ? nameof(Cleanup.WithoutRole) : nameof(Cleanup.WithoutChannel);
+            var method = (
+                typeof(Cleanup).GetMethod(name, [type, role ? typeof(RoleId) : typeof(ChannelId)])
+                ?? typeof(Cleanup)
+                    .GetMethods()
+                    .SingleOrDefault(candidate =>
+                        candidate.Name == name && candidate.IsGenericMethodDefinition
+                    )
+                    ?.MakeGenericMethod(type)
+            ).ShouldNotBeNull(key);
 
             var result = (ITuple)
                 method.Invoke(

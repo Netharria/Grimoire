@@ -12,6 +12,25 @@ namespace Grimoire.Settings.Domain.Documents;
 /// <summary>The channel rules of a settings document: a rule per channel, the nearest one deciding.</summary>
 public static class ChannelRules
 {
+    extension<TDoc>(TDoc document)
+        where TDoc : class, IChannelRuleDocument<TDoc>
+    {
+        /// <summary>The channel's own rule, if it has one.</summary>
+        [Pure]
+        public Option<ChannelRule> For(ChannelId channel) => document.Channels.Find(channel);
+
+        /// <summary>
+        ///     Whether the setting applies in the channel: true unless the nearest rule from the channel up through its
+        ///     parents (<see cref="Nearest" />) is Never.
+        /// </summary>
+        [Pure]
+        public bool Applies(
+            ChannelId channel,
+            IReadOnlyDictionary<ChannelId, ChannelId?> parents
+        ) =>
+            !Nearest(document.Channels, channel, parents).Exists(rule => rule is ChannelRule.Never);
+    }
+
     /// <summary>Sets the channel's rule, or with <c>None</c> clears it.</summary>
     [Pure]
     public static Map<ChannelId, ChannelRule> With(

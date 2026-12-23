@@ -182,33 +182,14 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
         ).Description.ShouldBe($"Updated the join log to {Guild.General.Mention}");
 
     private Task<FakeReply> UserAsync(SlashOption subcommand) =>
-        this._bot.RunSlashCommandAndWaitAsync(
-            "log",
-            Guild.Admin,
-            SlashOption.Group("user", subcommand)
-        );
+        this._bot.LogCommandAsync("user", subcommand);
 
     private Task<FakeReply> SetAsync(
         UserLogSetting setting,
         ChannelOption option,
         FakeChannel? channel = null
-    ) =>
-        UserAsync(
-            SlashOption.Subcommand(
-                "set",
-                [
-                    SlashOption.Enum("setting", setting),
-                    SlashOption.Enum("option", option),
-                    .. channel is null
-                        ? Array.Empty<SlashOption>()
-                        : [SlashOption.Channel("value", channel)],
-                ]
-            )
-        );
+    ) => this._bot.SetLogAsync("user", setting, option, channel);
 
-    private async Task<ulong?> LogChannelAsync(GuildLogType logType) =>
-        (await this._bot.Settings.LogChannelAsync(logType, GuildId)).Match(
-            channel => (ulong?)channel.Value,
-            () => null
-        );
+    private Task<ulong?> LogChannelAsync(GuildLogType logType) =>
+        this._bot.LogChannelOfAsync(logType);
 }

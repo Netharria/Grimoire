@@ -28,38 +28,25 @@ public static class ChannelRuleRoutes<RT>
     /// <summary>The route for <paramref name="id" /> when it's one of <paramref name="set" />'s. Pure.</summary>
     [Pure]
     public static Option<InteractionRoute<RT>> Of<TDoc>(ChannelRuleSet<TDoc> set, InteractionId id)
-        where TDoc : class, ISettingsDocument<TDoc> =>
-        id.Feature != set.Feature
-            ? None
-            : from page in SettingsEditorIds.PageOf(id)
-            from act in Act(set, id.Action, page)
-            select new InteractionRoute<RT>(
-                $"{set.Editor}.{id.Action}",
-                set.Module,
-                set.Permission,
-                act
-            );
+        where TDoc : class, IChannelRuleDocument<TDoc> =>
+        SettingsEditorRoutes<RT>.Of(
+            id,
+            set.Feature,
+            set.Editor,
+            set.Module,
+            set.Permission,
+            (call, page) => OpenChannelRules<RT>.View(set, call, page, string.Empty),
+            (action, page) => Menu(set, action, page)
+        );
 
-    private static Option<Func<Interaction, ModeratorCall, Eff<RT, Answer>>> Act<TDoc>(
+    private static Option<Func<Interaction, ModeratorCall, Eff<RT, Answer>>> Menu<TDoc>(
         ChannelRuleSet<TDoc> set,
         string action,
         int page
     )
-        where TDoc : class, ISettingsDocument<TDoc> =>
+        where TDoc : class, IChannelRuleDocument<TDoc> =>
         action switch
         {
-            SettingsEditorIds.Open => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>(
-                (_, call) =>
-                    OpenChannelRules<RT>
-                        .View(set, call, 0, string.Empty)
-                        .Map(Answer (view) => new Answer.Private(view))
-            ),
-            SettingsEditorIds.Page => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>(
-                (_, call) =>
-                    OpenChannelRules<RT>
-                        .View(set, call, page, string.Empty)
-                        .Map(Answer (view) => new Answer.Update(view))
-            ),
             ChannelRuleIds.Never => Change(set, page, picked => new ChannelRuleChange.Set(
                 picked,
                 ChannelRule.Never
@@ -79,7 +66,7 @@ public static class ChannelRuleRoutes<RT>
         int page,
         Func<Seq<ChannelId>, ChannelRuleChange> change
     )
-        where TDoc : class, ISettingsDocument<TDoc> =>
+        where TDoc : class, IChannelRuleDocument<TDoc> =>
         Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>(
             (interaction, call) =>
                 ApplyChannelRule<RT>.Run(set, change(Picked(interaction)), page, call)

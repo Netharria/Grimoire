@@ -5,7 +5,9 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared.Commands;
 using Grimoire.Features.Shared.Editors;
+using Grimoire.Functional.Boundary;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 
@@ -47,7 +49,7 @@ public static class ChannelRulesView
         string status,
         DateTimeOffset drawn
     )
-        where TDoc : class, ISettingsDocument<TDoc>
+        where TDoc : class, IChannelRuleDocument<TDoc>
     {
         var shown = tree.Clamp(page);
         var builder = new DiscordInteractionResponseBuilder()
@@ -61,7 +63,7 @@ public static class ChannelRulesView
                     : string.Join('\n', tree.Page(shown).Map(line => Line(line, set.Words)))
             )
             .AddSeparatorComponent(new DiscordSeparatorComponent(true));
-        var footer = Footer(status, shown, tree.Pages);
+        var footer = SettingsEditorView.Footer(status, shown, tree.Pages);
         if (footer.Length > 0)
             builder.AddTextDisplayComponent(footer);
         builder
@@ -72,11 +74,27 @@ public static class ChannelRulesView
                 Menu(set, ChannelRuleIds.Always, shown, drawn, set.Words.AlwaysMenu)
             )
             .AddActionRowComponent(Menu(set, ChannelRuleIds.Clear, shown, drawn, RemoveMenu));
-        var buttons = Pager(set.Feature, shown, tree.Pages) + set.Tabs(shown);
+        var buttons = SettingsEditorView.Pager(set.Feature, shown, tree.Pages) + set.Tabs(shown);
         return buttons.IsEmpty
             ? builder
             : builder.AddActionRowComponent(new DiscordActionRowComponent(buttons));
     }
+
+    /// <summary>A read-only view of the rules: the tree's lines paged under <paramref name="title" />, or "None" without rules.</summary>
+    [Pure]
+    public static Reply Pages(ChannelRuleTree tree, RuleWords words, string title) =>
+        Reply.Pages(
+            GrimoireColor.Purple,
+            title,
+            tree.Lines.IsEmpty
+                ? ["None"]
+                : TextPages.Of(Lines(tree, words).Map(line => line + "\n"))
+        );
+
+    /// <summary>The tree's lines, as the editor shows them.</summary>
+    [Pure]
+    public static Seq<string> Lines(ChannelRuleTree tree, RuleWords words) =>
+        tree.Lines.Map(line => Line(line, words));
 
     /// <summary>One line: "📁 #Staff · ✖ Never log", "└ #appeals · ✔ Always log", greyed when redundant.</summary>
     [Pure]
@@ -99,12 +117,6 @@ public static class ChannelRulesView
     private static string Same(RuleLine.Rule rule) =>
         rule.Depth > 0 ? " *(same as its category)*" : " *(same as the default)*";
 
-    private static string Footer(string status, int page, int pages)
-    {
-        var pageLine = pages > 1 ? $"-# Page {page + 1} of {pages}" : string.Empty;
-        return string.Join('\n', new[] { status, pageLine }.Where(text => text.Length > 0));
-    }
-
     private static DiscordActionRowComponent Menu<TDoc>(
         ChannelRuleSet<TDoc> set,
         string action,
@@ -112,7 +124,7 @@ public static class ChannelRulesView
         DateTimeOffset drawn,
         string placeholder
     )
-        where TDoc : class, ISettingsDocument<TDoc> =>
+        where TDoc : class, IChannelRuleDocument<TDoc> =>
         new([
             new DiscordChannelSelectComponent(
                 SettingsEditorIds.Menu(set.Feature, action, page, drawn).ToString(),
@@ -122,23 +134,4 @@ public static class ChannelRulesView
                 maxOptions: 25
             ),
         ]);
-
-    private static Seq<DiscordButtonComponent> Pager(string feature, int page, int pages) =>
-        pages <= 1
-            ? []
-            :
-            [
-                new DiscordButtonComponent(
-                    DiscordButtonStyle.Secondary,
-                    SettingsEditorIds.Of(feature, SettingsEditorIds.Page, page - 1).ToString(),
-                    "◀",
-                    page == 0
-                ),
-                new DiscordButtonComponent(
-                    DiscordButtonStyle.Secondary,
-                    SettingsEditorIds.Of(feature, SettingsEditorIds.Page, page + 1).ToString(),
-                    "▶",
-                    page >= pages - 1
-                ),
-            ];
 }

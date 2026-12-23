@@ -56,26 +56,6 @@ public static class LevelingTelemetry<RT>
             .As()
             .Map(_ => unit);
 
-    /// <summary>The rows and members a committed batch folded.</summary>
-    public static Eff<RT, Unit> Compacted(int members, int rows) =>
-        from _ in Effect.When(
-            rows > 0,
-            Telemetry<RT>.Add(
-                Counter.XpCompacted,
-                rows,
-                Tags.Of((LevelingTelemetry.XpCompactedKind, "rows"))
-            )
-        )
-        from __ in Effect.When(
-            members > 0,
-            Telemetry<RT>.Add(
-                Counter.XpCompacted,
-                members,
-                Tags.Of((LevelingTelemetry.XpCompactedKind, "members"))
-            )
-        )
-        select unit;
-
     /// <summary>Each leaderboard line counted by which stored names it showed.</summary>
     public static Eff<RT, Unit> Named(Seq<MemberNameKind> kinds) =>
         kinds
@@ -96,12 +76,6 @@ public static class LevelingTelemetry<RT>
             Tags.Of((LevelingTelemetry.XpAdjustment, kind), (LevelingTelemetry.XpLevelUp, levelUp))
         )
         select unit;
-
-    /// <summary>Whether the last batch's totals matched, on the item span.</summary>
-    public static Eff<RT, Unit> Checked(bool matched) =>
-        Telemetry<RT>.Tag(
-            Tags.Of((LevelingTelemetry.XpCompactionCheck, matched ? "matched" : "mismatched"))
-        );
 }
 
 /// <summary>Leveling's tags. Every value is bounded.</summary>

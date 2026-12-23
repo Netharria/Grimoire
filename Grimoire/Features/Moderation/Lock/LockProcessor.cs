@@ -161,7 +161,7 @@ public static class LockProcessing<RT>
                 applied.Activated,
                 LockTelemetry<RT>.Transition("activated", Via, Channel)
             )
-            from __ in Log(
+            from __ in ModerationLog<RT>.Line(
                 channelLock.Guild,
                 now,
                 LockProcessing.NowInForceLog(channelLock.Channel)
@@ -198,15 +198,6 @@ public static class LockProcessing<RT>
     private const string Category = "Grimoire.Moderation.Lock";
     private const string Channel = LockTelemetry.Channel;
     private const string Via = LockTelemetry.ViaProcessor;
-
-    private static Eff<RT, Unit> Log(GuildId guild, DateTimeOffset now, string text) =>
-        GuildLogs<RT>.Post(
-            guild,
-            GuildLogType.Moderation,
-            Eff<RT, GuildLogMessage>.Pure(
-                GuildLogMessage.Text(guild, GuildLogType.Moderation, now, text)
-            )
-        );
 
     /// <summary>A thread lock's end: Expired, out of the index, then the announcement.</summary>
     public static Eff<RT, Unit> Expire(ThreadLock threadLock, DateTimeOffset now) =>
@@ -259,7 +250,7 @@ public static class LockProcessing<RT>
                 channel.Id.Value
             )
         )
-        from __ in Log(guild, now, LockProcessing.ExpiredLog(channel.Id))
+        from __ in ModerationLog<RT>.Line(guild, now, LockProcessing.ExpiredLog(channel.Id))
         select unit;
 
     /// <summary>
@@ -342,7 +333,11 @@ public static class LockProcessing<RT>
     ) =>
         expired
             ? channelLock.State is ItemState.Pending
-                ? Log(channelLock.Guild, now, LockProcessing.EndedUnappliedLog(channelLock.Channel))
+                ? ModerationLog<RT>.Line(
+                    channelLock.Guild,
+                    now,
+                    LockProcessing.EndedUnappliedLog(channelLock.Channel)
+                )
                 : Announce(channelLock.Guild, channel, now)
             : ReapplyNewer(channelLock, now);
 
@@ -376,17 +371,13 @@ public static class LockProcessing<RT>
                     from __ in Effect.When(
                         expired,
                         GuildLogs<RT>.Post(
-                            channelLock.Guild,
-                            GuildLogType.Moderation,
-                            Eff<RT, GuildLogMessage>.Pure(
-                                GuildLogMessage.Text(
-                                    channelLock.Guild,
-                                    GuildLogType.Moderation,
-                                    now,
-                                    LockProcessing.GaveUpLog(channelLock.Channel, failure),
-                                    GrimoireColor.Red,
-                                    "Lock ended"
-                                )
+                            GuildLogMessage.Text(
+                                channelLock.Guild,
+                                GuildLogType.Moderation,
+                                now,
+                                LockProcessing.GaveUpLog(channelLock.Channel, failure),
+                                GrimoireColor.Red,
+                                "Lock ended"
                             )
                         )
                     )

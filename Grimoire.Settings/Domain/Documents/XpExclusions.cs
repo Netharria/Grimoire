@@ -15,7 +15,7 @@ namespace Grimoire.Settings.Domain.Documents;
 ///     The channel rules, members and roles a guild leaves out of XP gain. A channel's rule also covers its threads,
 ///     and a category's every channel in it without a rule of its own.
 /// </summary>
-public sealed record XpExclusions : IModuleDocument<XpExclusions>
+public sealed record XpExclusions : IChannelRuleDocument<XpExclusions>
 {
     public Map<ChannelId, ChannelRule> Channels { get; init; }
     public Set<UserId> Members { get; init; }
@@ -48,12 +48,10 @@ public sealed record XpExclusions : IModuleDocument<XpExclusions>
     public bool Excludes(XpTarget target) =>
         target switch
         {
-            XpTarget.Channel channel => For(channel.Id) == ChannelRule.Never,
+            XpTarget.Channel channel => this.For(channel.Id) == ChannelRule.Never,
             XpTarget.Member member => Members.Contains(member.Id),
             XpTarget.Role role => Roles.Contains(role.Id),
         };
-
-    public Option<ChannelRule> For(ChannelId channel) => Channels.Find(channel);
 
     /// <summary>
     ///     Whether the message is left out: its channel or any channel above it (a thread's channel, a channel's
@@ -74,7 +72,7 @@ public sealed record XpExclusions : IModuleDocument<XpExclusions>
     public bool ExcludesChannel(
         ChannelId channel,
         IReadOnlyDictionary<ChannelId, ChannelId?> parents
-    ) => ChannelRules.Nearest(Channels, channel, parents).Exists(rule => rule is ChannelRule.Never);
+    ) => !this.Applies(channel, parents);
 
     /// <summary>Whether a member, by themselves or one of their roles, is left out. Channels don't count.</summary>
     public bool ExcludesMember(UserId member, IEnumerable<RoleId> roles) =>

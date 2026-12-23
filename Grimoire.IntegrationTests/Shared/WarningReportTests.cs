@@ -83,11 +83,13 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
     {
         Send(Warning("slow"));
         Send(Warning("slow"));
-        (await this._bot.SentAfterSettlingAsync(IsPost(null, "slow"))).ShouldBeFalse();
+        (
+            await this._bot.SentAfterSettlingAsync(GrimoireTestBot.IsPost(null, "slow"))
+        ).ShouldBeFalse();
 
         await TickAsync();
 
-        var report = (await WaitForPostAsync(Guild.Announcements))["embeds"]![0]!;
+        var report = (await this._bot.WaitForPostAsync(Guild.Announcements))["embeds"]![0]!;
         report["title"]!.GetValue<string>().ShouldBe("Daily warning report, 2026-10-25");
         report["description"]!.GetValue<string>().ShouldStartWith("**2×** SlowCommand `slow`");
         report["footer"]!["text"]!.GetValue<string>().ShouldBe("1 kind of warning, 2 in all");
@@ -130,7 +132,7 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
         this._clock.Advance(TimeSpan.FromHours(13));
         await TickAsync();
 
-        var report = (await WaitForPostAsync(Guild.Announcements))["embeds"]![0]!;
+        var report = (await this._bot.WaitForPostAsync(Guild.Announcements))["embeds"]![0]!;
         var description = report["description"]!.GetValue<string>();
         description.ShouldStartWith("**3×** SlowCommand `slow`");
         description.ShouldContain("· 2 guilds");
@@ -173,11 +175,13 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
 
         await TickAsync();
         (await OccurrencesAsync()).ShouldHaveSingleItem().ReportedAt.ShouldBeNull();
-        (await this._bot.SentAfterSettlingAsync(IsPost(Guild.Announcements, ""))).ShouldBeFalse();
+        (
+            await this._bot.SentAfterSettlingAsync(GrimoireTestBot.IsPost(Guild.Announcements, ""))
+        ).ShouldBeFalse();
 
         this._clock.Advance(TimeSpan.FromHours(1));
         await TickAsync();
-        await WaitForPostAsync(Guild.Announcements);
+        await this._bot.WaitForPostAsync(Guild.Announcements);
     }
 
     /// <summary>
@@ -191,7 +195,7 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
         await StartAsync(false);
         Send(Warning("slow"));
         await TickAsync();
-        (await this._bot.SentAfterSettlingAsync(IsPost(null, ""))).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(GrimoireTestBot.IsPost(null, ""))).ShouldBeFalse();
         (await OccurrencesAsync()).ShouldHaveSingleItem().ReportedAt.ShouldBeNull();
 
         await SeedOccurrenceAsync("old", _start - TimeSpan.FromDays(31));
@@ -220,7 +224,9 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
         );
         (await OccurrencesAsync()).ShouldHaveSingleItem().ReportedAt.ShouldBeNull();
         (
-            await this._bot.SentAfterSettlingAsync(IsPost(null, "Daily warning report"))
+            await this._bot.SentAfterSettlingAsync(
+                GrimoireTestBot.IsPost(null, "Daily warning report")
+            )
         ).ShouldBeFalse();
     }
 
@@ -259,7 +265,7 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
         await StartAsync();
         await TickAsync();
 
-        (await WaitForPostAsync(Guild.Announcements))["embeds"]![0]!["description"]!
+        (await this._bot.WaitForPostAsync(Guild.Announcements))["embeds"]![0]!["description"]!
             .GetValue<string>()
             .ShouldStartWith("**1×** SlowCommand `before restart`");
     }
@@ -284,7 +290,7 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
     {
         Send(Warning("first"));
         await TickAsync();
-        await WaitForPostAsync(Guild.Announcements, "first");
+        await this._bot.WaitForPostAsync(Guild.Announcements, "first");
 
         await StartAsync();
         Send(Warning("second"));
@@ -293,7 +299,7 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
 
         (
             await this._bot.SentAfterSettlingAsync(
-                IsPost(Guild.Announcements, "Daily warning report")
+                GrimoireTestBot.IsPost(Guild.Announcements, "Daily warning report")
             )
         ).ShouldBeFalse();
         (await OccurrencesAsync())
@@ -331,29 +337,6 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
             )
         ).ShouldBe(1);
     }
-
-    private async Task<JsonNode> WaitForPostAsync(FakeChannel channel, string? containing = null) =>
-        (
-            await this._bot.Rest.WaitForRequestAsync(request =>
-                request.Method == HttpMethod.Post
-                && request.Path == $"channels/{channel.Id}/messages"
-                && (
-                    containing is null
-                    || request.Body?.Contains(containing, StringComparison.Ordinal) == true
-                )
-            )
-        ).Json!;
-
-    /// <summary>Whether a message containing the text is posted, in the channel or, with none given, in any channel.</summary>
-    private static Func<RecordedRequest, bool> IsPost(FakeChannel? channel, string containing) =>
-        request =>
-            request.Method == HttpMethod.Post
-            && (
-                channel is null
-                    ? request.Path.StartsWith("channels/", StringComparison.Ordinal)
-                    : request.Path == $"channels/{channel.Id}/messages"
-            )
-            && request.Body?.Contains(containing, StringComparison.Ordinal) == true;
 
     private async Task<List<AlertSql.Row>> OccurrencesAsync() =>
         [.. await database.Rows.AlertsAsync()];

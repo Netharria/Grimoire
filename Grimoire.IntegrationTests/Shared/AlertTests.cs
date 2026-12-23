@@ -71,7 +71,7 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         Send(Urgent("disc", "it broke"));
 
-        (await WaitForPostAsync(Guild.General))["content"]!
+        (await this._bot.WaitForPostAsync(Guild.General))["content"]!
             .GetValue<string>()
             .ShouldBe($"**[URGENT]** Unavailable `disc` (guild {Guild.Id})\nit broke");
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -90,7 +90,7 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
         await timedOut.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         Send(Urgent("second", "after the timeout"));
 
-        await WaitForPostAsync(Guild.General, "after the timeout");
+        await this._bot.WaitForPostAsync(Guild.General, "after the timeout");
     }
 
     /// <summary>The same problem posts once per cooldown, and the next post says how many repeats it held back.</summary>
@@ -98,20 +98,21 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task RepeatsOfTheSameProblem_AreHeldBack_ThenCounted()
     {
         Send(Urgent("disc", "first"));
-        await WaitForPostAsync(Guild.General);
+        await this._bot.WaitForPostAsync(Guild.General);
 
         Send(Urgent("disc", "second"));
         Send(Urgent("disc", "third"));
         Send(Urgent("marker", "processed"));
-        await WaitForPostAsync(Guild.General, "processed");
+        await this._bot.WaitForPostAsync(Guild.General, "processed");
         this._bot.Rest.Requests.ShouldNotContain(request =>
-            IsPost(Guild.General, "second")(request) || IsPost(Guild.General, "third")(request)
+            GrimoireTestBot.IsPost(Guild.General, "second")(request)
+            || GrimoireTestBot.IsPost(Guild.General, "third")(request)
         );
 
         this._clock.Advance(TimeSpan.FromMinutes(6));
         Send(Urgent("disc", "fourth"));
 
-        (await WaitForPostAsync(Guild.General, "fourth"))["content"]!
+        (await this._bot.WaitForPostAsync(Guild.General, "fourth"))["content"]!
             .GetValue<string>()
             .ShouldStartWith(
                 $"**[URGENT]** Unavailable `disc` (guild {Guild.Id}) — repeated 2 more times since the last alert"
@@ -122,11 +123,11 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task DifferentProblems_AreNotHeldBackByEachOther()
     {
         Send(Urgent("one", "first"));
-        await WaitForPostAsync(Guild.General, "first");
+        await this._bot.WaitForPostAsync(Guild.General, "first");
 
         Send(Urgent("two", "second"));
 
-        await WaitForPostAsync(Guild.General, "second");
+        await this._bot.WaitForPostAsync(Guild.General, "second");
     }
 
     [Fact]
@@ -136,7 +137,9 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         Send(Urgent("disc", "it broke"));
 
-        (await this._bot.SentAfterSettlingAsync(IsPost(null, "it broke"))).ShouldBeFalse();
+        (
+            await this._bot.SentAfterSettlingAsync(GrimoireTestBot.IsPost(null, "it broke"))
+        ).ShouldBeFalse();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -155,7 +158,9 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
                 TimeSpan.FromSeconds(10)
             )
         ).Level.ShouldBe(LogEventLevel.Warning);
-        (await this._bot.SentAfterSettlingAsync(IsPost(null, "it broke"))).ShouldBeFalse();
+        (
+            await this._bot.SentAfterSettlingAsync(GrimoireTestBot.IsPost(null, "it broke"))
+        ).ShouldBeFalse();
     }
 
     /// <summary>An urgent post Discord refuses is logged with its reason, and nothing alerts about the alert.</summary>
@@ -204,7 +209,7 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         Send(Urgent("disc", "retried"));
 
-        (await WaitForPostAsync(Guild.General, "retried"))["content"]!
+        (await this._bot.WaitForPostAsync(Guild.General, "retried"))["content"]!
             .GetValue<string>()
             .ShouldContain("repeated 1 more time since the last alert");
     }
@@ -214,16 +219,18 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task AfterARestart_TheCooldownStartsEmpty()
     {
         Send(Urgent("disc", "before"));
-        await WaitForPostAsync(Guild.General, "before");
+        await this._bot.WaitForPostAsync(Guild.General, "before");
         Send(Urgent("disc", "held back"));
         (
-            await this._bot.SentAfterSettlingAsync(IsPost(Guild.General, "held back"))
+            await this._bot.SentAfterSettlingAsync(
+                GrimoireTestBot.IsPost(Guild.General, "held back")
+            )
         ).ShouldBeFalse();
 
         await StartAsync();
         Send(Urgent("disc", "after"));
 
-        (await WaitForPostAsync(Guild.General, "after"))["content"]!
+        (await this._bot.WaitForPostAsync(Guild.General, "after"))["content"]!
             .GetValue<string>()
             .ShouldBe($"**[URGENT]** Unavailable `disc` (guild {Guild.Id})\nafter");
     }
@@ -259,7 +266,10 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
             .ShouldBe(10);
         release.Set();
         await GrimoireTestBot.EventuallyAsync(
-            () => Task.FromResult(this._bot.Rest.Requests.Count(IsPost(Guild.General, "flood"))),
+            () =>
+                Task.FromResult(
+                    this._bot.Rest.Requests.Count(GrimoireTestBot.IsPost(Guild.General, "flood"))
+                ),
             posts => posts == LiveAlertIO.QueueCapacity
         );
     }
@@ -285,7 +295,7 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
                 SlashOption.User("user", Guild.User1)
             );
 
-            (await WaitForPostAsync(Guild.General, "UnhandledException"))["content"]!
+            (await this._bot.WaitForPostAsync(Guild.General, "UnhandledException"))["content"]!
                 .GetValue<string>()
                 .ShouldStartWith(
                     $"**[URGENT]** UnhandledException `UserInfo` (guild {Guild.Id})\n"
@@ -306,27 +316,4 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
             Message = message,
             Guild = Some(new GuildId(new FakeGuild().Id)),
         };
-
-    private async Task<JsonNode> WaitForPostAsync(FakeChannel channel, string? containing = null) =>
-        (
-            await this._bot.Rest.WaitForRequestAsync(request =>
-                request.Method == HttpMethod.Post
-                && request.Path == $"channels/{channel.Id}/messages"
-                && (
-                    containing is null
-                    || request.Body?.Contains(containing, StringComparison.Ordinal) == true
-                )
-            )
-        ).Json!;
-
-    /// <summary>Whether a message containing the text is posted, in the channel or, with none given, in any channel.</summary>
-    private static Func<RecordedRequest, bool> IsPost(FakeChannel? channel, string containing) =>
-        request =>
-            request.Method == HttpMethod.Post
-            && (
-                channel is null
-                    ? request.Path.StartsWith("channels/", StringComparison.Ordinal)
-                    : request.Path == $"channels/{channel.Id}/messages"
-            )
-            && request.Body?.Contains(containing, StringComparison.Ordinal) == true;
 }

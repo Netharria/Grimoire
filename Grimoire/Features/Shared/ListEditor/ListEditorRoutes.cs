@@ -25,18 +25,17 @@ public static class ListEditorRoutes<RT>
     [Pure]
     public static Option<InteractionRoute<RT>> Of<TDoc>(ListEditorSet<TDoc> set, InteractionId id)
         where TDoc : class, ISettingsDocument<TDoc> =>
-        id.Feature != set.Feature
-            ? None
-            : from page in SettingsEditorIds.PageOf(id)
-            from act in Act(set, id.Action, page)
-            select new InteractionRoute<RT>(
-                $"{set.Editor}.{id.Action}",
-                set.Module,
-                set.Permission,
-                act
-            );
+        SettingsEditorRoutes<RT>.Of(
+            id,
+            set.Feature,
+            set.Editor,
+            set.Module,
+            set.Permission,
+            (call, page) => OpenListEditor<RT>.View(set, call, page, string.Empty),
+            (action, page) => Menu(set, action, page)
+        );
 
-    private static Option<Func<Interaction, ModeratorCall, Eff<RT, Answer>>> Act<TDoc>(
+    private static Option<Func<Interaction, ModeratorCall, Eff<RT, Answer>>> Menu<TDoc>(
         ListEditorSet<TDoc> set,
         string action,
         int page
@@ -44,18 +43,6 @@ public static class ListEditorRoutes<RT>
         where TDoc : class, ISettingsDocument<TDoc> =>
         action switch
         {
-            SettingsEditorIds.Open => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>(
-                (_, call) =>
-                    OpenListEditor<RT>
-                        .View(set, call, 0, string.Empty)
-                        .Map(Answer (view) => new Answer.Private(view))
-            ),
-            SettingsEditorIds.Page => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>(
-                (_, call) =>
-                    OpenListEditor<RT>
-                        .View(set, call, page, string.Empty)
-                        .Map(Answer (view) => new Answer.Update(view))
-            ),
             ListEditorIds.Add => Change(set, ListChange.Add, page),
             ListEditorIds.Remove => Change(set, ListChange.Remove, page),
             _ => None,

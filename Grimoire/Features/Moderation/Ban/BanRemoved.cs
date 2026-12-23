@@ -67,15 +67,11 @@ public static class BanRemoved<RT>
             )
             from now in Clock<RT>.UtcNow
             from posted in GuildLogs<RT>.Post(
-                guild,
-                GuildLogType.Moderation,
-                Eff<RT, GuildLogMessage>.Pure(
-                    GuildLogMessage.Embed(
-                        guild,
-                        GuildLogType.Moderation,
-                        now,
-                        BanRemoved.UnbanLogged(user, row.ToLatestBan(), unbannedBy, now)
-                    )
+                GuildLogMessage.Embed(
+                    guild,
+                    GuildLogType.Moderation,
+                    now,
+                    BanRemoved.UnbanLogged(user, row.ToLatestBan(), unbannedBy, now)
                 )
             )
             select posted

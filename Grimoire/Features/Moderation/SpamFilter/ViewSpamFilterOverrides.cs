@@ -42,27 +42,14 @@ public static class ViewSpamFilterOverrides<RT>
     public static Eff<RT, Reply> Run(ModeratorCall call) =>
         from overrides in Settings<RT>.Read<SpamFilterOverrides>(call.Guild)
         from layout in Discord<RT>.GetLayout(call.Guild)
-        select ViewSpamFilterOverrides.Render(
-            ChannelRuleTree.Of(SpamFilterChannels.Rules.Rules(overrides), layout)
+        select ChannelRulesView.Pages(
+            ChannelRuleTree.Of(overrides.Channels, layout),
+            SpamFilterChannels.Rules.Words,
+            ViewSpamFilterOverrides.Title
         );
 }
 
 public static class ViewSpamFilterOverrides
 {
-    /// <summary>The tree's lines, paged, or "None" without rules.</summary>
-    [Pure]
-    public static Reply Render(ChannelRuleTree tree) =>
-        Reply.Pages(
-            GrimoireColor.Purple,
-            Title,
-            tree.Lines.IsEmpty
-                ? ["None"]
-                : TextPages.Of(
-                    tree.Lines.Map(line =>
-                        ChannelRulesView.Line(line, SpamFilterChannels.Rules.Words) + "\n"
-                    )
-                )
-        );
-
     public const string Title = "Spam filter channel rules";
 }

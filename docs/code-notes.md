@@ -119,10 +119,11 @@ rounds away, and these times are part of a key compared with what Postgres store
 - `DocumentWrite.Plan` compares with `EqualityComparer<T>.Default`: on a generic `T`, `==` compares references, so
   every write would count as a change.
 - `SettingsJson`:
-    - snowflakes are strings because JavaScript readers round numbers above 2^53;
     - `Parse` throws on a document that doesn't parse: reading it as defaults would quietly turn a guild's modules and
-      logs off;
-    - `SnowflakeConverter` reads and writes property names too, so a snowflake can key a `Map`;
+      logs off.
+- `JsonConverters` (shared by `SettingsJson` and `IssueCheckJson`):
+    - snowflakes are strings because JavaScript readers round numbers above 2^53;
+    - the snowflake converter reads and writes property names too, so a snowflake can key a `Map`;
     - `Map` keeps its keys sorted and compares by value, so the same content always writes the same JSON and the
       "unchanged" check works.
 - `Provenance.FromDatabase`: versions copied from the old tables have `SetBy` 0 and `SetAt` 0001-01-01; this is the only

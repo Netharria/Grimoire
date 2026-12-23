@@ -304,41 +304,29 @@ public static class Cleanup
         ChannelId channel
     ) => WithoutLogs(document, channel);
 
+    /// <summary>The document without the channel's rule, reported as an entry of its collection.</summary>
     [Pure]
-    public static (MessageLogOverrides Document, Seq<RemovedSetting> Removed) WithoutChannel(
-        MessageLogOverrides document,
+    public static (T Document, Seq<RemovedSetting> Removed) WithoutChannel<T>(
+        T document,
         ChannelId channel
-    ) =>
+    )
+        where T : class, IChannelRuleDocument<T> =>
         document.For(channel).IsSome
-            ? (
-                document.With(channel, None),
-                [new RemovedSetting.Entry(SettingsCollection.MessageLogOverrides)]
-            )
+            ? (document.With(channel, None), [new RemovedSetting.Entry(CollectionOf(T.Kind))])
             : (document, []);
 
+    /// <summary>The settings collection a channel rule document is.</summary>
     [Pure]
-    public static (SpamFilterOverrides Document, Seq<RemovedSetting> Removed) WithoutChannel(
-        SpamFilterOverrides document,
-        ChannelId channel
-    ) =>
-        document.For(channel).IsSome
-            ? (
-                document.With(channel, None),
-                [new RemovedSetting.Entry(SettingsCollection.SpamFilterOverrides)]
-            )
-            : (document, []);
-
-    [Pure]
-    public static (XpExclusions Document, Seq<RemovedSetting> Removed) WithoutChannel(
-        XpExclusions document,
-        ChannelId channel
-    ) =>
-        document.For(channel).IsSome
-            ? (
-                document.With(channel, None),
-                [new RemovedSetting.Entry(SettingsCollection.XpExclusions)]
-            )
-            : (document, []);
+    private static SettingsCollection CollectionOf(SettingsDocument kind) =>
+        kind switch
+        {
+            SettingsDocument.MessageLogOverrides => SettingsCollection.MessageLogOverrides,
+            SettingsDocument.SpamFilterOverrides => SettingsCollection.SpamFilterOverrides,
+            SettingsDocument.XpExclusions => SettingsCollection.XpExclusions,
+            _ => throw new InvariantViolationException(
+                $"The {kind} document holds no channel rules."
+            ),
+        };
 
     [Pure]
     public static (DiagnosticsIgnoreList Document, Seq<RemovedSetting> Removed) WithoutRole(

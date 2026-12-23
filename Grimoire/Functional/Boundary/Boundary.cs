@@ -64,6 +64,32 @@ public static class BotRefusals<RT>
         );
 }
 
+/// <summary>The guild log a command's reply or an interaction's answer carries, posted after it is sent.</summary>
+public static class ReplyLogs<RT>
+    where RT : Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IGuildLogIO>, Has<Eff<RT>, ITelemetryIO>
+{
+    /// <summary>
+    ///     Posts <paramref name="log" /> when there is one. A failed post goes to <paramref name="report" />; the outcome
+    ///     is success either way.
+    /// </summary>
+    public static Eff<RT, CommandOutcome> Post(
+        Option<GuildLogMessage> log,
+        Func<Error, Eff<RT, Unit>> report
+    ) =>
+        log.Match(
+            message =>
+                Boundary<RT>
+                    .Attempt(GuildLogs<RT>.Post(message))
+                    .Bind(posted =>
+                        posted.Match(
+                            Fail: error => report(error).Map(_ => CommandOutcome.Success),
+                            Succ: _ => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success)
+                        )
+                    ),
+            () => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success)
+        );
+}
+
 /// <summary>Helpers the three boundaries share.</summary>
 public static class Boundary<RT>
     where RT : Has<Eff<RT>, ILogIO>

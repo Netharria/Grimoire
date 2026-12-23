@@ -104,10 +104,10 @@ public sealed class ViewSpamFilterOverridesTests
     public void TheChannelRules_ReadAndWriteFilterOptions()
     {
         var set = SpamFilterChannels.Rules;
-        var document = set.With(SpamFilterOverrides.Empty, new ChannelId(20), ChannelRule.Never);
+        var document = SpamFilterOverrides.Empty.With(new ChannelId(20), ChannelRule.Never);
 
         document.Channels.Find(new ChannelId(20)).ShouldBe(Some(ChannelRule.Never));
-        set.Rules(document).Find(new ChannelId(20)).ShouldBe(Some(ChannelRule.Never));
+        document.For(new ChannelId(20)).ShouldBe(Some(ChannelRule.Never));
         (set.Module, set.Permission).ShouldBe((Module.AntiSpam, DiscordPermission.ManageChannels));
     }
 }
