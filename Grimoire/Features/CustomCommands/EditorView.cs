@@ -263,10 +263,7 @@ public static class EditorView
             ? Closed(sentence)
             : Closed(
                 $"{sentence} What you typed:\n```\n"
-                    + CommandMessage.Truncate(
-                        typed.Replace("```", "`\u200b``", StringComparison.Ordinal),
-                        3800
-                    )
+                    + TextCut.To(typed.Replace("```", "`\u200b``", StringComparison.Ordinal), 3800)
                     + "\n```"
             );
 
@@ -344,11 +341,11 @@ public static class EditorView
         preview switch
         {
             BuiltMessage.Text(var content, _) => builder.AddTextDisplayComponent(
-                CommandMessage.Truncate(content, room)
+                TextCut.To(content, room)
             ),
             BuiltMessage.Embed(var description, var colour, _) => builder.AddContainerComponent(
                 new DiscordContainerComponent(
-                    [new DiscordTextDisplayComponent(CommandMessage.Truncate(description, room))],
+                    [new DiscordTextDisplayComponent(TextCut.To(description, room))],
                     color: colour.Match(
                         value => CustomCommandEmbeds.Colour(value),
                         () => (DiscordColor?)null

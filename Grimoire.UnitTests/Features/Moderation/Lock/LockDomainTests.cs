@@ -978,6 +978,17 @@ public sealed class BotDeletionsTests
         new LiveBotDeletionIO(new Clock(At)).Take(_message).Run().ShouldBe(None);
 
     [Fact]
+    public void TakeAny_RemovesWhatItFound_SoASecondTakeIsNone()
+    {
+        var handoff = new LiveBotDeletionIO(new Clock(At));
+        BotDeletion purged = new BotDeletion.Purged(new UserId(30));
+        handoff.Expect([_message], purged).Run();
+
+        handoff.TakeAny([_message, new MessageId(901)]).Run().ShouldBe(Some(purged));
+        handoff.TakeAny([_message]).Run().ShouldBe(None);
+    }
+
+    [Fact]
     public void ABatch_IsExpectedAtOnce_AndEachMessageTakenOnItsOwn()
     {
         var handoff = new LiveBotDeletionIO(new Clock(At));

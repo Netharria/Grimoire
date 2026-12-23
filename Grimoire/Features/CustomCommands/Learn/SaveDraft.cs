@@ -116,7 +116,7 @@ public static class SaveDraft
 {
     /// <summary>The text cut to <see cref="LoggedTextLength" />, in a code block that it can't close.</summary>
     private static string Quoted(string text) =>
-        $"```\n{CommandMessage.Truncate(text.Replace("```", "`\u200b``", StringComparison.Ordinal), LoggedTextLength)}\n```";
+        $"```\n{TextCut.To(text.Replace("```", "`\u200b``", StringComparison.Ordinal), LoggedTextLength)}\n```";
 
     /// <summary>How much of a saved command's text the mod log shows.</summary>
     public const int LoggedTextLength = 300;

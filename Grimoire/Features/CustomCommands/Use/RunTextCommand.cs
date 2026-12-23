@@ -64,11 +64,22 @@ public static class RunTextCommand<RT>
         LearnedCommand command,
         TextUse use
     ) =>
-        CommandMessage.Build(
-            command,
-            TextTrigger.Arguments(command, use.Rest, message.Copy.Mentions),
-            message.Guild
-        ) switch
+        CommandPing<RT>
+            .Checked(
+                message.Guild,
+                message.Channel,
+                member.User.Id,
+                TextTrigger.Arguments(command, use.Rest, message.Copy.Mentions)
+            )
+            .Bind(args => Built(message, member, command, args));
+
+    private static Eff<RT, Unit> Built(
+        MessageContext message,
+        MemberSnapshot member,
+        LearnedCommand command,
+        CommandArguments args
+    ) =>
+        CommandMessage.Build(command, args, message.Guild) switch
         {
             BuiltMessage.Empty => CustomCommandTelemetry<RT>.Used(
                 CommandTrigger.Text,

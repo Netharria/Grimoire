@@ -116,7 +116,7 @@ public static class BanUser<RT>
             request.Target.Id,
             new BanClaim(request.Call.Acting.Moderator, request.Reason, request.Call.At, dm)
         )
-        from __ in Banned(request)
+        from __ in Banned(request, dm)
         from sin in BanHandoff<RT>.AwaitRecorded(pending, RecordTimeout)
         from ___ in Telemetry<RT>.Tag(
             Tags.Of((ModerationTelemetry.HandoffResult, sin.IsSome ? "recorded" : "timed_out"))
@@ -138,8 +138,10 @@ public static class BanUser<RT>
 
     public const string Action = "ban";
 
-    /// <summary>The ban, cancelling the claim on any failure.</summary>
-    private static Eff<RT, Unit> Banned(BanRequest request) =>
+    /// <summary>
+    ///     The ban, cancelling the claim on any failure. A refusal says when the member was already sent the ban message.
+    /// </summary>
+    private static Eff<RT, Unit> Banned(BanRequest request, DirectMessageOutcome dm) =>
         Boundary<RT>
             .Attempt(
                 Discord<RT>.Ban(
@@ -152,7 +154,11 @@ public static class BanUser<RT>
                 result.Match(Eff<RT, Unit>.Pure, error =>
                     BanHandoff<RT>
                         .CancelBan(request.Call.Guild, request.Target.Id)
-                        .Bind(_ => Eff<RT, Unit>.Fail(error))
+                        .Bind(_ =>
+                            Eff<RT, Unit>.Fail(
+                                ModerationErrors.AfterDirectMessage(error, dm, Action)
+                            )
+                        )
                 )
             );
 }

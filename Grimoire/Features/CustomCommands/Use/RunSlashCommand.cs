@@ -112,6 +112,7 @@ public sealed record SlashUse
 {
     private SlashUse(
         GuildId guild,
+        ChannelId channel,
         MemberSnapshot member,
         CustomCommandName name,
         CommandArguments arguments,
@@ -119,6 +120,7 @@ public sealed record SlashUse
     )
     {
         Guild = guild;
+        Channel = channel;
         Member = member;
         Name = name;
         Arguments = arguments;
@@ -126,6 +128,7 @@ public sealed record SlashUse
     }
 
     public GuildId Guild { get; }
+    public ChannelId Channel { get; }
     public MemberSnapshot Member { get; }
     public CustomCommandName Name { get; }
     public CommandArguments Arguments { get; }
@@ -141,13 +144,21 @@ public sealed record SlashUse
         (
             from guild in invocation.Guild
             from invoker in member
-            select new SlashUse(guild, invoker, name, arguments, invocation.CreatedAt)
+            select new SlashUse(
+                guild,
+                invocation.Channel,
+                invoker,
+                name,
+                arguments,
+                invocation.CreatedAt
+            )
         ).ToValidation<Error>(new Invalid("This command only works in a server."));
 }
 
 /// <summary><c>/Command</c>: the command the member may use, built, as the reply; then the use is counted.</summary>
 public static class RunSlashCommand<RT>
     where RT : Has<Eff<RT>, ICommandCatalogIO>,
+        Has<Eff<RT>, IDiscordIO>,
         Has<Eff<RT>, IDatabaseIO>,
         Has<Eff<RT>, ITelemetryIO>,
         Has<Eff<RT>, ILogIO>
@@ -155,7 +166,13 @@ public static class RunSlashCommand<RT>
     public static Eff<RT, Reply> Run(SlashUse use) =>
         from found in CommandCatalog<RT>.Find(use.Guild, use.Name)
         from command in Usable(found, use)
-        from built in Built(command, use)
+        from args in CommandPing<RT>.Checked(
+            use.Guild,
+            use.Channel,
+            use.Member.User.Id,
+            use.Arguments
+        )
+        from built in Built(command, args, use.Guild)
         from _ in CustomCommandTelemetry<RT>.Used(CommandTrigger.Slash, CommandUse.Ran)
         from __ in Boundary<RT>.Quietly(
             Db<RT>
@@ -188,8 +205,12 @@ public static class RunSlashCommand<RT>
                     )
             );
 
-    private static Eff<RT, BuiltMessage> Built(LearnedCommand command, SlashUse use) =>
-        CommandMessage.Build(command, use.Arguments, use.Guild) switch
+    private static Eff<RT, BuiltMessage> Built(
+        LearnedCommand command,
+        CommandArguments args,
+        GuildId guild
+    ) =>
+        CommandMessage.Build(command, args, guild) switch
         {
             BuiltMessage.Empty => CustomCommandTelemetry<RT>
                 .Used(CommandTrigger.Slash, CommandUse.Empty)

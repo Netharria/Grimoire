@@ -23,31 +23,6 @@ public sealed class CommandMessageTests
     ) => CommandMessage.Build(command, new CommandArguments(mention, message), Guild);
 
     [Fact]
-    public void Truncate_ShortText_Unchanged() =>
-        CommandMessage.Truncate("hello", 2000).ShouldBe("hello");
-
-    [Fact]
-    public void Truncate_ExactLength_Unchanged()
-    {
-        var text = new string('a', 2000);
-        CommandMessage.Truncate(text, 2000).ShouldBe(text);
-    }
-
-    [Fact]
-    public void Truncate_OneOver_EndsWithEllipsis()
-    {
-        var result = CommandMessage.Truncate(new string('a', 2001), 2000);
-        result.Length.ShouldBe(2000);
-        result.ShouldEndWith("…");
-    }
-
-    [Fact]
-    public void Truncate_NeverSplitsASurrogatePair() =>
-        CommandMessage
-            .Truncate(new string('a', 98) + "\U0001F600" + new string('b', 10), 100)
-            .ShouldBe(new string('a', 98) + "…");
-
-    [Fact]
     public void PlainText_IsSentAsText_WithNoPing() =>
         Build(Plain("hi", "hello world")).ShouldBe(new BuiltMessage.Text("hello world", None));
 
@@ -76,11 +51,32 @@ public sealed class CommandMessageTests
             .ShouldBe(new BuiltMessage.Text("hello", None));
 
     [Fact]
-    public void ARole_IsMentionedAndPings() =>
-        Build(Plain("hi", "%Mention"), Some<MentionTarget>(new MentionTarget.Role(_role)))
+    public void AnAllowedRole_IsMentionedAndPings() =>
+        CommandMessage
+            .Build(
+                Plain("hi", "%Mention"),
+                new CommandArguments(Some<MentionTarget>(new MentionTarget.Role(_role)), "")
+                {
+                    RolePingAllowed = true,
+                },
+                Guild
+            )
             .ShouldBe(
                 new BuiltMessage.Text("<@&50>", Some<MentionTarget>(new MentionTarget.Role(_role)))
             );
+
+    [Fact]
+    public void ARoleNotAllowed_IsWritten_ButDoesNotPing() =>
+        Build(Plain("hi", "%Mention"), Some<MentionTarget>(new MentionTarget.Role(_role)))
+            .ShouldBe(new BuiltMessage.Text("<@&50>", None));
+
+    [Fact]
+    public void ARoleNotAllowed_AddsNoMention_ToTheMessage() =>
+        CommandMessage
+            .ToMessage(
+                Build(Plain("hi", "%Mention"), Some<MentionTarget>(new MentionTarget.Role(_role)))
+            )
+            .Mentions.ShouldBeEmpty();
 
     [Fact]
     public void TheEveryoneRole_IsWrittenApart_AndNeverPings() =>

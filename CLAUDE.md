@@ -17,12 +17,10 @@ deleted; references to them (`spec 3.4`, `DD-1`, `Q25`, `KI-31`, `MOD-07`) resol
 `git show docs-archive:docs/langext-migration/specs/<file>`.
 
 **Spec first.** A change bigger than a small fix gets a design spec in `docs/specs/<name>.md`, reviewed by the owner
-before its code. Keep all ten sections, writing "None" and why when one doesn't apply: 1 Scope (files, and the backlog
-items it covers), 2 Flow (steps from input to reply or log, pure or effect), 3 Types (records, unions, constructors,
-error cases), 4 Edge cases (a table: case, what happens, error case), 5 UX suggestions (each marked "suggested"), 6 SQL
-(each statement and its test), 7 Telemetry (spans, tags, metrics), 8 Tests, 9 Docs to update, 10 Open questions (each
-self-contained: background, where, options and their effects, a suggestion). When the work is committed, delete the
-spec: reasons that should outlive it go in `docs/code-notes.md`.
+before its code. For each issue the spec describes the issue, gives an example of it, suggests a fix, and shows an
+example of the fixed code. Before writing the spec, ask the owner each open question (self-contained: background,
+where, options and their effects, a suggestion), and write the spec from the answers. When the work is committed,
+delete the spec: reasons that should outlive it go in `docs/code-notes.md`.
 
 ## Project Overview
 
@@ -137,7 +135,7 @@ General helpers live outside `Features/`, in `Grimoire/Extensions` and `Grimoire
   names read live from the history tables (spec 3.15). Custom commands are read for use only through the cached
   `CommandCatalog<RT>`, written only through `CustomCommandSql.Save` (from the editor's Save or the picker's
   Restore, based on the version newest when it opened), and every write to them calls `CommandCatalog<RT>.Forget`; a use's count is `sum("Uses")`,
-  never a row count (spec 3.17). A
+  never a row count (spec 3.17); a role target pings only when `CommandPing<RT>.Checked` allows it. A
   write that must find its parent row selects it `FOR KEY SHARE` in a CTE and reports whether it was found. An outbox item's retries (mutes since spec 3.4: `Attempts`,
   `NextAttemptAt`, `LastFailure`) are columns on its row, never worker memory. See `docs/architecture.md` section 5.
 - **Boundaries (language-ext migration, section 1.2)**: ported code returns an `Eff` and hands it to a boundary,
@@ -195,7 +193,8 @@ General helpers live outside `Features/`, in `Grimoire/Extensions` and `Grimoire
 - **Discord calls (section 1.4)**: ported code calls Discord through `Discord<RT>`, never DSharpPlus directly. It
   takes ids and returns snapshot records (`MemberSnapshot`, `ChannelSnapshot`, …), never DSharpPlus entities. Only
   lookups and idempotent calls are retried; anything that creates a message is never retried (Q25), nor is a
-  moderation action (ban, unban, kick), since a retry after a lost answer misleads the moderator (spec 3.3).
+  moderation action (ban, unban, kick), since a retry after a lost answer misleads the moderator (spec 3.3). An
+  audit-log reason is cut to 512 by `AuditLogReason.Fit` in `LiveDiscordIO`; callers pass the full text.
   `GrantRole` and `RevokeRole` are idempotent, so they are retried (spec 3.4), as are `SetOverwrite` (a role's or a
   member's, whole; `SetEveryoneOverwrite` is a helper over it) and `DeleteReaction` (spec 3.5, 3.8b) and `EditMessage`
   (spec 3.6); `CreateRole` is never retried, nor is `BulkDelete` (2 to 100 messages by id, through DSharpPlus's

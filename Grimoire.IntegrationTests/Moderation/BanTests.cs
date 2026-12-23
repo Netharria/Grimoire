@@ -7,6 +7,7 @@
 
 using System.Globalization;
 using System.Text.Json.Nodes;
+using Grimoire.Functional.Discord;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;
 
@@ -37,6 +38,22 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
+
+    /// <summary>
+    ///     Discord takes at most 512 characters of audit-log reason: the header is cut, and the sin keeps the whole
+    ///     reason.
+    /// </summary>
+    [Fact]
+    public async Task Ban_WithAReasonOverTheAuditLogLimit_CutsOnlyTheAuditLogReason()
+    {
+        var reason = new string('r', 600);
+
+        await BanAsync(Guild.Admin, Guild.User1, SlashOption.String("reason", reason));
+
+        var sent = this._bot.Rest.Requests.Single(IsBanOf(Guild.User1)).AuditLogReason;
+        sent.ShouldBe(new string('r', AuditLogReason.MaxLength - 1) + "…");
+        (await SingleSinAsync()).Reasons.ShouldHaveSingleItem().ShouldBe(reason);
+    }
 
     /// <summary>
     ///     The smoke test for <c>/Ban</c> and <c>BanAdded</c>: the DM before the ban, the ban with no messages deleted,

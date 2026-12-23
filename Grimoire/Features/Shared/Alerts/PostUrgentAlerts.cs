@@ -193,9 +193,9 @@ public static class PostUrgent<RT>
         from result in Boundary<RT>.Attempt(
             Discord<RT>.SendMessage(
                 channel,
-                new DiscordMessageBuilder().WithContent(
-                    AlertMessages.Urgent(alert, repeats, traceUrl)
-                )
+                new DiscordMessageBuilder()
+                    .WithContent(AlertMessages.Urgent(alert, repeats, traceUrl))
+                    .AddMentions([])
             )
         )
         from outcome in result.Match(

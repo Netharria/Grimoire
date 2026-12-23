@@ -23,7 +23,7 @@ namespace Grimoire.Features.Moderation.Kick;
 /// <summary><c>/Kick</c>: the shell. It copies what the core needs and hands it to the runner.</summary>
 [RequireGuild]
 [ModuleGate(Module.Moderation)]
-[RequireUserGuildPermissions(DiscordPermission.KickMembers)]
+[RequireUserGuildPermissions(DiscordPermission.ManageMessages)]
 [RequirePermissions([DiscordPermission.KickMembers], [])]
 internal sealed class Kick(CommandRunner runner)
 {
@@ -103,11 +103,13 @@ public static class KickMember<RT>
             Some(request.Target),
             KickMember.DirectMessage(request)
         )
-        from __ in Discord<RT>.Kick(
-            request.Call.Guild,
-            request.Target.User.Id,
-            request.Reason.Map(reason => reason.Value)
-        )
+        from __ in Discord<RT>
+            .Kick(
+                request.Call.Guild,
+                request.Target.User.Id,
+                request.Reason.Map(reason => reason.Value)
+            )
+            .MapFail(error => ModerationErrors.AfterDirectMessage(error, dm, Action))
         from sin in Db<RT>.WriteReturning<SinId>(
             SinSql.Insert(
                 NewSin.Kick(

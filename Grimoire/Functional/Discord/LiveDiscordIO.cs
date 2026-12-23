@@ -225,7 +225,11 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                             ),
                             async _ =>
                             {
-                                await Rest.DeleteMessageAsync(channel.Value, message.Value, reason);
+                                await Rest.DeleteMessageAsync(
+                                    channel.Value,
+                                    message.Value,
+                                    AuditLogReason.Fit(reason)
+                                );
                                 return unit;
                             }
                         )
@@ -276,7 +280,7 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                 await Rest.DeleteMessagesAsync(
                     channel.Value,
                     messages.Map(message => message.Value),
-                    reason
+                    AuditLogReason.Fit(reason)
                 );
                 return unit;
             }
@@ -321,7 +325,8 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
         select unit;
 
     /// <summary>The reason as DSharpPlus takes it: null for None, which sends no audit-log reason header.</summary>
-    private static string Reason(Option<string> reason) => reason.Match(text => text, () => null!);
+    private static string Reason(Option<string> reason) =>
+        reason.Map(AuditLogReason.Fit).Match(text => text, () => null!);
 
     public IO<Unit> Kick(GuildId guild, UserId user, Option<string> reason) =>
         from found in Guild(guild)
@@ -516,13 +521,13 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                             await found.GetRoleAsync(role.Value),
                             overwrite.Allowed,
                             overwrite.Denied,
-                            reason
+                            AuditLogReason.Fit(reason)
                         ),
                         OverwriteTarget.Member(var member) => place.AddOverwriteAsync(
                             await found.GetMemberAsync(member.Value),
                             overwrite.Allowed,
                             overwrite.Denied,
-                            reason
+                            AuditLogReason.Fit(reason)
                         ),
                     }
                 );
@@ -570,7 +575,7 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                 guild,
                 BotPermission: "Manage Roles"
             ),
-            _ => found.CreateRoleAsync(name, permissions, reason: reason)
+            _ => found.CreateRoleAsync(name, permissions, reason: AuditLogReason.Fit(reason))
         )
         select RoleSnapshot.From(guild, role);
 
@@ -618,7 +623,7 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
                                     message.Value,
                                     user.Value,
                                     ReactionText(emoji),
-                                    reason
+                                    AuditLogReason.Fit(reason)
                                 );
                                 return unit;
                             }

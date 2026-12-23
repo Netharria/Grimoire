@@ -95,8 +95,12 @@ public sealed class LiveBotDeletionIO(TimeProvider time) : IBotDeletionIO
     public IO<Option<BotDeletion>> TakeAny(Seq<MessageId> messages) =>
         IO.lift(() =>
         {
-            var found = messages.Choose(message => this._expected.Find(message)).Strict();
-            this._expected.RemoveRange(messages);
+            Seq<(BotDeletion Reason, DateTimeOffset At)> found = [];
+            this._expected.Swap(expected =>
+            {
+                found = messages.Choose(message => expected.Find(message)).Strict();
+                return expected.RemoveRange(messages);
+            });
             var now = time.GetUtcNow();
             return found.Filter(entry => now - entry.At < MaxAge).Map(entry => entry.Reason).Head;
         });

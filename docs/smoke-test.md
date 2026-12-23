@@ -21,6 +21,7 @@ a member account and a mod log channel. Try the text form (`!`) of a command whe
 - [ ] `/Mute` for 1 minute: the role is given, then taken away when it ends; `/Unmute` lifts one early.
 - [ ] `/Lock` a channel for 1 minute, then `/Unlock`; lock a thread and post in it as the member.
 - [ ] `/Kick` and `/Ban` the member account, then `/Unban`: each recorded once in `/SinLog`.
+- [ ] `/Kick` as a moderator who has Manage Messages but not Kick Members: it works.
 - [ ] `/Pardon` and `/Reason` on a sin; `/Publish` a ban.
 - [ ] Spam as the member: the spam filter mutes them.
 - [ ] `/Purge` a few messages.
@@ -42,6 +43,8 @@ a member account and a mod log channel. Try the text form (`!`) of a command whe
 
 - [ ] `/Commands Learn` a command in the editor, then run it as `/Command` and as text.
 - [ ] Edit it, restore an old version from `/Commands History`, then `/Commands Forget` it.
+- [ ] Run a command with `%Mention` on a role that isn't mentionable, as a member without Mention Everyone: the role
+  is shown and nobody is pinged. As an administrator: the role is pinged.
 
 ## Alerts
 

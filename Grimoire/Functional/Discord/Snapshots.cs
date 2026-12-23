@@ -257,11 +257,15 @@ public sealed record RoleSnapshot(
     /// </summary>
     public bool IsBotRole { get; init; }
 
+    /// <summary>Anyone may ping it.</summary>
+    public bool IsMentionable { get; init; }
+
     [Pure]
     public static RoleSnapshot From(GuildId guild, DiscordRole role) =>
         new(new RoleId(role.Id), guild, role.Name, role.Position, role.Permissions, role.IsManaged)
         {
             IsBotRole = role.Tags?.BotId is not null,
+            IsMentionable = role.IsMentionable,
         };
 }
 

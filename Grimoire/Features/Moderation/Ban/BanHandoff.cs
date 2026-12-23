@@ -161,8 +161,19 @@ internal sealed class HandoffTable<T>(TimeProvider time)
     private readonly AtomHashMap<(GuildId, UserId), (T Value, DateTimeOffset At)> _entries =
         AtomHashMap<(GuildId, UserId), (T Value, DateTimeOffset At)>();
 
-    public void Expect(GuildId guild, UserId user, T value) =>
-        this._entries.AddOrUpdate((guild, user), (value, time.GetUtcNow()));
+    /// <summary>How many entries the table holds, stale ones included.</summary>
+    internal int Count => this._entries.Count;
+
+    /// <summary>Adds the entry, and drops any entry old enough to have lost its event.</summary>
+    public void Expect(GuildId guild, UserId user, T value)
+    {
+        var now = time.GetUtcNow();
+        this._entries.Swap(entries =>
+            entries
+                .Filter(entry => now - entry.At < _maxAge)
+                .AddOrUpdate((guild, user), (value, now))
+        );
+    }
 
     /// <summary>Removes and returns the entry in one atomic swap, so two events can't both take it.</summary>
     public Option<T> Take(GuildId guild, UserId user)

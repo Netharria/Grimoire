@@ -46,9 +46,12 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>A role as the mention shows the role's mention.</summary>
+    /// <summary>
+    ///     A role as the mention shows the role's mention. A member who can't ping that role (it isn't mentionable, and
+    ///     they lack Mention Everyone) doesn't make the bot ping it.
+    /// </summary>
     [Fact]
-    public async Task ARoleAsTheMention_ShowsTheRole()
+    public async Task ARoleAsTheMention_FromAMemberWhoCannotPingIt_IsShownWithoutAPing()
     {
         await LearnAsync("hug", "%Mention gets a hug: %Message");
 
@@ -61,6 +64,26 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
         reply.Message["content"]!
             .GetValue<string>()
             .ShouldBe($"<@&{Guild.ModeratorRoleId}> gets a hug: ");
+        ShouldPingNobody(reply.Message["allowed_mentions"]);
+        await WaitForUsesAsync(1);
+    }
+
+    /// <summary>A role mention from an administrator pings the role.</summary>
+    [Fact]
+    public async Task ARoleAsTheMention_FromAnAdministrator_PingsThatRole()
+    {
+        await LearnAsync("hug", "%Mention gets a hug: %Message");
+
+        var reply = await CallAsync(
+            Guild.Admin,
+            "hug",
+            SlashOption.MentionableRole("mention", Guild.ModeratorRoleId)
+        );
+
+        reply.Message["allowed_mentions"]!["roles"]!
+            .AsArray()
+            .Select(role => role!.ToString())
+            .ShouldBe([FakeUser.Snowflake(Guild.ModeratorRoleId)]);
         await WaitForUsesAsync(1);
     }
 

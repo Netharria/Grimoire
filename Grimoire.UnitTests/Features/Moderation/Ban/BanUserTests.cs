@@ -163,6 +163,35 @@ public sealed class BanUserTests
     }
 
     [Fact]
+    public async Task ARefusedBan_OfAMemberWhoWasMessaged_SaysSo()
+    {
+        AMember(Member(Target, 10));
+        this._env.Discord.Fails("Discord.Ban", FakeDiscord.MissingPermission(Guild, "Ban Members"));
+
+        var error = (await Ban(User(Target))).ShouldFail().ShouldBeOfType<Forbidden>();
+
+        error.Message.ShouldEndWith(
+            "\n" + ModerationErrors.AlreadySent(BanUser<CommandRuntime>.Action)
+        );
+        error.Refusal.IsSome.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task ARefusedBan_OfSomeoneNotMessaged_SaysNothingOfADm()
+    {
+        AMember(Member(Target, 10));
+        this._env.Discord.Fails(
+                "Discord.SendDirectMessage",
+                new Forbidden("Cannot send messages to this user")
+            )
+            .Fails("Discord.Ban", FakeDiscord.MissingPermission(Guild, "Ban Members"));
+
+        (await Ban(User(Target)))
+            .ShouldFail()
+            .Message.ShouldNotContain(ModerationErrors.AlreadySent(BanUser<CommandRuntime>.Action));
+    }
+
+    [Fact]
     public async Task ABan_IsNeverRetried()
     {
         this._env.Discord.Fails("Discord.Ban", FakeDiscord.Outage("Discord.Ban"));

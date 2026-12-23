@@ -104,7 +104,7 @@ public static class VersionPicker
     /// <summary>"v3 — Jan 4, 2027 by Mara (current)", cut to Discord's limit.</summary>
     [Pure]
     public static string Label(VersionEntry entry, int total) =>
-        CommandMessage.Truncate(
+        TextCut.To(
             $"v{entry.Number} — {entry.CreatedAt.UtcDateTime.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)}"
                 + entry.By.Match(name => $" by {name}", () => string.Empty)
                 + (entry.Number == total ? " (current)" : string.Empty),

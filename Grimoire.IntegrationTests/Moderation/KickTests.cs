@@ -96,37 +96,35 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
             .GetValue<int>()
             .ShouldBe(1000);
 
-    /// <summary>The gate is Kick Members: Manage Messages alone is not enough.</summary>
+    /// <summary>The gate is guild-wide Manage Messages, as for <c>/Ban</c>: Kick Members alone is not enough.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Kick_WithoutKickMembers_IsDenied(bool hasManageMessages)
+    public async Task Kick_WithoutManageMessages_IsDenied(bool hasKickMembers)
     {
-        if (hasManageMessages)
-            Guild.SetRoles(Guild.User1, Guild.ModeratorRoleId);
+        if (hasKickMembers)
+            Guild.SetRoles(Guild.User1, Guild.KickerRoleId);
 
         (await KickAsync(Guild.User1, Guild.Admin)).Description.ShouldBe(PermissionError);
 
         await ShouldHaveNoSinsOrKicksAsync();
     }
 
+    /// <summary>Manage Messages, the owner and Administrator are each enough.</summary>
     [Theory]
-    [InlineData("kick members only")]
-    [InlineData("mod with kick members")]
-    public async Task Kick_WithKickMembers_IsAllowed(string who)
+    [InlineData("manage messages")]
+    [InlineData("owner")]
+    [InlineData("admin")]
+    public async Task Kick_WithManageMessagesOrABypass_IsAllowed(string who)
     {
-        var moderator = who == "kick members only" ? Guild.User1 : Guild.Moderator;
-        Guild.SetRoles(
-            moderator,
-            who == "kick members only"
-                ? [Guild.KickerRoleId]
-                : [Guild.ModeratorRoleId, Guild.KickerRoleId]
-        );
-        var target = moderator == Guild.User1 ? Guild.Moderator : Guild.User1;
-        if (target == Guild.Moderator)
-            Guild.SetRoles(target);
+        var moderator = who switch
+        {
+            "owner" => Guild.Owner,
+            "admin" => Guild.Admin,
+            _ => Guild.Moderator,
+        };
 
-        (await KickAsync(moderator, target)).Embed!["author"]!["name"]!
+        (await KickAsync(moderator, Guild.User1)).Embed!["author"]!["name"]!
             .GetValue<string>()
             .ShouldBe("Kick");
 

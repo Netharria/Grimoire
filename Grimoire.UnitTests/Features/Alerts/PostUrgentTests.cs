@@ -163,6 +163,16 @@ public sealed class PostUrgentTests
     }
 
     [Fact]
+    public async Task An_urgent_alert_pings_nobody_whatever_its_text()
+    {
+        await Post(AlertTestHelpers.Urgent() with { Message = "@everyone <@&5> <@6>" });
+
+        this._env.Discord.Sent.ShouldHaveSingleItem()
+            .Message.Mentions.ShouldNotBeNull()
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_repeat_within_five_minutes_is_held_then_counted_in_the_next_post()
     {
         await Post(AlertTestHelpers.Urgent());

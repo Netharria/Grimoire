@@ -19,8 +19,9 @@ public static class CommandMessage
 
     /// <summary>
     ///     The command's text with <c>%Mention</c> and <c>%Message</c> filled in (ignoring case), cut to Discord's
-    ///     limit for its format. Only <c>%Mention</c>'s user or role may ping, and never the <c>@everyone</c> role,
-    ///     which is written "@ everyone". Pure.
+    ///     limit for its format. Only <c>%Mention</c>'s user or role may ping: a role only when
+    ///     <see cref="CommandArguments.RolePingAllowed" />, and never the <c>@everyone</c> role, which is written
+    ///     "@ everyone". Pure.
     /// </summary>
     [Pure]
     public static BuiltMessage Build(
@@ -47,7 +48,7 @@ public static class CommandMessage
     )
     {
         var ping = text.Contains(MentionPlaceholder, StringComparison.OrdinalIgnoreCase)
-            ? args.Mention.Filter(target => !IsEveryone(target, guild))
+            ? args.Mention.Filter(target => !IsEveryone(target, guild) && MayPing(target, args))
             : None;
         var filled = text.Replace(
                 MentionPlaceholder,
@@ -58,12 +59,12 @@ public static class CommandMessage
 
         return format switch
         {
-            CommandFormat.Embed(var colour) => Truncate(filled, MaxEmbedDescriptionLength)
+            CommandFormat.Embed(var colour) => TextCut.To(filled, MaxEmbedDescriptionLength)
                 is var description
             && !string.IsNullOrWhiteSpace(description)
                 ? new BuiltMessage.Embed(description, colour, ping)
                 : new BuiltMessage.Empty(),
-            CommandFormat.Plain => Truncate(filled, MaxMessageLength) is var content
+            CommandFormat.Plain => TextCut.To(filled, MaxMessageLength) is var content
             && !string.IsNullOrWhiteSpace(content)
                 ? new BuiltMessage.Text(content, ping)
                 : new BuiltMessage.Empty(),
@@ -109,20 +110,6 @@ public static class CommandMessage
             BuiltMessage.Empty => builder.AddMentions([]),
         };
 
-    /// <summary>A text cut to <paramref name="maxLength" /> with "…", never between a surrogate pair. Pure.</summary>
-    [Pure]
-    public static string Truncate(string input, int maxLength)
-    {
-        if (input.Length <= maxLength)
-            return input;
-
-        const string ellipsis = "…";
-        var truncated = input[..(maxLength - ellipsis.Length)];
-        if (truncated.Length > 0 && char.IsHighSurrogate(truncated[^1]))
-            truncated = truncated[..^1];
-        return string.Concat(truncated, ellipsis);
-    }
-
     private static IEnumerable<IMention> Mentions(Option<MentionTarget> ping) =>
         ping.Match<IEnumerable<IMention>>(
             target =>
@@ -156,6 +143,13 @@ public static class CommandMessage
 
     private static bool IsEveryone(MentionTarget target, GuildId guild) =>
         target is MentionTarget.Role(var role) && role.Value == guild.Value;
+
+    private static bool MayPing(MentionTarget target, CommandArguments args) =>
+        target switch
+        {
+            MentionTarget.User => true,
+            MentionTarget.Role => args.RolePingAllowed,
+        };
 }
 
 /// <summary>Who <c>%Mention</c> names.</summary>
@@ -195,4 +189,7 @@ public closed record BuiltMessage
 public sealed record CommandArguments(Option<MentionTarget> Mention, string Message)
 {
     public static CommandArguments None { get; } = new(Option<MentionTarget>.None, string.Empty);
+
+    /// <summary>Whether a role target may ping. Set only by <c>CommandPing&lt;RT&gt;.Checked</c>.</summary>
+    public bool RolePingAllowed { get; init; }
 }

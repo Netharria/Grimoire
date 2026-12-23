@@ -385,6 +385,32 @@ public sealed class LiveBanHandoffIOTests
         Run(this._handoff.TakeBan(Guild, Target)).IsNone.ShouldBeTrue();
     }
 
+    /// <summary>A ban whose event never came is dropped by the next expect, not kept until a restart.</summary>
+    [Fact]
+    public void AStaleEntry_IsDroppedByTheNextExpect()
+    {
+        var table = new HandoffTable<int>(this._time);
+        table.Expect(Guild, Target, 1);
+        this._time.Advance(TimeSpan.FromMinutes(2));
+
+        table.Expect(Guild, new UserId(Target.Value + 1), 2);
+
+        table.Count.ShouldBe(1);
+        table.Take(Guild, Target).IsNone.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void AFreshEntry_IsKeptByTheNextExpect()
+    {
+        var table = new HandoffTable<int>(this._time);
+        table.Expect(Guild, Target, 1);
+        this._time.Advance(TimeSpan.FromMinutes(1));
+
+        table.Expect(Guild, new UserId(Target.Value + 1), 2);
+
+        table.Take(Guild, Target).ShouldBe(Some(1));
+    }
+
     [Fact]
     public void ACancelledClaim_IsGone()
     {

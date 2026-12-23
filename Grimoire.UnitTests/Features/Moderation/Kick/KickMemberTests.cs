@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Moderation;
 using Grimoire.Features.Moderation.Kick;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
@@ -106,6 +107,23 @@ public sealed class KickMemberTests
 
         this._env.Journal.Entries.ShouldContain(KickCall);
         this._env.Journal.Entries.Count(entry => entry == Insert).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task ARefusedKick_AfterTheDm_SaysTheMemberWasMessaged()
+    {
+        this._env.Discord.Fails(
+            "Discord.Kick",
+            FakeDiscord.MissingPermission(Guild, "Kick Members")
+        );
+
+        (await Kick(Member(Target, 10)))
+            .ShouldFail()
+            .ShouldBeOfType<Forbidden>()
+            .Message.ShouldEndWith(
+                "\n" + ModerationErrors.AlreadySent(KickMember<CommandRuntime>.Action)
+            );
+        this._env.Journal.Entries.ShouldNotContain(Insert);
     }
 
     [Fact]

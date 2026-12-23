@@ -170,13 +170,30 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
         await WaitForUsesAsync(1);
     }
 
-    /// <summary>A role given as the mention fills %Mention and is pinged.</summary>
+    /// <summary>
+    ///     A role given as the mention fills %Mention. A member who can't ping that role (it isn't mentionable, and they
+    ///     lack Mention Everyone) doesn't make the bot ping it.
+    /// </summary>
     [Fact]
-    public async Task ARoleMention_FillsMention_AndPingsThatRole()
+    public async Task ARoleMention_FromAMemberWhoCannotPingIt_FillsMention_WithoutAPing()
     {
         await LearnAsync("hug", "%Mention gets a hug: %Message");
 
         this._bot.SendMessage(Guild.User1, Guild.General, $"!hug <@&{Guild.ModeratorRoleId}> hi");
+
+        var post = await WaitForPostAsync();
+        post["content"]!.GetValue<string>().ShouldBe($"<@&{Guild.ModeratorRoleId}> gets a hug: hi");
+        ShouldPingNobody(post["allowed_mentions"]);
+        await WaitForUsesAsync(1);
+    }
+
+    /// <summary>A role mention from an administrator pings the role.</summary>
+    [Fact]
+    public async Task ARoleMention_FromAnAdministrator_FillsMention_AndPingsThatRole()
+    {
+        await LearnAsync("hug", "%Mention gets a hug: %Message");
+
+        this._bot.SendMessage(Guild.Admin, Guild.General, $"!hug <@&{Guild.ModeratorRoleId}> hi");
 
         var post = await WaitForPostAsync();
         post["content"]!.GetValue<string>().ShouldBe($"<@&{Guild.ModeratorRoleId}> gets a hug: hi");

@@ -232,6 +232,9 @@ which aren't retried.
 - `LiveDiscordIO.PermissionsIn` calls `GetPermissionsForMemberAsync` with the default `skipCache: false`, which
   computes from DSharpPlus's cache and makes no request: thread-lock enforcement asks for every message in a locked
   thread.
+- Every audit-log reason goes through `AuditLogReason.Fit` in `LiveDiscordIO`: Discord takes at most 512 characters
+  of `X-Audit-Log-Reason`, and DSharpPlus sends the header as given. Callers pass the full text; the sin and the mod
+  log keep it.
 
 ### Reading DSharpPlus's cache directly (`Functional/Discord/LiveDiscordIO.cs`)
 
@@ -371,6 +374,14 @@ cache first. Reading the cache directly misses anything not cached, so each exce
 - The moderation DM goes before the reply, so the reply can say how it went.
 - `ModerationEmbeds` shows reasons verbatim because an embed never pings.
 - A failed `/Ban` or `/Unban` cancels its `BanHandoff` claim, so it can't be pinned on a later outside ban.
+- `/Ban`, `/Unban` and `/Kick` ask the moderator for guild-wide Manage Messages, not Ban Members or Kick Members:
+  the guild Grimoire was built for depends on moderators with Manage Messages banning. The bot still needs Ban or Kick
+  Members.
+- The ban or kick DM goes before the action, while the bot can still reach the member. When Discord then refuses,
+  `ModerationErrors.AfterDirectMessage` adds to the reply that the member was already messaged. An outage or defect
+  keeps the generic reply, which doesn't show the message; then it isn't known whether the action went through.
+- `HandoffTable.Expect` drops entries older than 2 minutes, so a ban whose event never came isn't kept until a
+  restart.
 - `BanHandoff` exists because Discord's ban events name only the guild and the user, and every ban the bot makes looks
   like the bot's own in the audit log. `/Ban` and `/Unban` leave who asked, and the events take it.
 - `BanHandoff`, `BotDeletions`, `ThreadLocks`, the spam tracker, the XP cooldown and `DeleteAttribution` hold per-guild
@@ -461,10 +472,14 @@ on, and `/UserInfo` checks each part's module before asking it for its fields.
   as `LiveSettingsIO`'s.
 - The version menu pages by number from the oldest, so a page's bounds stay put while newer versions are saved; 23 a
   page leave room for "Newer" and "Older" in Discord's 25.
-- `CommandMessage.Truncate` steps back one character when the cut splits a surrogate pair. Empty is its own case
+- `TextCut.To` steps back one character when the cut splits a surrogate pair. Empty is its own case
   because Discord refuses an empty message. The `@everyone` role is written "@ everyone" so it never pings.
 - `RunTextCommand` takes the first word as `%Mention` only when it's in the message's own resolved mentions (both
   `<@id>` and `<@!id>`), so no lookup is made.
+- A role target pings only when `CommandPing<RT>.Checked` allows it: the role is mentionable, or the invoker has
+  Mention Everyone or Administrator in the channel. Otherwise the bot, which often holds Mention Everyone, would ping a
+  role the member couldn't. The role is still written into the message, so it shows by name. A failed lookup leaves it
+  unpinged and never fails the use.
 - Without Embed Links, Discord drops the embed and refuses the then-empty message with 400 (50006), which arrives as
   `Invalid`: for an embed that's the `CannotEmbedInChannel` issue.
 - `RunSlashCommand` reads the invoker's permissions through `Discord<RT>.PermissionsIn`: the interaction's are
@@ -542,6 +557,9 @@ on, and `/UserInfo` checks each part's module before asking it for its fields.
 - Files are added with `AddFileOptions.ResetStream` so the stream is reset after sending.
 - `AttachmentRef.Parse` takes the name from the URL's path, leaving out the signed query. A failed download is logged
   by host and file name, never the URL, whose query is a signature.
+- `AttachmentRef.Parse` fetches only https URLs on `AttachmentRef.DiscordHosts` (`cdn.discordapp.com`,
+  `media.discordapp.net`); any other URL is shown by name and never requested. Add a host there if Discord serves
+  attachments from a new one.
 - `DiscordEmbedBuilderExtensions` drops a chunk that is only whitespace: a regex split keeps the whitespace it split
   on, and an empty field after trimming makes `AddField` throw and lose the log.
 
@@ -577,6 +595,8 @@ on, and `/UserInfo` checks each part's module before asking it for its fields.
 - Warnings never queue: `LiveAlertIO.Send` merges them into the in-memory `WarningBatch` at once, so a stuck urgent
   post can't hold them up. A full urgent queue drops rather than waits: callers must never wait on alerting.
 - `UrgentAlertPoster` never raises an alert or guild issue about its own channel: that alert would queue behind itself.
+- Urgent alerts are posted with no allowed mentions: their text carries error messages and issue summaries, which
+  can hold names from a server.
 - `WarningReports` runs the flush and the report as two items of one worker, flush first, so nothing writes the rows
   between the report's read and its mark. Whether today's report went out is read from the rows, so a restart doesn't
   post twice.

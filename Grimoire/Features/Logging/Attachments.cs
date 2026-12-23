@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Collections.Frozen;
 using LanguageExt;
 using LanguageExt.Traits;
 using Microsoft.Extensions.Configuration;
@@ -111,7 +112,12 @@ public sealed partial class LiveAttachmentIO : IAttachmentIO
     )
     {
         if (file.Uri is not { } uri)
+        {
+            if (file.RefusedHost is { } host)
+                LogHostRefused(this._logger, host, file.Name);
             return new AttachmentDownload.Failed(file.Name);
+        }
+
         try
         {
             using var response = await this._httpClient.GetAsync(
@@ -151,6 +157,12 @@ public sealed partial class LiveAttachmentIO : IAttachmentIO
     private static int InitialCapacity(long? contentLength) =>
         contentLength is { } length and > 0 and <= MaxFileSize ? (int)length : 0;
 
+    [LoggerMessage(
+        LogLevel.Debug,
+        "Did not download the image {FileName}: {Host} isn't a Discord host"
+    )]
+    static partial void LogHostRefused(ILogger logger, string host, string fileName);
+
     [LoggerMessage(LogLevel.Warning, "Could not download the image {FileName} from {Host}")]
     static partial void LogDownloadFailed(
         ILogger logger,
@@ -160,12 +172,27 @@ public sealed partial class LiveAttachmentIO : IAttachmentIO
     );
 }
 
-/// <summary>A stored attachment's name and where to fetch it.</summary>
-internal sealed record AttachmentRef(string Name, Uri? Uri)
+/// <summary>
+///     A stored attachment's name and where to fetch it: an https URL on one of <see cref="DiscordHosts" />, or none.
+///     <see cref="RefusedHost" /> is the host of an absolute URL that isn't one of them.
+/// </summary>
+internal sealed record AttachmentRef(string Name, Uri? Uri, string? RefusedHost = null)
 {
+    /// <summary>The hosts Discord serves attachments from.</summary>
+    public static readonly FrozenSet<string> DiscordHosts = FrozenSet.Create(
+        StringComparer.OrdinalIgnoreCase,
+        "cdn.discordapp.com",
+        "media.discordapp.net"
+    );
+
     /// <summary>Parses a stored attachment. The name comes from the URL's path, without its query string.</summary>
     public static AttachmentRef Parse(string stored) =>
         Uri.TryCreate(stored, UriKind.Absolute, out var uri)
-            ? new AttachmentRef(Uri.UnescapeDataString(Path.GetFileName(uri.AbsolutePath)), uri)
+            ? Of(Uri.UnescapeDataString(Path.GetFileName(uri.AbsolutePath)), uri)
             : new AttachmentRef(stored, null);
+
+    private static AttachmentRef Of(string name, Uri uri) =>
+        uri.Scheme == Uri.UriSchemeHttps && DiscordHosts.Contains(uri.Host)
+            ? new AttachmentRef(name, uri)
+            : new AttachmentRef(name, null, uri.Host);
 }
