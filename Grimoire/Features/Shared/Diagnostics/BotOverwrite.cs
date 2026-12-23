@@ -25,6 +25,11 @@ public static class BotOverwrite
 
     /// <summary>View Channel, Send Messages, Embed Links, Add Reactions and Manage Messages.</summary>
     public static DiscordPermissions Allows =>
-        new(DiscordPermission.ViewChannel, DiscordPermission.SendMessages, DiscordPermission.EmbedLinks,
-            DiscordPermission.AddReactions, DiscordPermission.ManageMessages);
+        new(
+            DiscordPermission.ViewChannel,
+            DiscordPermission.SendMessages,
+            DiscordPermission.EmbedLinks,
+            DiscordPermission.AddReactions,
+            DiscordPermission.ManageMessages
+        );
 }

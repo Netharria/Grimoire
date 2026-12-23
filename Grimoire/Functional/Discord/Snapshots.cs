@@ -25,19 +25,25 @@ public sealed record MessageSnapshot(
     string Content,
     DateTimeOffset CreatedAt,
     Option<DateTimeOffset> EditedAt,
-    Seq<string> AttachmentUrls)
+    Seq<string> AttachmentUrls
+)
 {
     [Pure]
     public static MessageSnapshot From(DiscordMessage message) =>
-        new(new MessageId(message.Id),
+        new(
+            new MessageId(message.Id),
             new ChannelId(message.ChannelId),
             Optional(message.Channel?.GuildId).Map(id => new GuildId(id)),
             new UserId(message.Author?.Id ?? 0),
             message.Content,
             message.Timestamp,
             Optional(message.EditedTimestamp),
-            toSeq(message.Attachments.Select(attachment => attachment.Url ?? string.Empty)
-                .Where(url => url.Length > 0)));
+            toSeq(
+                message
+                    .Attachments.Select(attachment => attachment.Url ?? string.Empty)
+                    .Where(url => url.Length > 0)
+            )
+        );
 }
 
 /// <summary>A ban as Discord holds it: the reason given when it was made, if any.</summary>
@@ -45,7 +51,11 @@ public sealed record BanSnapshot(UserId User, Option<string> Reason);
 
 /// <summary>The newest audit log entry of one kind, when it's about the asked-for target.</summary>
 /// <param name="Responsible">None when Discord doesn't say who did it.</param>
-public sealed record AuditLogSnapshot(UserId Target, Option<UserId> Responsible, Option<string> Reason);
+public sealed record AuditLogSnapshot(
+    UserId Target,
+    Option<UserId> Responsible,
+    Option<string> Reason
+);
 
 /// <summary>
 ///     A message delete or bulk delete entry. Discord merges a moderator's deletes of one author's messages in one
@@ -60,7 +70,8 @@ public sealed record DeleteAuditEntry(
     Option<UserId> Responsible,
     int Count,
     DateTimeOffset At,
-    Option<string> Reason);
+    Option<string> Reason
+);
 
 /// <summary>An audit log entry's id. Never stored.</summary>
 public readonly record struct AuditEntryId(ulong Value);
@@ -69,14 +80,14 @@ public readonly record struct AuditEntryId(ulong Value);
 public enum DeleteAuditKind
 {
     Message,
-    Bulk
+    Bulk,
 }
 
 /// <summary>The audit log entries the ban events look up.</summary>
 public enum AuditLogAction
 {
     Ban,
-    Unban
+    Unban,
 }
 
 /// <summary>A channel or role a setting names.</summary>
@@ -115,27 +126,49 @@ public sealed record GuildLayout(
     Seq<RoleSnapshot> Roles,
     Seq<ChannelLayout> Channels,
     MemberSnapshot Bot,
-    Option<string> IconUrl = default)
+    Option<string> IconUrl = default
+)
 {
     /// <summary>The @everyone role: the one whose id is the guild's.</summary>
     public RoleSnapshot Everyone =>
-        Roles.Find(role => role.Id.Value == Guild.Value)
-            .IfNone(() => new RoleSnapshot(new RoleId(Guild.Value), Guild, "@everyone", 0,
-                DiscordPermissions.None, false));
+        Roles
+            .Find(role => role.Id.Value == Guild.Value)
+            .IfNone(() =>
+                new RoleSnapshot(
+                    new RoleId(Guild.Value),
+                    Guild,
+                    "@everyone",
+                    0,
+                    DiscordPermissions.None,
+                    false
+                )
+            );
 
     /// <summary>A copy of the guild as DSharpPlus returned it, with <paramref name="bot" /> as the bot.</summary>
     [Pure]
     public static GuildLayout From(DiscordGuild guild, DiscordMember bot)
     {
         var id = new GuildId(guild.Id);
-        return new GuildLayout(id,
-            toSeq(guild.Roles.Values.OrderBy(role => role.Position).ThenBy(role => role.Id)
-                .Select(role => RoleSnapshot.From(id, role)).ToArray()),
-            toSeq(guild.Channels.Values.Where(channel => !channel.IsThread)
-                .OrderBy(channel => channel.Position).ThenBy(channel => channel.Id)
-                .Select(ChannelLayout.From).ToArray()),
+        return new GuildLayout(
+            id,
+            toSeq(
+                guild
+                    .Roles.Values.OrderBy(role => role.Position)
+                    .ThenBy(role => role.Id)
+                    .Select(role => RoleSnapshot.From(id, role))
+                    .ToArray()
+            ),
+            toSeq(
+                guild
+                    .Channels.Values.Where(channel => !channel.IsThread)
+                    .OrderBy(channel => channel.Position)
+                    .ThenBy(channel => channel.Id)
+                    .Select(ChannelLayout.From)
+                    .ToArray()
+            ),
             MemberSnapshot.From(bot),
-            Optional(guild.IconUrl));
+            Optional(guild.IconUrl)
+        );
     }
 
     /// <summary>The layout with <paramref name="role" /> in it, replacing a role with the same id.</summary>
@@ -143,8 +176,13 @@ public sealed record GuildLayout(
     public GuildLayout WithRole(RoleSnapshot role) =>
         this with
         {
-            Roles = toSeq(Roles.Filter(held => held.Id != role.Id).Add(role)
-                .OrderBy(held => held.Position).ThenBy(held => held.Id.Value))
+            Roles = toSeq(
+                Roles
+                    .Filter(held => held.Id != role.Id)
+                    .Add(role)
+                    .OrderBy(held => held.Position)
+                    .ThenBy(held => held.Id.Value)
+            ),
         };
 
     /// <summary>
@@ -152,23 +190,36 @@ public sealed record GuildLayout(
     ///     after the writes. A write for a channel that isn't in the layout changes nothing.
     /// </summary>
     [Pure]
-    public GuildLayout Apply(Seq<(ChannelId Channel, OverwriteTarget Target, Overwrite Value)> written) =>
+    public GuildLayout Apply(
+        Seq<(ChannelId Channel, OverwriteTarget Target, Overwrite Value)> written
+    ) =>
         this with
         {
-            Channels = Channels.Map(channel => written
-                .Filter(write => write.Channel == channel.Channel.Id)
-                .Fold(channel, (current, write) => current with
-                {
-                    Overwrites = current.Overwrites.Exists(entry => entry.Target == write.Target)
-                        ? current.Overwrites.Map(entry => entry.Target == write.Target
-                            ? new OverwriteSnapshot(write.Target, write.Value)
-                            : entry)
-                        : current.Overwrites.Add(new OverwriteSnapshot(write.Target, write.Value))
-                }))
+            Channels = Channels.Map(channel =>
+                written
+                    .Filter(write => write.Channel == channel.Channel.Id)
+                    .Fold(channel, (current, write) =>
+                        current with
+                        {
+                            Overwrites = current.Overwrites.Exists(entry =>
+                                entry.Target == write.Target
+                            )
+                                ? current.Overwrites.Map(entry =>
+                                    entry.Target == write.Target
+                                        ? new OverwriteSnapshot(write.Target, write.Value)
+                                        : entry
+                                )
+                                : current.Overwrites.Add(
+                                    new OverwriteSnapshot(write.Target, write.Value)
+                                ),
+                        }
+                    )
+            ),
         };
 
     [Pure]
-    public Option<ChannelLayout> Channel(ChannelId id) => Channels.Find(channel => channel.Channel.Id == id);
+    public Option<ChannelLayout> Channel(ChannelId id) =>
+        Channels.Find(channel => channel.Channel.Id == id);
 }
 
 public sealed record RoleSnapshot(
@@ -177,7 +228,8 @@ public sealed record RoleSnapshot(
     string Name,
     int Position,
     DiscordPermissions Permissions,
-    bool IsManaged)
+    bool IsManaged
+)
 {
     /// <summary>
     ///     Tagged with a bot's id: a bot integration's own role, this bot's included. Other managed roles, such as
@@ -189,7 +241,7 @@ public sealed record RoleSnapshot(
     public static RoleSnapshot From(GuildId guild, DiscordRole role) =>
         new(new RoleId(role.Id), guild, role.Name, role.Position, role.Permissions, role.IsManaged)
         {
-            IsBotRole = role.Tags?.BotId is not null
+            IsBotRole = role.Tags?.BotId is not null,
         };
 }
 
@@ -198,8 +250,10 @@ public sealed record ChannelLayout(ChannelSnapshot Channel, Seq<OverwriteSnapsho
 {
     [Pure]
     public static ChannelLayout From(DiscordChannel channel) =>
-        new(ChannelSnapshot.From(channel),
-            toSeq(channel.PermissionOverwrites.Select(OverwriteSnapshot.From).ToArray()));
+        new(
+            ChannelSnapshot.From(channel),
+            toSeq(channel.PermissionOverwrites.Select(OverwriteSnapshot.From).ToArray())
+        );
 }
 
 public sealed record ChannelSnapshot(
@@ -207,15 +261,18 @@ public sealed record ChannelSnapshot(
     Option<GuildId> Guild,
     string Name,
     DiscordChannelType Type,
-    Option<ChannelId> Parent)
+    Option<ChannelId> Parent
+)
 {
     [Pure]
     public static ChannelSnapshot From(DiscordChannel channel) =>
-        new(channel.GetChannelId(),
+        new(
+            channel.GetChannelId(),
             Optional(channel.GuildId).Map(id => new GuildId(id)),
             channel.Name ?? string.Empty,
             channel.Type,
-            Optional(channel.ParentId).Map(id => new ChannelId(id)));
+            Optional(channel.ParentId).Map(id => new ChannelId(id))
+        );
 }
 
 /// <summary>One of a channel's permission overwrites.</summary>
@@ -223,10 +280,12 @@ public sealed record OverwriteSnapshot(OverwriteTarget Target, Overwrite Value)
 {
     [Pure]
     public static OverwriteSnapshot From(DiscordOverwrite overwrite) =>
-        new(overwrite.Type is DiscordOverwriteType.Member
+        new(
+            overwrite.Type is DiscordOverwriteType.Member
                 ? new OverwriteTarget.Member(new UserId(overwrite.Id))
                 : new OverwriteTarget.Role(new RoleId(overwrite.Id)),
-            new Overwrite(overwrite.Allowed, overwrite.Denied));
+            new Overwrite(overwrite.Allowed, overwrite.Denied)
+        );
 }
 
 /// <summary>Whom a channel permission overwrite is for.</summary>
@@ -254,7 +313,8 @@ public sealed record MemberSnapshot(
     int TopRolePosition,
     DiscordPermissions Permissions,
     DateTimeOffset JoinedAt,
-    Option<DateTimeOffset> TimedOutUntil)
+    Option<DateTimeOffset> TimedOutUntil
+)
 {
     /// <summary>
     ///     Each role's position, for the rank check. Empty means "no roles that rank".
@@ -268,7 +328,8 @@ public sealed record MemberSnapshot(
 
     /// <summary>Server nickname, else global display name, else username.</summary>
     public string DisplayName =>
-        Nickname.Filter(name => name.Length > 0)
+        Nickname
+            .Filter(name => name.Length > 0)
             .IfNone(() => User.GlobalName.IfNone(User.Username.Value));
 
     /// <summary>The highest position among the member's roles other than <paramref name="ignoring" />; 0 with none.</summary>
@@ -276,12 +337,12 @@ public sealed record MemberSnapshot(
     public int Rank(Option<RoleId> ignoring) =>
         RolePositions
             .Filter((role, _) => !ignoring.Exists(ignored => ignored == role))
-            .Values
-            .Fold(0, Math.Max);
+            .Values.Fold(0, Math.Max);
 
     [Pure]
     public static MemberSnapshot From(DiscordMember member) =>
-        new(new GuildId(member.Guild.Id),
+        new(
+            new GuildId(member.Guild.Id),
             UserSnapshot.From(member),
             Optional(member.Nickname),
             member.GuildAvatarUrl ?? member.AvatarUrl,
@@ -289,10 +350,13 @@ public sealed record MemberSnapshot(
             TopPositionOf(member),
             member.Permissions,
             member.JoinedAt,
-            Optional(member.CommunicationDisabledUntil))
+            Optional(member.CommunicationDisabledUntil)
+        )
         {
-            RolePositions = toHashMap(member.Roles.Select(role => (new RoleId(role.Id), role.Position))),
-            Colour = member.Color.PrimaryColor
+            RolePositions = toHashMap(
+                member.Roles.Select(role => (new RoleId(role.Id), role.Position))
+            ),
+            Colour = member.Color.PrimaryColor,
         };
 
     /// <summary>
@@ -301,7 +365,9 @@ public sealed record MemberSnapshot(
     /// </summary>
     [Pure]
     private static int TopPositionOf(DiscordMember member) =>
-        member.IsOwner ? int.MaxValue : member.Roles.Select(role => role.Position).DefaultIfEmpty(0).Max();
+        member.IsOwner
+            ? int.MaxValue
+            : member.Roles.Select(role => role.Position).DefaultIfEmpty(0).Max();
 }
 
 public sealed record UserSnapshot(
@@ -309,15 +375,18 @@ public sealed record UserSnapshot(
     Username Username,
     Option<string> GlobalName,
     string AvatarUrl,
-    bool IsBot)
+    bool IsBot
+)
 {
     [Pure]
     public static UserSnapshot From(DiscordUser user) =>
-        new(user.GetUserId(),
+        new(
+            user.GetUserId(),
             Username.FromDiscord(user.Username),
             Optional(user.GlobalName).Filter(name => name.Length > 0),
             user.AvatarUrl,
-            user.IsBot);
+            user.IsBot
+        );
 }
 
 /// <summary>A guild's invites, and whether the guild has a vanity URL.</summary>
@@ -331,16 +400,19 @@ public sealed record InviteSnapshot(
     Option<Username> Inviter,
     int Uses,
     InviteLimit Limit,
-    InviteExpiry Expiry)
+    InviteExpiry Expiry
+)
 {
     [Pure]
     public static InviteSnapshot From(DiscordInvite invite) =>
-        new(InviteCode.FromDiscord(invite.Code),
+        new(
+            InviteCode.FromDiscord(invite.Code),
             InviteUrl.FromDiscord($"https://discord.gg/{invite.Code}"),
             Optional(invite.Inviter).Map(user => Username.FromDiscord(user.Username)),
             invite.Uses,
             InviteLimit.Of(invite.MaxUses),
-            InviteExpiry.Of(invite.CreatedAt, invite.MaxAge));
+            InviteExpiry.Of(invite.CreatedAt, invite.MaxAge)
+        );
 }
 
 /// <summary>How many times an invite can be used.</summary>

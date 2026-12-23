@@ -27,9 +27,20 @@ public static class SettingsEditorIds
     ///     <paramref name="drawn" /> that differs on each redraw.
     /// </summary>
     [Pure]
-    public static InteractionId Menu(string feature, string action, int page, DateTimeOffset drawn) =>
-        new(feature, action, string.Create(CultureInfo.InvariantCulture,
-            $"{page}.{drawn.ToUnixTimeMilliseconds() % StampModulus}"));
+    public static InteractionId Menu(
+        string feature,
+        string action,
+        int page,
+        DateTimeOffset drawn
+    ) =>
+        new(
+            feature,
+            action,
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"{page}.{drawn.ToUnixTimeMilliseconds() % StampModulus}"
+            )
+        );
 
     private const long StampModulus = 1_000_000;
 
@@ -42,12 +53,11 @@ public static class SettingsEditorIds
         {
             [var page] => Number(page),
             [var page, var stamp] when Number(stamp).IsSome => Number(page),
-            _ => None
+            _ => None,
         };
 
     private static Option<int> Number(string text) =>
-        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture,
-            out var number)
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
             ? Some(number)
             : None;
 }

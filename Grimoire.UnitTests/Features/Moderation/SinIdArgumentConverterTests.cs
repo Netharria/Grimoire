@@ -27,12 +27,12 @@ public sealed class SinIdArgumentConverterTests
     [Theory]
     [InlineData(1L)]
     [InlineData(long.MaxValue)]
-    public async Task A_positive_integer_is_a_sin_id(long value)
-        => (await ConvertAsync(value)).Value.ShouldBe(new SinId(value));
+    public async Task A_positive_integer_is_a_sin_id(long value) =>
+        (await ConvertAsync(value)).Value.ShouldBe(new SinId(value));
 
     [Fact]
-    public async Task Positive_integer_text_is_a_sin_id()
-        => (await ConvertAsync("42")).Value.ShouldBe(new SinId(42));
+    public async Task Positive_integer_text_is_a_sin_id() =>
+        (await ConvertAsync("42")).Value.ShouldBe(new SinId(42));
 
     [Theory]
     [InlineData("0")]
@@ -41,10 +41,10 @@ public sealed class SinIdArgumentConverterTests
     [InlineData("1.5")]
     [InlineData("")]
     [InlineData("99999999999999999999")]
-    public async Task Anything_else_is_no_value(string argument)
-        => (await ConvertAsync(argument)).HasValue.ShouldBeFalse();
+    public async Task Anything_else_is_no_value(string argument) =>
+        (await ConvertAsync(argument)).HasValue.ShouldBeFalse();
 
     [Fact]
-    public async Task No_argument_is_no_value()
-        => (await ConvertAsync(null)).HasValue.ShouldBeFalse();
+    public async Task No_argument_is_no_value() =>
+        (await ConvertAsync(null)).HasValue.ShouldBeFalse();
 }

@@ -14,16 +14,20 @@ namespace Grimoire.Features.CustomCommands;
 
 [UsedImplicitly]
 public class CommandNameArgumentConverter
-    : ITextArgumentConverter<CustomCommandName>, ISlashArgumentConverter<CustomCommandName>
+    : ITextArgumentConverter<CustomCommandName>,
+        ISlashArgumentConverter<CustomCommandName>
 {
-    public DiscordApplicationCommandOptionType ParameterType => DiscordApplicationCommandOptionType.String;
+    public DiscordApplicationCommandOptionType ParameterType =>
+        DiscordApplicationCommandOptionType.String;
     public string ReadableName => "Command Name";
     public ConverterInputType RequiresText => ConverterInputType.Always;
 
-    public Task<Optional<CustomCommandName>> ConvertAsync(ConverterContext context)
-        => Task.FromResult(context.Argument is string str
-            ? CustomCommandName.Create(str).Match(
-                Succ: FromValue,
-                Fail: _ => FromNoValue<CustomCommandName>())
-            : FromNoValue<CustomCommandName>());
+    public Task<Optional<CustomCommandName>> ConvertAsync(ConverterContext context) =>
+        Task.FromResult(
+            context.Argument is string str
+                ? CustomCommandName
+                    .Create(str)
+                    .Match(Succ: FromValue, Fail: _ => FromNoValue<CustomCommandName>())
+                : FromNoValue<CustomCommandName>()
+        );
 }

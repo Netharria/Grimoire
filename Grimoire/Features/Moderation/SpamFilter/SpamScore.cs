@@ -21,10 +21,13 @@ public static class SpamScore
     ///     event for an earlier message doesn't move the state's time back.
     /// </summary>
     [Pure]
-    public static (SpamState Next, SpamVerdict Verdict) Next(Option<SpamState> previous, MessageFacts facts) =>
-        previous.Filter(state => state.LastMessage == facts.Id).Match(
-            same => (same, _clean),
-            () => Scored(previous, facts));
+    public static (SpamState Next, SpamVerdict Verdict) Next(
+        Option<SpamState> previous,
+        MessageFacts facts
+    ) =>
+        previous
+            .Filter(state => state.LastMessage == facts.Id)
+            .Match(same => (same, _clean), () => Scored(previous, facts));
 
     /// <summary>The points this message adds on its own, before decay and the duplicate's.</summary>
     [Pure]
@@ -54,10 +57,16 @@ public static class SpamScore
     [Pure]
     private static (SpamState, SpamVerdict) Scored(Option<SpamState> previous, MessageFacts facts)
     {
-        var decayed = previous.Map(state => Math.Max(0, state.Points - (Elapsed(state, facts) * DecayRate))).IfNone(0);
-        var repeated = facts.ContentLength > 0 && previous.Exists(state => state.LastContentHash == facts.ContentHash);
+        var decayed = previous
+            .Map(state => Math.Max(0, state.Points - (Elapsed(state, facts) * DecayRate)))
+            .IfNone(0);
+        var repeated =
+            facts.ContentLength > 0
+            && previous.Exists(state => state.LastContentHash == facts.ContentHash);
         var total = decayed + PointsOf(facts) + (repeated ? DuplicatePoints : 0);
-        var at = previous.Map(state => state.At > facts.SentAt ? state.At : facts.SentAt).IfNone(facts.SentAt);
+        var at = previous
+            .Map(state => state.At > facts.SentAt ? state.At : facts.SentAt)
+            .IfNone(facts.SentAt);
         var next = new SpamState(total, facts.Id, facts.ContentHash, at);
 
         return total > Threshold
@@ -81,7 +90,12 @@ public closed record SpamVerdict
 }
 
 /// <summary>One member's points in one guild. Immutable: <see cref="SpamScore.Next" /> makes the next one.</summary>
-public sealed record SpamState(double Points, MessageId LastMessage, int LastContentHash, DateTimeOffset At);
+public sealed record SpamState(
+    double Points,
+    MessageId LastMessage,
+    int LastContentHash,
+    DateTimeOffset At
+);
 
 /// <summary>
 ///     What the score needs from a message, copied by the shell. No Discord types.
@@ -98,4 +112,5 @@ public sealed record MessageFacts(
     int LineBreaks,
     bool HasAttachments,
     int Embeds,
-    int Mentions);
+    int Mentions
+);

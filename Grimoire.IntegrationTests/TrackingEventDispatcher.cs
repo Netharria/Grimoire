@@ -41,14 +41,24 @@ internal sealed class TrackingEventDispatcher : IEventDispatcher, IDisposable
     private bool _disposed;
     private long _markerCount;
 
-    public TrackingEventDispatcher(IServiceProvider services, IOptions<EventHandlerCollection> handlers,
-        IClientErrorHandler errorHandler, ILogger<IEventDispatcher> logger, IMemoryCache cache)
+    public TrackingEventDispatcher(
+        IServiceProvider services,
+        IOptions<EventHandlerCollection> handlers,
+        IClientErrorHandler errorHandler,
+        ILogger<IEventDispatcher> logger,
+        IMemoryCache cache
+    )
     {
         this._services = services;
         this._handlers = handlers.Value;
         this._errorHandler = errorHandler;
-        this._waiters = new DefaultEventDispatcher(services, Options.Create(new EventHandlerCollection()),
-            errorHandler, logger, cache);
+        this._waiters = new DefaultEventDispatcher(
+            services,
+            Options.Create(new EventHandlerCollection()),
+            errorHandler,
+            logger,
+            cache
+        );
     }
 
     /// <summary>The handler runs dispatched so far that haven't finished.</summary>
@@ -62,7 +72,8 @@ internal sealed class TrackingEventDispatcher : IEventDispatcher, IDisposable
         this._waiters.Dispose();
     }
 
-    public ValueTask DispatchAsync<T>(DiscordClient client, T eventArgs) where T : DiscordEventArgs
+    public ValueTask DispatchAsync<T>(DiscordClient client, T eventArgs)
+        where T : DiscordEventArgs
     {
         if (this._disposed)
             return ValueTask.CompletedTask;
@@ -77,7 +88,11 @@ internal sealed class TrackingEventDispatcher : IEventDispatcher, IDisposable
 
         _ = this._waiters.DispatchAsync(client, eventArgs);
 
-        IReadOnlyList<object> handlers = [.. this._handlers[typeof(DiscordEventArgs)], .. this._handlers[typeof(T)]];
+        IReadOnlyList<object> handlers =
+        [
+            .. this._handlers[typeof(DiscordEventArgs)],
+            .. this._handlers[typeof(T)],
+        ];
         if (handlers.Count == 0)
             return ValueTask.CompletedTask;
 
@@ -94,22 +109,24 @@ internal sealed class TrackingEventDispatcher : IEventDispatcher, IDisposable
         var run = Interlocked.Increment(ref this._dispatchCount);
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         this._running[run] = finished.Task;
-        _ = RunAsync(client, eventArgs, handlers, scope).ContinueWith(_ =>
-        {
-            this._running.TryRemove(run, out var _);
-            finished.TrySetResult();
-        }, TaskScheduler.Default);
+        _ = RunAsync(client, eventArgs, handlers, scope)
+            .ContinueWith(
+                _ =>
+                {
+                    this._running.TryRemove(run, out var _);
+                    finished.TrySetResult();
+                },
+                TaskScheduler.Default
+            );
 
         return ValueTask.CompletedTask;
     }
 
     public EventWaiter<T> CreateEventWaiter<T>(Func<T, bool> condition, TimeSpan timeout)
-        where T : DiscordEventArgs
-        => this._waiters.CreateEventWaiter(condition, timeout);
+        where T : DiscordEventArgs => this._waiters.CreateEventWaiter(condition, timeout);
 
     public EventCollector<T> CreateEventCollector<T>(Func<T, bool> condition, TimeSpan timeout)
-        where T : DiscordEventArgs
-        => this._waiters.CreateEventCollector(condition, timeout);
+        where T : DiscordEventArgs => this._waiters.CreateEventCollector(condition, timeout);
 
     /// <summary>
     ///     A new marker id and the task that completes when the marker with that id is dispatched.
@@ -117,29 +134,46 @@ internal sealed class TrackingEventDispatcher : IEventDispatcher, IDisposable
     public (long Id, Task Dispatched) NewMarker()
     {
         var id = Interlocked.Increment(ref this._markerCount);
-        var dispatched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dispatched = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
         this._markers[id] = dispatched;
         return (id, dispatched.Task);
     }
 
-    private async Task RunAsync<T>(DiscordClient client, T eventArgs, IReadOnlyList<object> handlers,
-        IServiceScope scope) where T : DiscordEventArgs
+    private async Task RunAsync<T>(
+        DiscordClient client,
+        T eventArgs,
+        IReadOnlyList<object> handlers,
+        IServiceScope scope
+    )
+        where T : DiscordEventArgs
     {
         try
         {
-            await Task.WhenAll(handlers.Select(async handler =>
-            {
-                try
+            await Task.WhenAll(
+                handlers.Select(async handler =>
                 {
-                    await ((Func<DiscordClient, T, IServiceProvider, Task>)handler)(client, eventArgs,
-                        scope.ServiceProvider);
-                }
-                catch (Exception e)
-                {
-                    await this._errorHandler.HandleEventHandlerError(typeof(T).ToString(), e, (Delegate)handler,
-                        client, eventArgs);
-                }
-            }));
+                    try
+                    {
+                        await ((Func<DiscordClient, T, IServiceProvider, Task>)handler)(
+                            client,
+                            eventArgs,
+                            scope.ServiceProvider
+                        );
+                    }
+                    catch (Exception e)
+                    {
+                        await this._errorHandler.HandleEventHandlerError(
+                            typeof(T).ToString(),
+                            e,
+                            (Delegate)handler,
+                            client,
+                            eventArgs
+                        );
+                    }
+                })
+            );
         }
         finally
         {

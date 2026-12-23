@@ -12,96 +12,122 @@ public sealed class ReactionEmojiTests
     [Theory]
     [InlineData(false, "<:pepe:555>")]
     [InlineData(true, "<a:pepe:555>")]
-    public void Custom_FormatsAsDiscordMarkup(bool isAnimated, string expected)
-        => ReactionEmoji.Custom.Create(new EmojiId(555), Name("pepe"), isAnimated).ShouldSucceed()
-            .ToString().ShouldBe(expected);
+    public void Custom_FormatsAsDiscordMarkup(bool isAnimated, string expected) =>
+        ReactionEmoji
+            .Custom.Create(new EmojiId(555), Name("pepe"), isAnimated)
+            .ShouldSucceed()
+            .ToString()
+            .ShouldBe(expected);
 
     [Fact]
-    public void Custom_WithoutName_IsValidBecauseDiscordDropsNamesOfDeletedEmoji()
-        => ReactionEmoji.Custom.Create(new EmojiId(555), None, false).ShouldSucceed()
-            .ToString().ShouldBe("<::555>");
+    public void Custom_WithoutName_IsValidBecauseDiscordDropsNamesOfDeletedEmoji() =>
+        ReactionEmoji
+            .Custom.Create(new EmojiId(555), None, false)
+            .ShouldSucceed()
+            .ToString()
+            .ShouldBe("<::555>");
 
     [Fact]
-    public void Custom_WithoutId_IsInvalid()
-        => ReactionEmoji.Custom.Create(new EmojiId(0), Name("pepe"), false)
+    public void Custom_WithoutId_IsInvalid() =>
+        ReactionEmoji
+            .Custom.Create(new EmojiId(0), Name("pepe"), false)
             .ShouldFail()
-            .ShouldBeOfType<Invalid>().Message.ShouldBe("A custom emoji must have an id.");
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("A custom emoji must have an id.");
 
     [Theory]
     [InlineData("a")]
     [InlineData("has space")]
     [InlineData("colon:name")]
     [InlineData("abcdefghijklmnopqrstuvwxyz1234567")]
-    public void AnEmojiName_DiscordWouldReject_IsInvalid(string name)
-        => EmojiName.Create(name)
+    public void AnEmojiName_DiscordWouldReject_IsInvalid(string name) =>
+        EmojiName
+            .Create(name)
             .ShouldFail()
-            .ShouldBeOfType<Invalid>().Message
-            .ShouldBe("A custom emoji name must be 2 to 32 letters, digits or underscores.");
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe(
+                "A custom emoji name must be 2 to 32 letters, digits or underscores."
+            );
 
     [Theory]
     [InlineData("👍")]
     [InlineData("👩‍👩‍👧‍👦")]
     [InlineData("1️⃣")]
-    public void Standard_IsStoredAsTheEmojiItself(string emoji)
-        => ReactionEmoji.Standard.Create(emoji).ShouldSucceed().ToString().ShouldBe(emoji);
+    public void Standard_IsStoredAsTheEmojiItself(string emoji) =>
+        ReactionEmoji.Standard.Create(emoji).ShouldSucceed().ToString().ShouldBe(emoji);
 
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    public void Standard_Empty_IsInvalid(string? emoji)
-        => ReactionEmoji.Standard.Create(emoji)
+    public void Standard_Empty_IsInvalid(string? emoji) =>
+        ReactionEmoji
+            .Standard.Create(emoji)
             .ShouldFail()
-            .ShouldBeOfType<Invalid>().Message.ShouldBe("A standard emoji cannot be empty.");
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("A standard emoji cannot be empty.");
 
     [Fact]
-    public void Standard_LongerThanTheColumn_IsInvalid()
-        => ReactionEmoji.Standard.Create(new string('x', 65))
+    public void Standard_LongerThanTheColumn_IsInvalid() =>
+        ReactionEmoji
+            .Standard.Create(new string('x', 65))
             .ShouldFail()
-            .ShouldBeOfType<Invalid>().Message
-            .ShouldBe($"A standard emoji cannot be longer than {ReactionEmoji.Standard.MaxLength} characters.");
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe(
+                $"A standard emoji cannot be longer than {ReactionEmoji.Standard.MaxLength} characters."
+            );
 
     [Theory]
     [InlineData("<:pepe:555>")]
     [InlineData("👍 👍")]
-    public void Standard_ThatCouldBeMistakenForCustomMarkup_IsInvalid(string emoji)
-        => ReactionEmoji.Standard.Create(emoji)
+    public void Standard_ThatCouldBeMistakenForCustomMarkup_IsInvalid(string emoji) =>
+        ReactionEmoji
+            .Standard.Create(emoji)
             .ShouldFail()
-            .ShouldBeOfType<Invalid>().Message.ShouldBe("A standard emoji cannot contain markup or spaces.");
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("A standard emoji cannot contain markup or spaces.");
 
     [Fact]
-    public void SameEmoji_AreEqual_SoTheyMatchAsPartOfTheReactionKey()
-        => ReactionEmoji.Custom.Create(new EmojiId(555), Name("pepe"), false).ShouldSucceed()
-            .ShouldBe(ReactionEmoji.Custom.Create(new EmojiId(555), Name("pepe"), false).ShouldSucceed());
+    public void SameEmoji_AreEqual_SoTheyMatchAsPartOfTheReactionKey() =>
+        ReactionEmoji
+            .Custom.Create(new EmojiId(555), Name("pepe"), false)
+            .ShouldSucceed()
+            .ShouldBe(
+                ReactionEmoji.Custom.Create(new EmojiId(555), Name("pepe"), false).ShouldSucceed()
+            );
 
     [Fact]
-    public void Custom_KeepsItsNameAsAnEmojiName()
-        => ReactionEmoji.Custom.Create(new EmojiId(555), Name("pepe"), false).ShouldSucceed()
-            .Name.Map(name => name.Value).ShouldBe(Some("pepe"));
+    public void Custom_KeepsItsNameAsAnEmojiName() =>
+        ReactionEmoji
+            .Custom.Create(new EmojiId(555), Name("pepe"), false)
+            .ShouldSucceed()
+            .Name.Map(name => name.Value)
+            .ShouldBe(Some("pepe"));
 
     [Theory]
     [InlineData("ab")]
     [InlineData("abcdefghijklmnopqrstuvwxyz123456")]
-    public void EmojiName_WithinDiscordsRules_IsValid(string name)
-        => EmojiName.Create(name).ShouldSucceed().ToString().ShouldBe(name);
+    public void EmojiName_WithinDiscordsRules_IsValid(string name) =>
+        EmojiName.Create(name).ShouldSucceed().ToString().ShouldBe(name);
 
     [Theory]
     [InlineData("👍", "👍")]
     [InlineData("<:pepe:555>", "<:pepe:555>")]
     [InlineData("<a:pepe:555>", "<a:pepe:555>")]
     [InlineData("<::555>", "deleted emoji (555)")]
-    public void Display_IsWhatAnEmbedShows(string stored, string expected)
-        => ReactionEmoji.ParseFromDatabase(stored).Display.ShouldBe(expected);
+    public void Display_IsWhatAnEmbedShows(string stored, string expected) =>
+        ReactionEmoji.ParseFromDatabase(stored).Display.ShouldBe(expected);
 
     [Theory]
     [InlineData("<:pepe:555>")]
     [InlineData("<a:pepe:555>")]
     [InlineData("<::555>")]
     [InlineData("👍")]
-    public void TheStoredForm_RoundTrips(string stored)
-        => ReactionEmoji.ParseFromDatabase(stored).ToString().ShouldBe(stored);
+    public void TheStoredForm_RoundTrips(string stored) =>
+        ReactionEmoji.ParseFromDatabase(stored).ToString().ShouldBe(stored);
 
     [Fact]
-    public void NoRemovalTime_IsPresent() => ReactionState.Of(null).ShouldBeOfType<ReactionState.Present>();
+    public void NoRemovalTime_IsPresent() =>
+        ReactionState.Of(null).ShouldBeOfType<ReactionState.Present>();
 
     [Fact]
     public void ARemovalTime_IsRemovedAtIt()

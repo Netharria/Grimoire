@@ -5,15 +5,15 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
+using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
-using Grimoire.Features.Shared;
-using Grimoire.Features.Shared.GuildLog;
-using Grimoire.Settings.Enums;
 
 namespace Grimoire.Features.Leveling;
 
@@ -30,11 +30,16 @@ public static class AnnounceLevel
     /// <summary>The level-up log's post.</summary>
     [Pure]
     public static GuildLogMessage LevelUp(MemberSnapshot member, Level level, DateTimeOffset at) =>
-        GuildLogMessage.Embed(member.Guild, GuildLogType.Leveling, at, new DiscordEmbedBuilder()
-            .WithColor(GrimoireColor.Purple)
-            .WithAuthor(member.User.Username.Value)
-            .WithDescription($"{MentionText.Of(member.User.Id)} has leveled to level {level}.")
-            .WithFooter($"{member.User.Id.Value}")
-            .WithTimestamp(at)
-            .Build());
+        GuildLogMessage.Embed(
+            member.Guild,
+            GuildLogType.Leveling,
+            at,
+            new DiscordEmbedBuilder()
+                .WithColor(GrimoireColor.Purple)
+                .WithAuthor(member.User.Username.Value)
+                .WithDescription($"{MentionText.Of(member.User.Id)} has leveled to level {level}.")
+                .WithFooter($"{member.User.Id.Value}")
+                .WithTimestamp(at)
+                .Build()
+        );
 }

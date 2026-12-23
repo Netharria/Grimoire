@@ -16,6 +16,11 @@ public sealed class FakeDeleteClaims(Journal journal) : IDeleteClaimIO
 {
     private readonly LiveDeleteClaimIO _claims = new();
 
-    public IO<Option<DeleteAuditEntry>> Claim(Seq<DeleteAuditEntry> candidates, ClaimRule rule, DateTimeOffset now) =>
-        IO.lift(() => journal.Add($"claims Claim {rule}")).Bind(_ => this._claims.Claim(candidates, rule, now));
+    public IO<Option<DeleteAuditEntry>> Claim(
+        Seq<DeleteAuditEntry> candidates,
+        ClaimRule rule,
+        DateTimeOffset now
+    ) =>
+        IO.lift(() => journal.Add($"claims Claim {rule}"))
+            .Bind(_ => this._claims.Claim(candidates, rule, now));
 }

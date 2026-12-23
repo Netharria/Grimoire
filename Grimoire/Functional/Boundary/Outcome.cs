@@ -21,7 +21,7 @@ public static class Outcome
         error.AsIterable().Select(single => CaseOf(single, shuttingDown)).ToArray() switch
         {
             [] => CommandOutcome.Defect,
-            var cases => cases.MaxBy(Severity)
+            var cases => cases.MaxBy(Severity),
         };
 
     private static CommandOutcome CaseOf(Error error, bool shuttingDown) =>
@@ -32,11 +32,14 @@ public static class Outcome
                 Invalid => CommandOutcome.Invalid,
                 NotFound => CommandOutcome.NotFound,
                 Forbidden => CommandOutcome.Forbidden,
-                Unavailable => CommandOutcome.Unavailable
+                Unavailable => CommandOutcome.Unavailable,
             },
-            _ when IsCancellation(error) => shuttingDown ? CommandOutcome.Cancelled : CommandOutcome.Unavailable,
-            _ when error.Is(Errors.TimedOut) || error.HasException<TimeoutException>() => CommandOutcome.Unavailable,
-            _ => CommandOutcome.Defect
+            _ when IsCancellation(error) => shuttingDown
+                ? CommandOutcome.Cancelled
+                : CommandOutcome.Unavailable,
+            _ when error.Is(Errors.TimedOut) || error.HasException<TimeoutException>() =>
+                CommandOutcome.Unavailable,
+            _ => CommandOutcome.Defect,
         };
 
     private static bool IsCancellation(Error error) =>
@@ -51,7 +54,7 @@ public static class Outcome
             CommandOutcome.Forbidden => 3,
             CommandOutcome.Invalid => 2,
             CommandOutcome.NotFound => 1,
-            _ => 0
+            _ => 0,
         };
 
     /// <summary>
@@ -63,7 +66,7 @@ public static class Outcome
         error.AsIterable().ToArray() switch
         {
             [] => error,
-            var errors => errors.MaxBy(single => Severity(CaseOf(single, shuttingDown)))!
+            var errors => errors.MaxBy(single => Severity(CaseOf(single, shuttingDown)))!,
         };
 
     /// <summary>True for the cases whose message is shown to the user.</summary>
@@ -90,5 +93,5 @@ public enum CommandOutcome
 
     CheckFailed,
     ParseError,
-    BotMissingPermissions
+    BotMissingPermissions,
 }

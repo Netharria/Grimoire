@@ -16,14 +16,24 @@ internal sealed class ReactionConfiguration : IEntityTypeConfiguration<Reaction>
 {
     public void Configure(EntityTypeBuilder<Reaction> builder)
     {
-        builder.HasKey(e => new { e.MessageId, e.UserId, e.Emoji });
+        builder.HasKey(e => new
+        {
+            e.MessageId,
+            e.UserId,
+            e.Emoji,
+        });
 
-        builder.Property(e => e.Emoji)
-            .HasConversion(emoji => emoji.ToString(), value => ReactionEmoji.ParseFromDatabase(value))
+        builder
+            .Property(e => e.Emoji)
+            .HasConversion(
+                emoji => emoji.ToString(),
+                value => ReactionEmoji.ParseFromDatabase(value)
+            )
             .HasMaxLength(ReactionEmoji.MaxLength)
             .IsRequired();
 
-        builder.HasOne(e => e.Message)
+        builder
+            .HasOne(e => e.Message)
             .WithMany(message => message.Reactions)
             .HasForeignKey(e => e.MessageId)
             .OnDelete(DeleteBehavior.Cascade)

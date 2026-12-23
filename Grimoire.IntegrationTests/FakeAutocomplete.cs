@@ -31,21 +31,32 @@ public static class FakeAutocomplete
     ///     option being typed; it must be one of the leaf options in <paramref name="options" />, anywhere under a
     ///     subcommand, and its value is the partial text typed so far.
     /// </summary>
-    public static FakeInteraction RunAutocomplete(this GrimoireTestBot bot, FakeChannel channel, string commandName,
-        FakeUser invoker, string focused, params SlashOption[] options)
+    public static FakeInteraction RunAutocomplete(
+        this GrimoireTestBot bot,
+        FakeChannel channel,
+        string commandName,
+        FakeUser invoker,
+        string focused,
+        params SlashOption[] options
+    )
     {
         var guild = bot.GuildOf(channel);
         var number = Interlocked.Increment(ref _interactionCount);
-        var interaction = new FakeInteraction(1_450_000_000_000_000_000UL + (ulong)number,
-            $"fake-autocomplete-token-{number}");
+        var interaction = new FakeInteraction(
+            1_450_000_000_000_000_000UL + (ulong)number,
+            $"fake-autocomplete-token-{number}"
+        );
         var memberJson = FakeGuild.MemberJson(guild.GetMember(invoker));
-        memberJson["permissions"] = guild.GuildPermissionsOf(invoker).ToString(CultureInfo.InvariantCulture);
+        memberJson["permissions"] = guild
+            .GuildPermissionsOf(invoker)
+            .ToString(CultureInfo.InvariantCulture);
 
         var optionsJson = new JsonArray([.. options.Select(option => (JsonNode)option.ToJson())]);
         if (!MarkFocused(optionsJson, focused))
             throw new ArgumentException($"No option named {focused} to focus.", nameof(focused));
 
-        bot.Gateway.Dispatch("INTERACTION_CREATE",
+        bot.Gateway.Dispatch(
+            "INTERACTION_CREATE",
             new JsonObject
             {
                 ["id"] = FakeUser.Snowflake(interaction.Id),
@@ -61,7 +72,10 @@ public static class FakeAutocomplete
                 ["locale"] = "en-US",
                 ["guild_locale"] = "en-US",
                 ["entitlements"] = new JsonArray(),
-                ["authorizing_integration_owners"] = new JsonObject { ["0"] = FakeUser.Snowflake(guild.Id) },
+                ["authorizing_integration_owners"] = new JsonObject
+                {
+                    ["0"] = FakeUser.Snowflake(guild.Id),
+                },
                 ["context"] = 0,
                 ["data"] = new JsonObject
                 {
@@ -75,27 +89,45 @@ public static class FakeAutocomplete
                         ["users"] = new JsonObject(),
                         ["members"] = new JsonObject(),
                         ["channels"] = new JsonObject(),
-                        ["roles"] = new JsonObject()
-                    }
-                }
-            });
+                        ["roles"] = new JsonObject(),
+                    },
+                },
+            }
+        );
 
         return interaction;
     }
 
     /// <summary>Runs an autocomplete request from <c>#general</c> and returns the choices the bot offers.</summary>
-    public static Task<IReadOnlyList<FakeChoice>> RunAutocompleteAndWaitAsync(this GrimoireTestBot bot,
-        string commandName, FakeUser invoker, string focused, params SlashOption[] options)
-        => bot.WaitForChoicesAsync(bot.RunAutocomplete(bot.Guild.General, commandName, invoker, focused, options));
+    public static Task<IReadOnlyList<FakeChoice>> RunAutocompleteAndWaitAsync(
+        this GrimoireTestBot bot,
+        string commandName,
+        FakeUser invoker,
+        string focused,
+        params SlashOption[] options
+    ) =>
+        bot.WaitForChoicesAsync(
+            bot.RunAutocomplete(bot.Guild.General, commandName, invoker, focused, options)
+        );
 
     /// <summary>Runs an autocomplete request from <paramref name="channel" /> and returns the choices.</summary>
-    public static Task<IReadOnlyList<FakeChoice>> RunAutocompleteAndWaitAsync(this GrimoireTestBot bot,
-        FakeChannel channel, string commandName, FakeUser invoker, string focused, params SlashOption[] options)
-        => bot.WaitForChoicesAsync(bot.RunAutocomplete(channel, commandName, invoker, focused, options));
+    public static Task<IReadOnlyList<FakeChoice>> RunAutocompleteAndWaitAsync(
+        this GrimoireTestBot bot,
+        FakeChannel channel,
+        string commandName,
+        FakeUser invoker,
+        string focused,
+        params SlashOption[] options
+    ) =>
+        bot.WaitForChoicesAsync(
+            bot.RunAutocomplete(channel, commandName, invoker, focused, options)
+        );
 
     /// <summary>Waits for the type 8 callback answering <paramref name="interaction" /> and reads its choices.</summary>
-    public static async Task<IReadOnlyList<FakeChoice>> WaitForChoicesAsync(this GrimoireTestBot bot,
-        FakeInteraction interaction)
+    public static async Task<IReadOnlyList<FakeChoice>> WaitForChoicesAsync(
+        this GrimoireTestBot bot,
+        FakeInteraction interaction
+    )
     {
         var callback = (await bot.Rest.WaitForRequestAsync(interaction.IsCallback)).Json!;
         callback["type"]!.GetValue<int>().ShouldBe(AutocompleteResultCallbackType);
@@ -105,7 +137,8 @@ public static class FakeAutocomplete
                 choice!["name"]!.GetValue<string>(),
                 choice["value"] is JsonValue value && value.TryGetValue<string>(out var text)
                     ? text
-                    : choice["value"]!.ToJsonString()))
+                    : choice["value"]!.ToJsonString()
+            )),
         ];
     }
 

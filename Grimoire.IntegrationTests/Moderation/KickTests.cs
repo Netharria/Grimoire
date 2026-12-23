@@ -19,7 +19,8 @@ namespace Grimoire.IntegrationTests.Moderation;
 [Collection(TestCollections.Moderation)]
 public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private const string PermissionError = "You do not have the required permissions to use this command.";
+    private const string PermissionError =
+        "You do not have the required permissions to use this command.";
 
     private readonly GrimoireCoreFactory _database = database;
     private GrimoireTestBot _bot = null!;
@@ -35,9 +36,10 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
-    private static Task<GrimoireTestBot> StartBotAsync(GrimoireCoreFactory database,
-        Action<FakeGuild>? configureGuild = null)
-        => GrimoireTestBot.StartAsync(database, configureGuild);
+    private static Task<GrimoireTestBot> StartBotAsync(
+        GrimoireCoreFactory database,
+        Action<FakeGuild>? configureGuild = null
+    ) => GrimoireTestBot.StartAsync(database, configureGuild);
 
     [Fact]
     public async Task Kick_IsRegisteredByTheBot()
@@ -70,12 +72,16 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
         sin.SinType.ShouldBe(SinType.Kick);
         sin.Actor.ShouldBe(new ModerationActor.Moderator(new ModeratorId(Guild.Admin.Id)));
         sin.Reasons.ShouldHaveSingleItem().ShouldBe("rude");
-        Field(embed, "Sin Id").ShouldBe($"**{sin.Id.Value.ToString(CultureInfo.InvariantCulture)}**");
+        Field(embed, "Sin Id")
+            .ShouldBe($"**{sin.Id.Value.ToString(CultureInfo.InvariantCulture)}**");
 
-        var logged = await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Kick");
+        var logged = await this._bot.WaitForModLogEmbedAsync(e =>
+            e["author"]?["name"]?.GetValue<string>() == "Kick"
+        );
         Field(logged, "Sin Id").ShouldBe(Field(embed, "Sin Id"));
         var requests = this._bot.Rest.Requests.ToList();
-        requests.FindIndex(request => request.Path == "users/@me/channels")
+        requests
+            .FindIndex(request => request.Path == "users/@me/channels")
             .ShouldBeLessThan(requests.FindIndex(IsKickOf(Guild.User1).Invoke));
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -83,9 +89,11 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
 
     /// <summary>Discord's client enforces the reason length.</summary>
     [Fact]
-    public void Kick_ReasonIsRegisteredWithAThousandCharacterLimit()
-        => this._bot.Rest.RegisteredCommands["kick"]["options"]!.AsArray()
-            .Single(option => option!["name"]!.GetValue<string>() == "reason")!["max_length"]!.GetValue<int>()
+    public void Kick_ReasonIsRegisteredWithAThousandCharacterLimit() =>
+        this._bot.Rest.RegisteredCommands["kick"]["options"]!
+            .AsArray()
+            .Single(option => option!["name"]!.GetValue<string>() == "reason")!["max_length"]!
+            .GetValue<int>()
             .ShouldBe(1000);
 
     /// <summary>The gate is Kick Members: Manage Messages alone is not enough.</summary>
@@ -108,16 +116,23 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task Kick_WithKickMembers_IsAllowed(string who)
     {
         var moderator = who == "kick members only" ? Guild.User1 : Guild.Moderator;
-        Guild.SetRoles(moderator, who == "kick members only"
-            ? [Guild.KickerRoleId]
-            : [Guild.ModeratorRoleId, Guild.KickerRoleId]);
+        Guild.SetRoles(
+            moderator,
+            who == "kick members only"
+                ? [Guild.KickerRoleId]
+                : [Guild.ModeratorRoleId, Guild.KickerRoleId]
+        );
         var target = moderator == Guild.User1 ? Guild.Moderator : Guild.User1;
         if (target == Guild.Moderator)
             Guild.SetRoles(target);
 
-        (await KickAsync(moderator, target)).Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Kick");
+        (await KickAsync(moderator, target)).Embed!["author"]!["name"]!
+            .GetValue<string>()
+            .ShouldBe("Kick");
 
-        (await SingleSinAsync()).Actor.ShouldBe(new ModerationActor.Moderator(new ModeratorId(moderator.Id)));
+        (await SingleSinAsync()).Actor.ShouldBe(
+            new ModerationActor.Moderator(new ModeratorId(moderator.Id))
+        );
     }
 
     /// <summary>
@@ -138,12 +153,18 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task Kick_AsText_RepliesPublicly_WithTheWholeReason()
     {
-        this._bot.SendMessageMentioning(Guild.Admin, Guild.General,
-            $"!kick {Guild.User1.Mention} spamming links", Guild.User1);
+        this._bot.SendMessageMentioning(
+            Guild.Admin,
+            Guild.General,
+            $"!kick {Guild.User1.Mention} spamming links",
+            Guild.User1
+        );
 
         var post = await this._bot.Rest.WaitForRequestAsync(request =>
-            request.Method == HttpMethod.Post && request.Path == $"channels/{Guild.General.Id}/messages"
-                                              && request.Json?["embeds"]?[0]?["author"]?["name"] is not null);
+            request.Method == HttpMethod.Post
+            && request.Path == $"channels/{Guild.General.Id}/messages"
+            && request.Json?["embeds"]?[0]?["author"]?["name"] is not null
+        );
         var embed = post.Json!["embeds"]![0]!;
         embed["author"]!["name"]!.GetValue<string>().ShouldBe("Kick", post.Body);
         Field(embed, "Reason").ShouldBe("spamming links");
@@ -154,26 +175,37 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task Kick_WhenTheBotLacksKickMembers_IsRefused()
     {
         await this._bot.DisposeAsync();
-        this._bot = await StartBotAsync(this._database, guild => guild.BotPermissions =
-            FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission | FakeGuild.EmbedLinksPermission);
+        this._bot = await StartBotAsync(this._database, guild =>
+            guild.BotPermissions =
+                FakeGuild.ViewChannelPermission
+                | FakeGuild.SendMessagesPermission
+                | FakeGuild.EmbedLinksPermission
+        );
         await this._bot.ConfigureModerationAsync();
 
-        (await KickAsync(Guild.Admin, Guild.User1)).Description
-            .ShouldBe("The bot did not have the needed permissions to execute this command.");
+        (await KickAsync(Guild.Admin, Guild.User1)).Description.ShouldBe(
+            "The bot did not have the needed permissions to execute this command."
+        );
 
         await ShouldHaveNoSinsOrKicksAsync();
     }
 
-    private Task<FakeReply> KickAsync(FakeUser moderator, FakeUser target, string? reason = null)
-        => this._bot.RunSlashCommandAndWaitAsync("kick", moderator,
+    private Task<FakeReply> KickAsync(FakeUser moderator, FakeUser target, string? reason = null) =>
+        this._bot.RunSlashCommandAndWaitAsync(
+            "kick",
+            moderator,
             reason is null
                 ? [SlashOption.User("member", target)]
-                : [SlashOption.User("member", target), SlashOption.String("reason", reason)]);
+                : [SlashOption.User("member", target), SlashOption.String("reason", reason)]
+        );
 
-    private Func<RecordedRequest, bool> IsKickOf(FakeUser target)
-        => request => request.Method == HttpMethod.Delete && request.Path == $"guilds/{Guild.Id}/members/{target.Id}";
+    private Func<RecordedRequest, bool> IsKickOf(FakeUser target) =>
+        request =>
+            request.Method == HttpMethod.Delete
+            && request.Path == $"guilds/{Guild.Id}/members/{target.Id}";
 
-    private Task<ModerationRows.RecordedSin> SingleSinAsync() => this._database.Rows.SingleSinAsync();
+    private Task<ModerationRows.RecordedSin> SingleSinAsync() =>
+        this._database.Rows.SingleSinAsync();
 
     private async Task ShouldHaveNoSinsOrKicksAsync()
     {
@@ -181,7 +213,8 @@ public sealed class KickTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.Rest.Kicked.ShouldBeEmpty();
     }
 
-    private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
-            .GetValue<string>();
+    private static string Field(JsonNode embed, string name) =>
+        embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)![
+            "value"
+        ]!.GetValue<string>();
 }

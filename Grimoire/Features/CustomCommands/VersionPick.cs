@@ -25,27 +25,56 @@ public sealed record VersionPick(
     VersionPage Page,
     CommandVersion Picked,
     Option<SaveConflict> Conflict,
-    DateTimeOffset TouchedAt)
+    DateTimeOffset TouchedAt
+)
 {
     /// <summary>The picked version is the one that was newest when the picker opened.</summary>
     public bool PickedIsCurrent => Picked.Command.CreatedAt == OpenedAt;
 
     /// <summary>A picker on the newest version of <paramref name="page" />, which must hold it. Pure.</summary>
     [Pure]
-    public static VersionPick New(DraftToken token, ModeratorCall call, CommandVersion newest, VersionPage page) =>
-        new(token, call.Guild, call.Acting.Invoker.User.Id, newest.Command.Name, newest.Command.CreatedAt, page,
-            newest, None, call.At);
+    public static VersionPick New(
+        DraftToken token,
+        ModeratorCall call,
+        CommandVersion newest,
+        VersionPage page
+    ) =>
+        new(
+            token,
+            call.Guild,
+            call.Acting.Invoker.User.Id,
+            newest.Command.Name,
+            newest.Command.CreatedAt,
+            page,
+            newest,
+            None,
+            call.At
+        );
 
     [Pure]
-    public VersionPick WithPage(VersionPage page, DateTimeOffset at) => this with { Page = page, TouchedAt = at };
+    public VersionPick WithPage(VersionPage page, DateTimeOffset at) =>
+        this with
+        {
+            Page = page,
+            TouchedAt = at,
+        };
 
     [Pure]
     public VersionPick WithPicked(CommandVersion version, DateTimeOffset at) =>
-        this with { Picked = version, Conflict = None, TouchedAt = at };
+        this with
+        {
+            Picked = version,
+            Conflict = None,
+            TouchedAt = at,
+        };
 
     [Pure]
     public VersionPick WithConflict(SaveConflict newest, DateTimeOffset at) =>
-        this with { Conflict = newest, TouchedAt = at };
+        this with
+        {
+            Conflict = newest,
+            TouchedAt = at,
+        };
 }
 
 /// <summary>Up to <see cref="Size" /> versions, newest first, and how many the command has.</summary>
@@ -58,7 +87,8 @@ public sealed record VersionPage(Seq<VersionEntry> Entries, int Total)
     public int OlderFrom => Entries.Last.Map(entry => entry.Number - 1).IfNone(0);
 
     /// <summary>The highest number of the page after this one, toward the newest.</summary>
-    public int NewerFrom => Entries.Head.Map(entry => Math.Min(Total, entry.Number + Size)).IfNone(Total);
+    public int NewerFrom =>
+        Entries.Head.Map(entry => Math.Min(Total, entry.Number + Size)).IfNone(Total);
 
     /// <summary>A menu holds 25 entries: 23 versions and the two page entries.</summary>
     public const int Size = 23;
@@ -83,7 +113,8 @@ public readonly record struct CustomCommandVersion(DateTimeOffset CreatedAt)
     [Pure]
     public static Option<CustomCommandVersion> Parse(string? ticks) =>
         long.TryParse(ticks, NumberStyles.None, CultureInfo.InvariantCulture, out var value)
-        && value >= DateTimeOffset.MinValue.UtcTicks && value <= DateTimeOffset.MaxValue.UtcTicks
+        && value >= DateTimeOffset.MinValue.UtcTicks
+        && value <= DateTimeOffset.MaxValue.UtcTicks
             ? Some(new CustomCommandVersion(new DateTimeOffset(value, TimeSpan.Zero)))
             : None;
 }

@@ -27,19 +27,23 @@ public closed record MessageState
             (Live, MessageHistoryRow.Created(_, var content)) => new Live(content),
             (Live, MessageHistoryRow.Edited(_, var content)) => new Live(content),
             (Live, MessageHistoryRow.Deleted(var at)) => new Deleted(at, None),
-            (Live, MessageHistoryRow.DeletedByModerator(var at, var by)) => new Deleted(at, by)
+            (Live, MessageHistoryRow.DeletedByModerator(var at, var by)) => new Deleted(at, by),
         };
 
     /// <summary>The text versions in order, the first being the original: Created and Edited rows, by time. Pure.</summary>
     [Pure]
-    public static Seq<(DateTimeOffset At, MessageContent Content)> Versions(Seq<MessageHistoryRow> history) =>
+    public static Seq<(DateTimeOffset At, MessageContent Content)> Versions(
+        Seq<MessageHistoryRow> history
+    ) =>
         toSeq(history.OrderBy(row => row.At))
-            .Choose(row => row switch
-            {
-                MessageHistoryRow.Created(var at, var content) => Some((at, content)),
-                MessageHistoryRow.Edited(var at, var content) => Some((at, content)),
-                MessageHistoryRow.Deleted or MessageHistoryRow.DeletedByModerator => None
-            });
+            .Choose(row =>
+                row switch
+                {
+                    MessageHistoryRow.Created(var at, var content) => Some((at, content)),
+                    MessageHistoryRow.Edited(var at, var content) => Some((at, content)),
+                    MessageHistoryRow.Deleted or MessageHistoryRow.DeletedByModerator => None,
+                }
+            );
 
     /// <summary>Not deleted. The latest text from a Created or Edited row; None when it has no such row.</summary>
     public sealed record Live(Option<MessageContent> Content) : MessageState;
@@ -61,5 +65,6 @@ public closed record MessageHistoryRow(DateTimeOffset At)
     public sealed record Deleted(DateTimeOffset At) : MessageHistoryRow(At);
 
     /// <summary>A delete by a moderator or the bot.</summary>
-    public sealed record DeletedByModerator(DateTimeOffset At, ModeratorId By) : MessageHistoryRow(At);
+    public sealed record DeletedByModerator(DateTimeOffset At, ModeratorId By)
+        : MessageHistoryRow(At);
 }

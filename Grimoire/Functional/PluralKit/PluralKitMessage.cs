@@ -16,10 +16,10 @@ namespace Grimoire.Functional.PluralKit;
 /// </summary>
 public sealed record PluralKitMessage(
     [property: JsonPropertyName("id")] string? Id,
-    [property: JsonPropertyName("original")]
-    string? OriginalId,
+    [property: JsonPropertyName("original")] string? OriginalId,
     [property: JsonPropertyName("system")] PluralKitMessage.Entity? PluralKitSystem,
-    [property: JsonPropertyName("member")] PluralKitMessage.Entity? Member)
+    [property: JsonPropertyName("member")] PluralKitMessage.Entity? Member
+)
 {
     /// <summary>
     ///     What this answer means for the message that was deleted, with PluralKit's ids parsed. An answer that can't
@@ -27,7 +27,10 @@ public sealed record PluralKitMessage(
     /// </summary>
     public Fin<ProxyLookup> Classify(MessageId deleted)
     {
-        if (Snowflake(Id).Case is not ulong proxy || Snowflake(OriginalId).Case is not ulong original)
+        if (
+            Snowflake(Id).Case is not ulong proxy
+            || Snowflake(OriginalId).Case is not ulong original
+        )
             return PluralKitErrors.Unreadable("the message ids are missing or not snowflakes");
         if (proxy == deleted.Value)
             return new ProxyLookup.IsTheProxy();
@@ -40,17 +43,20 @@ public sealed record PluralKitMessage(
         (PluralKitSystem?.Id, Member?.Id) switch
         {
             (null, _) or (_, null) => new ProxyLookup.ReplacedByProxyOfDeletedMember(proxy),
-            var (system, member) =>
-                (from systemId in PluralKitSystemId.Create(system).ToFin()
-                    from memberId in PluralKitMemberId.Create(member).ToFin()
-                    select (ProxyLookup)new ProxyLookup.ReplacedByProxy(new ProxiedMessageLink
-                    {
-                        ProxyMessageId = proxy,
-                        OriginalMessageId = original,
-                        SystemId = systemId,
-                        MemberId = memberId
-                    }))
-                .MapFail(_ => PluralKitErrors.Unreadable("a system or member id is blank"))
+            var (system, member) => (
+                from systemId in PluralKitSystemId.Create(system).ToFin()
+                from memberId in PluralKitMemberId.Create(member).ToFin()
+                select (ProxyLookup)
+                    new ProxyLookup.ReplacedByProxy(
+                        new ProxiedMessageLink
+                        {
+                            ProxyMessageId = proxy,
+                            OriginalMessageId = original,
+                            SystemId = systemId,
+                            MemberId = memberId,
+                        }
+                    )
+            ).MapFail(_ => PluralKitErrors.Unreadable("a system or member id is blank")),
         };
 
     private static Option<ulong> Snowflake(string? value) =>

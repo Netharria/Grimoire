@@ -33,14 +33,26 @@ public static class SettingsDiagnosticsEmbeds
         var anything = state.References.Exists(reference => reference.Module == module);
         return new ModuleDiagnosis(
             Section(module, mine, anything, TextStyle.Markdown),
-            Section(module, mine, anything, TextStyle.File(state.Layout)));
+            Section(module, mine, anything, TextStyle.File(state.Layout))
+        );
     }
 
     [Pure]
-    private static DiagnosticsSection Section(Module module, SettingsResult result, bool anything, TextStyle style)
+    private static DiagnosticsSection Section(
+        Module module,
+        SettingsResult result,
+        bool anything,
+        TextStyle style
+    )
     {
         var part = Part(module, result, style);
-        return part with { Summary = part.Summary.Length > 0 ? part.Summary : anything ? NoProblems : NothingSetUp };
+        return part with
+        {
+            Summary =
+                part.Summary.Length > 0 ? part.Summary
+                : anything ? NoProblems
+                : NothingSetUp,
+        };
     }
 
     /// <summary>The problems and leftovers alone: an empty summary when there are none.</summary>
@@ -49,27 +61,36 @@ public static class SettingsDiagnosticsEmbeds
     {
         var lines = Lines(result, style);
         var leftovers = LeftoverLine(result.Leftovers);
-        var summary = string.Join("\n", lines.Map(line => $"- {line}")
-                                        + (leftovers.Length > 0 ? Seq($"- {leftovers}") : []));
-        return new DiagnosticsSection(module, result.Problems, result.Automatic,
-            result.Setup.Map(DiagnosticsTelemetry.KindOf) + result.Findings.Map(finding =>
-                DiagnosticsTelemetry.KindOf(finding.Kind)),
-            summary, Details(module, result, style));
+        var summary = string.Join(
+            "\n",
+            lines.Map(line => $"- {line}") + (leftovers.Length > 0 ? Seq($"- {leftovers}") : [])
+        );
+        return new DiagnosticsSection(
+            module,
+            result.Problems,
+            result.Automatic,
+            result.Setup.Map(DiagnosticsTelemetry.KindOf)
+                + result.Findings.Map(finding => DiagnosticsTelemetry.KindOf(finding.Kind)),
+            summary,
+            Details(module, result, style)
+        );
     }
 
     /// <summary>A line per problem, setup problems first, each with its fix.</summary>
     [Pure]
     public static Seq<string> Lines(SettingsResult result, TextStyle style) =>
-        result.Setup.Map(finding => Setup(finding, style)) + result.Findings.Map(finding => Line(finding, style));
+        result.Setup.Map(finding => Setup(finding, style))
+        + result.Findings.Map(finding => Line(finding, style));
 
     [Pure]
-    public static string Setup(SettingsSetupFinding finding, TextStyle style) => finding switch
-    {
-        SettingsSetupFinding.LevelingBotMissingManageRoles =>
-            $"I don't have {style.Bold("Manage Roles")}, so I can't give the level rewards. {style.Italic("By hand:")} "
-            + $"give my role {style.Bold("Manage Roles")} in Server Settings > Roles.",
-        _ => throw new UnreachableException($"Unhandled setup finding {finding}.")
-    };
+    public static string Setup(SettingsSetupFinding finding, TextStyle style) =>
+        finding switch
+        {
+            SettingsSetupFinding.LevelingBotMissingManageRoles =>
+                $"I don't have {style.Bold("Manage Roles")}, so I can't give the level rewards. {style.Italic("By hand:")} "
+                    + $"give my role {style.Bold("Manage Roles")} in Server Settings > Roles.",
+            _ => throw new UnreachableException($"Unhandled setup finding {finding}."),
+        };
 
     /// <summary>The problem, then "*Automatic:* run `/Diagnostics Fix`." or "*By hand:*" and the fix.</summary>
     [Pure]
@@ -77,26 +98,28 @@ public static class SettingsDiagnosticsEmbeds
     {
         var problem = finding switch
         {
-            SettingFinding.LogChannelGone(var log) => $"The {LogNames.Bare(log.Type)}'s channel no longer exists.",
+            SettingFinding.LogChannelGone(var log) =>
+                $"The {LogNames.Bare(log.Type)}'s channel no longer exists.",
             SettingFinding.LogChannelCannotHoldMessages(var log, var channel) =>
                 $"The {LogNames.Bare(log.Type)} is set to {style.Channel(channel.Id)}, a {Kind(channel.Type)}, which "
-                + "can't hold messages.",
+                    + "can't hold messages.",
             SettingFinding.LogChannelCannotPost(var log, var channel, var missing, _) =>
                 $"I can't post {LogNames.Of(log.Type)} in {style.Channel(channel.Id)}: I need "
-                + $"{Remedies.Names(missing, style)} there.",
+                    + $"{Remedies.Names(missing, style)} there.",
             SettingFinding.UserCommandChannelGone => "The user command channel no longer exists.",
             SettingFinding.RewardRoleManaged(var reward, var role) =>
                 $"{style.Role(role)} (the level {reward.Level} reward) is managed by an integration, so nobody can give "
-                + "it.",
+                    + "it.",
             SettingFinding.RewardRoleAboveBot(var reward, var role) =>
-                $"I can't give {style.Role(role)} (the level {reward.Level} reward): it's at or above my highest role."
+                $"I can't give {style.Role(role)} (the level {reward.Level} reward): it's at or above my highest role.",
         };
         var fix = finding switch
         {
-            { Remedy: Remedy.Automatic } => $"{style.Italic("Automatic:")} run {style.Code("/Diagnostics Fix")}.",
+            { Remedy: Remedy.Automatic } =>
+                $"{style.Italic("Automatic:")} run {style.Code("/Diagnostics Fix")}.",
             SettingFinding.RewardRoleAboveBot(_, var role) =>
                 $"{style.Italic("By hand:")} in Server Settings > Roles, drag my role above {style.Role(role)}.",
-            _ => $"{style.Italic("By hand:")} {Remedies.Text(finding.Remedy, None, style)}"
+            _ => $"{style.Italic("By hand:")} {Remedies.Text(finding.Remedy, None, style)}",
         };
         return $"{problem} {fix}";
     }
@@ -108,11 +131,15 @@ public static class SettingsDiagnosticsEmbeds
         if (leftovers.IsEmpty)
             return string.Empty;
 
-        var kinds = toSeq(leftovers.GroupBy(Noun).Select(group => DiagnosticsEmbeds.Count(group.Count(), group.Key)));
+        var kinds = toSeq(
+            leftovers
+                .GroupBy(Noun)
+                .Select(group => DiagnosticsEmbeds.Count(group.Count(), group.Key))
+        );
         return leftovers.Count == 1
             ? $"1 setting names a channel or role that no longer exists: {string.Join(", ", kinds)}. It does nothing."
             : $"{leftovers.Count} settings name channels or roles that no longer exist: {string.Join(", ", kinds)}. "
-              + "They do nothing.";
+                + "They do nothing.";
     }
 
     /// <summary>The attached report's part: the problems, then the leftovers by id.</summary>
@@ -122,7 +149,9 @@ public static class SettingsDiagnosticsEmbeds
         if (result.Leftovers.IsEmpty)
             return string.Empty;
 
-        var text = new StringBuilder(DiagnosticsEmbeds.Heading($"{DiagnosticsEmbeds.Name(module)}: left over"));
+        var text = new StringBuilder(
+            DiagnosticsEmbeds.Heading($"{DiagnosticsEmbeds.Name(module)}: left over")
+        );
         foreach (var leftover in result.Leftovers)
             text.Append("- ").Append(Leftover(leftover, style)).Append('\n');
         return text.Append('\n').ToString();
@@ -130,50 +159,54 @@ public static class SettingsDiagnosticsEmbeds
 
     /// <summary>"Reward at level 20: role `123456` (deleted)".</summary>
     [Pure]
-    public static string Leftover(SettingReference reference, TextStyle style) => reference switch
-    {
-        SettingReference.Reward(var role, var level) =>
-            $"Reward at level {level}: role {style.Code(role.Value.ToString())} (deleted)",
-        SettingReference.Entry(var collection, EntryTarget.Channel(var channel)) =>
-            $"{Title(collection)}: channel {style.Code(channel.Value.ToString())} (deleted)",
-        SettingReference.Entry(var collection, EntryTarget.Role(var role)) =>
-            $"{Title(collection)}: role {style.Code(role.Value.ToString())} (deleted)",
-        SettingReference.Log or SettingReference.UserCommandChannel =>
-            throw new UnreachableException($"A {reference.GetType().Name} isn't left over.")
-    };
-
-    [Pure]
-    private static string Noun(SettingReference reference) => reference switch
-    {
-        SettingReference.Reward => "reward",
-        SettingReference.Entry(var collection, _) => collection switch
+    public static string Leftover(SettingReference reference, TextStyle style) =>
+        reference switch
         {
-            SettingsCollection.MessageLogOverrides => "message log override",
-            SettingsCollection.SpamFilterOverrides => "spam filter override",
+            SettingReference.Reward(var role, var level) =>
+                $"Reward at level {level}: role {style.Code(role.Value.ToString())} (deleted)",
+            SettingReference.Entry(var collection, EntryTarget.Channel(var channel)) =>
+                $"{Title(collection)}: channel {style.Code(channel.Value.ToString())} (deleted)",
+            SettingReference.Entry(var collection, EntryTarget.Role(var role)) =>
+                $"{Title(collection)}: role {style.Code(role.Value.ToString())} (deleted)",
+            SettingReference.Log or SettingReference.UserCommandChannel =>
+                throw new UnreachableException($"A {reference.GetType().Name} isn't left over."),
+        };
+
+    [Pure]
+    private static string Noun(SettingReference reference) =>
+        reference switch
+        {
+            SettingReference.Reward => "reward",
+            SettingReference.Entry(var collection, _) => collection switch
+            {
+                SettingsCollection.MessageLogOverrides => "message log override",
+                SettingsCollection.SpamFilterOverrides => "spam filter override",
+                SettingsCollection.XpExclusions => "XP exclusion",
+                SettingsCollection.DiagnosticsIgnores => "ignored role",
+                _ => throw new UnreachableException($"Unhandled collection {collection}."),
+            },
+            SettingReference.Log or SettingReference.UserCommandChannel => "setting",
+        };
+
+    [Pure]
+    private static string Title(SettingsCollection collection) =>
+        collection switch
+        {
+            SettingsCollection.MessageLogOverrides => "Message log override",
+            SettingsCollection.SpamFilterOverrides => "Spam filter override",
             SettingsCollection.XpExclusions => "XP exclusion",
-            SettingsCollection.DiagnosticsIgnores => "ignored role",
-            _ => throw new UnreachableException($"Unhandled collection {collection}.")
-        },
-        SettingReference.Log or SettingReference.UserCommandChannel => "setting"
-    };
+            SettingsCollection.DiagnosticsIgnores => "Ignored by the diagnostics",
+            _ => throw new UnreachableException($"Unhandled collection {collection}."),
+        };
 
     [Pure]
-    private static string Title(SettingsCollection collection) => collection switch
-    {
-        SettingsCollection.MessageLogOverrides => "Message log override",
-        SettingsCollection.SpamFilterOverrides => "Spam filter override",
-        SettingsCollection.XpExclusions => "XP exclusion",
-        SettingsCollection.DiagnosticsIgnores => "Ignored by the diagnostics",
-        _ => throw new UnreachableException($"Unhandled collection {collection}.")
-    };
-
-    [Pure]
-    private static string Kind(DiscordChannelType type) => type switch
-    {
-        DiscordChannelType.Category => "category",
-        DiscordChannelType.GuildForum => "forum",
-        DiscordChannelType.GuildMedia => "media channel",
-        DiscordChannelType.Directory => "directory channel",
-        _ => "channel"
-    };
+    private static string Kind(DiscordChannelType type) =>
+        type switch
+        {
+            DiscordChannelType.Category => "category",
+            DiscordChannelType.GuildForum => "forum",
+            DiscordChannelType.GuildMedia => "media channel",
+            DiscordChannelType.Directory => "directory channel",
+            _ => "channel",
+        };
 }

@@ -12,7 +12,8 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Moderation.Ban;
 
 /// <summary>The handoff as effects, for any runtime that has it.</summary>
-public static class BanHandoff<RT> where RT : Has<Eff<RT>, IBanHandoffIO>
+public static class BanHandoff<RT>
+    where RT : Has<Eff<RT>, IBanHandoffIO>
 {
     public static Eff<RT, PendingBan> ExpectBan(GuildId guild, UserId user, BanClaim claim) =>
         Trait.Bind(handoff => handoff.ExpectBan(guild, user, claim));
@@ -81,9 +82,11 @@ public sealed class LiveBanHandoffIO(TimeProvider time) : IBanHandoffIO
             return pending;
         });
 
-    public IO<Option<PendingBan>> TakeBan(GuildId guild, UserId user) => IO.lift(() => this._bans.Take(guild, user));
+    public IO<Option<PendingBan>> TakeBan(GuildId guild, UserId user) =>
+        IO.lift(() => this._bans.Take(guild, user));
 
-    public IO<Unit> CancelBan(GuildId guild, UserId user) => IO.lift(() => this._bans.Cancel(guild, user));
+    public IO<Unit> CancelBan(GuildId guild, UserId user) =>
+        IO.lift(() => this._bans.Cancel(guild, user));
 
     public IO<Unit> Recorded(PendingBan pending, SinId sin) =>
         IO.lift(() =>
@@ -105,13 +108,16 @@ public sealed class LiveBanHandoffIO(TimeProvider time) : IBanHandoffIO
     public IO<Option<ModeratorId>> TakeUnban(GuildId guild, UserId user) =>
         IO.lift(() => this._unbans.Take(guild, user));
 
-    public IO<Unit> CancelUnban(GuildId guild, UserId user) => IO.lift(() => this._unbans.Cancel(guild, user));
+    public IO<Unit> CancelUnban(GuildId guild, UserId user) =>
+        IO.lift(() => this._unbans.Cancel(guild, user));
 }
 
 /// <summary>A claim the command is waiting on. Only the handoff makes one.</summary>
 public sealed class PendingBan
 {
-    private readonly TaskCompletionSource<SinId> _recorded = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<SinId> _recorded = new(
+        TaskCreationOptions.RunContinuationsAsynchronously
+    );
 
     internal PendingBan(BanClaim claim)
     {
@@ -143,7 +149,8 @@ public sealed record BanClaim(
     ModeratorId Moderator,
     Option<ModerationReason> Reason,
     DateTimeOffset At,
-    DirectMessageOutcome Dm);
+    DirectMessageOutcome Dm
+);
 
 /// <summary>Who asked, per guild and user, until the event takes it. An entry older than 2 minutes lost its event.</summary>
 internal sealed class HandoffTable<T>(TimeProvider time)
@@ -166,7 +173,9 @@ internal sealed class HandoffTable<T>(TimeProvider time)
             taken = current;
             return None;
         });
-        return taken.Filter(entry => time.GetUtcNow() - entry.At < _maxAge).Map(entry => entry.Value);
+        return taken
+            .Filter(entry => time.GetUtcNow() - entry.At < _maxAge)
+            .Map(entry => entry.Value);
     }
 
     public Unit Cancel(GuildId guild, UserId user)

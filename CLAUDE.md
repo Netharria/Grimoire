@@ -49,6 +49,10 @@ dotnet test --solution Grimoire.sln
 # A specific test
 dotnet test --project Grimoire.UnitTests --filter "FullyQualifiedName~TestClassName.TestMethodName"
 
+# Format with CSharpier (pinned in .config/dotnet-tools.json) before every commit, then rebuild
+dotnet csharpier format .
+dotnet csharpier check .        # changes nothing; fails if a file isn't formatted
+
 # Mutation testing (unit tests only; config in stryker-config.json, projects in Grimoire.Mutation.sln, which must list
 # every production project too)
 dotnet stryker --since:main     # only code changed since main

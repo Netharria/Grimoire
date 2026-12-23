@@ -18,14 +18,20 @@ public static class SpanResult
         result.Match(ended, error => OfError(error, shuttingDown));
 
     /// <summary>A success, labelled: "Success", or a value's own case such as <c>NotProxied</c>.</summary>
-    public static SpanEnd Succeeded(string outcome = Success) => new(outcome, false, Tags.Empty, None, None);
+    public static SpanEnd Succeeded(string outcome = Success) =>
+        new(outcome, false, Tags.Empty, None, None);
 
     public const string Success = "Success";
 
     /// <summary>For a root span, whose result is the boundary's outcome: the child that failed has the details.</summary>
     public static SpanEnd Of(CommandOutcome outcome) =>
-        new(outcome.ToString(), IsFault(outcome), Tags.Empty,
-            IsFault(outcome) ? Some(outcome.ToString()) : None, None);
+        new(
+            outcome.ToString(),
+            IsFault(outcome),
+            Tags.Empty,
+            IsFault(outcome) ? Some(outcome.ToString()) : None,
+            None
+        );
 
     public static SpanEnd OfError(Error error, bool shuttingDown)
     {
@@ -39,9 +45,10 @@ public static class SpanResult
 
         var worst = Outcome.WorstOf(error, shuttingDown);
         var exception = Boundary<GrimoireRuntime>.ExceptionOf(worst);
-        var errorType = outcome is CommandOutcome.Defect
-            ? exception.Map(value => value.GetType().Name).IfNone(nameof(CommandOutcome.Defect))
-            : outcome.ToString();
+        var errorType =
+            outcome is CommandOutcome.Defect
+                ? exception.Map(value => value.GetType().Name).IfNone(nameof(CommandOutcome.Defect))
+                : outcome.ToString();
         return new SpanEnd(outcome.ToString(), true, tags, errorType, exception);
     }
 
@@ -60,4 +67,5 @@ public sealed record SpanEnd(
     bool IsError,
     Tags Tags,
     Option<string> ErrorType,
-    Option<Exception> Exception);
+    Option<Exception> Exception
+);

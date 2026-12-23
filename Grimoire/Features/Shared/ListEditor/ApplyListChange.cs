@@ -26,14 +26,36 @@ public static class ApplyListChange<RT>
     where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
 {
     /// <summary>Adds or removes the picked members and roles, and redraws.</summary>
-    public static Eff<RT, Answer> Run<TDoc>(ListEditorSet<TDoc> set, ListChange change, Seq<ListTarget> picked,
-        int page, ModeratorCall call) where TDoc : class, ISettingsDocument<TDoc> =>
-        from write in Settings<RT>.Update<TDoc, Seq<ListTarget>>(call,
-            document => Fin.Succ(change is ListChange.Add ? set.Add(document, picked) : set.Remove(document, picked)))
+    public static Eff<RT, Answer> Run<TDoc>(
+        ListEditorSet<TDoc> set,
+        ListChange change,
+        Seq<ListTarget> picked,
+        int page,
+        ModeratorCall call
+    )
+        where TDoc : class, ISettingsDocument<TDoc> =>
+        from write in Settings<RT>.Update<TDoc, Seq<ListTarget>>(call, document =>
+            Fin.Succ(
+                change is ListChange.Add ? set.Add(document, picked) : set.Remove(document, picked)
+            )
+        )
         from document in Settings<RT>.Read<TDoc>(call.Guild)
         let changed = write.Match(targets => targets, () => Seq<ListTarget>())
-        from _ in SettingsEditorTelemetry<RT>.Changed(set.Editor, Action(change), picked.Count, changed.Count)
-        select ApplyListChange.Redrawn(set, change, picked, changed, set.Items(document), page, call);
+        from _ in SettingsEditorTelemetry<RT>.Changed(
+            set.Editor,
+            Action(change),
+            picked.Count,
+            changed.Count
+        )
+        select ApplyListChange.Redrawn(
+            set,
+            change,
+            picked,
+            changed,
+            set.Items(document),
+            page,
+            call
+        );
 
     private static string Action(ListChange change) =>
         change is ListChange.Add ? ListEditorIds.Add : ListEditorIds.Remove;
@@ -49,35 +71,59 @@ public static class ApplyListChange
     /// </summary>
     [Pure]
     public static Seq<ListTarget> Picked(Interaction interaction, GuildId guild) =>
-        interaction.Values
-            .Choose(value => ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
-                ? Some(id)
-                : None)
+        interaction
+            .Values.Choose(value =>
+                ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+                    ? Some(id)
+                    : None
+            )
             .Filter(id => id != guild.Value)
-            .Map(ListTarget (id) => interaction.ResolvedRoles.Contains(id)
-                ? new ListTarget.Role(new RoleId(id))
-                : new ListTarget.Member(new UserId(id)))
+            .Map(
+                ListTarget (id) =>
+                    interaction.ResolvedRoles.Contains(id)
+                        ? new ListTarget.Role(new RoleId(id))
+                        : new ListTarget.Member(new UserId(id))
+            )
             .Distinct();
 
     /// <summary>"@Mara added @a, @b to the XP ignore list." or "@Mara removed @a from the XP ignore list."</summary>
     [Pure]
-    public static GuildLogMessage Log<TDoc>(ListEditorSet<TDoc> set, ListChange change, Seq<ListTarget> changed,
-        ModeratorCall call) where TDoc : class, ISettingsDocument<TDoc> =>
-        GuildLogMessage.Text(call.Guild, GuildLogType.Moderation, call.At,
+    public static GuildLogMessage Log<TDoc>(
+        ListEditorSet<TDoc> set,
+        ListChange change,
+        Seq<ListTarget> changed,
+        ModeratorCall call
+    )
+        where TDoc : class, ISettingsDocument<TDoc> =>
+        GuildLogMessage.Text(
+            call.Guild,
+            GuildLogType.Moderation,
+            call.At,
             $"{MentionText.Of(call.Acting.Moderator)} "
-            + (change is ListChange.Add
-                ? $"added {AllOf(changed)} to {set.Noun}."
-                : $"removed {AllOf(changed)} from {set.Noun}."),
-            GrimoireColor.Purple);
+                + (
+                    change is ListChange.Add
+                        ? $"added {AllOf(changed)} to {set.Noun}."
+                        : $"removed {AllOf(changed)} from {set.Noun}."
+                ),
+            GrimoireColor.Purple
+        );
 
     /// <summary>The editor redrawn with the status, logged when something changed.</summary>
     [Pure]
-    public static Answer Redrawn<TDoc>(ListEditorSet<TDoc> set, ListChange change, Seq<ListTarget> picked,
-        Seq<ListTarget> changed, Seq<ListTarget> items, int page, ModeratorCall call)
+    public static Answer Redrawn<TDoc>(
+        ListEditorSet<TDoc> set,
+        ListChange change,
+        Seq<ListTarget> picked,
+        Seq<ListTarget> changed,
+        Seq<ListTarget> items,
+        int page,
+        ModeratorCall call
+    )
         where TDoc : class, ISettingsDocument<TDoc>
     {
-        Answer answer =
-            new Answer.Update(ListEditorView.Of(set, items, page, Status(change, picked, changed), call.At));
+        Answer answer = new Answer.Update(
+            ListEditorView.Of(set, items, page, Status(change, picked, changed), call.At)
+        );
         return changed.IsEmpty ? answer : answer.Logged(Log(set, change, changed, call));
     }
 
@@ -90,15 +136,19 @@ public static class ApplyListChange
         var lines = picked.IsEmpty
             ? Seq(Everyone)
             : Seq(
-                changed.IsEmpty ? string.Empty : $"{(change is ListChange.Add ? "Added" : "Removed")} {List(changed)}.",
+                changed.IsEmpty
+                    ? string.Empty
+                    : $"{(change is ListChange.Add ? "Added" : "Removed")} {List(changed)}.",
                 unchanged.IsEmpty
                     ? string.Empty
                     : $"{List(unchanged)} {(unchanged.Count == 1 ? "was" : "were")}"
-                      + (change is ListChange.Add ? " already on the list." : "n't on the list."));
+                        + (change is ListChange.Add ? " already on the list." : "n't on the list.")
+            );
         return string.Join('\n', lines.Filter(line => line.Length > 0));
     }
 
-    private static string AllOf(Seq<ListTarget> targets) => string.Join(", ", targets.Map(target => target.Mention));
+    private static string AllOf(Seq<ListTarget> targets) =>
+        string.Join(", ", targets.Map(target => target.Mention));
 
     private static string List(Seq<ListTarget> targets) =>
         string.Join(", ", targets.Take(Named).Map(target => target.Mention))

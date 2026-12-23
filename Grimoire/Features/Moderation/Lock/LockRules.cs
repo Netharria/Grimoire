@@ -19,8 +19,10 @@ public static class LockRules
     /// <summary>The overwrite's lock bits, which the unlock puts back. Every other bit is left out.</summary>
     [Pure]
     public static CapturedOverwrite Capture(Overwrite current, DiscordPermissions lockSet) =>
-        new(new PreviouslyAllowedPermissions(ToBits(current.Allowed & lockSet)),
-            new PreviouslyDeniedPermissions(ToBits(current.Denied & lockSet)));
+        new(
+            new PreviouslyAllowedPermissions(ToBits(current.Allowed & lockSet)),
+            new PreviouslyDeniedPermissions(ToBits(current.Denied & lockSet))
+        );
 
     /// <summary>
     ///     The stored form of a lock's bits, built from the flags. Bits from 63 up are left out, so the result fits a
@@ -28,23 +30,35 @@ public static class LockRules
     /// </summary>
     [Pure]
     public static long ToBits(DiscordPermissions permissions) =>
-        toSeq(permissions).Fold(0L, (bits, permission) =>
-            (int)permission < 63 ? bits | (1L << (int)permission) : bits);
+        toSeq(permissions)
+            .Fold(0L, (bits, permission) =>
+                (int)permission < 63 ? bits | (1L << (int)permission) : bits
+            );
 
     /// <summary>Already locked: setting it again would change nothing.</summary>
     [Pure]
-    public static bool IsLocked(Overwrite current, DiscordPermissions lockSet) => LockPermissions.Locked(current, lockSet) == current;
+    public static bool IsLocked(Overwrite current, DiscordPermissions lockSet) =>
+        LockPermissions.Locked(current, lockSet) == current;
 
     /// <summary>Already as it was before the lock: nothing to restore.</summary>
     [Pure]
-    public static bool IsRestored(Overwrite current, CapturedOverwrite before, DiscordPermissions lockSet) =>
-        Restored(current, before, lockSet) == current;
+    public static bool IsRestored(
+        Overwrite current,
+        CapturedOverwrite before,
+        DiscordPermissions lockSet
+    ) => Restored(current, before, lockSet) == current;
 
     /// <summary>The lock set's bits back to what they were before the lock; every other bit as it is now.</summary>
     [Pure]
-    public static Overwrite Restored(Overwrite current, CapturedOverwrite before, DiscordPermissions lockSet) =>
-        new((current.Allowed & ~lockSet) | (before.AllowedPermissions & lockSet),
-            (current.Denied & ~lockSet) | (before.DeniedPermissions & lockSet));
+    public static Overwrite Restored(
+        Overwrite current,
+        CapturedOverwrite before,
+        DiscordPermissions lockSet
+    ) =>
+        new(
+            (current.Allowed & ~lockSet) | (before.AllowedPermissions & lockSet),
+            (current.Denied & ~lockSet) | (before.DeniedPermissions & lockSet)
+        );
 
     /// <summary>
     ///     Whether the moderator may lock or unlock the target: true with Administrator or Manage Messages in the
@@ -60,13 +74,19 @@ public static class LockRules
     ///     it: <c>/Diagnostics Fix</c> when it can, else what to grant by hand.
     /// </summary>
     [Pure]
-    public static Forbidden BotRefusal(GuildId guild, ChannelSnapshot channel, DiscordPermission missing, Remedy remedy)
+    public static Forbidden BotRefusal(
+        GuildId guild,
+        ChannelSnapshot channel,
+        DiscordPermission missing,
+        Remedy remedy
+    )
     {
         var name = PermissionNames.Of(missing);
         return new Forbidden(
             $"I can't lock or unlock <#{channel.Id.Value}>: I need **{name}** there. Fix: "
-            + Remedies.Text(remedy, Some(channel), TextStyle.Markdown),
-            new BotRefusal(guild, channel.Id, name, $"lock or unlock <#{channel.Id.Value}>"));
+                + Remedies.Text(remedy, Some(channel), TextStyle.Markdown),
+            new BotRefusal(guild, channel.Id, name, $"lock or unlock <#{channel.Id.Value}>")
+        );
     }
 
     /// <summary>The moderator's refusal.</summary>
@@ -80,10 +100,14 @@ public static class LockRules
     ///     target.
     /// </summary>
     [Pure]
-    public static Remedy RemedyFor(LockTarget target, DiscordPermission missing, DiscordPermissions inTarget) =>
-        target is LockTarget.Channel channel && channel.LockSet.HasPermission(missing)
-                                             && (missing is not DiscordPermission.Connect
-                                                 || inTarget.HasPermission(missing))
+    public static Remedy RemedyFor(
+        LockTarget target,
+        DiscordPermission missing,
+        DiscordPermissions inTarget
+    ) =>
+        target is LockTarget.Channel channel
+        && channel.LockSet.HasPermission(missing)
+        && (missing is not DiscordPermission.Connect || inTarget.HasPermission(missing))
             ? new Remedy.GrantInServer(target.Snapshot.Id, missing)
             : Remedies.ForBot([(target.Snapshot, inTarget)]);
 }
@@ -91,7 +115,8 @@ public static class LockRules
 /// <summary>The lock bits of @everyone's overwrite from before a lock, as stored.</summary>
 public readonly record struct CapturedOverwrite(
     PreviouslyAllowedPermissions Allowed,
-    PreviouslyDeniedPermissions Denied)
+    PreviouslyDeniedPermissions Denied
+)
 {
     public DiscordPermissions AllowedPermissions => new(new BigInteger(Allowed.Permissions));
     public DiscordPermissions DeniedPermissions => new(new BigInteger(Denied.Permissions));

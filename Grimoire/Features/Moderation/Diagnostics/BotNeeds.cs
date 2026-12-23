@@ -15,7 +15,15 @@ public static class BotNeeds
     ///     overwrite's allows, and Connect, without which a voice channel can't be edited at all.
     /// </summary>
     public static DiscordPermissions Server =>
-        new(DiscordPermission.ViewChannel, DiscordPermission.SendMessages, DiscordPermission.SendThreadMessages,
-            DiscordPermission.SendTtsMessages, DiscordPermission.EmbedLinks, DiscordPermission.AddReactions,
-            DiscordPermission.ManageMessages, DiscordPermission.Connect, DiscordPermission.Speak);
+        new(
+            DiscordPermission.ViewChannel,
+            DiscordPermission.SendMessages,
+            DiscordPermission.SendThreadMessages,
+            DiscordPermission.SendTtsMessages,
+            DiscordPermission.EmbedLinks,
+            DiscordPermission.AddReactions,
+            DiscordPermission.ManageMessages,
+            DiscordPermission.Connect,
+            DiscordPermission.Speak
+        );
 }

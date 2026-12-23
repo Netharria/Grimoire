@@ -22,7 +22,11 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
     private static readonly DateTimeOffset _at = new(2026, 12, 15, 10, 0, 0, TimeSpan.Zero);
 
     private static readonly Seq<ProfileField> _all =
-        [ProfileField.Username, ProfileField.DisplayName, ProfileField.Avatar];
+    [
+        ProfileField.Username,
+        ProfileField.DisplayName,
+        ProfileField.Avatar,
+    ];
 
     private DatabaseTestEnv _env = null!;
 
@@ -41,33 +45,77 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
         await this._env.DisposeAsync();
     }
 
-    private static MemberProfile Profile(string username = "user1", string displayName = "user1",
-        string avatar = "https://cdn.discordapp.com/avatars/40/abc.png?size=1024", GuildId? guild = null,
-        UserId? user = null) =>
-        new(guild ?? _guild, user ?? _user, Username.FromDiscord(username), DisplayName.FromDiscord(displayName), false,
-            AvatarUrl.FromDiscord(avatar), avatar);
+    private static MemberProfile Profile(
+        string username = "user1",
+        string displayName = "user1",
+        string avatar = "https://cdn.discordapp.com/avatars/40/abc.png?size=1024",
+        GuildId? guild = null,
+        UserId? user = null
+    ) =>
+        new(
+            guild ?? _guild,
+            user ?? _user,
+            Username.FromDiscord(username),
+            DisplayName.FromDiscord(displayName),
+            false,
+            AvatarUrl.FromDiscord(avatar),
+            avatar
+        );
 
     private Task<StoredProfile> Latest(GuildId? guild = null) =>
-        this._env.Run(Db<DatabaseRuntime>.QuerySingle<UserLogSql.LatestRow>(UserLogSql.Latest(guild ?? _guild, _user)),
-            Token).ShouldSucceed().Map(row => row.ToStored());
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.QuerySingle<UserLogSql.LatestRow>(
+                    UserLogSql.Latest(guild ?? _guild, _user)
+                ),
+                Token
+            )
+            .ShouldSucceed()
+            .Map(row => row.ToStored());
 
     private Task<Unit> Record(MemberProfile profile, Seq<ProfileField> fields, DateTimeOffset at) =>
-        this._env.Run(Db<DatabaseRuntime>.Transaction(session =>
-            from _ in session.Execute(UserLogSql.Lock(profile.User))
-            from __ in session.Execute(UserLogSql.Record(profile, fields, at))
-            select unit), Token).ShouldSucceed();
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.Transaction(session =>
+                    from _ in session.Execute(UserLogSql.Lock(profile.User))
+                    from __ in session.Execute(UserLogSql.Record(profile, fields, at))
+                    select unit
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
-    private Task<UserLogSql.RecordedCounts> RecordMany(GuildId guild, params MemberProfile[] profiles) =>
-        this._env.Run(Db<DatabaseRuntime>.WriteReturning<UserLogSql.RecordedCounts>(UserLogSql.RecordMany(guild,
-            toSeq(profiles.Select(profile => (profile, _all))), _at)), Token).ShouldSucceed();
+    private Task<UserLogSql.RecordedCounts> RecordMany(
+        GuildId guild,
+        params MemberProfile[] profiles
+    ) =>
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.WriteReturning<UserLogSql.RecordedCounts>(
+                    UserLogSql.RecordMany(
+                        guild,
+                        toSeq(profiles.Select(profile => (profile, _all))),
+                        _at
+                    )
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
-    private Task<int> Raw(string sql, object? parameters = null) => this._env.Run(
-        Db<DatabaseRuntime>.Execute(Sql.Write("Test.Raw", sql, parameters)), Token).ShouldSucceed();
+    private Task<int> Raw(string sql, object? parameters = null) =>
+        this
+            ._env.Run(Db<DatabaseRuntime>.Execute(Sql.Write("Test.Raw", sql, parameters)), Token)
+            .ShouldSucceed();
 
-    private Task<long> Count(string table) => this._env.Run(
-            Db<DatabaseRuntime>.QuerySingle<long>(Sql.Read("Test.Count", $"""SELECT count(*) FROM "{table}" """)),
-            Token)
-        .ShouldSucceed();
+    private Task<long> Count(string table) =>
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.QuerySingle<long>(
+                    Sql.Read("Test.Count", $"""SELECT count(*) FROM "{table}" """)
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
     [Fact]
     public async Task Latest_WithNoRows_IsAllMissing()
@@ -82,10 +130,13 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
     [Fact]
     public async Task Latest_TellsALegacyNullRowFromNoRow()
     {
-        await Raw("""
-                  INSERT INTO "ServerDisplayNameHistory" ("UserId", "GuildId", "DisplayName", "Timestamp")
-                  VALUES (40, 1, NULL, @At)
-                  """, new { At = _at });
+        await Raw(
+            """
+            INSERT INTO "ServerDisplayNameHistory" ("UserId", "GuildId", "DisplayName", "Timestamp")
+            VALUES (40, 1, NULL, @At)
+            """,
+            new { At = _at }
+        );
 
         (await Latest()).DisplayName.ShouldBeOfType<StoredDisplayName.LegacyNoNickname>();
         (await Latest(_other)).DisplayName.ShouldBeOfType<StoredDisplayName.Missing>();
@@ -94,12 +145,22 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
     [Fact]
     public async Task Latest_ReadsTheNewestOfEach()
     {
-        await Record(Profile("first", "First", "https://cdn.discordapp.com/avatars/40/a.png"), _all, _at);
-        await Record(Profile("second", "Second", "https://cdn.discordapp.com/avatars/40/b.png"), _all,
-            _at.AddMinutes(1));
+        await Record(
+            Profile("first", "First", "https://cdn.discordapp.com/avatars/40/a.png"),
+            _all,
+            _at
+        );
+        await Record(
+            Profile("second", "Second", "https://cdn.discordapp.com/avatars/40/b.png"),
+            _all,
+            _at.AddMinutes(1)
+        );
 
-        (await Latest()).ShouldBe(StoredProfile.Of(Profile("second", "Second",
-            "https://cdn.discordapp.com/avatars/40/b.png")));
+        (await Latest()).ShouldBe(
+            StoredProfile.Of(
+                Profile("second", "Second", "https://cdn.discordapp.com/avatars/40/b.png")
+            )
+        );
     }
 
     [Fact]
@@ -146,8 +207,11 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
     [Fact]
     public async Task Record_RacingForTheSameChange_WritesOneRow()
     {
-        await Task.WhenAll(Enumerable.Range(0, 8).Select(i =>
-            Record(Profile("new"), [ProfileField.Username], _at.AddTicks(i * 10))));
+        await Task.WhenAll(
+            Enumerable
+                .Range(0, 8)
+                .Select(i => Record(Profile("new"), [ProfileField.Username], _at.AddTicks(i * 10)))
+        );
 
         (await Count("UsernameHistory")).ShouldBe(1);
     }
@@ -167,8 +231,9 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
     {
         await RecordMany(_guild, Profile(), Profile(user: new UserId(41)));
 
-        (await RecordMany(_guild, Profile(), Profile(user: new UserId(41))))
-            .ShouldBe(new UserLogSql.RecordedCounts(0, 0, 0));
+        (await RecordMany(_guild, Profile(), Profile(user: new UserId(41)))).ShouldBe(
+            new UserLogSql.RecordedCounts(0, 0, 0)
+        );
     }
 
     [Fact]
@@ -177,31 +242,62 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
         await RecordMany(_guild, Profile());
         var users = toSeq(Enumerable.Range(40, 1000).Select(id => new UserId((ulong)id)).ToArray());
 
-        var rows = await this._env.Run(Db<DatabaseRuntime>.Fold<UserLogSql.LatestOfRow, Seq<UserLogSql.LatestOfRow>>(
-            UserLogSql.LatestOf(_guild, users), [], (found, row) => found.Add(row)), Token).ShouldSucceed();
+        var rows = await this
+            ._env.Run(
+                Db<DatabaseRuntime>.Fold<UserLogSql.LatestOfRow, Seq<UserLogSql.LatestOfRow>>(
+                    UserLogSql.LatestOf(_guild, users),
+                    [],
+                    (found, row) => found.Add(row)
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
         rows.Count.ShouldBe(1000);
-        rows.Find(row => row.User == _user).Map(row => row.ToStored()).ShouldBe(Some(StoredProfile.Of(Profile())));
-        rows.Find(row => row.User == new UserId(41)).Map(row => row.ToStored().Username)
+        rows.Find(row => row.User == _user)
+            .Map(row => row.ToStored())
+            .ShouldBe(Some(StoredProfile.Of(Profile())));
+        rows.Find(row => row.User == new UserId(41))
+            .Map(row => row.ToStored().Username)
             .ShouldBe(Some(Option<Username>.None));
     }
 
     private Task<int> RecordUsername(string name, DateTimeOffset at) =>
-        this._env.Run(Db<DatabaseRuntime>.Transaction(session =>
-            from _ in session.Execute(UserLogSql.Lock(_user))
-            from rows in session.Execute(UserLogSql.RecordUsername(_user, Username.FromDiscord(name), at))
-            select rows), Token).ShouldSucceed();
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.Transaction(session =>
+                    from _ in session.Execute(UserLogSql.Lock(_user))
+                    from rows in session.Execute(
+                        UserLogSql.RecordUsername(_user, Username.FromDiscord(name), at)
+                    )
+                    select rows
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
     private Task<Seq<UserId>> Unnamed(ulong after = 0, int batch = 100) =>
-        this._env.Run(Db<DatabaseRuntime>.Query<UserId>(UserLogSql.Unnamed(new UserId(after), batch)), Token)
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.Query<UserId>(UserLogSql.Unnamed(new UserId(after), batch)),
+                Token
+            )
             .ShouldSucceed();
 
     private async Task Ranked(params ulong[] users)
     {
         foreach (var user in users)
-            await Raw("""
-                      INSERT INTO "XpHistory" ("GuildId", "UserId", "At", "Type", "Xp") VALUES (@Guild, @User, @At, 'Earned', 10)
-                      """, new { Guild = (long)_guild.Value, User = (long)user, At = _at });
+            await Raw(
+                """
+                INSERT INTO "XpHistory" ("GuildId", "UserId", "At", "Type", "Xp") VALUES (@Guild, @User, @At, 'Earned', 10)
+                """,
+                new
+                {
+                    Guild = (long)_guild.Value,
+                    User = (long)user,
+                    At = _at,
+                }
+            );
         await Raw("REFRESH MATERIALIZED VIEW leaderboard_view");
     }
 

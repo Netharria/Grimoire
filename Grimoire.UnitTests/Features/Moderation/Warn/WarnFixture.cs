@@ -23,14 +23,32 @@ internal static class WarnFixture
     public static readonly SinId SinNumber = new(7);
     public static readonly DateTimeOffset At = CallFixture.At;
 
-    public static Invocation Slash { get; } = new("Warn", InvocationKind.Slash, Guild, new ChannelId(20), Moderator,
-        DiscordPermissions.None, At);
+    public static Invocation Slash { get; } =
+        new(
+            "Warn",
+            InvocationKind.Slash,
+            Guild,
+            new ChannelId(20),
+            Moderator,
+            DiscordPermissions.None,
+            At
+        );
 
     public static UserSnapshot User(UserId id, bool bot = false) =>
         new(id, Username.FromDiscord("someone"), None, "https://cdn.test/a.png", bot);
 
     public static MemberSnapshot MemberOf(UserSnapshot user) =>
-        new(Guild, user, None, user.AvatarUrl, [], 0, DiscordPermissions.None, DateTimeOffset.UnixEpoch, None);
+        new(
+            Guild,
+            user,
+            None,
+            user.AvatarUrl,
+            [],
+            0,
+            DiscordPermissions.None,
+            DateTimeOffset.UnixEpoch,
+            None
+        );
 
     public static WarnInput Input(UserSnapshot target, string reason = "be nice") =>
         new(CallFixture.Call(), target, reason);

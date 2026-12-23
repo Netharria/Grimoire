@@ -29,9 +29,15 @@ public sealed class SyncGroupsTests
     [Fact]
     public void A_channel_with_the_same_overwrites_in_another_order_is_synced()
     {
-        var layout = Layout(CategoryWith(MuteDeny, Role(MemberRole, See)), InsideWith(Role(MemberRole, See), MuteDeny));
+        var layout = Layout(
+            CategoryWith(MuteDeny, Role(MemberRole, See)),
+            InsideWith(Role(MemberRole, See), MuteDeny)
+        );
 
-        layout.SyncedCategory(layout.Channels[1]).Map(category => category.Channel.Id).ShouldBe(Some(Category));
+        layout
+            .SyncedCategory(layout.Channels[1])
+            .Map(category => category.Channel.Id)
+            .ShouldBe(Some(Category));
     }
 
     [Fact]
@@ -51,17 +57,29 @@ public sealed class SyncGroupsTests
     {
         var layout = Layout(CategoryWith(MuteDeny), InsideWith());
 
-        layout.FixedTogether(layout.Channels[1]).Map(channel => channel.Channel.Id).ShouldBe([Inside]);
+        layout
+            .FixedTogether(layout.Channels[1])
+            .Map(channel => channel.Channel.Id)
+            .ShouldBe([Inside]);
     }
 
     [Fact]
     public void A_synced_channel_or_its_category_is_fixed_with_the_category_first_then_every_synced_channel()
     {
-        var layout = Layout(InsideWith(MuteDeny), CategoryWith(MuteDeny),
+        var layout = Layout(
+            InsideWith(MuteDeny),
+            CategoryWith(MuteDeny),
             Channel(Other, DiscordChannelType.Voice, Some(Category), MuteDeny),
-            Channel(new ChannelId(203), DiscordChannelType.Text, Some(Category)));
+            Channel(new ChannelId(203), DiscordChannelType.Text, Some(Category))
+        );
 
-        layout.FixedTogether(layout.Channels[0]).Map(channel => channel.Channel.Id).ShouldBe([Category, Inside, Other]);
-        layout.FixedTogether(layout.Channels[1]).Map(channel => channel.Channel.Id).ShouldBe([Category, Inside, Other]);
+        layout
+            .FixedTogether(layout.Channels[0])
+            .Map(channel => channel.Channel.Id)
+            .ShouldBe([Category, Inside, Other]);
+        layout
+            .FixedTogether(layout.Channels[1])
+            .Map(channel => channel.Channel.Id)
+            .ShouldBe([Category, Inside, Other]);
     }
 }

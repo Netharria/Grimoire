@@ -9,8 +9,8 @@ using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
-using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Functional.Discord;
 
@@ -24,13 +24,17 @@ public sealed class FindMemberTests
     {
         this._env.Discord.Has(Member(Target, 10));
 
-        (await this._env.Run(Discord<GrimoireRuntime>.FindMember(Guild, Target))).ShouldSucceed()
-            .ShouldBeSome().User.Id.ShouldBe(Target);
+        (await this._env.Run(Discord<GrimoireRuntime>.FindMember(Guild, Target)))
+            .ShouldSucceed()
+            .ShouldBeSome()
+            .User.Id.ShouldBe(Target);
     }
 
     [Fact]
     public async Task SomeoneNotInTheServer_IsNone() =>
-        (await this._env.Run(Discord<GrimoireRuntime>.FindMember(Guild, Target))).ShouldSucceed().IsNone.ShouldBeTrue();
+        (await this._env.Run(Discord<GrimoireRuntime>.FindMember(Guild, Target)))
+            .ShouldSucceed()
+            .IsNone.ShouldBeTrue();
 
     /// <summary>An outage never passes for an absence.</summary>
     [Fact]
@@ -38,7 +42,8 @@ public sealed class FindMemberTests
     {
         this._env.Discord.Fails("Discord.GetMember", FakeDiscord.Outage("Discord.GetMember"));
 
-        (await this._env.Run(Discord<GrimoireRuntime>.FindMember(Guild, Target))).ShouldFail()
+        (await this._env.Run(Discord<GrimoireRuntime>.FindMember(Guild, Target)))
+            .ShouldFail()
             .ShouldBeOfType<Unavailable>();
     }
 
@@ -47,6 +52,8 @@ public sealed class FindMemberTests
     {
         var refused = new Forbidden("no");
 
-        (await this._env.Run(Effect.OrNone(Eff<GrimoireRuntime, int>.Fail(refused)))).ShouldFail().ShouldBe(refused);
+        (await this._env.Run(Effect.OrNone(Eff<GrimoireRuntime, int>.Fail(refused))))
+            .ShouldFail()
+            .ShouldBe(refused);
     }
 }

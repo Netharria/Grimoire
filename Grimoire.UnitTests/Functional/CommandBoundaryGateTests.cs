@@ -29,24 +29,40 @@ public sealed class CommandBoundaryGateTests
     private bool _acted;
     private bool _validated;
 
-    private static Invocation Slash { get; } = new("Probe", InvocationKind.Slash, _guild, new ChannelId(20),
-        new UserId(30), DiscordPermissions.None, TestEnv.Start);
+    private static Invocation Slash { get; } =
+        new(
+            "Probe",
+            InvocationKind.Slash,
+            _guild,
+            new ChannelId(20),
+            new UserId(30),
+            DiscordPermissions.None,
+            TestEnv.Start
+        );
 
-    private Task<Fin<CommandOutcome>> Run(Invocation invocation, Option<Module> gate,
-        Privacy? privacy = null) =>
-        this._env.Run(CommandBoundary<CommandRuntime>.Run(invocation,
-            Eff<CommandRuntime, Privacy>.Pure(privacy ?? Privacy.Public),
-            _ =>
-            {
-                this._validated = true;
-                return Success<Error, int>(1);
-            },
-            _ => Eff<CommandRuntime, Reply>.Lift(() =>
-            {
-                this._acted = true;
-                return _done;
-            }),
-            gate));
+    private Task<Fin<CommandOutcome>> Run(
+        Invocation invocation,
+        Option<Module> gate,
+        Privacy? privacy = null
+    ) =>
+        this._env.Run(
+            CommandBoundary<CommandRuntime>.Run(
+                invocation,
+                Eff<CommandRuntime, Privacy>.Pure(privacy ?? Privacy.Public),
+                _ =>
+                {
+                    this._validated = true;
+                    return Success<Error, int>(1);
+                },
+                _ =>
+                    Eff<CommandRuntime, Reply>.Lift(() =>
+                    {
+                        this._acted = true;
+                        return _done;
+                    }),
+                gate
+            )
+        );
 
     [Fact]
     public async Task AModuleThatIsOn_LetsTheCommandRun()
@@ -83,9 +99,14 @@ public sealed class CommandBoundaryGateTests
         (await Run(Slash, Module.Moderation)).ShouldSucceed().ShouldBe(CommandOutcome.Unavailable);
 
         this._env.Alerts.Sent.ShouldHaveSingleItem().Severity.ShouldBe(AlertSeverity.Urgent);
-        this._env.Command.Calls.ShouldHaveSingleItem().ShouldBeOfType<Refused>().Embed.Description!
-            .ShouldContain(FakeTelemetry.Id);
-        this._env.Journal.Entries.ShouldBe(["settings.read Modules", "alert Unavailable", "refused"]);
+        this._env.Command.Calls.ShouldHaveSingleItem()
+            .ShouldBeOfType<Refused>()
+            .Embed.Description!.ShouldContain(FakeTelemetry.Id);
+        this._env.Journal.Entries.ShouldBe([
+            "settings.read Modules",
+            "alert Unavailable",
+            "refused",
+        ]);
         this._acted.ShouldBeFalse();
     }
 
@@ -94,7 +115,9 @@ public sealed class CommandBoundaryGateTests
     {
         await Run(Slash, None);
 
-        this._env.Journal.Entries.ShouldNotContain(entry => entry.StartsWith("settings", StringComparison.Ordinal));
+        this._env.Journal.Entries.ShouldNotContain(entry =>
+            entry.StartsWith("settings", StringComparison.Ordinal)
+        );
         this._acted.ShouldBeTrue();
     }
 
@@ -109,7 +132,14 @@ public sealed class CommandBoundaryGateTests
     [Fact]
     public async Task APrivateCommandRunAsText_ReactsWithoutReadingTheGate()
     {
-        var outcome = await Run(Slash with { Kind = InvocationKind.Text }, Module.Leveling, Privacy.Private);
+        var outcome = await Run(
+            Slash with
+            {
+                Kind = InvocationKind.Text,
+            },
+            Module.Leveling,
+            Privacy.Private
+        );
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.PrivateOnText);
         this._env.Journal.Entries.ShouldBe(["reacted"]);
@@ -118,7 +148,8 @@ public sealed class CommandBoundaryGateTests
     [Fact]
     public async Task AGatedCommandOutsideAGuild_IsADefect()
     {
-        (await Run(Slash with { Guild = None }, Module.Leveling)).ShouldSucceed()
+        (await Run(Slash with { Guild = None }, Module.Leveling))
+            .ShouldSucceed()
             .ShouldBe(CommandOutcome.Defect);
 
         this._acted.ShouldBeFalse();

@@ -41,8 +41,16 @@ public sealed class SettingsScanSqlTests(GrimoireCoreFactory factory) : IAsyncLi
         this._env.Run(Db<DatabaseRuntime>.Execute(SettingsScanSql.Record(guild, at)), Token);
 
     private async Task<Seq<GuildId>> Due(Seq<GuildId> joined, int limit = 25) =>
-        (await this._env.Run(Db<DatabaseRuntime>.Query<SettingsScanSql.DueGuild>(
-            SettingsScanSql.Due(joined, _at.AddDays(-7), limit)), Token)).ShouldSucceed().Map(row => row.Id);
+        (
+            await this._env.Run(
+                Db<DatabaseRuntime>.Query<SettingsScanSql.DueGuild>(
+                    SettingsScanSql.Due(joined, _at.AddDays(-7), limit)
+                ),
+                Token
+            )
+        )
+            .ShouldSucceed()
+            .Map(row => row.Id);
 
     [Fact]
     public async Task Due_NeverScannedFirst_ThenTheLongestAgo_AndNotTheRecentOnes()

@@ -51,7 +51,8 @@ public abstract class MessageLogEffectTestBase
         (await effect.RunAsync(Env.Runtime, linked.Env)).ShouldSucceed();
     }
 
-    protected void MessageLogOff() => Env.Settings.Has(Guild, new ModuleStates { MessageLog = false });
+    protected void MessageLogOff() =>
+        Env.Settings.Has(Guild, new ModuleStates { MessageLog = false });
 
     protected Option<object> Tag(string name) =>
         Env.Telemetry.Spans.Choose(span => span.Tagged.Find(name)).Head;
@@ -60,18 +61,30 @@ public abstract class MessageLogEffectTestBase
 public sealed class SaveMessageTests : MessageLogEffectTestBase
 {
     private static MessageContext Context(string content = "hi") =>
-        new(Guild, GuildName, Channel, false, new Dictionary<ChannelId, ChannelId?> { [Channel] = null }, TheMessage,
-            MessageKind.Regular, new Poster.Webhook(),
+        new(
+            Guild,
+            GuildName,
+            Channel,
+            false,
+            new Dictionary<ChannelId, ChannelId?> { [Channel] = null },
+            TheMessage,
+            MessageKind.Regular,
+            new Poster.Webhook(),
             new MessageFacts(TheMessage, Created, content.Length, 0, 0, false, 0, 0),
-            new MessageCopy(Author, Created, content, None, []));
+            new MessageCopy(Author, Created, content, None, [])
+        );
 
     [Fact]
     public async Task AMessage_IsSavedInOneStatement()
     {
         Env.Database.Returns(MessageLogSql.SaveName, 1);
 
-        await Run(Telemetry<GrimoireRuntime>.Span(Operation.Event("Probe", Guild),
-            SaveMessage<GrimoireRuntime>.Run(Context())));
+        await Run(
+            Telemetry<GrimoireRuntime>.Span(
+                Operation.Event("Probe", Guild),
+                SaveMessage<GrimoireRuntime>.Run(Context())
+            )
+        );
 
         Entries.Count(entry => entry.StartsWith("db ", StringComparison.Ordinal)).ShouldBe(1);
         Tag(MessageLogTelemetry.MessageLoggedTag).ShouldBe(Some((object)"saved"));
@@ -82,8 +95,12 @@ public sealed class SaveMessageTests : MessageLogEffectTestBase
     {
         Env.Database.Returns(MessageLogSql.SaveName, 0);
 
-        await Run(Telemetry<GrimoireRuntime>.Span(Operation.Event("Probe", Guild),
-            SaveMessage<GrimoireRuntime>.Run(Context())));
+        await Run(
+            Telemetry<GrimoireRuntime>.Span(
+                Operation.Event("Probe", Guild),
+                SaveMessage<GrimoireRuntime>.Run(Context())
+            )
+        );
 
         Tag(MessageLogTelemetry.MessageLoggedTag).ShouldBe(Some((object)"replayed"));
     }
@@ -91,8 +108,10 @@ public sealed class SaveMessageTests : MessageLogEffectTestBase
     [Fact]
     public async Task AChannelAnOverrideExcludes_IsNotSaved()
     {
-        Env.Settings.Has(Guild,
-            new MessageLogOverrides { Channels = Map((Channel, ChannelRule.Never)) });
+        Env.Settings.Has(
+            Guild,
+            new MessageLogOverrides { Channels = Map((Channel, ChannelRule.Never)) }
+        );
 
         await Run(SaveMessage<GrimoireRuntime>.Run(Context()));
 
@@ -104,15 +123,27 @@ public sealed class SaveMessageTests : MessageLogEffectTestBase
     {
         using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
 
-        (await SaveMessage<GrimoireRuntime>.Run(Context(new string('a', 4001))).RunAsync(Env.Runtime, linked.Env))
-            .ShouldFail().ShouldBeOfType<Invalid>();
+        (
+            await SaveMessage<GrimoireRuntime>
+                .Run(Context(new string('a', 4001)))
+                .RunAsync(Env.Runtime, linked.Env)
+        )
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>();
         Entries.ShouldNotContain("db " + MessageLogSql.SaveName);
     }
 }
 
 public sealed class LogEditTests : MessageLogEffectTestBase
 {
-    private static readonly EditedMessage _edit = new(Guild, Channel, "general", TheMessage, "after", At);
+    private static readonly EditedMessage _edit = new(
+        Guild,
+        Channel,
+        "general",
+        TheMessage,
+        "after",
+        At
+    );
 
     private void Stores(StoredMessage stored) =>
         Env.Database.Returns(MessageLogSql.ForEditName, Row(stored));
@@ -198,14 +229,20 @@ public sealed class LogEditTests : MessageLogEffectTestBase
 
 public sealed class LogDeleteTests : MessageLogEffectTestBase
 {
-    private Sql Recorded => Env.Database.Calls.Find(sql => sql.Name == MessageLogSql.RecordDeleteName)
-        .IfNone(() => throw new InvalidOperationException("No delete recorded."));
+    private Sql Recorded =>
+        Env
+            .Database.Calls.Find(sql => sql.Name == MessageLogSql.RecordDeleteName)
+            .IfNone(() => throw new InvalidOperationException("No delete recorded."));
 
-    private static DeletedMessage Deleted(Option<CachedAuthor> cached = default, DateTimeOffset? createdAt = null) =>
-        new(Guild, Channel, "general", TheMessage, createdAt ?? Created, cached, BotId);
+    private static DeletedMessage Deleted(
+        Option<CachedAuthor> cached = default,
+        DateTimeOffset? createdAt = null
+    ) => new(Guild, Channel, "general", TheMessage, createdAt ?? Created, cached, BotId);
 
     private void Stores(StoredMessage stored) =>
-        Env.Database.Returns(MessageLogSql.ForDeleteName, Row(stored)).Affects(MessageLogSql.RecordDeleteName, 1);
+        Env
+            .Database.Returns(MessageLogSql.ForDeleteName, Row(stored))
+            .Affects(MessageLogSql.RecordDeleteName, 1);
 
     [Fact]
     public async Task ADelete_IsAttributedFromTheAuditLog_RecordedThenPosted()
@@ -217,9 +254,12 @@ public sealed class LogDeleteTests : MessageLogEffectTestBase
 
         var entries = Entries.ToList();
         entries.IndexOf("db " + MessageLogSql.RecordDeleteName).ShouldBeGreaterThanOrEqualTo(0);
-        entries.IndexOf("db " + MessageLogSql.RecordDeleteName).ShouldBeLessThan(entries.IndexOf("guild log"));
-        Env.GuildLog.Sent.ShouldHaveSingleItem().Message.Embeds[0].Fields!
-            .ShouldContain(field => field.Name == "Deleted By" && field.Value == "<@30>");
+        entries
+            .IndexOf("db " + MessageLogSql.RecordDeleteName)
+            .ShouldBeLessThan(entries.IndexOf("guild log"));
+        Env.GuildLog.Sent.ShouldHaveSingleItem()
+            .Message.Embeds[0]
+            .Fields!.ShouldContain(field => field.Name == "Deleted By" && field.Value == "<@30>");
     }
 
     [Fact]
@@ -249,7 +289,8 @@ public sealed class LogDeleteTests : MessageLogEffectTestBase
     [Fact]
     public async Task ADeletePurgedBeforeItsRecord_PostsNothing()
     {
-        Env.Database.Returns(MessageLogSql.ForDeleteName, Row(Stored())).Affects(MessageLogSql.RecordDeleteName, 0);
+        Env.Database.Returns(MessageLogSql.ForDeleteName, Row(Stored()))
+            .Affects(MessageLogSql.RecordDeleteName, 0);
 
         await Traced(LogDelete<GrimoireRuntime>.Run(Deleted()));
 
@@ -274,7 +315,9 @@ public sealed class LogDeleteTests : MessageLogEffectTestBase
 
         await Run(LogDelete<GrimoireRuntime>.Run(Deleted()));
 
-        Entries.ShouldNotContain(entry => entry.StartsWith("attachments ", StringComparison.Ordinal));
+        Entries.ShouldNotContain(entry =>
+            entry.StartsWith("attachments ", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
@@ -287,8 +330,11 @@ public sealed class LogDeleteTests : MessageLogEffectTestBase
 
         Entries.ShouldNotContain(ReadAudit);
         Env.PluralKit.Calls.ShouldBe(0);
-        Env.GuildLog.Sent.ShouldHaveSingleItem().Message.Embeds[0].Fields!
-            .ShouldContain(field => field.Name == "Deleted By" && field.Value == "<@2> (spam)");
+        Env.GuildLog.Sent.ShouldHaveSingleItem()
+            .Message.Embeds[0]
+            .Fields!.ShouldContain(field =>
+                field.Name == "Deleted By" && field.Value == "<@2> (spam)"
+            );
     }
 
     [Fact]
@@ -296,8 +342,14 @@ public sealed class LogDeleteTests : MessageLogEffectTestBase
     {
         Stores(Stored());
         Env.Database.Affects(MessageLogSql.LinkProxyName, 1);
-        Env.PluralKit.Knows(new PluralKitMessage("901", TheMessage.Value.ToString(),
-            new PluralKitMessage.Entity("abcde"), new PluralKitMessage.Entity("fghij")));
+        Env.PluralKit.Knows(
+            new PluralKitMessage(
+                "901",
+                TheMessage.Value.ToString(),
+                new PluralKitMessage.Entity("abcde"),
+                new PluralKitMessage.Entity("fghij")
+            )
+        );
 
         await Run(LogDelete<GrimoireRuntime>.Run(Deleted(createdAt: At.AddSeconds(-5))));
 
@@ -321,12 +373,16 @@ public sealed class LogDeleteTests : MessageLogEffectTestBase
     public async Task ARefusedAuditRead_ReportsTheIssue_AndStillPosts()
     {
         Stores(Stored());
-        Env.Discord.Fails("Discord.RecentDeletes", FakeDiscord.MissingPermission(Guild, "View Audit Log"));
+        Env.Discord.Fails(
+            "Discord.RecentDeletes",
+            FakeDiscord.MissingPermission(Guild, "View Audit Log")
+        );
 
         await Traced(LogDelete<GrimoireRuntime>.Run(Deleted()));
 
         Tag(MessageLogTelemetry.MessageAttribution).ShouldBe(Some((object)"forbidden"));
-        Env.GuildIssues.Reported.ShouldHaveSingleItem().ShouldBe(GuildIssueCatalog.CannotReadAuditLog(Guild));
+        Env.GuildIssues.Reported.ShouldHaveSingleItem()
+            .ShouldBe(GuildIssueCatalog.CannotReadAuditLog(Guild));
         Env.GuildLog.Sent.ShouldHaveSingleItem();
         Recorded.ShouldNotBeNull();
     }
@@ -340,7 +396,8 @@ public sealed class LogDeleteTests : MessageLogEffectTestBase
         await Traced(LogDelete<GrimoireRuntime>.Run(Deleted()));
 
         Tag(MessageLogTelemetry.MessageAttribution).ShouldBe(Some((object)"failed"));
-        Env.Telemetry.Counts.Find(count => count.Counter == Counter.AttributionFailures).ShouldBeSome()
+        Env.Telemetry.Counts.Find(count => count.Counter == Counter.AttributionFailures)
+            .ShouldBeSome()
             .Tags.Items.ShouldContain((TelemetryNames.Outcome, (object)"Unavailable"));
         Env.GuildLog.Sent.ShouldHaveSingleItem();
         Env.Alerts.Sent.ShouldBeEmpty();
@@ -357,8 +414,9 @@ public sealed class LogDeleteTests : MessageLogEffectTestBase
 
         await Run(LogDelete<GrimoireRuntime>.Run(Deleted()));
 
-        Env.GuildLog.Sent.ShouldHaveSingleItem().Message.Embeds[0].Fields!
-            .ShouldNotContain(field => field.Name == "Deleted By");
+        Env.GuildLog.Sent.ShouldHaveSingleItem()
+            .Message.Embeds[0]
+            .Fields!.ShouldNotContain(field => field.Name == "Deleted By");
     }
 
     [Fact]
@@ -366,7 +424,11 @@ public sealed class LogDeleteTests : MessageLogEffectTestBase
     {
         Env.Database.Returns<MessageLogSql.StoredRow>(MessageLogSql.ForDeleteName);
 
-        await Run(LogDelete<GrimoireRuntime>.Run(Deleted(Some<CachedAuthor>(new CachedAuthor.Bot(Author)))));
+        await Run(
+            LogDelete<GrimoireRuntime>.Run(
+                Deleted(Some<CachedAuthor>(new CachedAuthor.Bot(Author)))
+            )
+        );
 
         Entries.ShouldNotContain(ReadAudit);
     }
@@ -389,7 +451,9 @@ public sealed class LogDeleteTests : MessageLogEffectTestBase
         Env.Database.Fails(MessageLogSql.RecordDeleteName, new Unavailable("down"));
         using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
 
-        (await LogDelete<GrimoireRuntime>.Run(Deleted()).RunAsync(Env.Runtime, linked.Env)).ShouldFail();
+        (
+            await LogDelete<GrimoireRuntime>.Run(Deleted()).RunAsync(Env.Runtime, linked.Env)
+        ).ShouldFail();
 
         Env.GuildLog.Sent.ShouldBeEmpty();
     }
@@ -403,44 +467,62 @@ public sealed class LogDeleteTests : MessageLogEffectTestBase
         await Run(LogDelete<GrimoireRuntime>.Run(Deleted()));
 
         Entries.ShouldContain("db " + MessageLogSql.RecordDeleteName);
-        Entries.ShouldNotContain(entry => entry.StartsWith("attachments ", StringComparison.Ordinal));
+        Entries.ShouldNotContain(entry =>
+            entry.StartsWith("attachments ", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
     public async Task AnImage_IsDownloaded_AndAttached()
     {
         Stores(Stored(attachments: ["https://cdn.test/a.png"]));
-        Env.Attachments.Answers("https://cdn.test/a.png", new AttachmentDownload.Downloaded("a.png", new byte[] { 1 }));
+        Env.Attachments.Answers(
+            "https://cdn.test/a.png",
+            new AttachmentDownload.Downloaded("a.png", new byte[] { 1 })
+        );
 
         await Run(LogDelete<GrimoireRuntime>.Run(Deleted()));
 
-        Env.GuildLog.Sent.ShouldHaveSingleItem().Message.Files.ShouldHaveSingleItem().FileName
-            .ShouldBe("attachment0.png");
+        Env.GuildLog.Sent.ShouldHaveSingleItem()
+            .Message.Files.ShouldHaveSingleItem()
+            .FileName.ShouldBe("attachment0.png");
     }
 }
 
 public sealed class LogBulkDeleteTests : MessageLogEffectTestBase
 {
-    private static readonly BulkDeletedMessages _bulk =
-        new(Guild, Channel, [new MessageId(1), new MessageId(2), new MessageId(3)], BotId);
+    private static readonly BulkDeletedMessages _bulk = new(
+        Guild,
+        Channel,
+        [new MessageId(1), new MessageId(2), new MessageId(3)],
+        BotId
+    );
 
     [Fact]
     public async Task TheLiveOnes_AreRecorded_AndPostedWithTheCountAndTheDeleter()
     {
-        Env.Database.Returns(MessageLogSql.ForBulkName, Row(Stored("a", id: new MessageId(1))),
-                Row(Stored("b", [Deleted(1)], id: new MessageId(2))))
+        Env.Database.Returns(
+                MessageLogSql.ForBulkName,
+                Row(Stored("a", id: new MessageId(1))),
+                Row(Stored("b", [Deleted(1)], id: new MessageId(2)))
+            )
             .Affects(MessageLogSql.RecordDeletesName, 1);
-        Env.Discord.HasDeleteEntry(Guild,
-            Entry(1, 3, kind: DeleteAuditKind.Bulk, reason: "ModName purged these messages."));
+        Env.Discord.HasDeleteEntry(
+            Guild,
+            Entry(1, 3, kind: DeleteAuditKind.Bulk, reason: "ModName purged these messages.")
+        );
 
         await Run(LogBulkDelete<GrimoireRuntime>.Run(_bulk));
 
         var post = Env.GuildLog.Sent.ShouldHaveSingleItem();
-        post.Message.Embeds[0].Description.ShouldBe(
-            "**Messages deleted:** 3 · **Saved in the log:** 1\n**Channel:** <#501>\n"
-            + "**Deleted by:** <@30> — ModName purged these messages.\n"
-            + "The saved messages are in the attached file.");
-        post.Message.Files.ShouldHaveSingleItem().FileName.ShouldBe("bulk-delete-20261120-120000.md");
+        post.Message.Embeds[0]
+            .Description.ShouldBe(
+                "**Messages deleted:** 3 · **Saved in the log:** 1\n**Channel:** <#501>\n"
+                    + "**Deleted by:** <@30> — ModName purged these messages.\n"
+                    + "The saved messages are in the attached file."
+            );
+        post.Message.Files.ShouldHaveSingleItem()
+            .FileName.ShouldBe("bulk-delete-20261120-120000.md");
     }
 
     /// <summary>A bulk the bot announced (a purge) names the bot and who purged, without reading the audit log.</summary>
@@ -449,13 +531,19 @@ public sealed class LogBulkDeleteTests : MessageLogEffectTestBase
     {
         Env.Database.Returns(MessageLogSql.ForBulkName, Row(Stored("a", id: new MessageId(1))))
             .Affects(MessageLogSql.RecordDeletesName, 1);
-        Env.BotDeletions.Expect([new MessageId(2), new MessageId(3)], new BotDeletion.Purged(new UserId(30))).Run();
+        Env.BotDeletions.Expect(
+                [new MessageId(2), new MessageId(3)],
+                new BotDeletion.Purged(new UserId(30))
+            )
+            .Run();
 
         await Run(LogBulkDelete<GrimoireRuntime>.Run(_bulk));
 
         Entries.ShouldNotContain(ReadAudit);
-        Env.GuildLog.Sent.ShouldHaveSingleItem().Message.Embeds[0].Description
-            .ShouldNotBeNull().ShouldContain($"**Deleted by:** <@{BotId.Value}> (purged by <@30>)\n");
+        Env.GuildLog.Sent.ShouldHaveSingleItem()
+            .Message.Embeds[0]
+            .Description.ShouldNotBeNull()
+            .ShouldContain($"**Deleted by:** <@{BotId.Value}> (purged by <@30>)\n");
         Env.BotDeletions.Take(new MessageId(3)).Run().ShouldBe(Option<BotDeletion>.None);
     }
 

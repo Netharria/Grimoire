@@ -14,7 +14,8 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Logging.MessageLogging;
 
-public static class MessageLogTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
+public static class MessageLogTelemetry<RT>
+    where RT : Has<Eff<RT>, ITelemetryIO>
 {
     public static Eff<RT, Unit> Logged(MessageLogged logged) =>
         Telemetry<RT>.Tag(Tags.Of((MessageLogTelemetry.MessageLoggedTag, TagOf(logged))));
@@ -23,13 +24,16 @@ public static class MessageLogTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO
         Telemetry<RT>.Tag(Tags.Of((MessageLogTelemetry.MessageDeleter, deleter.Tag)));
 
     public static Eff<RT, Unit> Bulk(int count, int saved) =>
-        Telemetry<RT>.Tag(Tags.Of((MessageLogTelemetry.BulkCount, count), (MessageLogTelemetry.BulkSaved, saved)));
+        Telemetry<RT>.Tag(
+            Tags.Of((MessageLogTelemetry.BulkCount, count), (MessageLogTelemetry.BulkSaved, saved))
+        );
 
     public static Eff<RT, Unit> Reaction(ReactionOutcome outcome) =>
         Telemetry<RT>.Tag(Tags.Of((MessageLogTelemetry.ReactionOutcomeTag, TagOf(outcome))));
 
     /// <summary>Counts a reaction removed within the window, as the reaction removal log posts it.</summary>
-    public static Eff<RT, Unit> QuickRemoval() => Telemetry<RT>.Count(Counter.QuickRemovals, Tags.Empty);
+    public static Eff<RT, Unit> QuickRemoval() =>
+        Telemetry<RT>.Count(Counter.QuickRemovals, Tags.Empty);
 
     public static Eff<RT, Unit> Cleared(int count) =>
         Telemetry<RT>.Tag(Tags.Of((MessageLogTelemetry.ReactionsCleared, count)));
@@ -39,29 +43,31 @@ public static class MessageLogTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO
 
     /// <summary>The reaction outcome's tag value, in snake case. Pure.</summary>
     [Pure]
-    public static string TagOf(ReactionOutcome outcome) => outcome switch
-    {
-        ReactionOutcome.Recorded => "recorded",
-        ReactionOutcome.Skipped => "skipped",
-        ReactionOutcome.Quick => "quick",
-        ReactionOutcome.Kept => "kept",
-        ReactionOutcome.NotFound => "not_found",
-        _ => "bot_removed"
-    };
+    public static string TagOf(ReactionOutcome outcome) =>
+        outcome switch
+        {
+            ReactionOutcome.Recorded => "recorded",
+            ReactionOutcome.Skipped => "skipped",
+            ReactionOutcome.Quick => "quick",
+            ReactionOutcome.Kept => "kept",
+            ReactionOutcome.NotFound => "not_found",
+            _ => "bot_removed",
+        };
 
     /// <summary>The tag's value, in snake case. Pure.</summary>
     [Pure]
-    public static string TagOf(MessageLogged logged) => logged switch
-    {
-        MessageLogged.NotLogged => "not_logged",
-        MessageLogged.Saved => "saved",
-        MessageLogged.Replayed => "replayed",
-        MessageLogged.Recorded => "recorded",
-        MessageLogged.Unchanged => "unchanged",
-        MessageLogged.Unsaved => "unsaved",
-        MessageLogged.AlreadyDeleted => "already_deleted",
-        _ => "linked_proxy"
-    };
+    public static string TagOf(MessageLogged logged) =>
+        logged switch
+        {
+            MessageLogged.NotLogged => "not_logged",
+            MessageLogged.Saved => "saved",
+            MessageLogged.Replayed => "replayed",
+            MessageLogged.Recorded => "recorded",
+            MessageLogged.Unchanged => "unchanged",
+            MessageLogged.Unsaved => "unsaved",
+            MessageLogged.AlreadyDeleted => "already_deleted",
+            _ => "linked_proxy",
+        };
 }
 
 public enum ReactionOutcome
@@ -82,7 +88,7 @@ public enum ReactionOutcome
     NotFound,
 
     /// <summary>A removal the bot announced.</summary>
-    BotRemoved
+    BotRemoved,
 }
 
 /// <summary>What the message log did with an event: the <c>grimoire.message.logged</c> tag.</summary>
@@ -109,7 +115,7 @@ public enum MessageLogged
     AlreadyDeleted,
 
     /// <summary>A delete PluralKit explains: the original replaced by its proxy.</summary>
-    LinkedProxy
+    LinkedProxy,
 }
 
 public static class MessageLogTelemetry

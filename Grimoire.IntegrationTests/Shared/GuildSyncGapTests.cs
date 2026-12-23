@@ -24,9 +24,11 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection(TestCollections.Shared)]
 public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private const ulong WithoutManageServer = FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission
-                                                                              | FakeGuild.EmbedLinksPermission |
-                                                                              FakeGuild.ViewAuditLogPermission;
+    private const ulong WithoutManageServer =
+        FakeGuild.ViewChannelPermission
+        | FakeGuild.SendMessagesPermission
+        | FakeGuild.EmbedLinksPermission
+        | FakeGuild.ViewAuditLogPermission;
 
     private const string CannotSeeInvites = "Unknown (I need Manage Server to see invites)";
 
@@ -46,11 +48,19 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
             await this._bot.DisposeAsync();
     }
 
-    private async Task StartAsync(Action<FakeGuild>? configureGuild = null, bool secondGuild = false,
-        Action<HostApplicationBuilder>? configureHost = null, bool waitForSync = true)
+    private async Task StartAsync(
+        Action<FakeGuild>? configureGuild = null,
+        bool secondGuild = false,
+        Action<HostApplicationBuilder>? configureHost = null,
+        bool waitForSync = true
+    )
     {
-        this._bot = await GrimoireTestBot.StartAsync(this._database, configureGuild, configureHost: configureHost,
-            secondGuild: secondGuild);
+        this._bot = await GrimoireTestBot.StartAsync(
+            this._database,
+            configureGuild,
+            configureHost: configureHost,
+            secondGuild: secondGuild
+        );
         await ConfigureUserLogAsync(A);
         if (secondGuild)
             await ConfigureUserLogAsync(B);
@@ -62,11 +72,15 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
     {
         await this._bot.ConfigureModerationAsync(guild);
         await this._bot.SetModuleAsync(Module.UserLog, true, guild);
-        foreach (var logType in new[]
-                 {
-                     GuildLogType.UserJoined, GuildLogType.UsernameUpdated, GuildLogType.NicknameUpdated,
-                     GuildLogType.AvatarUpdated
-                 })
+        foreach (
+            var logType in new[]
+            {
+                GuildLogType.UserJoined,
+                GuildLogType.UsernameUpdated,
+                GuildLogType.NicknameUpdated,
+                GuildLogType.AvatarUpdated,
+            }
+        )
             await this._bot.SetLogChannelAsync(logType, guild.ModLog, guild);
     }
 
@@ -77,9 +91,15 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
     private async Task WaitForHistoryAsync(params FakeGuild[] guilds)
     {
         foreach (var guild in guilds)
-            (await GrimoireTestBot.EventuallyAsync(() => NicknameRowsAsync(guild), rows => rows >= guild.Members.Count))
-                .ShouldBeGreaterThanOrEqualTo(guild.Members.Count,
-                    $"the sync should store history for guild {guild.Id}");
+            (
+                await GrimoireTestBot.EventuallyAsync(
+                    () => NicknameRowsAsync(guild),
+                    rows => rows >= guild.Members.Count
+                )
+            ).ShouldBeGreaterThanOrEqualTo(
+                guild.Members.Count,
+                $"the sync should store history for guild {guild.Id}"
+            );
         await this._bot.SettleAsync();
     }
 
@@ -96,18 +116,31 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         var guild = new GuildId(A.Id);
         await this._database.Rows.Execute(LoggingRows.ForgetHistory(user));
         await this._database.Rows.Execute(LoggingRows.ForgetDisplayNames(user));
-        await this._database.Rows.RecordProfileAsync(guild, user, "oldname", "oldnick",
-            "https://cdn.discordapp.com/avatars/old.png", DateTimeOffset.UtcNow.AddMinutes(-5));
+        await this._database.Rows.RecordProfileAsync(
+            guild,
+            user,
+            "oldname",
+            "oldnick",
+            "https://cdn.discordapp.com/avatars/old.png",
+            DateTimeOffset.UtcNow.AddMinutes(-5)
+        );
 
         await StartAsync(waitForSync: false);
 
-        (await GrimoireTestBot.EventuallyAsync(() => RowCountsOfAsync(A.User1), counts => counts == (2, 2, 2)))
-            .ShouldBe((2, 2, 2));
-        (await this._bot.SentAfterSettlingAsync(request => this._bot.IsModLogPost(request)
-                                                           && request.Json?["embeds"]?[0]?["author"]?["name"]
-                                                               ?.ToString()
-                                                               .EndsWith("Updated", StringComparison.Ordinal) == true))
-            .ShouldBeFalse("the startup sync is silent");
+        (
+            await GrimoireTestBot.EventuallyAsync(
+                () => RowCountsOfAsync(A.User1),
+                counts => counts == (2, 2, 2)
+            )
+        ).ShouldBe((2, 2, 2));
+        (
+            await this._bot.SentAfterSettlingAsync(request =>
+                this._bot.IsModLogPost(request)
+                && request
+                    .Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
+                    .EndsWith("Updated", StringComparison.Ordinal) == true
+            )
+        ).ShouldBeFalse("the startup sync is silent");
     }
 
     /// <summary>A member of two guilds whose username isn't stored gets one row at startup.</summary>
@@ -129,7 +162,9 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         await StartAsync(guild => guild.BotPermissions = WithoutManageServer, true);
 
         this._bot.Rest.Requests.ShouldContain(request => request.Path == $"guilds/{B.Id}/invites");
-        this._bot.Rest.Requests.ShouldNotContain(request => request.Path == $"guilds/{A.Id}/invites");
+        this._bot.Rest.Requests.ShouldNotContain(request =>
+            request.Path == $"guilds/{A.Id}/invites"
+        );
         Leave(A, A.User1);
         Join(A, A.User1);
         Field(await WaitForJoinLogAsync(A, A.User1), "Invite Used").ShouldBe(CannotSeeInvites);
@@ -145,10 +180,15 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
     {
         var failing = new GuildId(new FakeGuild(GrimoireTestBot.SecondGuildIdOffset).Id);
         var invite = new FakeInvite("works", new FakeGuild().Moderator, 4);
-        await StartAsync(guild => guild.Invites.Add(invite), true,
-            builder => builder.Services.AddHttpClient("DSharpPlus.Rest.HttpClient")
-                .AddHttpMessageHandler(() => new FailInviteList(failing.Value)),
-            false);
+        await StartAsync(
+            guild => guild.Invites.Add(invite),
+            true,
+            builder =>
+                builder
+                    .Services.AddHttpClient("DSharpPlus.Rest.HttpClient")
+                    .AddHttpMessageHandler(() => new FailInviteList(failing.Value)),
+            false
+        );
 
         await WaitForHistoryAsync(A);
         this._bot.MemberLeaves(A.User1);
@@ -174,8 +214,12 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         this._bot.Gateway.Dispatch("GUILD_CREATE", B.GuildCreatePayload());
 
         await WaitForHistoryAsync(B);
-        (await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(StatusesSaying("2 servers.")),
-            count => count > statusesBefore)).ShouldBeGreaterThan(statusesBefore);
+        (
+            await GrimoireTestBot.EventuallyAsync(
+                () => Task.FromResult(StatusesSaying("2 servers.")),
+                count => count > statusesBefore
+            )
+        ).ShouldBeGreaterThan(statusesBefore);
         Leave(B, B.User1);
         Join(B, B.User1, invite);
         Field(await WaitForJoinLogAsync(B, B.User1), "Invite Used")
@@ -188,13 +232,22 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
     public async Task GLD21_TheBotLeavingAGuild_UpdatesTheStatus()
     {
         await StartAsync(secondGuild: true);
-        (await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(StatusesSaying("2 servers.")), count => count > 0))
-            .ShouldBeGreaterThan(0);
+        (
+            await GrimoireTestBot.EventuallyAsync(
+                () => Task.FromResult(StatusesSaying("2 servers.")),
+                count => count > 0
+            )
+        ).ShouldBeGreaterThan(0);
 
         await RemoveBotFromBAsync();
 
-        (await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(StatusesSaying("1 server.")), count => count > 0,
-            TimeSpan.FromSeconds(3))).ShouldBeGreaterThan(0);
+        (
+            await GrimoireTestBot.EventuallyAsync(
+                () => Task.FromResult(StatusesSaying("1 server.")),
+                count => count > 0,
+                TimeSpan.FromSeconds(3)
+            )
+        ).ShouldBeGreaterThan(0);
     }
 
     /// <summary>
@@ -234,16 +287,30 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         {
             guild.BotPermissions = WithoutManageServer;
             guild.Invites.AddRange([
-                .. Enumerable.Range(1, 20).Select(i => new FakeInvite($"unused{i}", guild.Moderator, i)), used
+                .. Enumerable
+                    .Range(1, 20)
+                    .Select(i => new FakeInvite($"unused{i}", guild.Moderator, i)),
+                used,
             ]);
         });
         A.BotPermissions = FakeGuild.AdministratorPermission;
-        this._bot.Gateway.Dispatch("GUILD_ROLE_UPDATE",
-            new JsonObject { ["guild_id"] = FakeUser.Snowflake(A.Id), ["role"] = A.RoleJsonOf(A.BotRoleId) });
+        this._bot.Gateway.Dispatch(
+            "GUILD_ROLE_UPDATE",
+            new JsonObject
+            {
+                ["guild_id"] = FakeUser.Snowflake(A.Id),
+                ["role"] = A.RoleJsonOf(A.BotRoleId),
+            }
+        );
         await GrimoireTestBot.EventuallyAsync(
-            () => Task.FromResult(Client.Guilds[A.Id].CurrentMember.Permissions
-                .HasPermission(DiscordPermission.ManageGuild)),
-            hasIt => hasIt);
+            () =>
+                Task.FromResult(
+                    Client
+                        .Guilds[A.Id]
+                        .CurrentMember.Permissions.HasPermission(DiscordPermission.ManageGuild)
+                ),
+            hasIt => hasIt
+        );
         this._bot.MemberLeaves(A.User1);
         this._bot.MemberLeaves(A.Higher);
         await this._bot.SettleAsync();
@@ -265,7 +332,11 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
     {
         await StartAsync();
         var fresh = new FakeInvite("fresh", A.Admin);
-        FakeInvite[] invites = [.. Enumerable.Range(1, 5).Select(i => new FakeInvite($"decoy{i}", A.Moderator)), fresh];
+        FakeInvite[] invites =
+        [
+            .. Enumerable.Range(1, 5).Select(i => new FakeInvite($"decoy{i}", A.Moderator)),
+            fresh,
+        ];
         foreach (var invite in invites)
         {
             A.Invites.Add(invite);
@@ -316,7 +387,9 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         this._bot.MemberJoins(A.User1);
 
         Field(await WaitForJoinLogAsync(A, A.User1), "Invite Used").ShouldBe("Unknown Invite");
-        this._bot.Rest.Requests.ShouldNotContain(request => request.Path == $"guilds/{A.Id}/audit-logs");
+        this._bot.Rest.Requests.ShouldNotContain(request =>
+            request.Path == $"guilds/{A.Id}/audit-logs"
+        );
     }
 
     /// <summary>
@@ -328,15 +401,22 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
     {
         var clock = new ShiftedTime();
         var used = new FakeInvite("used", new FakeGuild().Admin, 0, 1);
-        var revoked = Enumerable.Range(1, 5).Select(i => new FakeInvite($"revoked{i}", new FakeGuild().Moderator, 0, 1))
+        var revoked = Enumerable
+            .Range(1, 5)
+            .Select(i => new FakeInvite($"revoked{i}", new FakeGuild().Moderator, 0, 1))
             .ToArray();
-        await StartAsync(guild =>
-        {
-            guild.BotPermissions = FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission
-                                                                   | FakeGuild.EmbedLinksPermission |
-                                                                   FakeGuild.ManageGuildPermission;
-            guild.Invites.AddRange([.. revoked, used]);
-        }, configureHost: clock.Register);
+        await StartAsync(
+            guild =>
+            {
+                guild.BotPermissions =
+                    FakeGuild.ViewChannelPermission
+                    | FakeGuild.SendMessagesPermission
+                    | FakeGuild.EmbedLinksPermission
+                    | FakeGuild.ManageGuildPermission;
+                guild.Invites.AddRange([.. revoked, used]);
+            },
+            configureHost: clock.Register
+        );
         foreach (var invite in revoked)
             RevokeInvite(invite);
         await this._bot.SettleAsync();
@@ -362,8 +442,11 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         A.Invites.Remove(expiring);
         this._bot.Gateway.Dispatch("INVITE_DELETE", InviteDeletedJson(expiring));
 
-        (await this._bot.SentAfterSettlingAsync(request => request.Path == $"guilds/{A.Id}/audit-logs"))
-            .ShouldBeFalse();
+        (
+            await this._bot.SentAfterSettlingAsync(request =>
+                request.Path == $"guilds/{A.Id}/audit-logs"
+            )
+        ).ShouldBeFalse();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -380,11 +463,18 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
 
         Join(A, A.User1, username: "renamed");
 
-        (await GrimoireTestBot.EventuallyAsync(() => UsernamesOfAsync(A.User1), names => names.Count == 2))
-            .ShouldBe(["user1", "renamed"]);
-        (await this._bot.SentAfterSettlingAsync(request => this._bot.IsModLogPost(request)
-                                                           && request.Json?["embeds"]?[0]?["author"]?["name"]
-                                                               ?.ToString() == "User Joined")).ShouldBeFalse();
+        (
+            await GrimoireTestBot.EventuallyAsync(
+                () => UsernamesOfAsync(A.User1),
+                names => names.Count == 2
+            )
+        ).ShouldBe(["user1", "renamed"]);
+        (
+            await this._bot.SentAfterSettlingAsync(request =>
+                this._bot.IsModLogPost(request)
+                && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString() == "User Joined"
+            )
+        ).ShouldBeFalse();
     }
 
     /// <summary>A member who changed username while away gets a new row on rejoin, without a username log.</summary>
@@ -399,11 +489,18 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         Join(A, A.User1, username: "renamed");
 
         await WaitForJoinLogAsync(A, A.User1);
-        (await GrimoireTestBot.EventuallyAsync(() => UsernamesOfAsync(A.User1), names => names.Count == 2))
-            .ShouldBe(["user1", "renamed"]);
-        (await this._bot.SentAfterSettlingAsync(request => this._bot.IsModLogPost(request)
-                                                           && request.Json?["embeds"]?[0]?["author"]?["name"]
-                                                               ?.ToString() == "Username Updated")).ShouldBeFalse();
+        (
+            await GrimoireTestBot.EventuallyAsync(
+                () => UsernamesOfAsync(A.User1),
+                names => names.Count == 2
+            )
+        ).ShouldBe(["user1", "renamed"]);
+        (
+            await this._bot.SentAfterSettlingAsync(request =>
+                this._bot.IsModLogPost(request)
+                && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString() == "Username Updated"
+            )
+        ).ShouldBeFalse();
     }
 
     /// <summary>
@@ -414,18 +511,29 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
     {
         await StartAsync();
         await this._database.Rows.Execute(LoggingRows.ForgetDisplayNames(new UserId(A.User1.Id)));
-        await this._database.Rows.RecordDisplayNameAsync(new GuildId(A.Id), new UserId(A.User1.Id), "One",
-            DateTimeOffset.UtcNow.AddMinutes(-1));
+        await this._database.Rows.RecordDisplayNameAsync(
+            new GuildId(A.Id),
+            new UserId(A.User1.Id),
+            "One",
+            DateTimeOffset.UtcNow.AddMinutes(-1)
+        );
 
         Leave(A, A.User1);
         Join(A, A.User1);
 
-        var newest = await GrimoireTestBot.EventuallyAsync(NewestNicknameOfUser1Async,
-            row => row?.DisplayName == A.User1.Username, TimeSpan.FromSeconds(5));
+        var newest = await GrimoireTestBot.EventuallyAsync(
+            NewestNicknameOfUser1Async,
+            row => row?.DisplayName == A.User1.Username,
+            TimeSpan.FromSeconds(5)
+        );
         newest.ShouldNotBeNull();
-        (await this._bot.SentAfterSettlingAsync(request => this._bot.IsModLogPost(request)
-                                                           && request.Json?["embeds"]?[0]?["author"]?["name"]
-                                                               ?.ToString() == "Display Name Updated")).ShouldBeFalse();
+        (
+            await this._bot.SentAfterSettlingAsync(request =>
+                this._bot.IsModLogPost(request)
+                && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
+                    == "Display Name Updated"
+            )
+        ).ShouldBeFalse();
     }
 
     /// <summary>
@@ -436,33 +544,44 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
     public async Task KI118_AnAvatarStoredAtAnotherSize_IsNotAChange()
     {
         var user = new FakeGuild().User1;
-        await this._database.Rows.RecordAvatarAsync(new GuildId(new FakeGuild().Id), new UserId(user.Id),
+        await this._database.Rows.RecordAvatarAsync(
+            new GuildId(new FakeGuild().Id),
+            new UserId(user.Id),
             $"https://cdn.discordapp.com/embed/avatars/{(user.Id >> 22) % 6}.png?size=128",
-            DateTimeOffset.UtcNow.AddDays(-1));
+            DateTimeOffset.UtcNow.AddDays(-1)
+        );
 
         await StartAsync();
         this._bot.SetRolesByHand(A.User1, A.KickerRoleId);
 
-        (await this._bot.SentAfterSettlingAsync(request => this._bot.IsModLogPost(request)
-                                                           && request.Json?["embeds"]?[0]?["author"]?["name"]
-                                                               ?.ToString() == "Avatar Updated")).ShouldBeFalse();
+        (
+            await this._bot.SentAfterSettlingAsync(request =>
+                this._bot.IsModLogPost(request)
+                && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString() == "Avatar Updated"
+            )
+        ).ShouldBeFalse();
         (await RowCountsOfAsync(A.User1)).Avatars.ShouldBe(1);
     }
 
     private async Task RemoveBotFromBAsync()
     {
         this._bot.BotLeavesGuild(B);
-        (await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(Client.Guilds.ContainsKey(B.Id)),
-                inGuild => !inGuild))
-            .ShouldBeFalse("the bot should have left the guild");
+        (
+            await GrimoireTestBot.EventuallyAsync(
+                () => Task.FromResult(Client.Guilds.ContainsKey(B.Id)),
+                inGuild => !inGuild
+            )
+        ).ShouldBeFalse("the bot should have left the guild");
     }
 
-    private int StatusesSaying(string text)
-        => this._bot.Gateway.SentByBot.Count(sent => sent["op"]?.GetValue<int>() == 3
-                                                     && sent.ToJsonString().Contains(text, StringComparison.Ordinal));
+    private int StatusesSaying(string text) =>
+        this._bot.Gateway.SentByBot.Count(sent =>
+            sent["op"]?.GetValue<int>() == 3
+            && sent.ToJsonString().Contains(text, StringComparison.Ordinal)
+        );
 
-    private int InviteRequests(FakeGuild guild)
-        => this._bot.Rest.Requests.Count(request => request.Path == $"guilds/{guild.Id}/invites");
+    private int InviteRequests(FakeGuild guild) =>
+        this._bot.Rest.Requests.Count(request => request.Path == $"guilds/{guild.Id}/invites");
 
     private void RevokeInvite(FakeInvite invite)
     {
@@ -470,36 +589,45 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         this._bot.Gateway.Dispatch("INVITE_DELETE", InviteDeletedJson(invite));
     }
 
-    private JsonObject InviteDeletedJson(FakeInvite invite) => new()
-    {
-        ["channel_id"] = FakeUser.Snowflake(A.General.Id),
-        ["guild_id"] = FakeUser.Snowflake(A.Id),
-        ["code"] = invite.Code
-    };
+    private JsonObject InviteDeletedJson(FakeInvite invite) =>
+        new()
+        {
+            ["channel_id"] = FakeUser.Snowflake(A.General.Id),
+            ["guild_id"] = FakeUser.Snowflake(A.Id),
+            ["code"] = invite.Code,
+        };
 
-    private JsonObject InviteCreatedJson(FakeInvite invite) => new()
-    {
-        ["channel_id"] = FakeUser.Snowflake(A.General.Id),
-        ["guild_id"] = FakeUser.Snowflake(A.Id),
-        ["code"] = invite.Code,
-        ["created_at"] = DateTimeOffset.UtcNow.ToString("O"),
-        ["inviter"] = invite.Inviter?.ToJson(),
-        ["max_age"] = 0,
-        ["max_uses"] = invite.MaxUses,
-        ["temporary"] = false,
-        ["uses"] = invite.Uses
-    };
+    private JsonObject InviteCreatedJson(FakeInvite invite) =>
+        new()
+        {
+            ["channel_id"] = FakeUser.Snowflake(A.General.Id),
+            ["guild_id"] = FakeUser.Snowflake(A.Id),
+            ["code"] = invite.Code,
+            ["created_at"] = DateTimeOffset.UtcNow.ToString("O"),
+            ["inviter"] = invite.Inviter?.ToJson(),
+            ["max_age"] = 0,
+            ["max_uses"] = invite.MaxUses,
+            ["temporary"] = false,
+            ["uses"] = invite.Uses,
+        };
 
     /// <summary>A member leaves any guild, and the gateway tells the bot.</summary>
     private void Leave(FakeGuild guild, FakeUser user)
     {
         guild.Depart(user);
-        this._bot.Gateway.Dispatch("GUILD_MEMBER_REMOVE",
-            new JsonObject { ["guild_id"] = FakeUser.Snowflake(guild.Id), ["user"] = user.ToJson() });
+        this._bot.Gateway.Dispatch(
+            "GUILD_MEMBER_REMOVE",
+            new JsonObject { ["guild_id"] = FakeUser.Snowflake(guild.Id), ["user"] = user.ToJson() }
+        );
     }
 
     /// <summary>A member joins any guild, optionally with an invite and under a new username.</summary>
-    private void Join(FakeGuild guild, FakeUser user, FakeInvite? invite = null, string? username = null)
+    private void Join(
+        FakeGuild guild,
+        FakeUser user,
+        FakeInvite? invite = null,
+        string? username = null
+    )
     {
         if (invite is not null)
         {
@@ -521,52 +649,68 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         this._bot.Gateway.Dispatch("GUILD_MEMBER_ADD", member);
     }
 
-    private async Task<JsonNode> WaitForJoinLogAsync(FakeGuild guild, FakeUser user)
-        => (await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
-                                                                && request.Path ==
-                                                                $"channels/{guild.ModLog.Id}/messages"
-                                                                && request.Json?["embeds"]?[0] is { } embed
-                                                                && embed["author"]?["name"]?.GetValue<string>() ==
-                                                                "User Joined"
-                                                                && FieldOrNull(embed, "Name") == user.Mention))
-            .Json!["embeds"]![0]!;
+    private async Task<JsonNode> WaitForJoinLogAsync(FakeGuild guild, FakeUser user) =>
+        (
+            await this._bot.Rest.WaitForRequestAsync(request =>
+                request.Method == HttpMethod.Post
+                && request.Path == $"channels/{guild.ModLog.Id}/messages"
+                && request.Json?["embeds"]?[0] is { } embed
+                && embed["author"]?["name"]?.GetValue<string>() == "User Joined"
+                && FieldOrNull(embed, "Name") == user.Mention
+            )
+        ).Json!["embeds"]![0]!;
 
-    private Task ForgetHistoryAsync(FakeGuild guild)
-        => this._database.Rows.Execute(LoggingRows.ForgetGuildProfiles(new GuildId(guild.Id)));
+    private Task ForgetHistoryAsync(FakeGuild guild) =>
+        this._database.Rows.Execute(LoggingRows.ForgetGuildProfiles(new GuildId(guild.Id)));
 
-    private async Task<int> NicknameRowsAsync(FakeGuild guild)
-        => (await this._database.Rows.DisplayNamesAsync(guild: new GuildId(guild.Id))).Count;
+    private async Task<int> NicknameRowsAsync(FakeGuild guild) =>
+        (await this._database.Rows.DisplayNamesAsync(guild: new GuildId(guild.Id))).Count;
 
-    private async Task<LoggingRows.StoredDisplayName?> NewestNicknameOfUser1Async()
-        => (await this._database.Rows.DisplayNamesAsync(new UserId(A.User1.Id), new GuildId(A.Id))).LastOrDefault();
+    private async Task<LoggingRows.StoredDisplayName?> NewestNicknameOfUser1Async() =>
+        (
+            await this._database.Rows.DisplayNamesAsync(new UserId(A.User1.Id), new GuildId(A.Id))
+        ).LastOrDefault();
 
-    private async Task<List<string>> UsernamesOfAsync(FakeUser user)
-        => [.. await this._database.Rows.UsernamesAsync(new UserId(user.Id))];
+    private async Task<List<string>> UsernamesOfAsync(FakeUser user) =>
+        [.. await this._database.Rows.UsernamesAsync(new UserId(user.Id))];
 
     private async Task<(int Usernames, int Nicknames, int Avatars)> RowCountsOfAsync(FakeUser user)
     {
         var userId = new UserId(user.Id);
-        return ((await this._database.Rows.UsernamesAsync(userId)).Count,
+        return (
+            (await this._database.Rows.UsernamesAsync(userId)).Count,
             (await this._database.Rows.DisplayNamesAsync(userId)).Count,
-            (await this._database.Rows.AvatarsAsync(userId)).Count);
+            (await this._database.Rows.AvatarsAsync(userId)).Count
+        );
     }
 
-    private static string Field(JsonNode embed, string name)
-        => FieldOrNull(embed, name) ??
-           throw new ShouldAssertException($"The embed has no \"{name}\" field: {embed.ToJsonString()}");
+    private static string Field(JsonNode embed, string name) =>
+        FieldOrNull(embed, name)
+        ?? throw new ShouldAssertException(
+            $"The embed has no \"{name}\" field: {embed.ToJsonString()}"
+        );
 
-    private static string? FieldOrNull(JsonNode embed, string name)
-        => embed["fields"]?.AsArray().FirstOrDefault(field => field!["name"]!.GetValue<string>() == name)?["value"]
-            ?.GetValue<string>();
+    private static string? FieldOrNull(JsonNode embed, string name) =>
+        embed["fields"]
+            ?.AsArray()
+            .FirstOrDefault(field => field!["name"]!.GetValue<string>() == name)
+            ?["value"]?.GetValue<string>();
 
     /// <summary>Fails <c>GET guilds/{id}/invites</c> for one guild, before the fake REST is reached.</summary>
     private sealed class FailInviteList(ulong guildId) : DelegatingHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
-            CancellationToken cancellationToken)
-            => request.Method == HttpMethod.Get
-               && request.RequestUri!.AbsolutePath.EndsWith($"/guilds/{guildId}/invites", StringComparison.Ordinal)
-                ? Task.FromResult(FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions"))
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken
+        ) =>
+            request.Method == HttpMethod.Get
+            && request.RequestUri!.AbsolutePath.EndsWith(
+                $"/guilds/{guildId}/invites",
+                StringComparison.Ordinal
+            )
+                ? Task.FromResult(
+                    FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions")
+                )
                 : base.SendAsync(request, cancellationToken);
     }
 }

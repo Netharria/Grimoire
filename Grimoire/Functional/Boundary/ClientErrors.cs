@@ -15,11 +15,16 @@ using Microsoft.Extensions.Logging;
 namespace Grimoire.Functional.Boundary;
 
 /// <summary>DSharpPlus's handler for an event handler's or the gateway's unhandled exception: logged and alerted.</summary>
-public sealed partial class ClientErrors(IServiceProvider services, ILogger<ClientErrors> logger) : IClientErrorHandler
+public sealed partial class ClientErrors(IServiceProvider services, ILogger<ClientErrors> logger)
+    : IClientErrorHandler
 {
-    public ValueTask HandleEventHandlerError(string name, Exception exception, Delegate invokedDelegate,
+    public ValueTask HandleEventHandlerError(
+        string name,
+        Exception exception,
+        Delegate invokedDelegate,
         object sender,
-        object args)
+        object args
+    )
     {
         LogEventHandlerError(logger, exception, name);
         ErrorAlerts.Send(services, name, exception);
@@ -29,19 +34,25 @@ public sealed partial class ClientErrors(IServiceProvider services, ILogger<Clie
     public ValueTask HandleGatewayError(Exception exception)
     {
         LogGatewayError(logger, exception);
-        ErrorAlerts.Raise(services,
+        ErrorAlerts.Raise(
+            services,
             new Alert
             {
                 Severity = AlertSeverity.Warning,
                 Type = AlertType.GatewayError,
                 Message = exception.Message,
-                Exception = exception
-            });
+                Exception = exception,
+            }
+        );
         return ValueTask.CompletedTask;
     }
 
     [LoggerMessage(LogLevel.Error, "Unhandled exception in event handler {HandlerName}")]
-    private static partial void LogEventHandlerError(ILogger logger, Exception exception, string handlerName);
+    private static partial void LogEventHandlerError(
+        ILogger logger,
+        Exception exception,
+        string handlerName
+    );
 
     [LoggerMessage(LogLevel.Error, "Gateway error")]
     private static partial void LogGatewayError(ILogger logger, Exception exception);
@@ -54,23 +65,32 @@ internal static class ErrorAlerts
     ///     An unhandled exception's alert: a warning for a null reference or a missing entity, urgent otherwise. Never
     ///     fails or waits.
     /// </summary>
-    internal static void Send(IServiceProvider services, string action, Exception exception,
-        Option<string> errorId = default, Option<GuildId> guild = default)
-        => Raise(services, new Alert
-        {
-            Severity = exception is NullReferenceException or NotFoundException
-                ? AlertSeverity.Warning
-                : AlertSeverity.Urgent,
-            Type = AlertType.UnhandledException,
-            Discriminator = action,
-            Message = errorId.Match(
-                id => $"Encountered exception while executing {action} [Id `{id}`]",
-                () => $"Encountered exception while executing {action}"),
-            Exception = exception,
-            Guild = guild
-        });
+    internal static void Send(
+        IServiceProvider services,
+        string action,
+        Exception exception,
+        Option<string> errorId = default,
+        Option<GuildId> guild = default
+    ) =>
+        Raise(
+            services,
+            new Alert
+            {
+                Severity = exception is NullReferenceException or NotFoundException
+                    ? AlertSeverity.Warning
+                    : AlertSeverity.Urgent,
+                Type = AlertType.UnhandledException,
+                Discriminator = action,
+                Message = errorId.Match(
+                    id => $"Encountered exception while executing {action} [Id `{id}`]",
+                    () => $"Encountered exception while executing {action}"
+                ),
+                Exception = exception,
+                Guild = guild,
+            }
+        );
 
     /// <summary>Raises the alert through the alert capability. Never fails or waits.</summary>
-    internal static void Raise(IServiceProvider services, Alert alert)
-        => services.GetRequiredService<IAlertIO>().Send(alert).Run();
+    internal static void Raise(IServiceProvider services, Alert alert) =>
+        services.GetRequiredService<IAlertIO>().Send(alert).Run();
 }

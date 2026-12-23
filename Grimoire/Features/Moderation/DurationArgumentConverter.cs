@@ -20,18 +20,24 @@ namespace Grimoire.Features.Moderation;
 ///     fails validation for its missing unit.
 /// </summary>
 public sealed class DurationArgumentConverter
-    : ITextArgumentConverter<DurationText>, ISlashArgumentConverter<DurationText>
+    : ITextArgumentConverter<DurationText>,
+        ISlashArgumentConverter<DurationText>
 {
-    public DiscordApplicationCommandOptionType ParameterType => DiscordApplicationCommandOptionType.String;
+    public DiscordApplicationCommandOptionType ParameterType =>
+        DiscordApplicationCommandOptionType.String;
     public string ReadableName => "Duration";
     public ConverterInputType RequiresText => ConverterInputType.Always;
 
     public Task<Optional<DurationText>> ConvertAsync(ConverterContext context)
     {
         var word = context.Argument?.ToString() ?? string.Empty;
-        return Task.FromResult(FromValue(new DurationText(context is TextConverterContext text
-            ? ReadLength(text, word)
-            : word)));
+        return Task.FromResult(
+            FromValue(
+                new DurationText(
+                    context is TextConverterContext text ? ReadLength(text, word) : word
+                )
+            )
+        );
     }
 
     /// <summary>
@@ -39,8 +45,11 @@ public sealed class DurationArgumentConverter
     ///     it's a unit. Shared with <c>/Lock</c>'s converter.
     /// </summary>
     internal static string ReadLength(TextConverterContext text, string word) =>
-        word.Length > 0 && word.All(char.IsAsciiDigit)
-                        && NextWord(text) is { } next && ModerationDuration.UnitOf(next).IsSome && text.NextArgument()
+        word.Length > 0
+        && word.All(char.IsAsciiDigit)
+        && NextWord(text) is { } next
+        && ModerationDuration.UnitOf(next).IsSome
+        && text.NextArgument()
             ? $"{word} {text.Argument}"
             : word;
 
@@ -65,7 +74,10 @@ public readonly record struct DurationText(string Value) : ISpanOption
 {
     /// <summary>The parsed length in seconds, or <c>invalid</c>; never the text, which can be a reason's first word.</summary>
     public Seq<OptionTag> SpanTags =>
-        ModerationDuration.Parse(Value).Match(
-            Succ: duration => Seq(new OptionTag("seconds", duration.Value.TotalSeconds)),
-            Fail: _ => Seq(OptionTag.Of("invalid")));
+        ModerationDuration
+            .Parse(Value)
+            .Match(
+                Succ: duration => Seq(new OptionTag("seconds", duration.Value.TotalSeconds)),
+                Fail: _ => Seq(OptionTag.Of("invalid"))
+            );
 }

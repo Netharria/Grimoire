@@ -12,26 +12,35 @@ namespace Grimoire.UnitTests.SettingsLayer.Domain;
 /// <summary>The XP each level starts at, and the level for a total.</summary>
 public sealed class LevelCurveTests
 {
-    private static readonly LevelCurve _default = new(LevelScalingBase.Default, LevelScalingModifier.Default);
+    private static readonly LevelCurve _default = new(
+        LevelScalingBase.Default,
+        LevelScalingModifier.Default
+    );
 
-    private static readonly LevelCurve _steepest =
-        new(LevelScalingBase.Create(500).ShouldSucceed(), LevelScalingModifier.Create(200).ShouldSucceed());
+    private static readonly LevelCurve _steepest = new(
+        LevelScalingBase.Create(500).ShouldSucceed(),
+        LevelScalingModifier.Create(200).ShouldSucceed()
+    );
 
-    private static readonly LevelCurve _flattest =
-        new(LevelScalingBase.Create(1).ShouldSucceed(), LevelScalingModifier.Create(1).ShouldSucceed());
+    private static readonly LevelCurve _flattest = new(
+        LevelScalingBase.Create(1).ShouldSucceed(),
+        LevelScalingModifier.Create(1).ShouldSucceed()
+    );
 
     private static Level L(int value) => Level.FromDatabase(value);
 
     private static XpTotal Xp(long value) => XpTotal.FromSum(value);
 
-    private static LevelCurve Curve(int levelBase, int modifier)
-        => new(LevelScalingBase.Create(levelBase).ShouldSucceed(),
-            LevelScalingModifier.Create(modifier).ShouldSucceed());
+    private static LevelCurve Curve(int levelBase, int modifier) =>
+        new(
+            LevelScalingBase.Create(levelBase).ShouldSucceed(),
+            LevelScalingModifier.Create(modifier).ShouldSucceed()
+        );
 
     /// <summary>The definition: count thresholds one at a time. Only for amounts small enough to count.</summary>
     private static int CountUp(int levelBase, int modifier, long xp)
     {
-        for (var i = 0;; i++)
+        for (var i = 0; ; i++)
             if (xp < levelBase + ((long)Math.Round(levelBase * (modifier / 100.0) * i) * i))
                 return i + 1;
     }
@@ -43,8 +52,8 @@ public sealed class LevelCurveTests
     [InlineData(3, 23)]
     [InlineData(4, 45)]
     [InlineData(5, 81)]
-    public void TheDefaultCurve_StartsEachLevelAtItsThreshold(int level, long threshold)
-        => _default.Threshold(L(level)).Value.ShouldBe(threshold);
+    public void TheDefaultCurve_StartsEachLevelAtItsThreshold(int level, long threshold) =>
+        _default.Threshold(L(level)).Value.ShouldBe(threshold);
 
     [Fact]
     public void ThresholdAndLevelAt_Agree_AtEveryThreshold_AndOneBelow()
@@ -54,7 +63,9 @@ public sealed class LevelCurveTests
             {
                 var threshold = curve.Threshold(L(level)).Value;
                 curve.LevelAt(Xp(threshold)).Value.ShouldBe(level, $"{curve} at {threshold}");
-                curve.LevelAt(Xp(threshold - 1)).Value.ShouldBe(level - 1, $"{curve} at {threshold - 1}");
+                curve
+                    .LevelAt(Xp(threshold - 1))
+                    .Value.ShouldBe(level - 1, $"{curve} at {threshold - 1}");
             }
     }
 
@@ -117,8 +128,12 @@ public sealed class LevelCurveTests
         foreach (var xp in new long[] { 0, 1, 999, 1_001, 5_000, 25_000, 100_000, 2_000_000 })
         {
             var level = curve.LevelAt(Xp(xp)).Value;
-            curve.Threshold(L(level)).Value.ShouldBeLessThanOrEqualTo(xp, $"level {level} at {xp} XP");
-            curve.Threshold(L(level + 1)).Value.ShouldBeGreaterThan(xp, $"level {level} at {xp} XP");
+            curve
+                .Threshold(L(level))
+                .Value.ShouldBeLessThanOrEqualTo(xp, $"level {level} at {xp} XP");
+            curve
+                .Threshold(L(level + 1))
+                .Value.ShouldBeGreaterThan(xp, $"level {level} at {xp} XP");
         }
     }
 
@@ -139,23 +154,26 @@ public sealed class LevelCurveTests
     }
 
     [Fact]
-    public void Reached_IsNone_OnTheSameLevel() => _default.Reached(Xp(15), Xp(22)).IsNone.ShouldBeTrue();
+    public void Reached_IsNone_OnTheSameLevel() =>
+        _default.Reached(Xp(15), Xp(22)).IsNone.ShouldBeTrue();
 
     [Fact]
-    public void Reached_IsTheNewLevel_WhenOneIsCrossed() => _default.Reached(Xp(14), Xp(15)).ShouldBe(Some(L(2)));
+    public void Reached_IsTheNewLevel_WhenOneIsCrossed() =>
+        _default.Reached(Xp(14), Xp(15)).ShouldBe(Some(L(2)));
 
     [Fact]
-    public void Reached_IsTheTopLevel_WhenSeveralAreCrossed()
-        => _default.Reached(Xp(0), Xp(81)).ShouldBe(Some(L(5)));
+    public void Reached_IsTheTopLevel_WhenSeveralAreCrossed() =>
+        _default.Reached(Xp(0), Xp(81)).ShouldBe(Some(L(5)));
 
     [Fact]
-    public void Reached_IsNone_WhenTheTotalFalls() => _default.Reached(Xp(81), Xp(15)).IsNone.ShouldBeTrue();
+    public void Reached_IsNone_WhenTheTotalFalls() =>
+        _default.Reached(Xp(81), Xp(15)).IsNone.ShouldBeTrue();
 
     [Fact]
-    public void ToNext_IsTheLevel_HowFarIntoIt_AndItsSpan()
-        => _default.ToNext(Xp(30)).ShouldBe(new LevelProgress(L(3), 7, 22));
+    public void ToNext_IsTheLevel_HowFarIntoIt_AndItsSpan() =>
+        _default.ToNext(Xp(30)).ShouldBe(new LevelProgress(L(3), 7, 22));
 
     [Fact]
-    public void ToNext_AtLevelOne_StartsAtZero()
-        => _default.ToNext(XpTotal.Zero).ShouldBe(new LevelProgress(Level.One, 0, 15));
+    public void ToNext_AtLevelOne_StartsAtZero() =>
+        _default.ToNext(XpTotal.Zero).ShouldBe(new LevelProgress(Level.One, 0, 15));
 }

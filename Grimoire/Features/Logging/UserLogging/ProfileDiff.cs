@@ -19,47 +19,84 @@ public static class ProfileDiff
             .Concat(DisplayNameChange(stored.DisplayName, now, mode).ToSeq())
             .Concat(AvatarChange(stored.Avatar, now, mode).ToSeq());
 
-    private static Option<ProfileChange> UsernameChange(Option<Username> stored, MemberProfile now, DiffMode mode) =>
+    private static Option<ProfileChange> UsernameChange(
+        Option<Username> stored,
+        MemberProfile now,
+        DiffMode mode
+    ) =>
         stored.Match(
             None: () => Some<ProfileChange>(new ProfileChange.Silent(ProfileField.Username)),
-            Some: before => before.Value == now.Username.Value
-                ? None
-                : Some(Logged(mode, ProfileField.Username, new ProfileChange.UsernameChanged(before, now.Username))));
+            Some: before =>
+                before.Value == now.Username.Value
+                    ? None
+                    : Some(
+                        Logged(
+                            mode,
+                            ProfileField.Username,
+                            new ProfileChange.UsernameChanged(before, now.Username)
+                        )
+                    )
+        );
 
     private static ProfileChange Logged(DiffMode mode, ProfileField field, ProfileChange change) =>
         mode is DiffMode.Update ? change : new ProfileChange.Silent(field);
 
-    private static Option<ProfileChange>
-        DisplayNameChange(StoredDisplayName stored, MemberProfile now, DiffMode mode) =>
+    private static Option<ProfileChange> DisplayNameChange(
+        StoredDisplayName stored,
+        MemberProfile now,
+        DiffMode mode
+    ) =>
         stored switch
         {
             StoredDisplayName.Name(var before) when before.Value == now.DisplayName.Value => None,
-            StoredDisplayName.Name(var before) => Some(Logged(mode, ProfileField.DisplayName,
-                new ProfileChange.DisplayNameChanged(before, now.DisplayName))),
-            StoredDisplayName.LegacyNoNickname when now.HasNickname => Some(Logged(mode, ProfileField.DisplayName,
-                new ProfileChange.DisplayNameChanged(None, now.DisplayName))),
-            StoredDisplayName.Missing or StoredDisplayName.LegacyNoNickname =>
-                Some<ProfileChange>(new ProfileChange.Silent(ProfileField.DisplayName))
+            StoredDisplayName.Name(var before) => Some(
+                Logged(
+                    mode,
+                    ProfileField.DisplayName,
+                    new ProfileChange.DisplayNameChanged(before, now.DisplayName)
+                )
+            ),
+            StoredDisplayName.LegacyNoNickname when now.HasNickname => Some(
+                Logged(
+                    mode,
+                    ProfileField.DisplayName,
+                    new ProfileChange.DisplayNameChanged(None, now.DisplayName)
+                )
+            ),
+            StoredDisplayName.Missing or StoredDisplayName.LegacyNoNickname => Some<ProfileChange>(
+                new ProfileChange.Silent(ProfileField.DisplayName)
+            ),
         };
 
     /// <summary>A stored or current URL with no key is recorded quietly.</summary>
-    private static Option<ProfileChange>
-        AvatarChange(Option<AvatarUrl> stored, MemberProfile now, DiffMode mode) =>
+    private static Option<ProfileChange> AvatarChange(
+        Option<AvatarUrl> stored,
+        MemberProfile now,
+        DiffMode mode
+    ) =>
         stored.Match(
             None: () => Some<ProfileChange>(new ProfileChange.Silent(ProfileField.Avatar)),
-            Some: before => SameAvatar(before, now.Avatar)
-                ? None
+            Some: before =>
+                SameAvatar(before, now.Avatar) ? None
                 : AvatarKey.Of(before).IsSome && AvatarKey.Of(now.Avatar).IsSome
-                    ? Some(Logged(mode, ProfileField.Avatar, new ProfileChange.AvatarChanged(before, now.Avatar)))
-                    : Some<ProfileChange>(new ProfileChange.Silent(ProfileField.Avatar)));
+                    ? Some(
+                        Logged(
+                            mode,
+                            ProfileField.Avatar,
+                            new ProfileChange.AvatarChanged(before, now.Avatar)
+                        )
+                    )
+                : Some<ProfileChange>(new ProfileChange.Silent(ProfileField.Avatar))
+        );
 
     /// <summary>Whether two avatar URLs show the same avatar: by key when both have one, else by text.</summary>
     [Pure]
     public static bool SameAvatar(AvatarUrl before, AvatarUrl after) =>
-        (from first in AvatarKey.Of(before)
+        (
+            from first in AvatarKey.Of(before)
             from second in AvatarKey.Of(after)
-            select first == second)
-        .IfNone(() => before.Value == after.Value);
+            select first == second
+        ).IfNone(() => before.Value == after.Value);
 }
 
 /// <summary>One value to record, and whether it's logged.</summary>
@@ -73,7 +110,8 @@ public closed record ProfileChange
     }
 
     /// <summary>A new display name. <paramref name="Before" /> is None when the stored row said "no nickname".</summary>
-    public sealed record DisplayNameChanged(Option<DisplayName> Before, DisplayName After) : ProfileChange
+    public sealed record DisplayNameChanged(Option<DisplayName> Before, DisplayName After)
+        : ProfileChange
     {
         public override ProfileField Field => ProfileField.DisplayName;
     }
@@ -94,5 +132,5 @@ public closed record ProfileChange
 public enum DiffMode
 {
     Update,
-    Sync
+    Sync,
 }

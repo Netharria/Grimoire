@@ -16,14 +16,28 @@ public sealed class DatabaseErrorsTests
 {
     private const string Server = "db.example:5432";
     private static readonly Sql _read = Sql.Read("Test.Read", "SELECT 1");
-    private static readonly Sql _write = Sql.Write("Test.Write", "UPDATE x SET y = 1", new { Id = 1 });
+    private static readonly Sql _write = Sql.Write(
+        "Test.Write",
+        "UPDATE x SET y = 1",
+        new { Id = 1 }
+    );
 
     internal static PostgresException Postgres(string sqlState, string message = "it failed") =>
         new(message, "ERROR", "ERROR", sqlState);
 
     /// <summary>The token is the run's own: cancelled only in the cancellation tests.</summary>
-    private static Error Classify(Exception exception, Sql? sql = null, CancellationTokenSource? run = null) =>
-        DatabaseErrors.Classify(exception, sql ?? _read, false, Server, run?.Token ?? CancellationToken.None);
+    private static Error Classify(
+        Exception exception,
+        Sql? sql = null,
+        CancellationTokenSource? run = null
+    ) =>
+        DatabaseErrors.Classify(
+            exception,
+            sql ?? _read,
+            false,
+            Server,
+            run?.Token ?? CancellationToken.None
+        );
 
     [Theory]
     [InlineData("08006")]
@@ -75,8 +89,10 @@ public sealed class DatabaseErrorsTests
     [Fact]
     public void ARefusedConnection_IsTransientUnavailable()
     {
-        var exception = new NpgsqlException("Failed to connect to 10.0.0.1:5432",
-            new SocketException((int)SocketError.ConnectionRefused));
+        var exception = new NpgsqlException(
+            "Failed to connect to 10.0.0.1:5432",
+            new SocketException((int)SocketError.ConnectionRefused)
+        );
 
         var error = Classify(exception);
 
@@ -88,8 +104,10 @@ public sealed class DatabaseErrorsTests
     [Fact]
     public void ACommandTimeout_IsTransientUnavailable()
     {
-        var exception = new NpgsqlException("Exception while reading from stream",
-            new TimeoutException("Timeout during reading attempt"));
+        var exception = new NpgsqlException(
+            "Exception while reading from stream",
+            new TimeoutException("Timeout during reading attempt")
+        );
 
         DatabaseRetry.IsTransient(Classify(exception)).ShouldBeTrue();
         DatabaseRetry.IsTransient(Classify(new TimeoutException())).ShouldBeTrue();
@@ -107,8 +125,10 @@ public sealed class DatabaseErrorsTests
     [Fact]
     public void AnNpgsqlExceptionMarkedTransient_ByAnInnerOne_IsTransientUnavailable()
     {
-        var exception = new NpgsqlException("Exception while writing to stream",
-            new NpgsqlException("inner", new IOException("broken pipe")));
+        var exception = new NpgsqlException(
+            "Exception while writing to stream",
+            new NpgsqlException("inner", new IOException("broken pipe"))
+        );
 
         exception.IsTransient.ShouldBeTrue();
         DatabaseRetry.IsTransient(Classify(exception)).ShouldBeTrue();

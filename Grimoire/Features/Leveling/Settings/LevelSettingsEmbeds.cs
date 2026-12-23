@@ -20,17 +20,23 @@ public static class LevelSettingsEmbeds
 
     /// <summary><c>/LevelSettings View</c>: whether the module is on, each setting by what it does, and both logs.</summary>
     [Pure]
-    public static Reply Settings(bool enabled, LevelingSettingEntry settings, ChannelLine levelUp,
-        ChannelLine rewards) =>
-        Reply.Of(GrimoireColor.DarkPurple,
+    public static Reply Settings(
+        bool enabled,
+        LevelingSettingEntry settings,
+        ChannelLine levelUp,
+        ChannelLine rewards
+    ) =>
+        Reply.Of(
+            GrimoireColor.DarkPurple,
             $"**Module Enabled:** {enabled}\n"
-            + $"**XP per message:** {settings.Amount}\n"
-            + $"**XP cooldown:** {Minutes(settings.XpTimeoutPeriod)}\n"
-            + $"**Level base:** {settings.Base}\n"
-            + $"**Level modifier:** {settings.Modifier}\n"
-            + $"**Level-up log:** {ChannelLine.Text(levelUp)}\n"
-            + $"**Reward log:** {ChannelLine.Text(rewards)}",
-            SettingsTitle);
+                + $"**XP per message:** {settings.Amount}\n"
+                + $"**XP cooldown:** {Minutes(settings.XpTimeoutPeriod)}\n"
+                + $"**Level base:** {settings.Base}\n"
+                + $"**Level modifier:** {settings.Modifier}\n"
+                + $"**Level-up log:** {ChannelLine.Text(levelUp)}\n"
+                + $"**Reward log:** {ChannelLine.Text(rewards)}",
+            SettingsTitle
+        );
 
     [Pure]
     public static string Minutes(XpTimeoutPeriod period)

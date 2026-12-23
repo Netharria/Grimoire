@@ -25,12 +25,15 @@ public sealed class EventBoundaryTests
     private Task<Fin<CommandOutcome>> Run(Eff<GrimoireRuntime, Unit> effect) =>
         this._env.Run(EventBoundary<GrimoireRuntime>.Run("ProbeHandler", _guild, effect));
 
-    private static Eff<GrimoireRuntime, Unit> Failing(Error error) => Eff<GrimoireRuntime, Unit>.Fail(error);
+    private static Eff<GrimoireRuntime, Unit> Failing(Error error) =>
+        Eff<GrimoireRuntime, Unit>.Fail(error);
 
     [Fact]
     public async Task Success_ReportsNothing()
     {
-        (await Run(Eff<GrimoireRuntime, Unit>.Pure(unit))).ShouldSucceed().ShouldBe(CommandOutcome.Success);
+        (await Run(Eff<GrimoireRuntime, Unit>.Pure(unit)))
+            .ShouldSucceed()
+            .ShouldBe(CommandOutcome.Success);
 
         this._env.Alerts.Sent.ShouldBeEmpty();
         this._env.Log.Entries.ShouldBeEmpty();
@@ -39,7 +42,9 @@ public sealed class EventBoundaryTests
     [Fact]
     public async Task NotFound_IsADebugLine_WithNoAlert()
     {
-        (await Run(Failing(new NotFound("message deleted")))).ShouldSucceed().ShouldBe(CommandOutcome.NotFound);
+        (await Run(Failing(new NotFound("message deleted"))))
+            .ShouldSucceed()
+            .ShouldBe(CommandOutcome.NotFound);
 
         this._env.Alerts.Sent.ShouldBeEmpty();
         this._env.Log.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Debug);
@@ -77,7 +82,9 @@ public sealed class EventBoundaryTests
     [Fact]
     public async Task AThrow_IsADefect_AndTheBoundaryStillSucceeds()
     {
-        var outcome = await Run(Eff<GrimoireRuntime, Unit>.Lift(() => throw new InvalidOperationException("bug")));
+        var outcome = await Run(
+            Eff<GrimoireRuntime, Unit>.Lift(() => throw new InvalidOperationException("bug"))
+        );
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Defect);
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
@@ -88,9 +95,18 @@ public sealed class EventBoundaryTests
     [Fact]
     public async Task AThrowWhileBuildingTheEffect_IsADefect()
     {
-        var outcome = await this._env.Run(EventBoundary<GrimoireRuntime>.Run("ProbeHandler", _guild,
-            Eff<GrimoireRuntime, Unit>.Pure(unit).Bind(Eff<GrimoireRuntime, Unit> (_) =>
-                throw new InvariantViolationException("bad args"))));
+        var outcome = await this._env.Run(
+            EventBoundary<GrimoireRuntime>.Run(
+                "ProbeHandler",
+                _guild,
+                Eff<GrimoireRuntime, Unit>
+                    .Pure(unit)
+                    .Bind(
+                        Eff<GrimoireRuntime, Unit> (_) =>
+                            throw new InvariantViolationException("bad args")
+                    )
+            )
+        );
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Defect);
     }
@@ -103,8 +119,13 @@ public sealed class EventBoundaryStepsTests
     private readonly TestEnv _env = new();
 
     private Task<Fin<CommandOutcome>> Run(params StepFailure[] failures) =>
-        this._env.Run(EventBoundary<GrimoireRuntime>.RunSteps("ProbeHandler", _guild,
-            Eff<GrimoireRuntime, Seq<StepFailure>>.Pure(toSeq(failures))));
+        this._env.Run(
+            EventBoundary<GrimoireRuntime>.RunSteps(
+                "ProbeHandler",
+                _guild,
+                Eff<GrimoireRuntime, Seq<StepFailure>>.Pure(toSeq(failures))
+            )
+        );
 
     [Fact]
     public async Task NoFailures_IsASuccess_WithNothingReported()
@@ -118,23 +139,30 @@ public sealed class EventBoundaryStepsTests
     [Fact]
     public async Task EachFailedStep_IsAlertedByItsName_AndTheWorstIsTheOutcome()
     {
-        var outcome = await Run(new StepFailure("xp", new Forbidden("no Manage Roles")),
-            new StepFailure("message_log", Unavailable.From("db down", new TimeoutException())));
+        var outcome = await Run(
+            new StepFailure("xp", new Forbidden("no Manage Roles")),
+            new StepFailure("message_log", Unavailable.From("db down", new TimeoutException()))
+        );
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Unavailable);
-        this._env.Alerts.Sent.Map(alert => (alert.Discriminator, alert.Severity)).ShouldBe(
-            [("ProbeHandler.xp", AlertSeverity.Warning), ("ProbeHandler.message_log", AlertSeverity.Urgent)]);
+        this._env.Alerts.Sent.Map(alert => (alert.Discriminator, alert.Severity))
+            .ShouldBe([
+                ("ProbeHandler.xp", AlertSeverity.Warning),
+                ("ProbeHandler.message_log", AlertSeverity.Urgent),
+            ]);
         var span = this._env.Telemetry.Single("event ProbeHandler");
         span.Outcome.ShouldBe(nameof(CommandOutcome.Unavailable));
-        span.Events.Map(@event => @event.Tags.Find(TelemetryNames.Step)).ShouldBe(
-            [Some((object)"xp"), Some((object)"message_log")]);
-        this._env.Telemetry.Counts.Count(count => count.Counter == Counter.StepFailures).ShouldBe(2);
+        span.Events.Map(@event => @event.Tags.Find(TelemetryNames.Step))
+            .ShouldBe([Some((object)"xp"), Some((object)"message_log")]);
+        this._env.Telemetry.Counts.Count(count => count.Counter == Counter.StepFailures)
+            .ShouldBe(2);
     }
 
     [Fact]
     public async Task ANotFoundStep_IsADebugLine_WithNoAlert()
     {
-        (await Run(new StepFailure("xp", new NotFound("gone")))).ShouldSucceed()
+        (await Run(new StepFailure("xp", new NotFound("gone"))))
+            .ShouldSucceed()
             .ShouldBe(CommandOutcome.NotFound);
 
         this._env.Alerts.Sent.ShouldBeEmpty();
@@ -144,7 +172,8 @@ public sealed class EventBoundaryStepsTests
     [Fact]
     public async Task AThrowingStep_IsADefect()
     {
-        (await Run(new StepFailure("xp", Error.New(new InvalidOperationException("bug"))))).ShouldSucceed()
+        (await Run(new StepFailure("xp", Error.New(new InvalidOperationException("bug")))))
+            .ShouldSucceed()
             .ShouldBe(CommandOutcome.Defect);
 
         this._env.Alerts.Sent.ShouldHaveSingleItem().Severity.ShouldBe(AlertSeverity.Urgent);
@@ -153,8 +182,13 @@ public sealed class EventBoundaryStepsTests
     [Fact]
     public async Task AFailureOfTheWhole_IsReportedUnderTheHandler()
     {
-        await this._env.Run(EventBoundary<GrimoireRuntime>.RunSteps("ProbeHandler", _guild,
-            Eff<GrimoireRuntime, Seq<StepFailure>>.Fail(new Unavailable("settings down"))));
+        await this._env.Run(
+            EventBoundary<GrimoireRuntime>.RunSteps(
+                "ProbeHandler",
+                _guild,
+                Eff<GrimoireRuntime, Seq<StepFailure>>.Fail(new Unavailable("settings down"))
+            )
+        );
 
         this._env.Alerts.Sent.ShouldHaveSingleItem().Discriminator.ShouldBe("ProbeHandler");
     }

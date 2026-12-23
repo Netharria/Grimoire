@@ -22,7 +22,8 @@ public sealed record DiagnosticsPart(Module Module, Func<GuildState, Option<Modu
 public sealed record ModuleRules(
     Module Module,
     Func<GuildLayout, Seq<ChannelChange>> Changes,
-    Func<GuildLayout, ModuleScan> Scan)
+    Func<GuildLayout, ModuleScan> Scan
+)
 {
     /// <summary>Fix's reply's lines for the module's writes that succeeded: "blocked muted members from posting in 3 channels".</summary>
     public Func<FixOutcome, Seq<string>> Done { get; init; } = _ => [];

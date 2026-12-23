@@ -25,11 +25,14 @@ public static class TelemetryTags
         var tags = Tags.Of((TelemetryNames.Outcome, outcome.ToString()));
 
         if (worst is Forbidden forbidden)
-            tags = tags.Add(TelemetryNames.Permission, forbidden.Refusal.Map(refusal => refusal.Permission).OrNull());
+            tags = tags.Add(
+                TelemetryNames.Permission,
+                forbidden.Refusal.Map(refusal => refusal.Permission).OrNull()
+            );
 
-        return Boundary<GrimoireRuntime>.ExceptionOf(worst).Match(
-            exception => tags.Add(FromException(exception)),
-            () => tags);
+        return Boundary<GrimoireRuntime>
+            .ExceptionOf(worst)
+            .Match(exception => tags.Add(FromException(exception)), () => tags);
     }
 
     private static Tags FromException(Exception exception) =>
@@ -39,15 +42,18 @@ public static class TelemetryTags
                 (TelemetryNames.DbStatus, database.SqlState),
                 (TelemetryNames.DbTable, database.Table),
                 (TelemetryNames.DbConstraint, database.Constraint),
-                (TelemetryNames.Transient, database.IsTransient)),
+                (TelemetryNames.Transient, database.IsTransient)
+            ),
             DiscordCallException discord => Tags.Of(
                 (TelemetryNames.HttpStatus, discord.Status),
                 (TelemetryNames.DiscordCode, discord.Code),
-                (TelemetryNames.Transient, discord.IsTransient)),
+                (TelemetryNames.Transient, discord.IsTransient)
+            ),
             PluralKitCallException pluralKit => Tags.Of(
                 (TelemetryNames.PluralKitProblem, pluralKit.Problem.ToString()),
                 (TelemetryNames.HttpStatus, pluralKit.Status),
-                (TelemetryNames.Transient, pluralKit.IsTransient)),
-            _ => Tags.Empty
+                (TelemetryNames.Transient, pluralKit.IsTransient)
+            ),
+            _ => Tags.Empty,
         };
 }

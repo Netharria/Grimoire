@@ -24,8 +24,14 @@ public static class OpenListEditor<RT>
         View(set, call, 0, string.Empty).Map(Opening (view) => new Opening.Message(view));
 
     /// <summary>The editor on <paramref name="page" />, with <paramref name="status" /> under the list.</summary>
-    public static Eff<RT, DiscordInteractionResponseBuilder> View<TDoc>(ListEditorSet<TDoc> set, ModeratorCall call,
-        int page, string status) where TDoc : class, ISettingsDocument<TDoc> =>
-        Settings<RT>.Read<TDoc>(call.Guild)
+    public static Eff<RT, DiscordInteractionResponseBuilder> View<TDoc>(
+        ListEditorSet<TDoc> set,
+        ModeratorCall call,
+        int page,
+        string status
+    )
+        where TDoc : class, ISettingsDocument<TDoc> =>
+        Settings<RT>
+            .Read<TDoc>(call.Guild)
             .Map(document => ListEditorView.Of(set, set.Items(document), page, status, call.At));
 }

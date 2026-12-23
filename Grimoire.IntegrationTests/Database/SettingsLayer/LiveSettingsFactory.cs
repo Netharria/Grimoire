@@ -39,8 +39,15 @@ internal static class LiveSettingsFactory
         services.AddSettingsCache();
         var caches = services.BuildServiceProvider().GetRequiredService<IFusionCacheProvider>();
         var database = new OutageDatabase(
-            new NpgsqlDatabaseIO(_sources.GetOrAdd(connectionString, NpgsqlDataSource.Create)), isDown);
-        return new LiveSettingsIO(database, DatabaseRuntime._telemetry, caches, NullLogger<LiveSettingsIO>.Instance);
+            new NpgsqlDatabaseIO(_sources.GetOrAdd(connectionString, NpgsqlDataSource.Create)),
+            isDown
+        );
+        return new LiveSettingsIO(
+            database,
+            DatabaseRuntime._telemetry,
+            caches,
+            NullLogger<LiveSettingsIO>.Instance
+        );
     }
 
     /// <summary>The live database, failing every call with <see cref="Unavailable" /> while <c>isDown</c> says so.</summary>
@@ -51,14 +58,21 @@ internal static class LiveSettingsFactory
         public Schedule ReadRetry => live.ReadRetry;
 
         public IO<Seq<A>> Query<A>(Sql sql) => Guard(() => live.Query<A>(sql));
-        public IO<Option<A>> QueryOptional<A>(Sql sql) => Guard(() => live.QueryOptional<A>(sql));
-        public IO<A> QuerySingle<A>(Sql sql) => Guard(() => live.QuerySingle<A>(sql));
-        public IO<int> Execute(Sql sql) => Guard(() => live.Execute(sql));
-        public IO<S> Fold<A, S>(Sql sql, S seed, Func<S, A, S> step) => Guard(() => live.Fold(sql, seed, step));
 
-        public IO<A> Transaction<A>(Func<IDatabaseSession, IO<A>> body,
-            IsolationLevel isolation = IsolationLevel.ReadCommitted) where A : notnull =>
-            Guard(() => live.Transaction(body, isolation));
+        public IO<Option<A>> QueryOptional<A>(Sql sql) => Guard(() => live.QueryOptional<A>(sql));
+
+        public IO<A> QuerySingle<A>(Sql sql) => Guard(() => live.QuerySingle<A>(sql));
+
+        public IO<int> Execute(Sql sql) => Guard(() => live.Execute(sql));
+
+        public IO<S> Fold<A, S>(Sql sql, S seed, Func<S, A, S> step) =>
+            Guard(() => live.Fold(sql, seed, step));
+
+        public IO<A> Transaction<A>(
+            Func<IDatabaseSession, IO<A>> body,
+            IsolationLevel isolation = IsolationLevel.ReadCommitted
+        )
+            where A : notnull => Guard(() => live.Transaction(body, isolation));
 
         private IO<A> Guard<A>(Func<IO<A>> call) =>
             IO.lift(() => isDown?.Invoke() == true).Bind(down => down ? IO.fail<A>(_down) : call());

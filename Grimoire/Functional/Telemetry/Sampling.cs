@@ -26,7 +26,10 @@ internal sealed class GrimoireSampler : Sampler
         Decide(samplingParameters.ParentContext, samplingParameters.Tags) ? _keep : _drop;
 
     /// <summary>The rule itself. Pure.</summary>
-    internal static bool Decide(ActivityContext parent, IEnumerable<KeyValuePair<string, object?>>? tags) =>
+    internal static bool Decide(
+        ActivityContext parent,
+        IEnumerable<KeyValuePair<string, object?>>? tags
+    ) =>
         parent.TraceId != default
             ? parent.TraceFlags.HasFlag(ActivityTraceFlags.Recorded)
             : KeepRoot(tags);
@@ -59,9 +62,15 @@ internal sealed class RedactingProcessor : BaseProcessor<Activity>
 internal static partial class UrlRedaction
 {
     public static string Redact(string url) =>
-        TokenSegment().Replace(url, match => $"/{match.Groups["kind"].Value}/{match.Groups["id"].Value}/{Placeholder}");
+        TokenSegment()
+            .Replace(url, match =>
+                $"/{match.Groups["kind"].Value}/{match.Groups["id"].Value}/{Placeholder}"
+            );
 
-    [GeneratedRegex(@"/(?<kind>interactions|webhooks)/(?<id>\d+)/(?<token>[^/?#]+)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(
+        @"/(?<kind>interactions|webhooks)/(?<id>\d+)/(?<token>[^/?#]+)",
+        RegexOptions.CultureInvariant
+    )]
     private static partial Regex TokenSegment();
 
     public const string Placeholder = "{token}";

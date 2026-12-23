@@ -22,8 +22,11 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private static readonly GuildLogType[] _userLogTypes =
     [
-        GuildLogType.UserJoined, GuildLogType.UserLeft, GuildLogType.UsernameUpdated, GuildLogType.NicknameUpdated,
-        GuildLogType.AvatarUpdated
+        GuildLogType.UserJoined,
+        GuildLogType.UserLeft,
+        GuildLogType.UsernameUpdated,
+        GuildLogType.NicknameUpdated,
+        GuildLogType.AvatarUpdated,
     ];
 
     private GrimoireTestBot _bot = null!;
@@ -56,7 +59,8 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         reply.IsEphemeral.ShouldBeTrue();
         reply.Description.ShouldBe(
             "**Module Enabled:** True\n**Join log:** Off\n**Leave log:** Off\n**Username log:** Off\n**Nickname log:** Off\n"
-            + "**Avatar log:** Off");
+                + "**Avatar log:** Off"
+        );
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -66,13 +70,19 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     [InlineData(UserLogSetting.UsernameLog, GuildLogType.UsernameUpdated)]
     [InlineData(UserLogSetting.NicknameLog, GuildLogType.NicknameUpdated)]
     [InlineData(UserLogSetting.AvatarLog, GuildLogType.AvatarUpdated)]
-    public async Task Set_StoresTheChannel_AndOffClearsIt(UserLogSetting setting, GuildLogType logType)
+    public async Task Set_StoresTheChannel_AndOffClearsIt(
+        UserLogSetting setting,
+        GuildLogType logType
+    )
     {
-        (await SetAsync(setting, ChannelOption.SelectChannel, Guild.General)).Description
-            .ShouldBe($"Updated {UserLogs.Of(setting).Name} to {Guild.General.Mention}");
+        (await SetAsync(setting, ChannelOption.SelectChannel, Guild.General)).Description.ShouldBe(
+            $"Updated {UserLogs.Of(setting).Name} to {Guild.General.Mention}"
+        );
         (await LogChannelAsync(logType)).ShouldBe(Guild.General.Id);
 
-        (await SetAsync(setting, ChannelOption.Off)).Description.ShouldBe($"Disabled {UserLogs.Of(setting).Name}.");
+        (await SetAsync(setting, ChannelOption.Off)).Description.ShouldBe(
+            $"Disabled {UserLogs.Of(setting).Name}."
+        );
         (await LogChannelAsync(logType)).ShouldBeNull();
     }
 
@@ -81,10 +91,15 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         await this._bot.SetModuleAsync(Module.UserLog, false);
 
-        (await this._bot.RunSlashCommandAndWaitAsync("log", Guild.Moderator,
-                SlashOption.Group("user", SlashOption.Subcommand("view"))))
-            .Description.ShouldBe("You do not have the required permissions to use this command.");
-        (await UserAsync(SlashOption.Subcommand("view"))).Description.ShouldNotBeNull()
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "log",
+                Guild.Moderator,
+                SlashOption.Group("user", SlashOption.Subcommand("view"))
+            )
+        ).Description.ShouldBe("You do not have the required permissions to use this command.");
+        (await UserAsync(SlashOption.Subcommand("view")))
+            .Description.ShouldNotBeNull()
             .ShouldStartWith("**Module Enabled:** False\n");
     }
 
@@ -127,8 +142,9 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         var embed = await WaitForLogAsync("Display Name Updated");
         Field(embed, "Before").ShouldBe("first");
         Field(embed, "After").ShouldBe("second");
-        (await database.Rows.DisplayNamesAsync(new UserId(Guild.User1.Id)))
-            .ShouldContain(row => row.DisplayName == "second");
+        (await database.Rows.DisplayNamesAsync(new UserId(Guild.User1.Id))).ShouldContain(row =>
+            row.DisplayName == "second"
+        );
     }
 
     /// <summary>A member's first nickname is recorded and logged too.</summary>
@@ -163,13 +179,15 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.UpdateProfile(Guild.User1, avatarHash: "0123456789abcdef0123456789abcdef");
 
-        var post = await this._bot.Rest.WaitForRequestAsync(request => this._bot.IsModLogPost(request)
-                                                                       && request.Json?["embeds"]?[0]?["author"]?[
-                                                                           "name"]?.GetValue<string>() ==
-                                                                       "Avatar Updated");
+        var post = await this._bot.Rest.WaitForRequestAsync(request =>
+            this._bot.IsModLogPost(request)
+            && request.Json?["embeds"]?[0]?["author"]?["name"]?.GetValue<string>()
+                == "Avatar Updated"
+        );
         post.Files.ShouldNotBeEmpty("the new avatar is re-uploaded with the log");
         this._bot.Cdn.Downloads.ShouldContain(uri =>
-            uri.ToString().Contains("0123456789abcdef0123456789abcdef", StringComparison.Ordinal));
+            uri.ToString().Contains("0123456789abcdef0123456789abcdef", StringComparison.Ordinal)
+        );
     }
 
     /// <summary>With no avatar log channel, the new avatar is recorded but not downloaded.</summary>
@@ -180,10 +198,16 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.UpdateProfile(Guild.User1, avatarHash: hash);
 
-        (await GrimoireTestBot.EventuallyAsync(() => AvatarsOfAsync(Guild.User1),
-            avatars => avatars.Any(avatar => avatar.Contains(hash, StringComparison.Ordinal)))).ShouldNotBeEmpty();
+        (
+            await GrimoireTestBot.EventuallyAsync(
+                () => AvatarsOfAsync(Guild.User1),
+                avatars => avatars.Any(avatar => avatar.Contains(hash, StringComparison.Ordinal))
+            )
+        ).ShouldNotBeEmpty();
         await this._bot.SettleAsync();
-        this._bot.Cdn.Downloads.ShouldNotContain(uri => uri.ToString().Contains(hash, StringComparison.Ordinal));
+        this._bot.Cdn.Downloads.ShouldNotContain(uri =>
+            uri.ToString().Contains(hash, StringComparison.Ordinal)
+        );
     }
 
     /// <summary>Avatars are stored per guild: an avatar set for this server only is a change too.</summary>
@@ -240,19 +264,33 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task Leave_OfAMemberWithManyRoles_IsStillLogged()
     {
         await PointUserLogsAtModLogAsync();
-        var roleIds = Enumerable.Range(0, 60).Select(i => this._bot.Rest.CreateRole($"role {i}")).ToArray();
+        var roleIds = Enumerable
+            .Range(0, 60)
+            .Select(i => this._bot.Rest.CreateRole($"role {i}"))
+            .ToArray();
         this._bot.SetRolesByHand(Guild.User1, roleIds);
         await this._bot.SettleAsync();
 
         this._bot.MemberLeaves(Guild.User1);
 
         var embed = await WaitForLogAsync("User Left");
-        var fields = embed["fields"]!.AsArray().Select(field =>
-            (Name: field!["name"]!.GetValue<string>(), Value: field["value"]!.GetValue<string>())).ToArray();
+        var fields = embed["fields"]!
+            .AsArray()
+            .Select(field =>
+                (
+                    Name: field!["name"]!.GetValue<string>(),
+                    Value: field["value"]!.GetValue<string>()
+                )
+            )
+            .ToArray();
         fields.ShouldContain(field => field.Name == "Roles[60]");
         fields.ShouldAllBe(field => field.Value.Length <= 1024);
-        string.Join(' ',
-                fields.Where(field => field.Name is "Roles[60]" or "**Continued**").Select(field => field.Value))
+        string.Join(
+                ' ',
+                fields
+                    .Where(field => field.Name is "Roles[60]" or "**Continued**")
+                    .Select(field => field.Value)
+            )
             .ShouldContain($"<@&{roleIds[^1]}>");
     }
 
@@ -280,46 +318,72 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await this._bot.SentAfterSettlingAsync(IsLog("Username"))).ShouldBeFalse();
     }
 
-    private Task<FakeReply> UserAsync(SlashOption subcommand)
-        => this._bot.RunSlashCommandAndWaitAsync("log", Guild.Admin, SlashOption.Group("user", subcommand));
+    private Task<FakeReply> UserAsync(SlashOption subcommand) =>
+        this._bot.RunSlashCommandAndWaitAsync(
+            "log",
+            Guild.Admin,
+            SlashOption.Group("user", subcommand)
+        );
 
-    private Task<FakeReply> SetAsync(UserLogSetting setting, ChannelOption option, FakeChannel? channel = null)
-        => UserAsync(SlashOption.Subcommand("set",
-        [
-            SlashOption.Enum("setting", setting), SlashOption.Enum("option", option),
-            .. channel is null ? Array.Empty<SlashOption>() : [SlashOption.Channel("value", channel)]
-        ]));
+    private Task<FakeReply> SetAsync(
+        UserLogSetting setting,
+        ChannelOption option,
+        FakeChannel? channel = null
+    ) =>
+        UserAsync(
+            SlashOption.Subcommand(
+                "set",
+                [
+                    SlashOption.Enum("setting", setting),
+                    SlashOption.Enum("option", option),
+                    .. channel is null
+                        ? Array.Empty<SlashOption>()
+                        : [SlashOption.Channel("value", channel)],
+                ]
+            )
+        );
 
-    private async Task<ulong?> LogChannelAsync(GuildLogType logType)
-        => (await this._bot.Settings.LogChannelAsync(logType, GuildId)).Match(channel => (ulong?)channel.Value,
-            () => null);
+    private async Task<ulong?> LogChannelAsync(GuildLogType logType) =>
+        (await this._bot.Settings.LogChannelAsync(logType, GuildId)).Match(
+            channel => (ulong?)channel.Value,
+            () => null
+        );
 
     /// <summary>Gives the member a nickname through Discord, and waits until it is stored.</summary>
     private async Task SetNicknameAsync(FakeUser user, string nickname)
     {
         this._bot.UpdateProfile(user, nickname);
         await GrimoireTestBot.EventuallyAsync(
-            async () => (await database.Rows.DisplayNamesAsync(new UserId(user.Id), GuildId)).AsEnumerable()
-                .LastOrDefault()?.DisplayName,
-            name => name == nickname);
+            async () =>
+                (await database.Rows.DisplayNamesAsync(new UserId(user.Id), GuildId))
+                    .AsEnumerable()
+                    .LastOrDefault()
+                    ?.DisplayName,
+            name => name == nickname
+        );
         await this._bot.SettleAsync();
     }
 
-    private Task ForgetHistoryAsync(FakeUser user)
-        => database.Rows.Execute(LoggingRows.ForgetHistory(new UserId(user.Id)));
+    private Task ForgetHistoryAsync(FakeUser user) =>
+        database.Rows.Execute(LoggingRows.ForgetHistory(new UserId(user.Id)));
 
-    private async Task<List<string>> AvatarsOfAsync(FakeUser user)
-        => [.. await database.Rows.AvatarsAsync(new UserId(user.Id))];
+    private async Task<List<string>> AvatarsOfAsync(FakeUser user) =>
+        [.. await database.Rows.AvatarsAsync(new UserId(user.Id))];
 
-    private Task<JsonNode> WaitForLogAsync(string title)
-        => this._bot.WaitForModLogEmbedAsync(embed => embed["author"]?["name"]?.GetValue<string>() == title);
+    private Task<JsonNode> WaitForLogAsync(string title) =>
+        this._bot.WaitForModLogEmbedAsync(embed =>
+            embed["author"]?["name"]?.GetValue<string>() == title
+        );
 
-    private Func<RecordedRequest, bool> IsLog(string titleStart)
-        => request => this._bot.IsModLogPost(request)
-                      && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
-                          .StartsWith(titleStart, StringComparison.Ordinal) == true;
+    private Func<RecordedRequest, bool> IsLog(string titleStart) =>
+        request =>
+            this._bot.IsModLogPost(request)
+            && request
+                .Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
+                .StartsWith(titleStart, StringComparison.Ordinal) == true;
 
-    private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
-            .GetValue<string>();
+    private static string Field(JsonNode embed, string name) =>
+        embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)![
+            "value"
+        ]!.GetValue<string>();
 }

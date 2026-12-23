@@ -25,9 +25,13 @@ public sealed class StartupMigrationTests(GrimoireCoreFactory database) : IAsync
     private readonly string _name = $"startup_{Guid.NewGuid():N}";
 
     private string ConnectionString =>
-        new NpgsqlConnectionStringBuilder(database.ConnectionString) { Database = this._name }.ToString();
+        new NpgsqlConnectionStringBuilder(database.ConnectionString)
+        {
+            Database = this._name,
+        }.ToString();
 
-    public async ValueTask InitializeAsync() => await ExecuteOnServerAsync($"CREATE DATABASE {this._name}");
+    public async ValueTask InitializeAsync() =>
+        await ExecuteOnServerAsync($"CREATE DATABASE {this._name}");
 
     public async ValueTask DisposeAsync()
     {
@@ -38,14 +42,29 @@ public sealed class StartupMigrationTests(GrimoireCoreFactory database) : IAsync
     [Fact]
     public async Task OnAnEmptyDatabase_AllMigrationsAreApplied_AndTheBotWorks()
     {
-        await using var bot = await GrimoireTestBot.StartAsync(database, connectionString: ConnectionString);
+        await using var bot = await GrimoireTestBot.StartAsync(
+            database,
+            connectionString: ConnectionString
+        );
 
         await using var chain = MigrationChain.Context(ConnectionString);
-        (await chain.Database.GetPendingMigrationsAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
-        bot.Logs.Events.Count(e => e.RenderMessage().StartsWith(MigrationLog, StringComparison.Ordinal)).ShouldBe(1);
-        (await bot.RunSlashCommandAndWaitAsync("modules", bot.Guild.Admin, SlashOption.Subcommand("view"))).Embed
-            .ShouldNotBeNull();
-        bot.Logs.Errors.Where(error => !error.Contains("__EFMigrationsHistory", StringComparison.Ordinal))
+        (
+            await chain.Database.GetPendingMigrationsAsync(TestContext.Current.CancellationToken)
+        ).ShouldBeEmpty();
+        bot.Logs.Events.Count(e =>
+                e.RenderMessage().StartsWith(MigrationLog, StringComparison.Ordinal)
+            )
+            .ShouldBe(1);
+        (
+            await bot.RunSlashCommandAndWaitAsync(
+                "modules",
+                bot.Guild.Admin,
+                SlashOption.Subcommand("view")
+            )
+        ).Embed.ShouldNotBeNull();
+        bot.Logs.Errors.Where(error =>
+                !error.Contains("__EFMigrationsHistory", StringComparison.Ordinal)
+            )
             .ShouldBeEmpty();
     }
 
@@ -54,14 +73,25 @@ public sealed class StartupMigrationTests(GrimoireCoreFactory database) : IAsync
     public async Task OnADatabaseOneMigrationBehind_TheLastMigrationIsApplied()
     {
         await using (var chain = MigrationChain.Context(ConnectionString))
-            await chain.GetService<IMigrator>().MigrateAsync(chain.Database.GetMigrations().SkipLast(1).Last(),
-                TestContext.Current.CancellationToken);
+            await chain
+                .GetService<IMigrator>()
+                .MigrateAsync(
+                    chain.Database.GetMigrations().SkipLast(1).Last(),
+                    TestContext.Current.CancellationToken
+                );
 
-        await using var bot = await GrimoireTestBot.StartAsync(database, connectionString: ConnectionString);
+        await using var bot = await GrimoireTestBot.StartAsync(
+            database,
+            connectionString: ConnectionString
+        );
 
         await using var after = MigrationChain.Context(ConnectionString);
-        (await after.Database.GetPendingMigrationsAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
-        bot.Logs.Events.ShouldContain(e => e.RenderMessage(null).StartsWith(MigrationLog, StringComparison.Ordinal));
+        (
+            await after.Database.GetPendingMigrationsAsync(TestContext.Current.CancellationToken)
+        ).ShouldBeEmpty();
+        bot.Logs.Events.ShouldContain(e =>
+            e.RenderMessage(null).StartsWith(MigrationLog, StringComparison.Ordinal)
+        );
         bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -75,8 +105,12 @@ public sealed class StartupMigrationTests(GrimoireCoreFactory database) : IAsync
         using var chain = MigrationChain.Context(ConnectionString);
         var migrations = chain.Database.GetMigrations().ToList();
 
-        var initial = migrations.FindIndex(name => name.EndsWith("_Initial", StringComparison.Ordinal));
-        var modelRedesign = migrations.FindIndex(name => name.EndsWith("_ModelRedesign", StringComparison.Ordinal));
+        var initial = migrations.FindIndex(name =>
+            name.EndsWith("_Initial", StringComparison.Ordinal)
+        );
+        var modelRedesign = migrations.FindIndex(name =>
+            name.EndsWith("_ModelRedesign", StringComparison.Ordinal)
+        );
 
         initial.ShouldBe(modelRedesign + 1);
     }
@@ -85,14 +119,21 @@ public sealed class StartupMigrationTests(GrimoireCoreFactory database) : IAsync
     [Fact]
     public async Task OnAnUpToDateDatabase_NothingIsMigrated()
     {
-        await using (var first = await GrimoireTestBot.StartAsync(database, connectionString: ConnectionString))
-        {
-        }
+        await using (
+            var first = await GrimoireTestBot.StartAsync(
+                database,
+                connectionString: ConnectionString
+            )
+        ) { }
 
-        await using var bot = await GrimoireTestBot.StartAsync(database, connectionString: ConnectionString);
+        await using var bot = await GrimoireTestBot.StartAsync(
+            database,
+            connectionString: ConnectionString
+        );
 
         bot.Logs.Events.ShouldNotContain(e =>
-            e.RenderMessage(null).StartsWith("Applied pending", StringComparison.Ordinal));
+            e.RenderMessage(null).StartsWith("Applied pending", StringComparison.Ordinal)
+        );
     }
 
     private async Task ExecuteOnServerAsync(string sql)

@@ -5,8 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Leveling;
 using System.Text.Json.Nodes;
+using Grimoire.Features.Leveling;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
 using XpOption = Grimoire.Features.Leveling.Awards.XpOption;
@@ -48,11 +48,13 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     {
         await AwardFromTenToLevelFiveAsync();
 
-        await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                       == $"{Guild.User1.Mention} has leveled to level 5.");
-        await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                       ==
-                                                       $"{Guild.User1.Mention} has earned <@&{Guild.KickerRoleId}>");
+        await this._bot.WaitForLevelLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>() == $"{Guild.User1.Mention} has leveled to level 5."
+        );
+        await this._bot.WaitForLevelLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>()
+            == $"{Guild.User1.Mention} has earned <@&{Guild.KickerRoleId}>"
+        );
         Guild.GetMember(Guild.User1).RoleIds.ShouldContain(Guild.KickerRoleId);
     }
 
@@ -61,8 +63,9 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
         await this._bot.AddRewardAsync(Guild.KickerRoleId, 3);
         await SeedXpAsync(Guild.User1, 10);
 
-        (await AwardAsync(Guild.User1, 100)).Description
-            .ShouldBe($"{Guild.User1.Mention} has been awarded 100 xp.\nNow level 5.");
+        (await AwardAsync(Guild.User1, 100)).Description.ShouldBe(
+            $"{Guild.User1.Mention} has been awarded 100 xp.\nNow level 5."
+        );
         Field(await LevelEmbedAsync(), "Level").ShouldBe("5");
     }
 
@@ -70,13 +73,17 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task Award_TheMaximumTwice_AddsUp_AndLevelStillAnswers()
     {
-        (await AwardAsync(Guild.User1, int.MaxValue)).Description
-            .ShouldStartWith($"{Guild.User1.Mention} has been awarded {int.MaxValue} xp.");
-        (await AwardAsync(Guild.User1, int.MaxValue)).Description
-            .ShouldStartWith($"{Guild.User1.Mention} has been awarded {int.MaxValue} xp.");
+        (await AwardAsync(Guild.User1, int.MaxValue)).Description.ShouldStartWith(
+            $"{Guild.User1.Mention} has been awarded {int.MaxValue} xp."
+        );
+        (await AwardAsync(Guild.User1, int.MaxValue)).Description.ShouldStartWith(
+            $"{Guild.User1.Mention} has been awarded {int.MaxValue} xp."
+        );
 
         (await XpOfAsync(Guild.User1)).ShouldBe(4_294_967_294L);
-        var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1)).Embed.ShouldNotBeNull();
+        var embed = (
+            await this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1)
+        ).Embed.ShouldNotBeNull();
         Field(embed, "XP").ShouldBe("4294967294");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -86,9 +93,12 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     public async Task Award_HasNoRankCheck()
     {
         foreach (var member in new[] { Guild.Moderator, Guild.Admin, Guild.Higher })
-            (await AwardAsync(member, 7)).Description.ShouldStartWith($"{member.Mention} has been awarded 7 xp.");
+            (await AwardAsync(member, 7)).Description.ShouldStartWith(
+                $"{member.Mention} has been awarded 7 xp."
+            );
 
-        (await database.Rows.EntriesAsync(GuildId, type: XpSql.Types.Awarded)).Map(xp => unchecked((ulong)xp.UserId))
+        (await database.Rows.EntriesAsync(GuildId, type: XpSql.Types.Awarded))
+            .Map(xp => unchecked((ulong)xp.UserId))
             .ShouldBe([Guild.Moderator.Id, Guild.Admin.Id, Guild.Higher.Id], true);
     }
 
@@ -112,8 +122,9 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     {
         await this._bot.IgnoreXpAsync(new XpTarget.Member(new UserId(Guild.User1.Id)));
 
-        (await AwardAsync(Guild.User1, 30)).Description
-            .ShouldStartWith($"{Guild.User1.Mention} has been awarded 30 xp.");
+        (await AwardAsync(Guild.User1, 30)).Description.ShouldStartWith(
+            $"{Guild.User1.Mention} has been awarded 30 xp."
+        );
         (await XpOfAsync(Guild.User1)).ShouldBe(30);
     }
 
@@ -128,14 +139,18 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
         await SeedXpAsync(Guild.User1, 30);
         Field(await LevelEmbedAsync(), "Level").ShouldBe("3");
 
-        (await ReclaimAsync(Guild.User1, XpOption.All)).Description
-            .ShouldBe($"30 xp has been taken from {Guild.User1.Mention}.");
+        (await ReclaimAsync(Guild.User1, XpOption.All)).Description.ShouldBe(
+            $"30 xp has been taken from {Guild.User1.Mention}."
+        );
 
         Field(await LevelEmbedAsync(), "Level").ShouldBe("1");
         Guild.GetMember(Guild.User1).RoleIds.ShouldBe([level2, level3], true);
-        (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Delete
-                                                           && request.Path.Contains("/roles/",
-                                                               StringComparison.Ordinal))).ShouldBeFalse();
+        (
+            await this._bot.SentAfterSettlingAsync(request =>
+                request.Method == HttpMethod.Delete
+                && request.Path.Contains("/roles/", StringComparison.Ordinal)
+            )
+        ).ShouldBeFalse();
     }
 
     /// <summary><c>/Reclaim</c> takes any user: XP can be taken from someone who left.</summary>
@@ -146,11 +161,13 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
         this._bot.MemberLeaves(Guild.User1);
         await this._bot.SettleAsync();
 
-        (await ReclaimAsync(Guild.User1, XpOption.All)).Description
-            .ShouldBe($"40 xp has been taken from {Guild.User1.Mention}.");
+        (await ReclaimAsync(Guild.User1, XpOption.All)).Description.ShouldBe(
+            $"40 xp has been taken from {Guild.User1.Mention}."
+        );
 
-        (await database.Rows.EntriesAsync(GuildId, type: XpSql.Types.Reclaimed)).ShouldHaveSingleItem().Xp
-            .ShouldBe(-40);
+        (await database.Rows.EntriesAsync(GuildId, type: XpSql.Types.Reclaimed))
+            .ShouldHaveSingleItem()
+            .Xp.ShouldBe(-40);
         (await XpOfAsync(Guild.User1)).ShouldBe(0);
     }
 
@@ -163,38 +180,55 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
         await SeedXpAsync(Guild.User1, 40);
         await this._bot.SetModuleAsync(Module.Leveling, false);
 
-        var reply = command == "award"
-            ? await AwardAsync(Guild.User1, 10)
-            : await ReclaimAsync(Guild.User1, XpOption.All);
+        var reply =
+            command == "award"
+                ? await AwardAsync(Guild.User1, 10)
+                : await ReclaimAsync(Guild.User1, XpOption.All);
 
         reply.Description.ShouldBe("This module is disabled in this server.");
         (await XpOfAsync(Guild.User1)).ShouldBe(40);
     }
 
-    private Task<FakeReply> AwardAsync(FakeUser user, int xp)
-        => this._bot.RunSlashCommandAndWaitAsync("award", Guild.Moderator,
-            SlashOption.User("user", user), SlashOption.Integer("xp", xp));
+    private Task<FakeReply> AwardAsync(FakeUser user, int xp) =>
+        this._bot.RunSlashCommandAndWaitAsync(
+            "award",
+            Guild.Moderator,
+            SlashOption.User("user", user),
+            SlashOption.Integer("xp", xp)
+        );
 
-    private Task<FakeReply> ReclaimAsync(FakeUser user, XpOption option)
-        => this._bot.RunSlashCommandAndWaitAsync("reclaim", Guild.Moderator,
-            SlashOption.User("user", user), SlashOption.Enum("option", option));
+    private Task<FakeReply> ReclaimAsync(FakeUser user, XpOption option) =>
+        this._bot.RunSlashCommandAndWaitAsync(
+            "reclaim",
+            Guild.Moderator,
+            SlashOption.User("user", user),
+            SlashOption.Enum("option", option)
+        );
 
-    private async Task<JsonNode> LevelEmbedAsync()
-        => (await this._bot.RunSlashCommandAndWaitAsync("level", Guild.Moderator,
-                SlashOption.User("user", Guild.User1)))
-            .Embed.ShouldNotBeNull();
+    private async Task<JsonNode> LevelEmbedAsync() =>
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "level",
+                Guild.Moderator,
+                SlashOption.User("user", Guild.User1)
+            )
+        ).Embed.ShouldNotBeNull();
 
     private async Task SeedXpAsync(FakeUser user, int xp) =>
         await database.Rows.EarnAsync(GuildId, new UserId(user.Id), xp);
 
-    private async Task<long> XpOfAsync(FakeUser user) => await database.Rows.TotalAsync(GuildId, new UserId(user.Id));
+    private async Task<long> XpOfAsync(FakeUser user) =>
+        await database.Rows.TotalAsync(GuildId, new UserId(user.Id));
 
-    private Func<RecordedRequest, bool> IsLog(string text)
-        => request => this._bot.IsLevelLogPost(request)
-                      && request.Json?["embeds"]?[0]?["description"]?.ToString()
-                          .Contains(text, StringComparison.Ordinal) == true;
+    private Func<RecordedRequest, bool> IsLog(string text) =>
+        request =>
+            this._bot.IsLevelLogPost(request)
+            && request
+                .Json?["embeds"]?[0]?["description"]?.ToString()
+                .Contains(text, StringComparison.Ordinal) == true;
 
-    private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
-            .GetValue<string>();
+    private static string Field(JsonNode embed, string name) =>
+        embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)![
+            "value"
+        ]!.GetValue<string>();
 }

@@ -32,30 +32,48 @@ public sealed class TelemetrySpanTests
     private FakeTelemetry Telemetry => this._env.Telemetry;
 
     private static Error Transient(Sql sql) =>
-        DatabaseErrors.Classify(new TimeoutException(), sql, false, "db:5432", CancellationToken.None);
+        DatabaseErrors.Classify(
+            new TimeoutException(),
+            sql,
+            false,
+            "db:5432",
+            CancellationToken.None
+        );
 
     private Task<Fin<CommandOutcome>> Command(Func<int, Eff<CommandRuntime, Reply>> act) =>
-        this._env.Run(CommandBoundary<CommandRuntime>.Run(Invocations.Slash,
-            Eff<CommandRuntime, Privacy>.Pure(Privacy.Public), _ => Success<Error, int>(1), act));
+        this._env.Run(
+            CommandBoundary<CommandRuntime>.Run(
+                Invocations.Slash,
+                Eff<CommandRuntime, Privacy>.Pure(Privacy.Public),
+                _ => Success<Error, int>(1),
+                act
+            )
+        );
 
     [Theory]
     [InlineData("success", "Success", false)]
     [InlineData("refusal", "Invalid", false)]
     [InlineData("outage", "Unavailable", true)]
     [InlineData("defect", "Defect", true)]
-    public async Task ACommand_IsOneRootSpan_WithItsOutcome(string kind, string outcome, bool isError)
+    public async Task ACommand_IsOneRootSpan_WithItsOutcome(
+        string kind,
+        string outcome,
+        bool isError
+    )
     {
         var error = kind switch
         {
             "refusal" => new Invalid("no"),
             "outage" => Transient(_write),
             "defect" => Error.New(new InvalidOperationException("bug")),
-            _ => null
+            _ => null,
         };
 
-        await Command(_ => error is null
-            ? Eff<CommandRuntime, Reply>.Pure(Reply.Of(GrimoireColor.Purple, "done"))
-            : Eff<CommandRuntime, Reply>.Fail(error));
+        await Command(_ =>
+            error is null
+                ? Eff<CommandRuntime, Reply>.Pure(Reply.Of(GrimoireColor.Purple, "done"))
+                : Eff<CommandRuntime, Reply>.Fail(error)
+        );
 
         var root = Telemetry.Single("command Probe");
         root.Outcome.ShouldBe(outcome);
@@ -69,8 +87,11 @@ public sealed class TelemetrySpanTests
     {
         this._env.Database.Returns(_read.Name, 3L);
 
-        await Command(_ => Db<CommandRuntime>.QuerySingle<long>(_read)
-            .Map(_ => Reply.Of(GrimoireColor.Purple, "done")));
+        await Command(_ =>
+            Db<CommandRuntime>
+                .QuerySingle<long>(_read)
+                .Map(_ => Reply.Of(GrimoireColor.Purple, "done"))
+        );
 
         Telemetry.Single("db Test.Count").Parent.ShouldBe(Some("command Probe"));
     }
@@ -86,13 +107,19 @@ public sealed class TelemetrySpanTests
     [Fact]
     public async Task AnEvent_IsOneRootSpan_AndItsAlertCarriesTheId()
     {
-        await this._env.Run(EventBoundary<GrimoireRuntime>.Run("ProbeHandler", _guild,
-            Eff<GrimoireRuntime, Unit>.Fail(Transient(_write))));
+        await this._env.Run(
+            EventBoundary<GrimoireRuntime>.Run(
+                "ProbeHandler",
+                _guild,
+                Eff<GrimoireRuntime, Unit>.Fail(Transient(_write))
+            )
+        );
 
         var root = Telemetry.Single("event ProbeHandler");
         root.Outcome.ShouldBe("Unavailable");
         root.End.IsError.ShouldBeTrue();
-        this._env.Alerts.Sent.ShouldHaveSingleItem().Message.ShouldContain($"[Id `{FakeTelemetry.Id}`]");
+        this._env.Alerts.Sent.ShouldHaveSingleItem()
+            .Message.ShouldContain($"[Id `{FakeTelemetry.Id}`]");
     }
 
     [Fact]
@@ -134,9 +161,15 @@ public sealed class TelemetrySpanTests
     [Fact]
     public async Task ADiscordCall_IsASpanNamedByItsOperation()
     {
-        this._env.Discord.Fails("Discord.SendMessage", FakeDiscord.Outage("Discord.SendMessage"), 1);
+        this._env.Discord.Fails(
+            "Discord.SendMessage",
+            FakeDiscord.Outage("Discord.SendMessage"),
+            1
+        );
 
-        await this._env.Run(Discord<GrimoireRuntime>.SendMessage(new ChannelId(20), new DiscordMessageBuilder()));
+        await this._env.Run(
+            Discord<GrimoireRuntime>.SendMessage(new ChannelId(20), new DiscordMessageBuilder())
+        );
 
         var span = Telemetry.Single("discord Discord.SendMessage");
         span.Outcome.ShouldBe("Unavailable");
@@ -156,18 +189,30 @@ public sealed class TelemetrySpanTests
     [Fact]
     public async Task APluralKitLookup_IsLabelledByWhatPluralKitSaid()
     {
-        this._env.PluralKit.Knows(new PluralKitMessage("200", "100", new PluralKitMessage.Entity("abcde"),
-            new PluralKitMessage.Entity("fghij")));
+        this._env.PluralKit.Knows(
+            new PluralKitMessage(
+                "200",
+                "100",
+                new PluralKitMessage.Entity("abcde"),
+                new PluralKitMessage.Entity("fghij")
+            )
+        );
 
-        await this._env.Run(PluralKit<GrimoireRuntime>.Lookup(new MessageId(100), this._env.Clock.Now));
+        await this._env.Run(
+            PluralKit<GrimoireRuntime>.Lookup(new MessageId(100), this._env.Clock.Now)
+        );
 
-        Telemetry.Single("pluralkit PluralKit.GetMessage").Outcome.ShouldBe(nameof(ProxyLookup.ReplacedByProxy));
+        Telemetry
+            .Single("pluralkit PluralKit.GetMessage")
+            .Outcome.ShouldBe(nameof(ProxyLookup.ReplacedByProxy));
     }
 
     [Fact]
     public async Task APluralKitLookupThatIsNotAsked_HasNoSpan()
     {
-        await this._env.Run(PluralKit<GrimoireRuntime>.Lookup(new MessageId(100), this._env.Clock.Now.AddHours(-1)));
+        await this._env.Run(
+            PluralKit<GrimoireRuntime>.Lookup(new MessageId(100), this._env.Clock.Now.AddHours(-1))
+        );
 
         Telemetry.Spans.ShouldBeEmpty();
     }
@@ -177,7 +222,9 @@ public sealed class TelemetrySpanTests
     {
         this._env.PluralKit.Fails(FakePluralKitIO.Outage(), 1);
 
-        await this._env.Run(PluralKit<GrimoireRuntime>.Lookup(new MessageId(100), this._env.Clock.Now));
+        await this._env.Run(
+            PluralKit<GrimoireRuntime>.Lookup(new MessageId(100), this._env.Clock.Now)
+        );
 
         var span = Telemetry.Single("pluralkit PluralKit.GetMessage");
         span.Outcome.ShouldBe(nameof(ProxyLookup.NotProxied));
@@ -187,8 +234,15 @@ public sealed class TelemetrySpanTests
     [Fact]
     public async Task ARefusedPermission_IsAGuildIssueEvent_AndCounted()
     {
-        await this._env.Run(EventBoundary<GrimoireRuntime>.Run("ProbeHandler", _guild,
-            Eff<GrimoireRuntime, Unit>.Fail(FakeDiscord.MissingPermission(_guild, "Manage Messages"))));
+        await this._env.Run(
+            EventBoundary<GrimoireRuntime>.Run(
+                "ProbeHandler",
+                _guild,
+                Eff<GrimoireRuntime, Unit>.Fail(
+                    FakeDiscord.MissingPermission(_guild, "Manage Messages")
+                )
+            )
+        );
 
         var root = Telemetry.Single("event ProbeHandler");
         root.Events.ShouldHaveSingleItem().Name.ShouldBe(TelemetryNames.GuildIssueEvent);
@@ -200,11 +254,15 @@ public sealed class TelemetrySpanTests
     {
         this._env.GuildLog.Logged = false;
 
-        await this._env.Run(GuildLogs<GrimoireRuntime>.Post(
-            GuildLogMessage.Text(_guild, GuildLogType.Moderation, this._env.Clock.Now, "text")));
+        await this._env.Run(
+            GuildLogs<GrimoireRuntime>.Post(
+                GuildLogMessage.Text(_guild, GuildLogType.Moderation, this._env.Clock.Now, "text")
+            )
+        );
 
         var (counter, tags) = Telemetry.Counts.ShouldHaveSingleItem();
         counter.ShouldBe(Counter.GuildLogSkipped);
-        tags.Find(TelemetryNames.GuildLogType).ShouldBe(Some((object)nameof(GuildLogType.Moderation)));
+        tags.Find(TelemetryNames.GuildLogType)
+            .ShouldBe(Some((object)nameof(GuildLogType.Moderation)));
     }
 }

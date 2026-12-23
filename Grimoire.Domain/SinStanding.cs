@@ -20,7 +20,8 @@ public closed record SinStanding
     public static SinStanding Of(Sin sin, AutoPardonWindow window, DateTimeOffset now) =>
         sin.Pardon.Match<SinStanding>(
             pardon => new Pardoned(pardon.By, pardon.At, pardon.Reason),
-            () => window.Covers(sin.At, now) ? new Active() : new Lapsed(window.LapsesAt(sin.At)));
+            () => window.Covers(sin.At, now) ? new Active() : new Lapsed(window.LapsesAt(sin.At))
+        );
 
     /// <summary>Counts: inside the window and not pardoned.</summary>
     public sealed record Active : SinStanding;
@@ -29,7 +30,11 @@ public closed record SinStanding
     public sealed record Lapsed(DateTimeOffset At) : SinStanding;
 
     /// <summary>Pardoned by a moderator: the first pardon's moderator and time, the newest reason.</summary>
-    public sealed record Pardoned(ModeratorId By, DateTimeOffset At, Option<ModerationReason> Reason) : SinStanding;
+    public sealed record Pardoned(
+        ModeratorId By,
+        DateTimeOffset At,
+        Option<ModerationReason> Reason
+    ) : SinStanding;
 }
 
 /// <summary>How long a sin counts. A guild with no setting gets <see cref="Default" />, about 30 years.</summary>
@@ -76,14 +81,15 @@ public sealed record SinCounts(int Warns, int Mutes, int Bans, int Kicks)
 
     public bool IsEmpty => this == Empty;
 
-    public int this[SinType type] => type switch
-    {
-        SinType.Warn => Warns,
-        SinType.Mute => Mutes,
-        SinType.Ban => Bans,
-        SinType.Kick => Kicks,
-        _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
-    };
+    public int this[SinType type] =>
+        type switch
+        {
+            SinType.Warn => Warns,
+            SinType.Mute => Mutes,
+            SinType.Ban => Bans,
+            SinType.Kick => Kicks,
+            _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
+        };
 
     /// <summary>One per sin.</summary>
     [Pure]
@@ -95,12 +101,13 @@ public sealed record SinCounts(int Warns, int Mutes, int Bans, int Kicks)
     public static SinCounts Of(IEnumerable<(SinType Type, int Count)> grouped) =>
         grouped.Aggregate(Empty, (counts, group) => counts.Add(group.Type, group.Count));
 
-    private SinCounts Add(SinType type, int count) => type switch
-    {
-        SinType.Warn => this with { Warns = Warns + count },
-        SinType.Mute => this with { Mutes = Mutes + count },
-        SinType.Ban => this with { Bans = Bans + count },
-        SinType.Kick => this with { Kicks = Kicks + count },
-        _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
-    };
+    private SinCounts Add(SinType type, int count) =>
+        type switch
+        {
+            SinType.Warn => this with { Warns = Warns + count },
+            SinType.Mute => this with { Mutes = Mutes + count },
+            SinType.Ban => this with { Bans = Bans + count },
+            SinType.Kick => this with { Kicks = Kicks + count },
+            _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
+        };
 }

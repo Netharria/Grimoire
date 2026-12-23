@@ -16,7 +16,10 @@ public sealed class MigrationSnapshotTests
     public void TheMigrationsModel_MatchesTheSnapshot()
     {
         using var context = new GrimoireMigrationsDbContext(
-            new DbContextOptionsBuilder<GrimoireMigrationsDbContext>().UseNpgsql("Host=unused").Options);
+            new DbContextOptionsBuilder<GrimoireMigrationsDbContext>()
+                .UseNpgsql("Host=unused")
+                .Options
+        );
 
         context.Database.HasPendingModelChanges().ShouldBeFalse();
     }

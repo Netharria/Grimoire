@@ -14,33 +14,48 @@ using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
-using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 using static Grimoire.UnitTests.Features.Moderation.Mute.MuteFixture;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Mute;
 
 /// <summary>The pure input checks of /Mute and /Unmute.</summary>
 public sealed class MuteRequestTests
 {
-    private static Validation<Error, MuteRequest> Mute(UserId target, int amount = 5, string? reason = null,
-        string unit = "m") =>
-        MuteRequest.Validate(Slash("Mute"), new MuteInput(Call(), User(target), $"{amount}{unit}", reason));
+    private static Validation<Error, MuteRequest> Mute(
+        UserId target,
+        int amount = 5,
+        string? reason = null,
+        string unit = "m"
+    ) =>
+        MuteRequest.Validate(
+            Slash("Mute"),
+            new MuteInput(Call(), User(target), $"{amount}{unit}", reason)
+        );
 
     [Fact]
     public void AValidMute_KeepsEverything_AtTheInvocationsTime()
     {
         var request = Mute(Target, 5, "spam").ShouldSucceed();
 
-        (request.Call.Guild, request.Call.GuildName, request.Call.Acting.Moderator, request.Target.Id, request.Call.At)
-            .ShouldBe((Guild, GuildName, new ModeratorId(Moderator.Value), Target, At));
+        (
+            request.Call.Guild,
+            request.Call.GuildName,
+            request.Call.Acting.Moderator,
+            request.Target.Id,
+            request.Call.At
+        ).ShouldBe((Guild, GuildName, new ModeratorId(Moderator.Value), Target, At));
         request.Duration.ToString().ShouldBe("5 Minutes");
         request.Reason.ShouldBeSome().Value.ShouldBe("spam");
     }
 
     [Fact]
     public void MutingYourself_IsRefused() =>
-        Mute(Moderator).ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("You can't mute yourself.");
+        Mute(Moderator)
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("You can't mute yourself.");
 
     [Theory]
     [InlineData(0)]
@@ -56,10 +71,14 @@ public sealed class MuteRequestTests
 
     [Fact]
     public void TheReason_IsTrimmed() =>
-        Mute(Target, reason: "  spam ").ShouldSucceed().Reason.ShouldBeSome().Value.ShouldBe("spam");
+        Mute(Target, reason: "  spam ")
+            .ShouldSucceed()
+            .Reason.ShouldBeSome()
+            .Value.ShouldBe("spam");
 
     [Fact]
-    public void AReasonOver1000_IsRefused() => Mute(Target, reason: new string('a', 1001)).ShouldFail();
+    public void AReasonOver1000_IsRefused() =>
+        Mute(Target, reason: new string('a', 1001)).ShouldFail();
 
     [Fact]
     public void EveryProblem_IsReported() =>
@@ -67,29 +86,49 @@ public sealed class MuteRequestTests
 
     [Fact]
     public void TheTime_IsTruncatedToTheMicrosecond() =>
-        MuteRequest.Validate(Slash("Mute") with { CreatedAt = At.AddTicks(3) },
-                new MuteInput(Call(), User(Target), "1m", null))
-            .ShouldSucceed().Call.At.ShouldBe(At);
+        MuteRequest
+            .Validate(
+                Slash("Mute") with
+                {
+                    CreatedAt = At.AddTicks(3),
+                },
+                new MuteInput(Call(), User(Target), "1m", null)
+            )
+            .ShouldSucceed()
+            .Call.At.ShouldBe(At);
 
     [Fact]
     public void OutsideAGuild_IsRefused() =>
-        MuteRequest.Validate(Slash("Mute") with { Guild = None },
-                new MuteInput(Call(), User(Target), "1m", null))
-            .ShouldFail().Message.ShouldBe("This command can only be used in a server.");
+        MuteRequest
+            .Validate(
+                Slash("Mute") with
+                {
+                    Guild = None,
+                },
+                new MuteInput(Call(), User(Target), "1m", null)
+            )
+            .ShouldFail()
+            .Message.ShouldBe("This command can only be used in a server.");
 
     [Fact]
     public void AnUnmute_NeedsOnlyTheGuild()
     {
-        var request = UnmuteRequest.Validate(Slash("Unmute"), new UnmuteInput(Call(), User(Target)))
+        var request = UnmuteRequest
+            .Validate(Slash("Unmute"), new UnmuteInput(Call(), User(Target)))
             .ShouldSucceed();
-        (request.Call.Guild, request.Call.Acting.Moderator, request.Call.Acting.ModeratorName, request.Target.Id,
-                request.Call.At)
-            .ShouldBe((Guild, new ModeratorId(Moderator.Value), "mod", Target, At));
+        (
+            request.Call.Guild,
+            request.Call.Acting.Moderator,
+            request.Call.Acting.ModeratorName,
+            request.Target.Id,
+            request.Call.At
+        ).ShouldBe((Guild, new ModeratorId(Moderator.Value), "mod", Target, At));
     }
 
     [Fact]
     public void AnUnmute_OutsideAGuild_IsRefused() =>
-        UnmuteRequest.Validate(Slash("Unmute") with { Guild = None }, new UnmuteInput(Call(), User(Target)))
+        UnmuteRequest
+            .Validate(Slash("Unmute") with { Guild = None }, new UnmuteInput(Call(), User(Target)))
             .ShouldFail();
 }
 
@@ -103,20 +142,37 @@ public sealed class MuteMemberTests
 
     private readonly TestEnv _env = Env();
 
-    public static TheoryData<Error, string> GrantFailures => new()
-    {
-        { FakeDiscord.Outage(), "Queued: Discord didn't answer. I'll keep trying until the mute ends." },
+    public static TheoryData<Error, string> GrantFailures =>
+        new()
         {
-            FakeDiscord.MissingPermission(Guild, "Manage Roles"),
-            "Queued: I'm not allowed to change the mute role. I'll keep trying until the mute ends."
-        }
-    };
+            {
+                FakeDiscord.Outage(),
+                "Queued: Discord didn't answer. I'll keep trying until the mute ends."
+            },
+            {
+                FakeDiscord.MissingPermission(Guild, "Manage Roles"),
+                "Queued: I'm not allowed to change the mute role. I'll keep trying until the mute ends."
+            },
+        };
 
-    private Task<Fin<Reply>> Mute(Option<MemberSnapshot> target, string? reason = "spam", UserId? user = null)
+    private Task<Fin<Reply>> Mute(
+        Option<MemberSnapshot> target,
+        string? reason = "spam",
+        UserId? user = null
+    )
     {
         target.IfSome(member => this._env.Discord.Has(member));
-        var request = MuteRequest.Validate(Slash("Mute"), new MuteInput(Call(),
-            target.Match(member => member.User, () => User(user ?? Target)), "10m", reason)).ShouldSucceed();
+        var request = MuteRequest
+            .Validate(
+                Slash("Mute"),
+                new MuteInput(
+                    Call(),
+                    target.Match(member => member.User, () => User(user ?? Target)),
+                    "10m",
+                    reason
+                )
+            )
+            .ShouldSucceed();
         return this._env.Run(MuteMember<CommandRuntime>.Run(request));
     }
 
@@ -126,20 +182,37 @@ public sealed class MuteMemberTests
         var reply = (await Mute(Some(Muted(false)))).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldBe([
-            ReadModeration, GetMember, GetRole, "begin", Insert, Replace, InsertMute, "commit", Grant, Activate, SendDm
+            ReadModeration,
+            GetMember,
+            GetRole,
+            "begin",
+            Insert,
+            Replace,
+            InsertMute,
+            "commit",
+            Grant,
+            Activate,
+            SendDm,
         ]);
         reply.Embed.Author!.Name.ShouldBe("Mute");
-        (Field(reply.Embed, "Sin Id"), Field(reply.Embed, "Moderator"), Field(reply.Embed, "Length"),
-                Field(reply.Embed, "Reason"), Field(reply.Embed, "Notified"))
-            .ShouldBe(("**7**", "<@30>", "10 Minutes", "spam", "By DM"));
+        (
+            Field(reply.Embed, "Sin Id"),
+            Field(reply.Embed, "Moderator"),
+            Field(reply.Embed, "Length"),
+            Field(reply.Embed, "Reason"),
+            Field(reply.Embed, "Notified")
+        ).ShouldBe(("**7**", "<@30>", "10 Minutes", "spam", "By DM"));
         FieldNames(reply.Embed).ShouldNotContain("Status");
         var log = reply.Log.ShouldBeSome();
         (log.Guild, log.Type, log.At).ShouldBe((Guild, GuildLogType.Moderation, At));
         var grant = this._env.Discord.RoleChanges.ShouldHaveSingleItem();
         (grant.Kind, grant.Role, grant.Reason).ShouldBe(("grant", MuteRole, Some("spam")));
-        var dm = this._env.Discord.DirectMessages.ShouldHaveSingleItem().Message.Embeds.ShouldHaveSingleItem();
-        (dm.Author!.Name, dm.Description)
-            .ShouldBe(("Muted", "You have been muted in **Test Server** for 10 Minutes by <@30> for spam"));
+        var dm = this
+            ._env.Discord.DirectMessages.ShouldHaveSingleItem()
+            .Message.Embeds.ShouldHaveSingleItem();
+        (dm.Author!.Name, dm.Description).ShouldBe(
+            ("Muted", "You have been muted in **Test Server** for 10 Minutes by <@30> for spam")
+        );
     }
 
     [Fact]
@@ -147,15 +220,17 @@ public sealed class MuteMemberTests
     {
         (await Mute(Some(Muted(false)))).ShouldSucceed();
 
-        (Parameter(this._env, "Sins.Insert", "Type"), Parameter(this._env, "Sins.Insert", "At"))
-            .ShouldBe(((int)SinType.Mute, At));
-        (Parameter(this._env, MuteSql.InsertPendingName, "Sin"),
-                Parameter(this._env, MuteSql.InsertPendingName, "SetAt"),
-                Parameter(this._env, MuteSql.InsertPendingName, "EndTime"),
-                Parameter(this._env, MuteSql.InsertPendingName, "LeasedUntil"),
-                Parameter(this._env, MuteSql.InsertPendingName, "Role"))
-            .ShouldBe((SinNumber, At, At.AddMinutes(10), At.AddSeconds(30),
-                MuteRole));
+        (
+            Parameter(this._env, "Sins.Insert", "Type"),
+            Parameter(this._env, "Sins.Insert", "At")
+        ).ShouldBe(((int)SinType.Mute, At));
+        (
+            Parameter(this._env, MuteSql.InsertPendingName, "Sin"),
+            Parameter(this._env, MuteSql.InsertPendingName, "SetAt"),
+            Parameter(this._env, MuteSql.InsertPendingName, "EndTime"),
+            Parameter(this._env, MuteSql.InsertPendingName, "LeasedUntil"),
+            Parameter(this._env, MuteSql.InsertPendingName, "Role")
+        ).ShouldBe((SinNumber, At, At.AddMinutes(10), At.AddSeconds(30), MuteRole));
     }
 
     [Fact]
@@ -165,8 +240,9 @@ public sealed class MuteMemberTests
 
         FieldNames(reply.Embed).ShouldNotContain("Reason");
         this._env.Discord.RoleChanges.Single().Reason.IsNone.ShouldBeTrue();
-        this._env.Discord.DirectMessages.Single().Message.Embeds.Single().Description
-            .ShouldBe("You have been muted in **Test Server** for 10 Minutes by <@30>");
+        this._env.Discord.DirectMessages.Single()
+            .Message.Embeds.Single()
+            .Description.ShouldBe("You have been muted in **Test Server** for 10 Minutes by <@30>");
     }
 
     /// <summary>Recorded, and applied if they rejoin.</summary>
@@ -176,11 +252,20 @@ public sealed class MuteMemberTests
         var reply = (await Mute(None)).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldBe([
-            ReadModeration, GetMember, GetRole, "begin", Insert, Replace, InsertMute, "commit"
+            ReadModeration,
+            GetMember,
+            GetRole,
+            "begin",
+            Insert,
+            Replace,
+            InsertMute,
+            "commit",
         ]);
         Field(reply.Embed, "Status").ShouldBe("Applies if they rejoin before it ends.");
         Field(reply.Embed, "Notified").ShouldBe("No: they aren't in the server");
-        this._env.Telemetry.Counts.ShouldNotContain(count => count.Counter == Counter.MuteTransitions);
+        this._env.Telemetry.Counts.ShouldNotContain(count =>
+            count.Counter == Counter.MuteTransitions
+        );
     }
 
     [Fact]
@@ -197,8 +282,10 @@ public sealed class MuteMemberTests
     {
         this._env.Settings.Has(Guild, new ModerationConfig());
 
-        (await Mute(Some(Muted(false)))).ShouldFail().ShouldBeOfType<NotFound>().Message
-            .ShouldBe(MuteMember<CommandRuntime>.NotConfigured);
+        (await Mute(Some(Muted(false))))
+            .ShouldFail()
+            .ShouldBeOfType<NotFound>()
+            .Message.ShouldBe(MuteMember<CommandRuntime>.NotConfigured);
         this._env.Journal.Entries.ShouldBe([ReadModeration]);
     }
 
@@ -207,8 +294,10 @@ public sealed class MuteMemberTests
     {
         this._env.Settings.Has(Guild, new ModerationConfig { MuteRole = new RoleId(999) });
 
-        (await Mute(Some(Muted(false)))).ShouldFail().ShouldBeOfType<NotFound>().Message
-            .ShouldBe(MuteMember<CommandRuntime>.RoleDeleted);
+        (await Mute(Some(Muted(false))))
+            .ShouldFail()
+            .ShouldBeOfType<NotFound>()
+            .Message.ShouldBe(MuteMember<CommandRuntime>.RoleDeleted);
         this._env.Database.Calls.ShouldBeEmpty();
     }
 
@@ -227,8 +316,10 @@ public sealed class MuteMemberTests
     [Fact]
     public async Task ARankRefusal_RecordsNothing()
     {
-        (await Mute(Some(Member(Target, 30)))).ShouldFail().ShouldBeOfType<Forbidden>().Message
-            .ShouldBe("You can't mute someone ranked at or above you.");
+        (await Mute(Some(Member(Target, 30))))
+            .ShouldFail()
+            .ShouldBeOfType<Forbidden>()
+            .Message.ShouldBe("You can't mute someone ranked at or above you.");
         this._env.Journal.Entries.ShouldBe([ReadModeration, GetMember]);
     }
 
@@ -270,8 +361,12 @@ public sealed class MuteMemberTests
         var reply = (await Mute(Some(Muted(false)))).ShouldSucceed();
 
         FieldNames(reply.Embed).ShouldNotContain("Status");
-        this._env.Log.Entries.ShouldContain(entry => entry.Template.Contains("could not mark mute"));
-        this._env.Telemetry.Counts.ShouldNotContain(count => count.Counter == Counter.MuteTransitions);
+        this._env.Log.Entries.ShouldContain(entry =>
+            entry.Template.Contains("could not mark mute")
+        );
+        this._env.Telemetry.Counts.ShouldNotContain(count =>
+            count.Counter == Counter.MuteTransitions
+        );
     }
 
     [Fact]
@@ -288,12 +383,14 @@ public sealed class MuteMemberTests
     {
         (await Mute(Some(Muted(false)))).ShouldSucceed();
 
-        this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.MuteTransitions
-                                                          && count.Tags.Find(MuteTelemetry.MuteTransition) ==
-                                                          Some((object)"activated")
-                                                          && count.Tags.Find(MuteTelemetry.MuteVia) ==
-                                                          Some((object)"command"));
-        this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.ModerationActions);
+        this._env.Telemetry.Counts.ShouldContain(count =>
+            count.Counter == Counter.MuteTransitions
+            && count.Tags.Find(MuteTelemetry.MuteTransition) == Some((object)"activated")
+            && count.Tags.Find(MuteTelemetry.MuteVia) == Some((object)"command")
+        );
+        this._env.Telemetry.Counts.ShouldContain(count =>
+            count.Counter == Counter.ModerationActions
+        );
     }
 }
 
@@ -302,15 +399,21 @@ public sealed class MuteMemberDetailTests
 {
     private readonly TestEnv _env = Env();
 
-    private Option<object> RootTag => this._env.Telemetry.Spans.Last().Tagged.Find(MuteTelemetry.MuteApplicationTag);
+    private Option<object> RootTag =>
+        this._env.Telemetry.Spans.Last().Tagged.Find(MuteTelemetry.MuteApplicationTag);
 
     private Task<Fin<Reply>> Mute(Option<MemberSnapshot> target)
     {
         target.IfSome(member => this._env.Discord.Has(member));
-        var request = MuteRequest.Validate(Slash("Mute"), new MuteInput(Call(), User(Target), "10m",
-            null)).ShouldSucceed();
-        return this._env.Run(Telemetry<CommandRuntime>.Span(Operation.Event("probe", None),
-            MuteMember<CommandRuntime>.Run(request)));
+        var request = MuteRequest
+            .Validate(Slash("Mute"), new MuteInput(Call(), User(Target), "10m", null))
+            .ShouldSucceed();
+        return this._env.Run(
+            Telemetry<CommandRuntime>.Span(
+                Operation.Event("probe", None),
+                MuteMember<CommandRuntime>.Run(request)
+            )
+        );
     }
 
     [Fact]
@@ -340,15 +443,22 @@ public sealed class MuteMemberDetailTests
     public async Task LengthAndNotified_ShareARow_AboveTheReason()
     {
         this._env.Discord.Has(Muted(false));
-        var request = MuteRequest.Validate(Slash("Mute"), new MuteInput(Call(), User(Target), "10m",
-            "spam")).ShouldSucceed();
+        var request = MuteRequest
+            .Validate(Slash("Mute"), new MuteInput(Call(), User(Target), "10m", "spam"))
+            .ShouldSucceed();
 
         var reply = await this._env.Run(MuteMember<CommandRuntime>.Run(request)).ShouldSucceed();
 
-        reply.Embed.Fields!.Select(field => (field.Name, field.Inline)).ShouldBe([
-            ("User", true), ("Sin Id", true), ("Moderator", true), ("Length", true), ("Notified", true),
-            ("Reason", false)
-        ]);
+        reply
+            .Embed.Fields!.Select(field => (field.Name, field.Inline))
+            .ShouldBe([
+                ("User", true),
+                ("Sin Id", true),
+                ("Moderator", true),
+                ("Length", true),
+                ("Notified", true),
+                ("Reason", false),
+            ]);
     }
 
     [Fact]
@@ -360,8 +470,11 @@ public sealed class MuteMemberDetailTests
 
         refused.Message.ShouldBe(
             "I can't give the mute role: it's at or above my highest role. I need **Manage Roles**, "
-            + "and my role above the mute role.");
-        refused.Refusal.ShouldBe(new BotRefusal(Guild, None, "Manage Roles", "give the mute role", true));
+                + "and my role above the mute role."
+        );
+        refused.Refusal.ShouldBe(
+            new BotRefusal(Guild, None, "Manage Roles", "give the mute role", true)
+        );
     }
 
     /// <summary>The grant's own NotFound wording, for a role deleted between the checks and the grant.</summary>
@@ -372,11 +485,17 @@ public sealed class MuteMemberDetailTests
         var mute = AMute(new ItemState.Pending(), At.AddHours(1), new RoleId(998));
         this._env.Discord.Has(Muted(false));
 
-        var application = (await this._env.Run(MuteActions<GrimoireRuntime>.Apply(mute, Some(new RoleId(999)), "x")))
-            .ShouldSucceed().ShouldBeOfType<MuteApplication.Queued>();
+        var application = (
+            await this._env.Run(
+                MuteActions<GrimoireRuntime>.Apply(mute, Some(new RoleId(999)), "x")
+            )
+        )
+            .ShouldSucceed()
+            .ShouldBeOfType<MuteApplication.Queued>();
 
-        (application.Error.Message, application.Failure).ShouldBe(("The mute role no longer exists.",
-            Some(ItemFailure.RoleGone)));
+        (application.Error.Message, application.Failure).ShouldBe(
+            ("The mute role no longer exists.", Some(ItemFailure.RoleGone))
+        );
     }
 
     /// <summary>An Active mute's role given again stays Active: nothing to activate.</summary>
@@ -386,8 +505,13 @@ public sealed class MuteMemberDetailTests
         var mute = AMute(new ItemState.Active(At), At.AddHours(1));
         this._env.Discord.Has(Muted(false));
 
-        var applied = (await this._env.Run(MuteActions<GrimoireRuntime>.Give(mute, Muted(false), MuteRole, "x")))
-            .ShouldSucceed().ShouldBeOfType<MuteApplication.Applied>();
+        var applied = (
+            await this._env.Run(
+                MuteActions<GrimoireRuntime>.Give(mute, Muted(false), MuteRole, "x")
+            )
+        )
+            .ShouldSucceed()
+            .ShouldBeOfType<MuteApplication.Applied>();
 
         applied.Activated.ShouldBeTrue();
         this._env.Journal.Entries.ShouldNotContain("db Mutes.Activate");
@@ -397,13 +521,31 @@ public sealed class MuteMemberDetailTests
     [Fact]
     public async Task TheRecordedMute_CarriesItsLease()
     {
-        var mute = await this._env.Run(MuteActions<GrimoireRuntime>.Record(
-            NewSin.Mute(new ModerationActor.Moderator(new ModeratorId(Moderator.Value)), Target, Guild, At, None),
-            new MuteOrder(Guild, Target, new ModerationActor.Moderator(new ModeratorId(Moderator.Value)), At,
-                ModerationDuration.From(DurationType.Minutes, 10).ShouldSucceed(), MuteRole),
-            new ModeratorId(Moderator.Value))).ShouldSucceed();
+        var mute = await this
+            ._env.Run(
+                MuteActions<GrimoireRuntime>.Record(
+                    NewSin.Mute(
+                        new ModerationActor.Moderator(new ModeratorId(Moderator.Value)),
+                        Target,
+                        Guild,
+                        At,
+                        None
+                    ),
+                    new MuteOrder(
+                        Guild,
+                        Target,
+                        new ModerationActor.Moderator(new ModeratorId(Moderator.Value)),
+                        At,
+                        ModerationDuration.From(DurationType.Minutes, 10).ShouldSucceed(),
+                        MuteRole
+                    ),
+                    new ModeratorId(Moderator.Value)
+                )
+            )
+            .ShouldSucceed();
 
-        (mute.State, mute.Retry).ShouldBe(((ItemState)new ItemState.Pending(),
-            new OutboxRetry(0, Some(At.AddSeconds(30)), None)));
+        (mute.State, mute.Retry).ShouldBe(
+            ((ItemState)new ItemState.Pending(), new OutboxRetry(0, Some(At.AddSeconds(30)), None))
+        );
     }
 }

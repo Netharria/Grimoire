@@ -27,26 +27,33 @@ namespace Grimoire.Migrations
                     Summary = table.Column<string>(type: "text", nullable: false),
                     SuggestedFix = table.Column<string>(type: "text", nullable: false),
                     Check = table.Column<string>(type: "jsonb", nullable: false),
-                    FirstSeen = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    LastSeen = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    Count = table.Column<int>(type: "integer", nullable: false)
+                    FirstSeen = table.Column<DateTimeOffset>(
+                        type: "timestamp with time zone",
+                        nullable: false
+                    ),
+                    LastSeen = table.Column<DateTimeOffset>(
+                        type: "timestamp with time zone",
+                        nullable: false
+                    ),
+                    Count = table.Column<int>(type: "integer", nullable: false),
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_GuildIssues", x => new { x.GuildId, x.Code });
-                });
+                }
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_GuildIssues_LastSeen",
                 table: "GuildIssues",
-                column: "LastSeen");
+                column: "LastSeen"
+            );
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropTable(
-                name: "GuildIssues");
+            migrationBuilder.DropTable(name: "GuildIssues");
         }
     }
 }

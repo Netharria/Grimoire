@@ -19,25 +19,38 @@ public static class SettingsScanSql
     ///     the longest ago, at most <paramref name="limit" />.
     /// </summary>
     public static Sql Due(Seq<GuildId> joined, DateTimeOffset before, int limit) =>
-        Sql.Read(DueName, """
-                          SELECT joined."GuildId"
-                          FROM unnest(@Joined::bigint[]) AS joined("GuildId")
-                          LEFT JOIN "Settings"."SettingsScans" AS scans ON scans."GuildId" = joined."GuildId"
-                          WHERE scans."ScannedAt" IS NULL OR scans."ScannedAt" < @Before
-                          ORDER BY scans."ScannedAt" NULLS FIRST, joined."GuildId"
-                          LIMIT @Limit
-                          """, new { Joined = DatabaseColumns.Ids(joined), Before = before, Limit = limit });
+        Sql.Read(
+            DueName,
+            """
+            SELECT joined."GuildId"
+            FROM unnest(@Joined::bigint[]) AS joined("GuildId")
+            LEFT JOIN "Settings"."SettingsScans" AS scans ON scans."GuildId" = joined."GuildId"
+            WHERE scans."ScannedAt" IS NULL OR scans."ScannedAt" < @Before
+            ORDER BY scans."ScannedAt" NULLS FIRST, joined."GuildId"
+            LIMIT @Limit
+            """,
+            new
+            {
+                Joined = DatabaseColumns.Ids(joined),
+                Before = before,
+                Limit = limit,
+            }
+        );
 
     public const string DueName = "SettingsScans.Due";
     public const string RecordName = "SettingsScans.Record";
 
     /// <summary>The guild was scanned at <paramref name="at" />, to the microsecond.</summary>
     public static Sql Record(GuildId guild, DateTimeOffset at) =>
-        Sql.Write(RecordName, """
-                              INSERT INTO "Settings"."SettingsScans" ("GuildId", "ScannedAt")
-                              VALUES (@Guild, @At)
-                              ON CONFLICT ("GuildId") DO UPDATE SET "ScannedAt" = EXCLUDED."ScannedAt"
-                              """, new { Guild = guild, At = StoredTime.Of(at) });
+        Sql.Write(
+            RecordName,
+            """
+            INSERT INTO "Settings"."SettingsScans" ("GuildId", "ScannedAt")
+            VALUES (@Guild, @At)
+            ON CONFLICT ("GuildId") DO UPDATE SET "ScannedAt" = EXCLUDED."ScannedAt"
+            """,
+            new { Guild = guild, At = StoredTime.Of(at) }
+        );
 
     /// <summary>A due guild, as <see cref="Due" /> reads it.</summary>
     public sealed record DueGuild(long GuildId)

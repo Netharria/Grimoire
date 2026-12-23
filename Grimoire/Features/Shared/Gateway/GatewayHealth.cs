@@ -12,13 +12,15 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Shared.Gateway;
 
 /// <summary>The gateway's health, as effects.</summary>
-public static class GatewayHealth<RT> where RT : Has<Eff<RT>, IGatewayHealthIO>
+public static class GatewayHealth<RT>
+    where RT : Has<Eff<RT>, IGatewayHealthIO>
 {
     public static Eff<RT, Unit> SessionCreated => Trait.Bind(health => health.SessionCreated());
 
     private static Eff<RT, IGatewayHealthIO> Trait => Has<Eff<RT>, RT, IGatewayHealthIO>.ask.As();
 
-    public static Eff<RT, GatewayVerdict> Assess(DateTimeOffset now) => Trait.Bind(health => health.Assess(now));
+    public static Eff<RT, GatewayVerdict> Assess(DateTimeOffset now) =>
+        Trait.Bind(health => health.Assess(now));
 }
 
 /// <summary>The gateway's health, fed by the timed transport and the session events.</summary>
@@ -32,7 +34,9 @@ public interface IGatewayHealthIO
 /// <summary>The gateway's state in an <see cref="Atom{A}" />, watched from when it's built.</summary>
 public sealed class LiveGatewayHealthIO(TimeProvider timeProvider) : IGatewayHealthIO
 {
-    private readonly Atom<GatewayState> _state = Atom(GatewayState.Watching(timeProvider.GetUtcNow()));
+    private readonly Atom<GatewayState> _state = Atom(
+        GatewayState.Watching(timeProvider.GetUtcNow())
+    );
 
     public IO<Unit> Frame(DateTimeOffset now) =>
         IO.lift(() =>
@@ -75,7 +79,12 @@ public sealed class LiveGatewayHealthIO(TimeProvider timeProvider) : IGatewayHea
 /// <param name="Seen">Whether any frame came yet; the first one never ends a gap.</param>
 /// <param name="Unreported">The last gap, until the watchdog reports it.</param>
 /// <param name="NewSession">A new session started after the unreported gap.</param>
-public sealed record GatewayState(DateTimeOffset LastSign, bool Seen, Option<GatewayGap> Unreported, bool NewSession)
+public sealed record GatewayState(
+    DateTimeOffset LastSign,
+    bool Seen,
+    Option<GatewayGap> Unreported,
+    bool NewSession
+)
 {
     public static readonly TimeSpan GapAfter = TimeSpan.FromSeconds(60);
     public static readonly TimeSpan DownAfter = TimeSpan.FromMinutes(2);
@@ -89,11 +98,16 @@ public sealed record GatewayState(DateTimeOffset LastSign, bool Seen, Option<Gat
     public GatewayState Frame(DateTimeOffset now) =>
         Seen && now - LastSign >= GapAfter
             ? new GatewayState(now, true, new GatewayGap(LastSign, now), false)
-            : this with { LastSign = now, Seen = true };
+            : this with
+            {
+                LastSign = now,
+                Seen = true,
+            };
 
     /// <summary>A new session started: the unreported gap, if any, ended in a new session.</summary>
     [Pure]
-    public GatewayState SessionCreated() => Unreported.IsSome ? this with { NewSession = true } : this;
+    public GatewayState SessionCreated() =>
+        Unreported.IsSome ? this with { NewSession = true } : this;
 
     /// <summary>
     ///     A gap that ended at least 10 seconds ago is recovered, once; otherwise two minutes without a frame is
@@ -101,17 +115,31 @@ public sealed record GatewayState(DateTimeOffset LastSign, bool Seen, Option<Gat
     /// </summary>
     [Pure]
     public (GatewayState State, GatewayVerdict Verdict) Assess(DateTimeOffset now) =>
-        Unreported.Filter(gap => now - gap.To >= ReportGapAfter).Match(
-            gap => (this with { Unreported = None, NewSession = false },
-                new GatewayVerdict.Recovered(gap,
-                    NewSession ? Reconnection.NewSession : Reconnection.Resumed)),
-            () => now - LastSign >= DownAfter
-                ? (this, new GatewayVerdict.Silent(LastSign, now - LastSign))
-                : (this, (GatewayVerdict)new GatewayVerdict.Healthy()));
+        Unreported
+            .Filter(gap => now - gap.To >= ReportGapAfter)
+            .Match(
+                gap =>
+                    (
+                        this with
+                        {
+                            Unreported = None,
+                            NewSession = false,
+                        },
+                        new GatewayVerdict.Recovered(
+                            gap,
+                            NewSession ? Reconnection.NewSession : Reconnection.Resumed
+                        )
+                    ),
+                () =>
+                    now - LastSign >= DownAfter
+                        ? (this, new GatewayVerdict.Silent(LastSign, now - LastSign))
+                        : (this, (GatewayVerdict)new GatewayVerdict.Healthy())
+            );
 
     /// <summary>The silence, once it's a gap; zero before.</summary>
     [Pure]
-    public TimeSpan SilentFor(DateTimeOffset now) => now - LastSign >= GapAfter ? now - LastSign : TimeSpan.Zero;
+    public TimeSpan SilentFor(DateTimeOffset now) =>
+        now - LastSign >= GapAfter ? now - LastSign : TimeSpan.Zero;
 }
 
 /// <summary>A time without frames from the gateway.</summary>
@@ -134,5 +162,5 @@ public closed record GatewayVerdict
 public enum Reconnection
 {
     Resumed,
-    NewSession
+    NewSession,
 }

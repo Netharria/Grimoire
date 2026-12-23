@@ -29,22 +29,22 @@ public sealed class DSharpPlusTimeoutInvestigation(GrimoireCoreFactory database)
 
     /// <summary>The timed-out post is the first one DSharpPlus makes on that channel's route.</summary>
     [Fact(Explicit = true)]
-    public Task AfterTheRoutesFirstPostTimesOut_TheNextPostStillGoesThrough()
-        => InvestigateAsync(false);
+    public Task AfterTheRoutesFirstPostTimesOut_TheNextPostStillGoesThrough() =>
+        InvestigateAsync(false);
 
     /// <summary>An earlier post to the channel went through, then one timed out.</summary>
     [Fact(Explicit = true)]
-    public Task AfterALaterPostTimesOut_TheNextPostStillGoesThrough()
-        => InvestigateAsync(true);
+    public Task AfterALaterPostTimesOut_TheNextPostStillGoesThrough() => InvestigateAsync(true);
 
     /// <summary>
     ///     A post straight after the bot starts, before DSharpPlus has finished caching the guild.
     /// </summary>
     [Fact(Explicit = true)]
-    public Task APostRightAfterStartup_GoesThrough()
-        => InvestigateAsync(_ => PostRightAfterStartupAsync());
+    public Task APostRightAfterStartup_GoesThrough() =>
+        InvestigateAsync(_ => PostRightAfterStartupAsync());
 
-    private Task InvestigateAsync(bool warmRouteFirst) => InvestigateAsync(_ => RunOnceAsync(warmRouteFirst));
+    private Task InvestigateAsync(bool warmRouteFirst) =>
+        InvestigateAsync(_ => RunOnceAsync(warmRouteFirst));
 
     private async Task InvestigateAsync(Func<int, Task<(bool Failed, string Summary)>> once)
     {
@@ -75,8 +75,11 @@ public sealed class DSharpPlusTimeoutInvestigation(GrimoireCoreFactory database)
         }
         catch (Exception exception)
         {
-            return (true, $"FAILED: {exception.GetType().Name} (guild cached: "
-                          + $"{client.Guilds.ContainsKey(bot.Guild.Id)})\n{exception}");
+            return (
+                true,
+                $"FAILED: {exception.GetType().Name} (guild cached: "
+                    + $"{client.Guilds.ContainsKey(bot.Guild.Id)})\n{exception}"
+            );
         }
     }
 
@@ -87,18 +90,23 @@ public sealed class DSharpPlusTimeoutInvestigation(GrimoireCoreFactory database)
     private static string Diagnose(DiscordClient client, DiscordChannel returned, ulong channelId)
     {
         static string ClientOf(object? entity) =>
-            entity is null
-                ? "not cached"
-                : entity.GetType().GetProperty("Discord",
-                    BindingFlags.Instance | BindingFlags.Public
-                                          | BindingFlags.NonPublic)?.GetValue(entity) is null
-                    ? "Discord is NULL"
-                    : "Discord set";
+            entity is null ? "not cached"
+            : entity
+                .GetType()
+                .GetProperty(
+                    "Discord",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
+                )
+                ?.GetValue(entity)
+                is null
+                ? "Discord is NULL"
+            : "Discord set";
 
-        var cached = client.Guilds.Values.SelectMany(guild => guild.Channels.Values)
+        var cached = client
+            .Guilds.Values.SelectMany(guild => guild.Channels.Values)
             .FirstOrDefault(channel => channel.Id == channelId);
         return $"returned channel: {ClientOf(returned)}; cached channel: {ClientOf(cached)}; same object: "
-               + $"{ReferenceEquals(returned, cached)}; guild id: {returned.GuildId}";
+            + $"{ReferenceEquals(returned, cached)}; guild id: {returned.GuildId}";
     }
 
     private async Task<(bool Failed, string Summary)> RunOnceAsync(bool warmRouteFirst)
@@ -107,12 +115,21 @@ public sealed class DSharpPlusTimeoutInvestigation(GrimoireCoreFactory database)
         await using var bot = await GrimoireTestBot.StartAsync(database);
         var path = $"channels/{bot.Guild.LevelLog.Id}/messages";
         var client = bot.Services.GetRequiredService<DiscordClient>();
-        (await GrimoireTestBot.EventuallyAsync(
-            () => Task.FromResult(client.Guilds.TryGetValue(bot.Guild.Id, out var guild)
-                                  && guild.Channels.ContainsKey(bot.Guild.LevelLog.Id)),
-            cached => cached)).ShouldBeTrue();
+        (
+            await GrimoireTestBot.EventuallyAsync(
+                () =>
+                    Task.FromResult(
+                        client.Guilds.TryGetValue(bot.Guild.Id, out var guild)
+                            && guild.Channels.ContainsKey(bot.Guild.LevelLog.Id)
+                    ),
+                cached => cached
+            )
+        ).ShouldBeTrue();
         var channel = await client.GetChannelAsync(bot.Guild.LevelLog.Id);
-        int Posts() => bot.Rest.Requests.Count(request => request.Method == HttpMethod.Post && request.Path == path);
+        int Posts() =>
+            bot.Rest.Requests.Count(request =>
+                request.Method == HttpMethod.Post && request.Path == path
+            );
 
         if (warmRouteFirst)
             try
@@ -136,9 +153,12 @@ public sealed class DSharpPlusTimeoutInvestigation(GrimoireCoreFactory database)
                 }
 
                 var otherChannel = await client.GetChannelAsync(bot.Guild.General.Id);
-                return (true, $"FAILED on the warm-up post, with no timeout: {atFailure}. 3 s later: {later}; "
-                              + $"{retry}. Another cached channel: {Diagnose(client, otherChannel, bot.Guild.General.Id)}"
-                              + $"\n{exception}");
+                return (
+                    true,
+                    $"FAILED on the warm-up post, with no timeout: {atFailure}. 3 s later: {later}; "
+                        + $"{retry}. Another cached channel: {Diagnose(client, otherChannel, bot.Guild.General.Id)}"
+                        + $"\n{exception}"
+                );
             }
 
         var before = Posts();
@@ -157,16 +177,29 @@ public sealed class DSharpPlusTimeoutInvestigation(GrimoireCoreFactory database)
         var timedOutPosts = Posts() - before;
 
         var second = channel.SendMessageAsync("after the timeout");
-        var finished = await Task.WhenAny(second, Task.Delay(_secondPostLimit, TestContext.Current.CancellationToken));
-        var firstText = first is null ? "no exception (DSharpPlus retried it?)" : first.GetType().Name;
+        var finished = await Task.WhenAny(
+            second,
+            Task.Delay(_secondPostLimit, TestContext.Current.CancellationToken)
+        );
+        var firstText = first is null
+            ? "no exception (DSharpPlus retried it?)"
+            : first.GetType().Name;
 
         if (finished != second)
-            return (true, $"STALL: the next post didn't finish within {_secondPostLimit.TotalSeconds} s "
-                          + $"(first post: {firstText}, POSTs for it: {timedOutPosts})");
+            return (
+                true,
+                $"STALL: the next post didn't finish within {_secondPostLimit.TotalSeconds} s "
+                    + $"(first post: {firstText}, POSTs for it: {timedOutPosts})"
+            );
         if (second.Exception?.InnerException is { } failed)
-            return (true, $"FAILED: {failed.GetType().Name} (first post: {firstText}, POSTs for it: "
-                          + $"{timedOutPosts})\n{failed}");
-        return (timedOutPosts > 1,
-            $"ok (first post: {firstText}, POSTs for it: {timedOutPosts}{(timedOutPosts > 1 ? ", DUPLICATE" : "")})");
+            return (
+                true,
+                $"FAILED: {failed.GetType().Name} (first post: {firstText}, POSTs for it: "
+                    + $"{timedOutPosts})\n{failed}"
+            );
+        return (
+            timedOutPosts > 1,
+            $"ok (first post: {firstText}, POSTs for it: {timedOutPosts}{(timedOutPosts > 1 ? ", DUPLICATE" : "")})"
+        );
     }
 }

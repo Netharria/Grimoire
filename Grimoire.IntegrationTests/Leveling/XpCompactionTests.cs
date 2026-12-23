@@ -73,14 +73,17 @@ public sealed class XpCompactionTests(GrimoireCoreFactory database) : IAsyncLife
     {
         return
         [
-            .. (await database.Rows.EntriesAsync(GuildId)).GroupBy(xp => xp.UserId)
-            .Select(group => (User: unchecked((ulong)group.Key), Xp: group.Sum(xp => xp.Xp))).OrderBy(row => row.User)
+            .. (await database.Rows.EntriesAsync(GuildId))
+                .GroupBy(xp => xp.UserId)
+                .Select(group => (User: unchecked((ulong)group.Key), Xp: group.Sum(xp => xp.Xp)))
+                .OrderBy(row => row.User),
         ];
     }
 
     private Task RefreshLeaderboardAsync() => database.Rows.RefreshLeaderboardAsync();
 
-    private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
-            .GetValue<string>();
+    private static string Field(JsonNode embed, string name) =>
+        embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)![
+            "value"
+        ]!.GetValue<string>();
 }

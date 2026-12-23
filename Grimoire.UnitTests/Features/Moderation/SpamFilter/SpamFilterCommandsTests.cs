@@ -28,34 +28,43 @@ public sealed class ViewSpamFilterOverridesTests
         Seed(this._env.Discord);
     }
 
-    private static ModeratorCall TheCall => ModeratorCall.Of(Slash("SpamFilter View"), Call()).ShouldSucceed();
+    private static ModeratorCall TheCall =>
+        ModeratorCall.Of(Slash("SpamFilter View"), Call()).ShouldSucceed();
 
-    private Task<Fin<Reply>> View() => this._env.Run(ViewSpamFilterOverrides<CommandRuntime>.Run(TheCall));
+    private Task<Fin<Reply>> View() =>
+        this._env.Run(ViewSpamFilterOverrides<CommandRuntime>.Run(TheCall));
 
     private ChannelId Channel(ulong id)
     {
-        this._env.Discord.Has(new ChannelSnapshot(new ChannelId(id), Guild, $"c{id}", DiscordChannelType.Text, None));
+        this._env.Discord.Has(
+            new ChannelSnapshot(new ChannelId(id), Guild, $"c{id}", DiscordChannelType.Text, None)
+        );
         return new ChannelId(id);
     }
 
     [Fact]
-    public async Task NoRules_SaysNone()
-        => (await View().ShouldSucceed()).Embed.Description.ShouldBe("None");
+    public async Task NoRules_SaysNone() =>
+        (await View().ShouldSucceed()).Embed.Description.ShouldBe("None");
 
     [Fact]
     public async Task EachRule_IsListed_AndADeletedChannelMarked()
     {
-        this._env.Settings.Has(Guild, SpamFilterOverrides.Empty
-            .With(Channel(20), ChannelRule.Never)
-            .With(Channel(21), ChannelRule.Always)
-            .With(new ChannelId(22), ChannelRule.Never));
+        this._env.Settings.Has(
+            Guild,
+            SpamFilterOverrides
+                .Empty.With(Channel(20), ChannelRule.Never)
+                .With(Channel(21), ChannelRule.Always)
+                .With(new ChannelId(22), ChannelRule.Never)
+        );
 
         var reply = await View().ShouldSucceed();
 
         reply.Embed.Author!.Name.ShouldBe(ViewSpamFilterOverrides.Title);
-        reply.Embed.Description.ShouldBe("<#20> · ✖ Never filter\n"
-                                         + "-# <#21> · ✔ Always filter *(same as the default)*\n"
-                                         + "<#22> · ✖ Never filter *(a thread, or a deleted channel)*\n");
+        reply.Embed.Description.ShouldBe(
+            "<#20> · ✖ Never filter\n"
+                + "-# <#21> · ✔ Always filter *(same as the default)*\n"
+                + "<#22> · ✖ Never filter *(a thread, or a deleted channel)*\n"
+        );
     }
 
     [Fact]
@@ -78,8 +87,11 @@ public sealed class ViewSpamFilterOverridesTests
     [Fact]
     public async Task ManyRules_ArePaged()
     {
-        var overrides = Enumerable.Range(100, 150).Aggregate(SpamFilterOverrides.Empty,
-            (document, id) => document.With(Channel((ulong)id), ChannelRule.Never));
+        var overrides = Enumerable
+            .Range(100, 150)
+            .Aggregate(SpamFilterOverrides.Empty, (document, id) =>
+                document.With(Channel((ulong)id), ChannelRule.Never)
+            );
         this._env.Settings.Has(Guild, overrides);
 
         var reply = await View().ShouldSucceed();
@@ -96,7 +108,6 @@ public sealed class ViewSpamFilterOverridesTests
 
         document.Channels.Find(new ChannelId(20)).ShouldBe(Some(ChannelRule.Never));
         set.Rules(document).Find(new ChannelId(20)).ShouldBe(Some(ChannelRule.Never));
-        (set.Module, set.Permission).ShouldBe((Module.AntiSpam,
-            DiscordPermission.ManageChannels));
+        (set.Module, set.Permission).ShouldBe((Module.AntiSpam, DiscordPermission.ManageChannels));
     }
 }

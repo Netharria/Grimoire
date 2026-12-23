@@ -32,7 +32,9 @@ public sealed class DocumentWriteTests
     {
         var latest = new StoredDocument<ModuleStates>(4, new ModuleStates { UserLog = true });
 
-        var insert = DocumentWrite.Plan<ModuleStates, string>(latest, TurnOn).ShouldSucceed()
+        var insert = DocumentWrite
+            .Plan<ModuleStates, string>(latest, TurnOn)
+            .ShouldSucceed()
             .ShouldBeOfType<WritePlan<ModuleStates, string>.Insert>();
 
         insert.Version.ShouldBe(5);
@@ -44,8 +46,10 @@ public sealed class DocumentWriteTests
     {
         var current = new ModuleStates { Leveling = true };
 
-        DocumentWrite.Plan<ModuleStates, string>(new StoredDocument<ModuleStates>(2, current), TurnOn)
-            .ShouldSucceed().ShouldBe(new WritePlan<ModuleStates, string>.Keep(current));
+        DocumentWrite
+            .Plan<ModuleStates, string>(new StoredDocument<ModuleStates>(2, current), TurnOn)
+            .ShouldSucceed()
+            .ShouldBe(new WritePlan<ModuleStates, string>.Keep(current));
     }
 
     [Fact]
@@ -53,13 +57,21 @@ public sealed class DocumentWriteTests
     {
         var current = new ModuleStates { Leveling = true };
 
-        DocumentWrite.Plan<ModuleStates, Unit>(new StoredDocument<ModuleStates>(1, current),
-                _ => (new ModuleStates { Leveling = true }, unit))
-            .ShouldSucceed().ShouldBeOfType<WritePlan<ModuleStates, Unit>.Keep>();
+        DocumentWrite
+            .Plan<ModuleStates, Unit>(new StoredDocument<ModuleStates>(1, current), _ =>
+                (new ModuleStates { Leveling = true }, unit)
+            )
+            .ShouldSucceed()
+            .ShouldBeOfType<WritePlan<ModuleStates, Unit>.Keep>();
     }
 
     [Fact]
-    public void ARefusedChange_FailsThePlan_WithItsError()
-        => DocumentWrite.Plan<ModuleStates, Unit>(None, _ => Fin.Fail<(ModuleStates, Unit)>(new Invalid("refused")))
-            .ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("refused");
+    public void ARefusedChange_FailsThePlan_WithItsError() =>
+        DocumentWrite
+            .Plan<ModuleStates, Unit>(None, _ =>
+                Fin.Fail<(ModuleStates, Unit)>(new Invalid("refused"))
+            )
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("refused");
 }

@@ -13,14 +13,19 @@ public sealed class LevelTests
     [InlineData(0)]
     [InlineData(-1)]
     [InlineData(int.MinValue)]
-    public void BelowOne_IsRefused(int value)
-        => Level.Create(value).ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("Level must be at least 1.");
+    public void BelowOne_IsRefused(int value) =>
+        Level
+            .Create(value)
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("Level must be at least 1.");
 
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(int.MaxValue)]
-    public void OneOrMore_IsALevel(int value) => Level.Create(value).ShouldSucceed().Value.ShouldBe(value);
+    public void OneOrMore_IsALevel(int value) =>
+        Level.Create(value).ShouldSucceed().Value.ShouldBe(value);
 
     [Fact]
     public void Levels_CompareByValue()
@@ -47,28 +52,34 @@ public sealed class XpAmountTests
     [Theory]
     [InlineData(1)]
     [InlineData(long.MaxValue)]
-    public void APositiveAmount_IsAboveZero(long value)
-        => PositiveXpAmount.Create(value).ShouldSucceed().Value.ShouldBe(value);
+    public void APositiveAmount_IsAboveZero(long value) =>
+        PositiveXpAmount.Create(value).ShouldSucceed().Value.ShouldBe(value);
 
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
-    public void APositiveAmount_OfZeroOrLess_IsRefused(long value)
-        => PositiveXpAmount.Create(value).ShouldFail().ShouldBeOfType<Invalid>().Message
-            .ShouldBe("XP amount must be greater than zero.");
+    public void APositiveAmount_OfZeroOrLess_IsRefused(long value) =>
+        PositiveXpAmount
+            .Create(value)
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("XP amount must be greater than zero.");
 
     [Theory]
     [InlineData(-1)]
     [InlineData(long.MinValue)]
-    public void ANegativeAmount_IsBelowZero(long value)
-        => NegativeXpAmount.Create(value).ShouldSucceed().Value.ShouldBe(value);
+    public void ANegativeAmount_IsBelowZero(long value) =>
+        NegativeXpAmount.Create(value).ShouldSucceed().Value.ShouldBe(value);
 
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
-    public void ANegativeAmount_OfZeroOrMore_IsRefused(long value)
-        => NegativeXpAmount.Create(value).ShouldFail().ShouldBeOfType<Invalid>().Message
-            .ShouldBe("XP amount must be less than zero.");
+    public void ANegativeAmount_OfZeroOrMore_IsRefused(long value) =>
+        NegativeXpAmount
+            .Create(value)
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("XP amount must be less than zero.");
 }
 
 public sealed class XpTotalTests
@@ -80,15 +91,20 @@ public sealed class XpTotalTests
     public void APositiveSum_IsKept() => XpTotal.FromSum(40).Value.ShouldBe(40);
 
     [Fact]
-    public void AGain_IsAdded() => (XpTotal.FromSum(40) + PositiveXpAmount.FromDatabase(5)).Value.ShouldBe(45);
+    public void AGain_IsAdded() =>
+        (XpTotal.FromSum(40) + PositiveXpAmount.FromDatabase(5)).Value.ShouldBe(45);
 
     [Fact]
-    public void AGainPastTheTop_Saturates()
-        => (XpTotal.FromSum(long.MaxValue - 1) + PositiveXpAmount.FromDatabase(5)).Value.ShouldBe(long.MaxValue);
+    public void AGainPastTheTop_Saturates() =>
+        (XpTotal.FromSum(long.MaxValue - 1) + PositiveXpAmount.FromDatabase(5)).Value.ShouldBe(
+            long.MaxValue
+        );
 
     [Fact]
-    public void AGainExactlyToTheTop_IsTheTop()
-        => (XpTotal.FromSum(long.MaxValue - 5) + PositiveXpAmount.FromDatabase(5)).Value.ShouldBe(long.MaxValue);
+    public void AGainExactlyToTheTop_IsTheTop() =>
+        (XpTotal.FromSum(long.MaxValue - 5) + PositiveXpAmount.FromDatabase(5)).Value.ShouldBe(
+            long.MaxValue
+        );
 }
 
 /// <summary>Each ledger entry is one row: its type, its signed XP and who gave it.</summary>

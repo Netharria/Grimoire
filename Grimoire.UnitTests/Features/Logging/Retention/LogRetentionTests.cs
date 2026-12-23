@@ -19,16 +19,20 @@ public sealed class IntervalScheduleTests
     private static readonly DateTimeOffset _now = TestEnv.Start;
 
     [Fact]
-    public void Before_any_trim_since_startup_it_is_due()
-        => IntervalSchedule.IsDue(None, _now, LogRetention.TrimEvery).ShouldBeTrue();
+    public void Before_any_trim_since_startup_it_is_due() =>
+        IntervalSchedule.IsDue(None, _now, LogRetention.TrimEvery).ShouldBeTrue();
 
     [Fact]
-    public void Less_than_a_day_after_the_last_trim_it_is_not_due()
-        => IntervalSchedule.IsDue(Some(_now - TimeSpan.FromHours(23)), _now, LogRetention.TrimEvery).ShouldBeFalse();
+    public void Less_than_a_day_after_the_last_trim_it_is_not_due() =>
+        IntervalSchedule
+            .IsDue(Some(_now - TimeSpan.FromHours(23)), _now, LogRetention.TrimEvery)
+            .ShouldBeFalse();
 
     [Fact]
-    public void A_day_after_the_last_trim_it_is_due()
-        => IntervalSchedule.IsDue(Some(_now - TimeSpan.FromDays(1)), _now, LogRetention.TrimEvery).ShouldBeTrue();
+    public void A_day_after_the_last_trim_it_is_due() =>
+        IntervalSchedule
+            .IsDue(Some(_now - TimeSpan.FromDays(1)), _now, LogRetention.TrimEvery)
+            .ShouldBeTrue();
 }
 
 public sealed class RetentionTelemetryTests
@@ -38,8 +42,8 @@ public sealed class RetentionTelemetryTests
     [InlineData(RetainedTable.Avatars, "avatars")]
     [InlineData(RetainedTable.DisplayNames, "display_names")]
     [InlineData(RetainedTable.Usernames, "usernames")]
-    public void Each_table_has_its_tag(RetainedTable table, string tag)
-        => RetentionTelemetry.TagOf(table).ShouldBe(tag);
+    public void Each_table_has_its_tag(RetainedTable table, string tag) =>
+        RetentionTelemetry.TagOf(table).ShouldBe(tag);
 }
 
 /// <summary>The worker's tick: the purge every tick, the trim on the first tick and then daily.</summary>
@@ -51,8 +55,7 @@ public sealed class LogRetentionTests
     public LogRetentionTests()
     {
         this._worker = new LogRetention(this._env.Env);
-        this._env.Database
-            .Affects(RetentionSql.PurgeMessagesName, 2)
+        this._env.Database.Affects(RetentionSql.PurgeMessagesName, 2)
             .Returns(RetentionSql.TrimHistoryName, new RetentionSql.TrimmedCounts(1, 0, 3));
     }
 
@@ -72,7 +75,8 @@ public sealed class LogRetentionTests
         var purge = this._env.Database.Calls.Head.ShouldBeSome();
         Parameter(purge, "Cutoff").ShouldBe(TestEnv.Start - TimeSpan.FromDays(31));
         Parameter(purge, "Batch").ShouldBe(LogRetention.MessageBatch);
-        Parameter(this._env.Database.Calls.Last.ShouldBeSome(), "Keep").ShouldBe(LogRetention.HistoryKept);
+        Parameter(this._env.Database.Calls.Last.ShouldBeSome(), "Keep")
+            .ShouldBe(LogRetention.HistoryKept);
     }
 
     [Fact]
@@ -81,7 +85,9 @@ public sealed class LogRetentionTests
         await Tick();
 
         this._env.Telemetry.Spans.Filter(span => span.Name == "worker.item")
-            .Map(span => span.Operation.Tags.Find(TelemetryNames.WorkerItem).Map(value => (string)value))
+            .Map(span =>
+                span.Operation.Tags.Find(TelemetryNames.WorkerItem).Map(value => (string)value)
+            )
             .ShouldBe([Some("saved messages"), Some("user history")]);
     }
 
@@ -126,7 +132,10 @@ public sealed class LogRetentionTests
     [Fact]
     public async Task A_database_outage_at_the_purge_fails_the_tick_before_the_trim()
     {
-        this._env.Database.Fails(RetentionSql.PurgeMessagesName, new Unavailable("The database is down."));
+        this._env.Database.Fails(
+            RetentionSql.PurgeMessagesName,
+            new Unavailable("The database is down.")
+        );
 
         await Tick();
 
@@ -139,13 +148,17 @@ public sealed class LogRetentionTests
     {
         await Tick();
 
-        this._env.Telemetry.Added
-            .Map(added => (added.Counter, added.Amount,
-                added.Tags.Find(RetentionTelemetry.RetentionTable).Map(value => (string)value)))
+        this._env.Telemetry.Added.Map(added =>
+                (
+                    added.Counter,
+                    added.Amount,
+                    added.Tags.Find(RetentionTelemetry.RetentionTable).Map(value => (string)value)
+                )
+            )
             .ShouldBe([
                 (Counter.RetentionRows, 2L, Some("messages")),
                 (Counter.RetentionRows, 1L, Some("avatars")),
-                (Counter.RetentionRows, 3L, Some("usernames"))
+                (Counter.RetentionRows, 3L, Some("usernames")),
             ]);
     }
 }

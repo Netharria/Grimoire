@@ -32,16 +32,17 @@ public static partial class ChannelShape
     }
 
     private static Option<ChannelId> Id(string digits) =>
-        ulong.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture,
-            out var id)
+        ulong.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
             ? new ChannelId(id)
             : None;
 
     [GeneratedRegex(@"^<#(\d{17,20})>$", RegexOptions.CultureInvariant)]
     private static partial Regex MentionPattern();
 
-    [GeneratedRegex(@"^https?://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/channels/(\d+)/(\d{17,20})/?$",
-        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(
+        @"^https?://(?:(?:ptb|canary)\.)?discord(?:app)?\.com/channels/(\d+)/(\d{17,20})/?$",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase
+    )]
     private static partial Regex LinkPattern();
 
     [GeneratedRegex(@"^\d{17,20}$", RegexOptions.CultureInvariant)]

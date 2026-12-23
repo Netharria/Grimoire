@@ -24,22 +24,40 @@ internal static class PluralKitServiceRegistration
         /// </summary>
         public IServiceCollection AddPluralKit()
         {
-            services.AddSingleton(provider =>
-                new PluralKitConfiguration(PluralKitOptions.From(provider.GetRequiredService<IConfiguration>())));
+            services.AddSingleton(provider => new PluralKitConfiguration(
+                PluralKitOptions.From(provider.GetRequiredService<IConfiguration>())
+            ));
             services.AddSingleton<IPluralKitIO>(provider =>
-                provider.GetRequiredService<PluralKitConfiguration>().Options.Match<IPluralKitIO>(
-                    Right: _ => ActivatorUtilities.CreateInstance<LivePluralKitIO>(provider),
-                    Left: problems => new DisabledPluralKitIO(problems,
-                        provider.GetRequiredService<ILogger<DisabledPluralKitIO>>())));
-            services.AddHttpClient(LivePluralKitIO.ClientName)
-                .ConfigureHttpClient((provider, client) =>
-                    provider.GetRequiredService<PluralKitConfiguration>().Options.IfRight(options =>
-                    {
-                        client.BaseAddress = options.Endpoint;
-                        client.Timeout = PluralKitRetry.AttemptTimeout;
-                        client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", options.UserAgent);
-                        client.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", options.Token);
-                    }));
+                provider
+                    .GetRequiredService<PluralKitConfiguration>()
+                    .Options.Match<IPluralKitIO>(
+                        Right: _ => ActivatorUtilities.CreateInstance<LivePluralKitIO>(provider),
+                        Left: problems => new DisabledPluralKitIO(
+                            problems,
+                            provider.GetRequiredService<ILogger<DisabledPluralKitIO>>()
+                        )
+                    )
+            );
+            services
+                .AddHttpClient(LivePluralKitIO.ClientName)
+                .ConfigureHttpClient(
+                    (provider, client) =>
+                        provider
+                            .GetRequiredService<PluralKitConfiguration>()
+                            .Options.IfRight(options =>
+                            {
+                                client.BaseAddress = options.Endpoint;
+                                client.Timeout = PluralKitRetry.AttemptTimeout;
+                                client.DefaultRequestHeaders.TryAddWithoutValidation(
+                                    "User-Agent",
+                                    options.UserAgent
+                                );
+                                client.DefaultRequestHeaders.TryAddWithoutValidation(
+                                    "Authorization",
+                                    options.Token
+                                );
+                            })
+                );
             return services;
         }
     }

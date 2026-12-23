@@ -23,9 +23,10 @@ namespace Grimoire.IntegrationTests.Leveling;
 public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     /// <summary>Enough for the mod log and DMs, without Manage Roles.</summary>
-    private const ulong PermissionsWithoutManageRoles = FakeGuild.ViewChannelPermission |
-                                                        FakeGuild.SendMessagesPermission
-                                                        | FakeGuild.EmbedLinksPermission;
+    private const ulong PermissionsWithoutManageRoles =
+        FakeGuild.ViewChannelPermission
+        | FakeGuild.SendMessagesPermission
+        | FakeGuild.EmbedLinksPermission;
 
     private GrimoireTestBot _bot = null!;
 
@@ -43,14 +44,20 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
     /// <summary>Starts the bot, or restarts it on the same database for a test that needs a different guild.</summary>
-    private async Task StartAsync(Action<FakeGuild>? configureGuild = null, TimeProvider? clock = null)
+    private async Task StartAsync(
+        Action<FakeGuild>? configureGuild = null,
+        TimeProvider? clock = null
+    )
     {
         if (this._bot is not null)
             await this._bot.DisposeAsync();
-        this._bot = await GrimoireTestBot.StartAsync(database, configureGuild,
+        this._bot = await GrimoireTestBot.StartAsync(
+            database,
+            configureGuild,
             configureHost: clock is null
                 ? null
-                : builder => builder.Services.Replace(ServiceDescriptor.Singleton(clock)));
+                : builder => builder.Services.Replace(ServiceDescriptor.Singleton(clock))
+        );
         await this._bot.ConfigureModerationAsync();
         await this._bot.SetModuleAsync(Module.Leveling, true);
         await this._bot.SetLogChannelAsync(GuildLogType.Leveling, Guild.LevelLog);
@@ -67,11 +74,16 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
 
         this._bot.SendMessage(Guild.User1, Guild.General, "big jump");
 
-        var log = await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
-            .StartsWith($"{Guild.User1.Mention} has earned ", StringComparison.Ordinal) == true);
+        var log = await this._bot.WaitForLevelLogEmbedAsync(e =>
+            e["description"]
+                ?.GetValue<string>()
+                .StartsWith($"{Guild.User1.Mention} has earned ", StringComparison.Ordinal) == true
+        );
         log["description"]!.GetValue<string>().ShouldContain($"<@&{Guild.KickerRoleId}>");
         log["description"]!.GetValue<string>().ShouldContain($"<@&{Guild.BannerRoleId}>");
-        Guild.GetMember(Guild.User1).RoleIds.ShouldBe([Guild.KickerRoleId, Guild.BannerRoleId], true);
+        Guild
+            .GetMember(Guild.User1)
+            .RoleIds.ShouldBe([Guild.KickerRoleId, Guild.BannerRoleId], true);
         await this._bot.SettleAsync();
         EarnedLogPosts().Count().ShouldBe(1);
         this._bot.Rest.Unhandled.ShouldBeEmpty();
@@ -99,8 +111,13 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task ARewardForAMemberWithClosedDms_IsStillGranted_AndOnlyLoggedAsInformation()
     {
-        this._bot.Rest.On(HttpMethod.Post, $"channels/{Guild.User1.Id + 1000}/messages",
-            _ => FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50007, "Cannot send messages to this user"));
+        this._bot.Rest.On(HttpMethod.Post, $"channels/{Guild.User1.Id + 1000}/messages", _ =>
+            FakeDiscordRest.Error(
+                HttpStatusCode.Forbidden,
+                50007,
+                "Cannot send messages to this user"
+            )
+        );
         await SetAmountAsync(15);
         await AddRewardAsync(Guild.KickerRoleId, 2, "well done");
 
@@ -108,8 +125,14 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
 
         await WaitForEarnedLogAsync(Guild.User1, Guild.KickerRoleId);
         Guild.GetMember(Guild.User1).RoleIds.ShouldContain(Guild.KickerRoleId);
-        await this._bot.Logs.WaitForAsync(logEvent => logEvent.MessageTemplate.Text.StartsWith(
-            "Could not send the level reward message", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
+        await this._bot.Logs.WaitForAsync(
+            logEvent =>
+                logEvent.MessageTemplate.Text.StartsWith(
+                    "Could not send the level reward message",
+                    StringComparison.Ordinal
+                ),
+            TimeSpan.FromSeconds(10)
+        );
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -123,8 +146,9 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
 
         this._bot.SendMessage(Guild.User1, Guild.General, "level me");
 
-        await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                       == $"{Guild.User1.Mention} has leveled to level 2.");
+        await this._bot.WaitForLevelLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>() == $"{Guild.User1.Mention} has leveled to level 2."
+        );
         (await this._bot.SentAfterSettlingAsync(IsRoleGrant(Guild.User1))).ShouldBeFalse();
         EarnedLogPosts().ShouldBeEmpty();
         this._bot.Rest.Requests.ShouldNotContain(request => IsDmTo(Guild.User1)(request));
@@ -142,13 +166,18 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
         await WaitForEarnedLogAsync(Guild.User1, Guild.KickerRoleId);
 
         this._bot.SetRolesByHand(Guild.User1);
-        await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(MemberRoleCountInTheBotsCache(Guild.User1)),
-            count => count == 0);
+        await GrimoireTestBot.EventuallyAsync(
+            () => Task.FromResult(MemberRoleCountInTheBotsCache(Guild.User1)),
+            count => count == 0
+        );
         clock.Advance(TimeSpan.FromMinutes(10));
         await SetAmountAsync(1);
         this._bot.SendMessage(Guild.User1, Guild.General, "again");
 
-        await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(EarnedLogPosts().Count()), count => count == 2);
+        await GrimoireTestBot.EventuallyAsync(
+            () => Task.FromResult(EarnedLogPosts().Count()),
+            count => count == 2
+        );
         Guild.GetMember(Guild.User1).RoleIds.ShouldContain(Guild.KickerRoleId);
     }
 
@@ -162,9 +191,14 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
 
         this._bot.SendMessage(Guild.User1, Guild.General, "level me");
 
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith(
-            $"I could not give these level reward roles:\n- <@&{Guild.KickerRoleId}>: I don't have **Manage Roles**.",
-            StringComparison.Ordinal) == true);
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["description"]
+                ?.GetValue<string>()
+                ?.StartsWith(
+                    $"I could not give these level reward roles:\n- <@&{Guild.KickerRoleId}>: I don't have **Manage Roles**.",
+                    StringComparison.Ordinal
+                ) == true
+        );
         Guild.GetMember(Guild.User1).RoleIds.ShouldNotContain(Guild.KickerRoleId);
         EarnedLogPosts().ShouldBeEmpty();
     }
@@ -175,8 +209,12 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
     {
         await AddRewardAsync(Guild.KickerRoleId, 2, null);
 
-        await this._bot.RunSlashCommandAndWaitAsync("award", Guild.Moderator,
-            SlashOption.User("user", Guild.User1), SlashOption.Integer("xp", 50));
+        await this._bot.RunSlashCommandAndWaitAsync(
+            "award",
+            Guild.Moderator,
+            SlashOption.User("user", Guild.User1),
+            SlashOption.Integer("xp", 50)
+        );
 
         await WaitForEarnedLogAsync(Guild.User1, Guild.KickerRoleId);
         Guild.GetMember(Guild.User1).RoleIds.ShouldContain(Guild.KickerRoleId);
@@ -208,8 +246,7 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
 
         reply.IsEphemeral.ShouldBeTrue();
         reply.Description.ShouldBe("@everyone can't be a reward: every member already has it.");
-        (await this._bot.RewardsAsync())
-            .ShouldBeEmpty();
+        (await this._bot.RewardsAsync()).ShouldBeEmpty();
     }
 
     /// <summary>When the bot lacks Manage Roles, <c>/Rewards Add</c> refuses the role, privately.</summary>
@@ -221,41 +258,58 @@ public sealed class RewardGrantTests(GrimoireCoreFactory database) : IAsyncLifet
         var reply = await AddRewardCommandAsync(Guild.KickerRoleId);
 
         reply.IsEphemeral.ShouldBeTrue();
-        reply.Description.ShouldBe($"I can't give <@&{Guild.KickerRoleId}>: I don't have **Manage Roles**.");
-        (await this._bot.RewardsAsync())
-            .ShouldBeEmpty();
+        reply.Description.ShouldBe(
+            $"I can't give <@&{Guild.KickerRoleId}>: I don't have **Manage Roles**."
+        );
+        (await this._bot.RewardsAsync()).ShouldBeEmpty();
     }
 
-    private Task<FakeReply> AddRewardCommandAsync(ulong roleId)
-        => this._bot.RunSlashCommandAndWaitAsync("rewards", Guild.Admin, SlashOption.Subcommand("add",
-            SlashOption.Role("role", roleId), SlashOption.Integer("level", 2)));
+    private Task<FakeReply> AddRewardCommandAsync(ulong roleId) =>
+        this._bot.RunSlashCommandAndWaitAsync(
+            "rewards",
+            Guild.Admin,
+            SlashOption.Subcommand(
+                "add",
+                SlashOption.Role("role", roleId),
+                SlashOption.Integer("level", 2)
+            )
+        );
 
-    private int MemberRoleCountInTheBotsCache(FakeUser user)
-        => this._bot.Services.GetRequiredService<DiscordClient>().Guilds[Guild.Id].Members
-            .TryGetValue(user.Id, out var member)
+    private int MemberRoleCountInTheBotsCache(FakeUser user) =>
+        this
+            ._bot.Services.GetRequiredService<DiscordClient>()
+            .Guilds[Guild.Id]
+            .Members.TryGetValue(user.Id, out var member)
             ? member.Roles.Count()
             : -1;
 
-    private Func<RecordedRequest, bool> IsDmTo(FakeUser user)
-        => request => request.Method == HttpMethod.Post && request.Path == $"channels/{user.Id + 1000}/messages";
+    private Func<RecordedRequest, bool> IsDmTo(FakeUser user) =>
+        request =>
+            request.Method == HttpMethod.Post
+            && request.Path == $"channels/{user.Id + 1000}/messages";
 
-    private Func<RecordedRequest, bool> IsRoleGrant(FakeUser user)
-        => request => request.Method == HttpMethod.Put
-                      && request.Path.StartsWith($"guilds/{Guild.Id}/members/{user.Id}/roles/",
-                          StringComparison.Ordinal);
+    private Func<RecordedRequest, bool> IsRoleGrant(FakeUser user) =>
+        request =>
+            request.Method == HttpMethod.Put
+            && request.Path.StartsWith(
+                $"guilds/{Guild.Id}/members/{user.Id}/roles/",
+                StringComparison.Ordinal
+            );
 
-    private IEnumerable<RecordedRequest> EarnedLogPosts()
-        => this._bot.Rest.Requests.Where(request => this._bot.IsLevelLogPost(request)
-                                                    && request.Body?.Contains("has earned", StringComparison.Ordinal) ==
-                                                    true);
+    private IEnumerable<RecordedRequest> EarnedLogPosts() =>
+        this._bot.Rest.Requests.Where(request =>
+            this._bot.IsLevelLogPost(request)
+            && request.Body?.Contains("has earned", StringComparison.Ordinal) == true
+        );
 
-    private Task WaitForEarnedLogAsync(FakeUser user, ulong roleId)
-        => this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                    == $"{user.Mention} has earned <@&{roleId}>");
+    private Task WaitForEarnedLogAsync(FakeUser user, ulong roleId) =>
+        this._bot.WaitForLevelLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>() == $"{user.Mention} has earned <@&{roleId}>"
+        );
 
-    private Task SetAmountAsync(int amount)
-        => this._bot.SetLevelSettingAsync(LevelSettings.Amount, amount);
+    private Task SetAmountAsync(int amount) =>
+        this._bot.SetLevelSettingAsync(LevelSettings.Amount, amount);
 
-    private Task AddRewardAsync(ulong roleId, int level, string? message)
-        => this._bot.AddRewardAsync(roleId, level, message);
+    private Task AddRewardAsync(ulong roleId, int level, string? message) =>
+        this._bot.AddRewardAsync(roleId, level, message);
 }

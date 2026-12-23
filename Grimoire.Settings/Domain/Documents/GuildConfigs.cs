@@ -26,8 +26,8 @@ public sealed record ModuleStates : ISettingsDocument<ModuleStates>
     public static SettingsDocument Kind => SettingsDocument.Modules;
     public static ModuleStates Empty { get; } = new();
 
-    public bool IsEnabled(Module module)
-        => module switch
+    public bool IsEnabled(Module module) =>
+        module switch
         {
             Module.General => true,
             Module.Leveling => Leveling,
@@ -36,12 +36,12 @@ public sealed record ModuleStates : ISettingsDocument<ModuleStates>
             Module.MessageLog => MessageLog,
             Module.Commands => Commands,
             Module.AntiSpam => AntiSpam,
-            _ => throw new ArgumentOutOfRangeException(nameof(module), module, null)
+            _ => throw new ArgumentOutOfRangeException(nameof(module), module, null),
         };
 
     /// <summary>The flags with <paramref name="module" /> turned on or off.</summary>
-    public ModuleStates With(ToggleableModule module, bool enabled)
-        => module switch
+    public ModuleStates With(ToggleableModule module, bool enabled) =>
+        module switch
         {
             ToggleableModule.Leveling => this with { Leveling = enabled },
             ToggleableModule.UserLog => this with { UserLog = enabled },
@@ -49,7 +49,7 @@ public sealed record ModuleStates : ISettingsDocument<ModuleStates>
             ToggleableModule.MessageLog => this with { MessageLog = enabled },
             ToggleableModule.Commands => this with { Commands = enabled },
             ToggleableModule.AntiSpam => this with { AntiSpam = enabled },
-            _ => throw new ArgumentOutOfRangeException(nameof(module), module, null)
+            _ => throw new ArgumentOutOfRangeException(nameof(module), module, null),
         };
 }
 
@@ -62,24 +62,30 @@ public sealed record GeneralConfig : ILogChannelDocument<GeneralConfig>
     public static SettingsDocument Kind => SettingsDocument.General;
     public static GeneralConfig Empty { get; } = new();
 
-    public ChannelId? LogChannel(GuildLogType type)
-        => type is GuildLogType.Moderation
+    public ChannelId? LogChannel(GuildLogType type) =>
+        type is GuildLogType.Moderation
             ? ModerationLogChannel
             : throw SettingsDocumentExtensions.NotIn(type, Kind);
 
-    public GeneralConfig WithLogChannel(GuildLogType type, ChannelId? channel)
-        => type is GuildLogType.Moderation
-            ? this with { ModerationLogChannel = channel }
+    public GeneralConfig WithLogChannel(GuildLogType type, ChannelId? channel) =>
+        type is GuildLogType.Moderation
+            ? this with
+            {
+                ModerationLogChannel = channel,
+            }
             : throw SettingsDocumentExtensions.NotIn(type, Kind);
 }
 
-public sealed record LevelingConfig : ILogChannelDocument<LevelingConfig>, IModuleDocument<LevelingConfig>
+public sealed record LevelingConfig
+    : ILogChannelDocument<LevelingConfig>,
+        IModuleDocument<LevelingConfig>
 {
     public XpGainAmount? XpGainAmount { get; init; }
     public LevelScalingBase? LevelScalingBase { get; init; }
     public LevelScalingModifier? LevelScalingModifier { get; init; }
 
-    [JsonPropertyName("XpTimeoutSeconds")] public XpTimeoutPeriod? XpTimeout { get; init; }
+    [JsonPropertyName("XpTimeoutSeconds")]
+    public XpTimeoutPeriod? XpTimeout { get; init; }
 
     /// <summary>Where level-ups are posted; none when the level-up log is off.</summary>
     public ChannelId? LogChannel { get; init; }
@@ -90,34 +96,37 @@ public sealed record LevelingConfig : ILogChannelDocument<LevelingConfig>, IModu
     public static SettingsDocument Kind => SettingsDocument.Leveling;
     public static LevelingConfig Empty { get; } = new();
 
-    ChannelId? ILogChannelDocument<LevelingConfig>.LogChannel(GuildLogType type)
-        => type switch
+    ChannelId? ILogChannelDocument<LevelingConfig>.LogChannel(GuildLogType type) =>
+        type switch
         {
             GuildLogType.Leveling => LogChannel,
             GuildLogType.LevelRewards => RewardLogChannel,
-            _ => throw SettingsDocumentExtensions.NotIn(type, Kind)
+            _ => throw SettingsDocumentExtensions.NotIn(type, Kind),
         };
 
-    public LevelingConfig WithLogChannel(GuildLogType type, ChannelId? channel)
-        => type switch
+    public LevelingConfig WithLogChannel(GuildLogType type, ChannelId? channel) =>
+        type switch
         {
             GuildLogType.Leveling => this with { LogChannel = channel },
             GuildLogType.LevelRewards => this with { RewardLogChannel = channel },
-            _ => throw SettingsDocumentExtensions.NotIn(type, Kind)
+            _ => throw SettingsDocumentExtensions.NotIn(type, Kind),
         };
 
     public static Module Module => Module.Leveling;
 
     /// <summary>The settings with each missing one filled in with its default.</summary>
-    public LevelingSettingEntry Resolve()
-        => new(
+    public LevelingSettingEntry Resolve() =>
+        new(
             XpTimeout ?? XpTimeoutPeriod.Default,
             LevelScalingModifier ?? Values.LevelScalingModifier.Default,
             LevelScalingBase ?? Values.LevelScalingBase.Default,
-            XpGainAmount ?? Values.XpGainAmount.Default);
+            XpGainAmount ?? Values.XpGainAmount.Default
+        );
 }
 
-public sealed record MessageLogConfig : ILogChannelDocument<MessageLogConfig>, IModuleDocument<MessageLogConfig>
+public sealed record MessageLogConfig
+    : ILogChannelDocument<MessageLogConfig>,
+        IModuleDocument<MessageLogConfig>
 {
     public ChannelId? DeleteLogChannel { get; init; }
     public ChannelId? BulkDeleteLogChannel { get; init; }
@@ -137,30 +146,32 @@ public sealed record MessageLogConfig : ILogChannelDocument<MessageLogConfig>, I
     public static SettingsDocument Kind => SettingsDocument.MessageLog;
     public static MessageLogConfig Empty { get; } = new();
 
-    public ChannelId? LogChannel(GuildLogType type)
-        => type switch
+    public ChannelId? LogChannel(GuildLogType type) =>
+        type switch
         {
             GuildLogType.MessageDeleted => DeleteLogChannel,
             GuildLogType.BulkMessageDeleted => BulkDeleteLogChannel,
             GuildLogType.MessageEdited => EditLogChannel,
             GuildLogType.ReactionRemoved => ReactionLogChannel,
-            _ => throw SettingsDocumentExtensions.NotIn(type, Kind)
+            _ => throw SettingsDocumentExtensions.NotIn(type, Kind),
         };
 
-    public MessageLogConfig WithLogChannel(GuildLogType type, ChannelId? channel)
-        => type switch
+    public MessageLogConfig WithLogChannel(GuildLogType type, ChannelId? channel) =>
+        type switch
         {
             GuildLogType.MessageDeleted => this with { DeleteLogChannel = channel },
             GuildLogType.BulkMessageDeleted => this with { BulkDeleteLogChannel = channel },
             GuildLogType.MessageEdited => this with { EditLogChannel = channel },
             GuildLogType.ReactionRemoved => this with { ReactionLogChannel = channel },
-            _ => throw SettingsDocumentExtensions.NotIn(type, Kind)
+            _ => throw SettingsDocumentExtensions.NotIn(type, Kind),
         };
 
     public static Module Module => Module.MessageLog;
 }
 
-public sealed record ModerationConfig : ILogChannelDocument<ModerationConfig>, IModuleDocument<ModerationConfig>
+public sealed record ModerationConfig
+    : ILogChannelDocument<ModerationConfig>,
+        IModuleDocument<ModerationConfig>
 {
     public ChannelId? PublicModerationLogChannel { get; init; }
 
@@ -177,20 +188,25 @@ public sealed record ModerationConfig : ILogChannelDocument<ModerationConfig>, I
     public static SettingsDocument Kind => SettingsDocument.Moderation;
     public static ModerationConfig Empty { get; } = new();
 
-    public ChannelId? LogChannel(GuildLogType type)
-        => type is GuildLogType.PublicModeration
+    public ChannelId? LogChannel(GuildLogType type) =>
+        type is GuildLogType.PublicModeration
             ? PublicModerationLogChannel
             : throw SettingsDocumentExtensions.NotIn(type, Kind);
 
-    public ModerationConfig WithLogChannel(GuildLogType type, ChannelId? channel)
-        => type is GuildLogType.PublicModeration
-            ? this with { PublicModerationLogChannel = channel }
+    public ModerationConfig WithLogChannel(GuildLogType type, ChannelId? channel) =>
+        type is GuildLogType.PublicModeration
+            ? this with
+            {
+                PublicModerationLogChannel = channel,
+            }
             : throw SettingsDocumentExtensions.NotIn(type, Kind);
 
     public static Module Module => Module.Moderation;
 }
 
-public sealed record UserLogConfig : ILogChannelDocument<UserLogConfig>, IModuleDocument<UserLogConfig>
+public sealed record UserLogConfig
+    : ILogChannelDocument<UserLogConfig>,
+        IModuleDocument<UserLogConfig>
 {
     public ChannelId? JoinLogChannel { get; init; }
     public ChannelId? LeaveLogChannel { get; init; }
@@ -201,26 +217,26 @@ public sealed record UserLogConfig : ILogChannelDocument<UserLogConfig>, IModule
     public static SettingsDocument Kind => SettingsDocument.UserLog;
     public static UserLogConfig Empty { get; } = new();
 
-    public ChannelId? LogChannel(GuildLogType type)
-        => type switch
+    public ChannelId? LogChannel(GuildLogType type) =>
+        type switch
         {
             GuildLogType.UserJoined => JoinLogChannel,
             GuildLogType.UserLeft => LeaveLogChannel,
             GuildLogType.UsernameUpdated => UsernameLogChannel,
             GuildLogType.NicknameUpdated => NicknameLogChannel,
             GuildLogType.AvatarUpdated => AvatarLogChannel,
-            _ => throw SettingsDocumentExtensions.NotIn(type, Kind)
+            _ => throw SettingsDocumentExtensions.NotIn(type, Kind),
         };
 
-    public UserLogConfig WithLogChannel(GuildLogType type, ChannelId? channel)
-        => type switch
+    public UserLogConfig WithLogChannel(GuildLogType type, ChannelId? channel) =>
+        type switch
         {
             GuildLogType.UserJoined => this with { JoinLogChannel = channel },
             GuildLogType.UserLeft => this with { LeaveLogChannel = channel },
             GuildLogType.UsernameUpdated => this with { UsernameLogChannel = channel },
             GuildLogType.NicknameUpdated => this with { NicknameLogChannel = channel },
             GuildLogType.AvatarUpdated => this with { AvatarLogChannel = channel },
-            _ => throw SettingsDocumentExtensions.NotIn(type, Kind)
+            _ => throw SettingsDocumentExtensions.NotIn(type, Kind),
         };
 
     public static Module Module => Module.UserLog;

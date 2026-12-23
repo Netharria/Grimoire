@@ -27,4 +27,5 @@ internal sealed record DiscordOperation(
     Option<ChannelId> Channel = default,
     Option<string> BotPermission = default,
     bool AboutRoleOrder = false,
-    bool IsGuildLookup = false);
+    bool IsGuildLookup = false
+);

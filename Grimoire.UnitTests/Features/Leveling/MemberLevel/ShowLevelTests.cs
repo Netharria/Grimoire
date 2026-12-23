@@ -23,13 +23,21 @@ public sealed class ShowLevelTests
 {
     private readonly TestEnv _env = Seeded(new TestEnv());
 
-    private static Option<RoleId> Next(LevelRewards rewards, int level, Seq<RoleSnapshot>? roles = null) =>
-        NextReward.Of(rewards, Level.FromDatabase(level), Layout(roles: roles)).Map(reward => reward.RoleId);
+    private static Option<RoleId> Next(
+        LevelRewards rewards,
+        int level,
+        Seq<RoleSnapshot>? roles = null
+    ) =>
+        NextReward
+            .Of(rewards, Level.FromDatabase(level), Layout(roles: roles))
+            .Map(reward => reward.RoleId);
 
     private async Task<DiscordEmbed> EmbedAsync(long total, UserSnapshot? target = null)
     {
         this._env.Database.Returns(XpSql.TotalName, total);
-        var request = LevelRequest.Validate(Slash("Level"), target ?? TheEarner.User).ShouldSucceed();
+        var request = LevelRequest
+            .Validate(Slash("Level"), target ?? TheEarner.User)
+            .ShouldSucceed();
         return (await this._env.Run(ShowLevel<GrimoireRuntime>.Run(request)).ShouldSucceed()).Embed;
     }
 
@@ -37,25 +45,29 @@ public sealed class ShowLevelTests
         embed.Fields!.Single(field => field.Name == name).Value!;
 
     [Fact]
-    public void TheLowestRewardAboveTheLevel_IsNext()
-        => Next(RewardsOf(Reward(Gold, 9), Reward(Silver, 6), Reward(Bronze, 2)), 3).ShouldBe(Some(Silver));
-
-    [Fact]
-    public void ARewardAtTheLevel_IsNotNext()
-        => Next(RewardsOf(Reward(Bronze, 3), Reward(Silver, 6)), 3).ShouldBe(Some(Silver));
-
-    [Fact]
-    public void ARewardWhoseRoleIsGone_IsSkipped()
-        => Next(RewardsOf(Reward(Bronze, 4), Reward(Silver, 6)), 3, Roles.Filter(role => role.Id != Bronze))
+    public void TheLowestRewardAboveTheLevel_IsNext() =>
+        Next(RewardsOf(Reward(Gold, 9), Reward(Silver, 6), Reward(Bronze, 2)), 3)
             .ShouldBe(Some(Silver));
 
     [Fact]
-    public void NothingAbove_IsNone()
-        => Next(RewardsOf(Reward(Bronze, 2)), 3).ShouldBe(None);
+    public void ARewardAtTheLevel_IsNotNext() =>
+        Next(RewardsOf(Reward(Bronze, 3), Reward(Silver, 6)), 3).ShouldBe(Some(Silver));
 
     [Fact]
-    public void TwoAtTheSameLevel_TheLowerRoleIdIsNext()
-        => Next(RewardsOf(Reward(Silver, 5), Reward(Bronze, 5)), 3).ShouldBe(Some(Bronze));
+    public void ARewardWhoseRoleIsGone_IsSkipped() =>
+        Next(
+                RewardsOf(Reward(Bronze, 4), Reward(Silver, 6)),
+                3,
+                Roles.Filter(role => role.Id != Bronze)
+            )
+            .ShouldBe(Some(Silver));
+
+    [Fact]
+    public void NothingAbove_IsNone() => Next(RewardsOf(Reward(Bronze, 2)), 3).ShouldBe(None);
+
+    [Fact]
+    public void TwoAtTheSameLevel_TheLowerRoleIdIsNext() =>
+        Next(RewardsOf(Reward(Silver, 5), Reward(Bronze, 5)), 3).ShouldBe(Some(Bronze));
 
     [Fact]
     public async Task AMember_ShowsTheirLevel_AndTheNextReward()
@@ -73,8 +85,15 @@ public sealed class ShowLevelTests
     [Fact]
     public void TheFooter_IsTheServersNameAndIcon()
     {
-        var embed = ShowLevel.Embed(TheEarner.User, Some(TheEarner), new GuildSnapshot(Guild, GuildName, Owner),
-            Layout(), XpTotal.FromSum(0), LevelingConfig.Empty.Resolve().Curve, Some(LevelRewards.Empty));
+        var embed = ShowLevel.Embed(
+            TheEarner.User,
+            Some(TheEarner),
+            new GuildSnapshot(Guild, GuildName, Owner),
+            Layout(),
+            XpTotal.FromSum(0),
+            LevelingConfig.Empty.Resolve().Curve,
+            Some(LevelRewards.Empty)
+        );
 
         embed.Footer!.Text.ShouldBe(GuildName);
         embed.Footer.IconUrl!.Value.ToUri().ShouldBe(new Uri("https://cdn.test/icon.png"));
@@ -106,21 +125,33 @@ public sealed class ShowLevelTests
         this._env.Settings.Fails<LevelingConfig>(new Unavailable("down"));
         this._env.Database.Returns(XpSql.TotalName, 10L);
 
-        (await this._env.Run(ShowLevel<GrimoireRuntime>.Run(
-                LevelRequest.Validate(Slash("Level"), TheEarner.User).ShouldSucceed())))
-            .ShouldFail().ShouldBeOfType<Unavailable>();
+        (
+            await this._env.Run(
+                ShowLevel<GrimoireRuntime>.Run(
+                    LevelRequest.Validate(Slash("Level"), TheEarner.User).ShouldSucceed()
+                )
+            )
+        )
+            .ShouldFail()
+            .ShouldBeOfType<Unavailable>();
     }
 
     [Fact]
-    public void EveryRewardAbove_WithItsRoleGone_IsNone()
-        => Next(RewardsOf(Reward(Bronze, 4), Reward(Silver, 6)), 3,
-                Roles.Filter(role => role.Id != Bronze && role.Id != Silver))
+    public void EveryRewardAbove_WithItsRoleGone_IsNone() =>
+        Next(
+                RewardsOf(Reward(Bronze, 4), Reward(Silver, 6)),
+                3,
+                Roles.Filter(role => role.Id != Bronze && role.Id != Silver)
+            )
             .ShouldBe(None);
 
     [Fact]
-    public void OutsideAServer_IsRefused()
-        => LevelRequest.Validate(Slash("Level") with { Guild = None }, TheEarner.User)
-            .ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("This command only works in a server.");
+    public void OutsideAServer_IsRefused() =>
+        LevelRequest
+            .Validate(Slash("Level") with { Guild = None }, TheEarner.User)
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("This command only works in a server.");
 
     [Fact]
     public async Task AMemberWithAColour_IsShownInIt_UnderTheirDisplayName()
@@ -136,15 +167,16 @@ public sealed class ShowLevelTests
     }
 
     [Fact]
-    public async Task AMemberWithTheDefaultColour_IsShownInBlurple()
-        => (await EmbedAsync(20)).Color.ShouldBe(DiscordColor.Blurple);
+    public async Task AMemberWithTheDefaultColour_IsShownInBlurple() =>
+        (await EmbedAsync(20)).Color.ShouldBe(DiscordColor.Blurple);
 
     [Fact]
     public async Task TheFields_AreInline_WithTheProgressIntoTheLevel()
     {
         var embed = await EmbedAsync(20);
 
-        embed.Fields!.Select(field => (field.Name, field.Inline))
+        embed
+            .Fields!.Select(field => (field.Name, field.Inline))
             .ShouldBe([("XP", true), ("Level", true), ("Progress", true), ("Next Reward", true)]);
         Field(embed, "Progress").ShouldBe("5/8");
     }

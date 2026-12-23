@@ -19,13 +19,17 @@ public static class LeaderboardSql
     ///     is asked for), and when the ranks were computed (<c>null</c> when the guild ranks no one).
     /// </summary>
     public static Sql Find(GuildId guild, Option<UserId> user) =>
-        Sql.Read(FindName, """
-                           SELECT count(*)::bigint AS "Total",
-                                  max("Rank") FILTER (WHERE "UserId" = @User)::bigint AS "Rank",
-                                  max("RefreshedAt") AS "RefreshedAt"
-                           FROM leaderboard_view
-                           WHERE "GuildId" = @Guild
-                           """, new { Guild = guild, User = user.Map(id => (UserId?)id).IfNone((UserId?)null) });
+        Sql.Read(
+            FindName,
+            """
+            SELECT count(*)::bigint AS "Total",
+                   max("Rank") FILTER (WHERE "UserId" = @User)::bigint AS "Rank",
+                   max("RefreshedAt") AS "RefreshedAt"
+            FROM leaderboard_view
+            WHERE "GuildId" = @Guild
+            """,
+            new { Guild = guild, User = user.Map(id => (UserId?)id).IfNone((UserId?)null) }
+        );
 
     public const string FindName = "Leaderboard.Find";
     public const string PageName = "Leaderboard.Page";
@@ -36,13 +40,22 @@ public static class LeaderboardSql
     ///     order, each with the member's newest display name in this guild and newest username, read now.
     /// </summary>
     public static Sql Page(GuildId guild, long first, int count) =>
-        Sql.Read(PageName, $"""
-                            SELECT v."Rank", v."UserId" AS "User", v."TotalXp"::bigint AS "Xp", {MemberNameSql.Columns}
-                            FROM leaderboard_view v
-                            {MemberNameSql.Joins("v.\"UserId\"", "v.\"GuildId\"")}
-                            WHERE v."GuildId" = @Guild AND v."Rank" >= @First AND v."Rank" < @First + @Count
-                            ORDER BY v."Rank"
-                            """, new { Guild = guild, First = first, Count = count });
+        Sql.Read(
+            PageName,
+            $"""
+            SELECT v."Rank", v."UserId" AS "User", v."TotalXp"::bigint AS "Xp", {MemberNameSql.Columns}
+            FROM leaderboard_view v
+            {MemberNameSql.Joins("v.\"UserId\"", "v.\"GuildId\"")}
+            WHERE v."GuildId" = @Guild AND v."Rank" >= @First AND v."Rank" < @First + @Count
+            ORDER BY v."Rank"
+            """,
+            new
+            {
+                Guild = guild,
+                First = first,
+                Count = count,
+            }
+        );
 
     /// <summary>Recomputes the ranks from the ledger; readers keep the old ranks until it commits.</summary>
     public static Sql Refresh() =>
@@ -52,5 +65,11 @@ public static class LeaderboardSql
     public sealed record Position(long Total, long? Rank, DateTimeOffset? RefreshedAt);
 
     /// <summary>One row of <see cref="Page" />.</summary>
-    public sealed record Row(long Rank, UserId User, long Xp, string? DisplayName, string? Username);
+    public sealed record Row(
+        long Rank,
+        UserId User,
+        long Xp,
+        string? DisplayName,
+        string? Username
+    );
 }

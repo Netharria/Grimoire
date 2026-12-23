@@ -31,7 +31,15 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
         await database.ResetDatabase();
         this._bot = await GrimoireTestBot.StartAsync(database);
         await this._bot.ConfigureModerationAsync();
-        foreach (var module in new[] { Module.Leveling, Module.MessageLog, Module.UserLog, Module.AntiSpam })
+        foreach (
+            var module in new[]
+            {
+                Module.Leveling,
+                Module.MessageLog,
+                Module.UserLog,
+                Module.AntiSpam,
+            }
+        )
             await this._bot.SetModuleAsync(module, true);
     }
 
@@ -57,7 +65,9 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
 
         var reply = await WhileSettingsCannotBeSavedAsync(() => RunAsync(command, muteRoleId));
 
-        reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/");
+        reply
+            .Description.ShouldNotBeNull()
+            .ShouldStartWith("Something went wrong while running `/");
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }
 
@@ -68,16 +78,25 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task AnEditorPick_ThatCannotBeSaved_GivesTheGenericReply_AndNoLog()
     {
-        var editor = await this._bot.OpenEditorAsync(Guild.Admin, "spam_filter", SlashOption.Subcommand("channels"));
+        var editor = await this._bot.OpenEditorAsync(
+            Guild.Admin,
+            "spam_filter",
+            SlashOption.Subcommand("channels")
+        );
 
         var answer = await WhileSettingsCannotBeSavedAsync(async () =>
         {
-            var pick = this._bot.ChooseChannels(Guild.Admin, editor,
-                GrimoireTestBot.ComponentIdOf(editor, "spam", "never"), Guild.General);
+            var pick = this._bot.ChooseChannels(
+                Guild.Admin,
+                editor,
+                GrimoireTestBot.ComponentIdOf(editor, "spam", "never"),
+                Guild.General
+            );
             return (await this._bot.Rest.WaitForRequestAsync(pick.IsCallback)).Json!;
         });
 
-        answer["data"]!["embeds"]![0]!["description"]!.GetValue<string>()
+        answer["data"]!["embeds"]![0]!["description"]!
+            .GetValue<string>()
             .ShouldStartWith("Something went wrong. It's been reported.");
         ((int)answer["data"]!["flags"]!.GetValue<long>() & 64).ShouldBe(64);
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
@@ -92,16 +111,22 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
     {
         var followUp = await WhileSettingsCannotBeSavedAsync(async () =>
         {
-            var interaction = this._bot.RunSlashCommand("mutes", Guild.Admin, SlashOption.Subcommand("create"));
+            var interaction = this._bot.RunSlashCommand(
+                "mutes",
+                Guild.Admin,
+                SlashOption.Subcommand("create")
+            );
             return await this._bot.Rest.WaitForRequestAsync(interaction.IsFollowup);
         });
 
-        followUp.Json!["embeds"]![0]!["description"]!.GetValue<string>()
+        followUp.Json!["embeds"]![0]!["description"]!
+            .GetValue<string>()
             .ShouldStartWith("Something went wrong while running `/Mutes Create`.");
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
-        this._bot.Rest.Requests.ShouldNotContain(request => request.Method == HttpMethod.Put
-                                                            && request.Path.Contains("/permissions/",
-                                                                StringComparison.Ordinal));
+        this._bot.Rest.Requests.ShouldNotContain(request =>
+            request.Method == HttpMethod.Put
+            && request.Path.Contains("/permissions/", StringComparison.Ordinal)
+        );
     }
 
     private Task<FakeReply> RunAsync(string command, ulong muteRoleId)
@@ -109,44 +134,102 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
         var general = Guild.General;
         return command switch
         {
-            "modules set" => Run("modules", SlashOption.Subcommand("set",
-                SlashOption.Enum("module", ModuleArgument.Leveling), SlashOption.Boolean("enable", false))),
-            "general_settings mod_log_channel" => Run("general_settings",
-                ChannelSetting("mod_log_channel", "channel", general)),
-            "general_settings user_commands" => Run("general_settings",
-                ChannelSetting("user_commands", "channel", general)),
-            "mutes set" => Run("mutes", SlashOption.Subcommand("set", SlashOption.Role("role", muteRoleId))),
-            "mod_settings auto_pardon" => Run("mod_settings", SlashOption.Subcommand("auto_pardon",
-                SlashOption.Enum("duration_type", PardonUnit.Days), SlashOption.Integer("duration_amount", 3))),
-            "mod_settings public_ban_log" => Run("mod_settings",
-                ChannelSetting("public_ban_log", "channel", general)),
-            "level_settings set" => Run("level_settings", SlashOption.Subcommand("set",
-                SlashOption.Enum("setting", LevelOption.Amount), SlashOption.Integer("value", 42))),
-            "level_settings log_set" => Run("level_settings", ChannelSetting("log_set", "channel", general)),
-            "log message set" => Run("log", SlashOption.Group("message",
-                ChannelSetting("set", "value", general, SlashOption.Enum("setting", MessageLogSetting.DeleteLog)))),
-            "log user set" => Run("log", SlashOption.Group("user",
-                ChannelSetting("set", "value", general, SlashOption.Enum("setting", UserLogSetting.JoinLog)))),
-            _ => throw new ArgumentOutOfRangeException(nameof(command), command, null)
+            "modules set" => Run(
+                "modules",
+                SlashOption.Subcommand(
+                    "set",
+                    SlashOption.Enum("module", ModuleArgument.Leveling),
+                    SlashOption.Boolean("enable", false)
+                )
+            ),
+            "general_settings mod_log_channel" => Run(
+                "general_settings",
+                ChannelSetting("mod_log_channel", "channel", general)
+            ),
+            "general_settings user_commands" => Run(
+                "general_settings",
+                ChannelSetting("user_commands", "channel", general)
+            ),
+            "mutes set" => Run(
+                "mutes",
+                SlashOption.Subcommand("set", SlashOption.Role("role", muteRoleId))
+            ),
+            "mod_settings auto_pardon" => Run(
+                "mod_settings",
+                SlashOption.Subcommand(
+                    "auto_pardon",
+                    SlashOption.Enum("duration_type", PardonUnit.Days),
+                    SlashOption.Integer("duration_amount", 3)
+                )
+            ),
+            "mod_settings public_ban_log" => Run(
+                "mod_settings",
+                ChannelSetting("public_ban_log", "channel", general)
+            ),
+            "level_settings set" => Run(
+                "level_settings",
+                SlashOption.Subcommand(
+                    "set",
+                    SlashOption.Enum("setting", LevelOption.Amount),
+                    SlashOption.Integer("value", 42)
+                )
+            ),
+            "level_settings log_set" => Run(
+                "level_settings",
+                ChannelSetting("log_set", "channel", general)
+            ),
+            "log message set" => Run(
+                "log",
+                SlashOption.Group(
+                    "message",
+                    ChannelSetting(
+                        "set",
+                        "value",
+                        general,
+                        SlashOption.Enum("setting", MessageLogSetting.DeleteLog)
+                    )
+                )
+            ),
+            "log user set" => Run(
+                "log",
+                SlashOption.Group(
+                    "user",
+                    ChannelSetting(
+                        "set",
+                        "value",
+                        general,
+                        SlashOption.Enum("setting", UserLogSetting.JoinLog)
+                    )
+                )
+            ),
+            _ => throw new ArgumentOutOfRangeException(nameof(command), command, null),
         };
     }
 
-    private Task<FakeReply> Run(string commandName, SlashOption subcommand)
-        => this._bot.RunSlashCommandAndWaitAsync(commandName, Guild.Admin, subcommand);
+    private Task<FakeReply> Run(string commandName, SlashOption subcommand) =>
+        this._bot.RunSlashCommandAndWaitAsync(commandName, Guild.Admin, subcommand);
 
-    private static SlashOption ChannelSetting(string subcommand, string channelOption, FakeChannel channel,
-        params SlashOption[] extra)
-        => SlashOption.Subcommand(subcommand,
-        [
-            .. extra, SlashOption.Enum("option", ChannelOption.SelectChannel),
-            SlashOption.Channel(channelOption, channel)
-        ]);
+    private static SlashOption ChannelSetting(
+        string subcommand,
+        string channelOption,
+        FakeChannel channel,
+        params SlashOption[] extra
+    ) =>
+        SlashOption.Subcommand(
+            subcommand,
+            [
+                .. extra,
+                SlashOption.Enum("option", ChannelOption.SelectChannel),
+                SlashOption.Channel(channelOption, channel),
+            ]
+        );
 
     /// <summary>Makes every settings table that a command writes refuse inserts until <paramref name="action" /> ends.</summary>
     private async Task<T> WhileSettingsCannotBeSavedAsync<T>(Func<Task<T>> action)
     {
         await using var refusing = await database.RefuseSettingsInsertsAsync(
-            SettingsTable.Documents);
+            SettingsTable.Documents
+        );
         return await action();
     }
 }

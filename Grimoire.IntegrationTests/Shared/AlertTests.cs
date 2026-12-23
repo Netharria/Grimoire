@@ -52,23 +52,27 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot = await GrimoireTestBot.StartAsync(database, configureHost: builder =>
         {
             var guild = new FakeGuild();
-            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["channelId"] = urgentChannel ? (channel ?? guild.General.Id).ToString() : null,
-                ["warningChannelId"] = guild.Announcements.Id.ToString()
-            });
+            builder.Configuration.AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    ["channelId"] = urgentChannel ? (channel ?? guild.General.Id).ToString() : null,
+                    ["warningChannelId"] = guild.Announcements.Id.ToString(),
+                }
+            );
             builder.Services.Replace(ServiceDescriptor.Singleton<TimeProvider>(this._clock));
         });
     }
 
-    private void Send(Alert alert) => this._bot.Services.GetRequiredService<IAlertIO>().Send(alert).Run();
+    private void Send(Alert alert) =>
+        this._bot.Services.GetRequiredService<IAlertIO>().Send(alert).Run();
 
     [Fact]
     public async Task AnUrgentAlert_IsPostedAtOnce()
     {
         Send(Urgent("disc", "it broke"));
 
-        (await WaitForPostAsync(Guild.General))["content"]!.GetValue<string>()
+        (await WaitForPostAsync(Guild.General))["content"]!
+            .GetValue<string>()
             .ShouldBe($"**[URGENT]** Unavailable `disc` (guild {Guild.Id})\nit broke");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -77,7 +81,10 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task AfterAPostTimesOut_LaterAlertsAreStillPosted()
     {
-        var timedOut = this._bot.Rest.TimeOutOnce(HttpMethod.Post, $"channels/{Guild.General.Id}/messages");
+        var timedOut = this._bot.Rest.TimeOutOnce(
+            HttpMethod.Post,
+            $"channels/{Guild.General.Id}/messages"
+        );
 
         Send(Urgent("first", "times out"));
         await timedOut.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
@@ -97,15 +104,18 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
         Send(Urgent("disc", "third"));
         Send(Urgent("marker", "processed"));
         await WaitForPostAsync(Guild.General, "processed");
-        this._bot.Rest.Requests.ShouldNotContain(request => IsPost(Guild.General, "second")(request)
-                                                            || IsPost(Guild.General, "third")(request));
+        this._bot.Rest.Requests.ShouldNotContain(request =>
+            IsPost(Guild.General, "second")(request) || IsPost(Guild.General, "third")(request)
+        );
 
         this._clock.Advance(TimeSpan.FromMinutes(6));
         Send(Urgent("disc", "fourth"));
 
-        (await WaitForPostAsync(Guild.General, "fourth"))["content"]!.GetValue<string>()
+        (await WaitForPostAsync(Guild.General, "fourth"))["content"]!
+            .GetValue<string>()
             .ShouldStartWith(
-                $"**[URGENT]** Unavailable `disc` (guild {Guild.Id}) — repeated 2 more times since the last alert");
+                $"**[URGENT]** Unavailable `disc` (guild {Guild.Id}) — repeated 2 more times since the last alert"
+            );
     }
 
     [Fact]
@@ -137,11 +147,14 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         Send(Urgent("disc", "it broke"));
 
-        (await this._bot.Logs.WaitForAsync(
-                logEvent => logEvent.MessageTemplate.Text ==
-                            "Urgent alert channel {Channel} not found; {AlertType} lost",
-                TimeSpan.FromSeconds(10)))
-            .Level.ShouldBe(LogEventLevel.Warning);
+        (
+            await this._bot.Logs.WaitForAsync(
+                logEvent =>
+                    logEvent.MessageTemplate.Text
+                    == "Urgent alert channel {Channel} not found; {AlertType} lost",
+                TimeSpan.FromSeconds(10)
+            )
+        ).Level.ShouldBe(LogEventLevel.Warning);
         (await this._bot.SentAfterSettlingAsync(IsPost(null, "it broke"))).ShouldBeFalse();
     }
 
@@ -149,35 +162,50 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task AnUrgentPostThatIsRefused_IsLogged_AndNotAlertedAbout()
     {
-        this._bot.Rest.On(HttpMethod.Post, $"channels/{Guild.General.Id}/messages",
-            _ => FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions"));
+        this._bot.Rest.On(HttpMethod.Post, $"channels/{Guild.General.Id}/messages", _ =>
+            FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions")
+        );
 
         Send(Urgent("disc", "it broke"));
 
         await this._bot.Logs.WaitForAsync(
-            logEvent => logEvent.MessageTemplate.Text.StartsWith("Urgent alert channel {Channel} refused the post",
-                StringComparison.Ordinal),
-            TimeSpan.FromSeconds(10));
+            logEvent =>
+                logEvent.MessageTemplate.Text.StartsWith(
+                    "Urgent alert channel {Channel} refused the post",
+                    StringComparison.Ordinal
+                ),
+            TimeSpan.FromSeconds(10)
+        );
         await this._bot.SettleAsync();
         this._bot.Rest.Requests.Count(request =>
-                request.Method == HttpMethod.Post && request.Path.StartsWith("channels/", StringComparison.Ordinal))
+                request.Method == HttpMethod.Post
+                && request.Path.StartsWith("channels/", StringComparison.Ordinal)
+            )
             .ShouldBe(1, "only the refused post, with no alert about it");
     }
 
     [Fact]
     public async Task AfterARefusedPost_TheNextRepeatIsPosted_WithTheRefusedOneCounted()
     {
-        this._bot.Rest.FailOnce(HttpMethod.Post, $"channels/{Guild.General.Id}/messages",
-            FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions"));
+        this._bot.Rest.FailOnce(
+            HttpMethod.Post,
+            $"channels/{Guild.General.Id}/messages",
+            FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions")
+        );
         Send(Urgent("disc", "refused"));
         await this._bot.Logs.WaitForAsync(
-            logEvent => logEvent.MessageTemplate.Text.StartsWith("Urgent alert channel {Channel} refused the post",
-                StringComparison.Ordinal),
-            TimeSpan.FromSeconds(10));
+            logEvent =>
+                logEvent.MessageTemplate.Text.StartsWith(
+                    "Urgent alert channel {Channel} refused the post",
+                    StringComparison.Ordinal
+                ),
+            TimeSpan.FromSeconds(10)
+        );
 
         Send(Urgent("disc", "retried"));
 
-        (await WaitForPostAsync(Guild.General, "retried"))["content"]!.GetValue<string>()
+        (await WaitForPostAsync(Guild.General, "retried"))["content"]!
+            .GetValue<string>()
             .ShouldContain("repeated 1 more time since the last alert");
     }
 
@@ -188,12 +216,15 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
         Send(Urgent("disc", "before"));
         await WaitForPostAsync(Guild.General, "before");
         Send(Urgent("disc", "held back"));
-        (await this._bot.SentAfterSettlingAsync(IsPost(Guild.General, "held back"))).ShouldBeFalse();
+        (
+            await this._bot.SentAfterSettlingAsync(IsPost(Guild.General, "held back"))
+        ).ShouldBeFalse();
 
         await StartAsync();
         Send(Urgent("disc", "after"));
 
-        (await WaitForPostAsync(Guild.General, "after"))["content"]!.GetValue<string>()
+        (await WaitForPostAsync(Guild.General, "after"))["content"]!
+            .GetValue<string>()
             .ShouldBe($"**[URGENT]** Unavailable `disc` (guild {Guild.Id})\nafter");
     }
 
@@ -213,18 +244,24 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
             return FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions");
         });
         Send(Urgent("disc", "holds the poster"));
-        await posting.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await posting.Task.WaitAsync(
+            TimeSpan.FromSeconds(10),
+            TestContext.Current.CancellationToken
+        );
 
         foreach (var i in Enumerable.Range(0, LiveAlertIO.QueueCapacity + 10))
             Send(Urgent($"flood {i}", "flood"));
 
         this._bot.Logs.Events.Count(logEvent =>
-                logEvent.MessageTemplate.Text == "Dropped urgent alert {AlertType}: the queue is full")
+                logEvent.MessageTemplate.Text
+                == "Dropped urgent alert {AlertType}: the queue is full"
+            )
             .ShouldBe(10);
         release.Set();
         await GrimoireTestBot.EventuallyAsync(
             () => Task.FromResult(this._bot.Rest.Requests.Count(IsPost(Guild.General, "flood"))),
-            posts => posts == LiveAlertIO.QueueCapacity);
+            posts => posts == LiveAlertIO.QueueCapacity
+        );
     }
 
     /// <summary>
@@ -236,15 +273,23 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         await this._bot.SetModuleAsync(Module.Moderation, true);
         foreach (var method in new[] { HttpMethod.Patch, HttpMethod.Post })
-            this._bot.Rest.On(method, @"webhooks/\d+/[^/]+(/messages/@original)?",
-                _ => FakeDiscordRest.Error(HttpStatusCode.NotFound, 10015, "Unknown Webhook"));
+            this._bot.Rest.On(method, @"webhooks/\d+/[^/]+(/messages/@original)?", _ =>
+                FakeDiscordRest.Error(HttpStatusCode.NotFound, 10015, "Unknown Webhook")
+            );
         await database.Rows.Execute(SharedRows.HideSins);
         try
         {
-            this._bot.RunSlashCommand("user_info", Guild.Admin, SlashOption.User("user", Guild.User1));
+            this._bot.RunSlashCommand(
+                "user_info",
+                Guild.Admin,
+                SlashOption.User("user", Guild.User1)
+            );
 
-            (await WaitForPostAsync(Guild.General, "UnhandledException"))["content"]!.GetValue<string>()
-                .ShouldStartWith($"**[URGENT]** UnhandledException `UserInfo` (guild {Guild.Id})\n");
+            (await WaitForPostAsync(Guild.General, "UnhandledException"))["content"]!
+                .GetValue<string>()
+                .ShouldStartWith(
+                    $"**[URGENT]** UnhandledException `UserInfo` (guild {Guild.Id})\n"
+                );
         }
         finally
         {
@@ -252,27 +297,36 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
         }
     }
 
-    private static Alert Urgent(string discriminator, string message) => new()
-    {
-        Severity = AlertSeverity.Urgent,
-        Type = AlertType.Unavailable,
-        Discriminator = Some(discriminator),
-        Message = message,
-        Guild = Some(new GuildId(new FakeGuild().Id))
-    };
+    private static Alert Urgent(string discriminator, string message) =>
+        new()
+        {
+            Severity = AlertSeverity.Urgent,
+            Type = AlertType.Unavailable,
+            Discriminator = Some(discriminator),
+            Message = message,
+            Guild = Some(new GuildId(new FakeGuild().Id)),
+        };
 
-    private async Task<JsonNode> WaitForPostAsync(FakeChannel channel, string? containing = null)
-        => (await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
-                                                                && request.Path == $"channels/{channel.Id}/messages"
-                                                                && (containing is null ||
-                                                                    request.Body?.Contains(containing,
-                                                                        StringComparison.Ordinal) == true))).Json!;
+    private async Task<JsonNode> WaitForPostAsync(FakeChannel channel, string? containing = null) =>
+        (
+            await this._bot.Rest.WaitForRequestAsync(request =>
+                request.Method == HttpMethod.Post
+                && request.Path == $"channels/{channel.Id}/messages"
+                && (
+                    containing is null
+                    || request.Body?.Contains(containing, StringComparison.Ordinal) == true
+                )
+            )
+        ).Json!;
 
     /// <summary>Whether a message containing the text is posted, in the channel or, with none given, in any channel.</summary>
-    private static Func<RecordedRequest, bool> IsPost(FakeChannel? channel, string containing)
-        => request => request.Method == HttpMethod.Post
-                      && (channel is null
-                          ? request.Path.StartsWith("channels/", StringComparison.Ordinal)
-                          : request.Path == $"channels/{channel.Id}/messages")
-                      && request.Body?.Contains(containing, StringComparison.Ordinal) == true;
+    private static Func<RecordedRequest, bool> IsPost(FakeChannel? channel, string containing) =>
+        request =>
+            request.Method == HttpMethod.Post
+            && (
+                channel is null
+                    ? request.Path.StartsWith("channels/", StringComparison.Ordinal)
+                    : request.Path == $"channels/{channel.Id}/messages"
+            )
+            && request.Body?.Contains(containing, StringComparison.Ordinal) == true;
 }

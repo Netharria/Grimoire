@@ -19,19 +19,29 @@ public sealed class OutageTests(SettingsTestsFactory factory) : IAsyncLifetime
 {
     private static readonly GuildId _guildId = new(1UL);
     private static readonly ModeratorId _modId = new(999UL);
-    private readonly ISettingsIO _down = LiveSettingsFactory.Create(factory.ConnectionString, () => true);
+    private readonly ISettingsIO _down = LiveSettingsFactory.Create(factory.ConnectionString, () =>
+        true
+    );
 
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
     [Fact]
-    public async Task ARead_Fails()
-        => (await SettingsDocuments.Run(this._down.Read<XpExclusions>(_guildId)))
-            .ShouldFail().ShouldBeOfType<Unavailable>();
+    public async Task ARead_Fails() =>
+        (await SettingsDocuments.Run(this._down.Read<XpExclusions>(_guildId)))
+            .ShouldFail()
+            .ShouldBeOfType<Unavailable>();
 
     [Fact]
-    public async Task AWrite_Fails()
-        => (await this._down.Change<XpExclusions, IReadOnlySet<XpTarget>>(_guildId, _modId,
-                exclusions => exclusions.Add([new XpTarget.Member(new UserId(100UL))])))
-            .ShouldFail().ShouldBeOfType<Unavailable>();
+    public async Task AWrite_Fails() =>
+        (
+            await this._down.Change<XpExclusions, IReadOnlySet<XpTarget>>(
+                _guildId,
+                _modId,
+                exclusions => exclusions.Add([new XpTarget.Member(new UserId(100UL))])
+            )
+        )
+            .ShouldFail()
+            .ShouldBeOfType<Unavailable>();
 }

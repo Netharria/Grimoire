@@ -19,14 +19,20 @@ namespace Grimoire.Features.Shared.SettingsCleanup;
 
 /// <summary>The shell: copies the deleted role and hands the effect to the runner.</summary>
 [UsedImplicitly]
-internal sealed class RoleDeletedHandler(EventRunner runner) : IEventHandler<GuildRoleDeletedEventArgs>
+internal sealed class RoleDeletedHandler(EventRunner runner)
+    : IEventHandler<GuildRoleDeletedEventArgs>
 {
     public Task HandleEventAsync(DiscordClient sender, GuildRoleDeletedEventArgs args)
     {
-        var deleted = new DeletedRole(args.Guild.GetGuildId(), args.Role.GetRoleId(),
-            Optional(args.Role.Name).Filter(name => name.Length > 0), new ModeratorId(sender.CurrentUser.Id));
-        return runner.Run(RoleDeleted<GrimoireRuntime>.Handler, deleted.Guild,
-            () => RoleDeleted<GrimoireRuntime>.Run(deleted));
+        var deleted = new DeletedRole(
+            args.Guild.GetGuildId(),
+            args.Role.GetRoleId(),
+            Optional(args.Role.Name).Filter(name => name.Length > 0),
+            new ModeratorId(sender.CurrentUser.Id)
+        );
+        return runner.Run(RoleDeleted<GrimoireRuntime>.Handler, deleted.Guild, () =>
+            RoleDeleted<GrimoireRuntime>.Run(deleted)
+        );
     }
 }
 
@@ -39,16 +45,28 @@ public sealed record DeletedRole(GuildId Guild, RoleId Role, Option<string> Name
 ///     that's off is neither read nor written.
 /// </summary>
 public static class RoleDeleted<RT>
-    where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>,
-    Has<Eff<RT>, IGuildLogIO>, Has<Eff<RT>, IGuildIssueIO>
+    where RT : Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ITimeIO>,
+        Has<Eff<RT>, IGuildLogIO>,
+        Has<Eff<RT>, IGuildIssueIO>
 {
     public const string Handler = "ConfiguredRoleDeleted";
 
     public static Eff<RT, Unit> Run(DeletedRole deleted) =>
         from modules in Settings<RT>.Read<ModuleStates>(deleted.Guild)
-        from removed in Cleanup<RT>.Many(deleted.Guild, deleted.Bot, modules, DeletedTargets.Role(deleted.Role))
+        from removed in Cleanup<RT>.Many(
+            deleted.Guild,
+            deleted.Bot,
+            modules,
+            DeletedTargets.Role(deleted.Role)
+        )
         from _ in SettingsCleanupTelemetry<RT>.Removed(removed, CleanupTrigger.Role)
-        from __ in Cleanup<RT>.Tell(deleted.Guild, removed,
-            () => SettingsCleanupEmbeds.Issue(deleted, removed), () => SettingsCleanupEmbeds.Line(deleted, removed))
+        from __ in Cleanup<RT>.Tell(
+            deleted.Guild,
+            removed,
+            () => SettingsCleanupEmbeds.Issue(deleted, removed),
+            () => SettingsCleanupEmbeds.Line(deleted, removed)
+        )
         select unit;
 }

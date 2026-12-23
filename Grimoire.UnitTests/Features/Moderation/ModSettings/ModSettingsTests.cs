@@ -24,12 +24,16 @@ public sealed class ModSettingsTests
     private readonly TestEnv _env = new();
 
     private TimeSpan? Stored =>
-        this._env.Settings.Versions<ModerationConfig>(Guild).Last
-            .Map(version => version.Document.AutoPardonAfter?.Length)
+        this
+            ._env.Settings.Versions<ModerationConfig>(Guild)
+            .Last.Map(version => version.Document.AutoPardonAfter?.Length)
             .IfNone((TimeSpan?)null);
 
     private static Validation<Error, AutoPardonRequest> Request(PardonUnit unit, int amount) =>
-        AutoPardonRequest.Validate(Slash("ModSettings AutoPardon"), new AutoPardonInput(Call(), unit, amount));
+        AutoPardonRequest.Validate(
+            Slash("ModSettings AutoPardon"),
+            new AutoPardonInput(Call(), unit, amount)
+        );
 
     private Task<Fin<Reply>> Set(PardonUnit unit, int amount) =>
         this._env.Run(SetAutoPardon<GrimoireRuntime>.Run(Request(unit, amount).ShouldSucceed()));
@@ -40,7 +44,8 @@ public sealed class ModSettingsTests
         var reply = await Set(PardonUnit.Months, 6).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe("Sins are now pardoned automatically after 6 months.");
-        reply.Log.Map(log => log.Message.Embeds.Single().Description ?? "")
+        reply
+            .Log.Map(log => log.Message.Embeds.Single().Description ?? "")
             .ShouldBe(Some($"<@{Moderator}> set auto pardon to 6 months."));
         Stored.ShouldBe(TimeSpan.FromDays(180));
     }
@@ -48,7 +53,13 @@ public sealed class ModSettingsTests
     [Fact]
     public async Task Zero_ResetsToTheDefault()
     {
-        this._env.Settings.Has(Guild, new ModerationConfig { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(10)) });
+        this._env.Settings.Has(
+            Guild,
+            new ModerationConfig
+            {
+                AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(10)),
+            }
+        );
 
         var reply = await Set(PardonUnit.Days, 0).ShouldSucceed();
 
@@ -59,7 +70,13 @@ public sealed class ModSettingsTests
     [Fact]
     public async Task TheWindowItIsAlready_SaysSo_InYellow()
     {
-        this._env.Settings.Has(Guild, new ModerationConfig { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(365)) });
+        this._env.Settings.Has(
+            Guild,
+            new ModerationConfig
+            {
+                AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(365)),
+            }
+        );
 
         var reply = await Set(PardonUnit.Years, 1).ShouldSucceed();
 
@@ -69,12 +86,16 @@ public sealed class ModSettingsTests
     }
 
     [Fact]
-    public void OverAHundredYears_IsRefused_WithoutOverflowing()
-        => Request(PardonUnit.Years, int.MaxValue).ShouldFail().Message.ShouldBe(AutoPardonWindow.TooLong);
+    public void OverAHundredYears_IsRefused_WithoutOverflowing() =>
+        Request(PardonUnit.Years, int.MaxValue)
+            .ShouldFail()
+            .Message.ShouldBe(AutoPardonWindow.TooLong);
 
     [Fact]
-    public void ANegativeAmount_IsRefused()
-        => Request(PardonUnit.Days, -1).ShouldFail().Message.ShouldBe("Auto pardon must be at least a day.");
+    public void ANegativeAmount_IsRefused() =>
+        Request(PardonUnit.Days, -1)
+            .ShouldFail()
+            .Message.ShouldBe("Auto pardon must be at least a day.");
 
     [Theory]
     [InlineData(1, "1 day")]
@@ -84,13 +105,20 @@ public sealed class ModSettingsTests
     [InlineData(365, "1 year")]
     [InlineData(10_950, "30 years")]
     [InlineData(45, "45 days")]
-    public void AWindow_IsWrittenInItsLargestWholeUnit(int days, string text)
-        => AutoPardonText.Of(TimeSpan.FromDays(days)).ShouldBe(text);
+    public void AWindow_IsWrittenInItsLargestWholeUnit(int days, string text) =>
+        AutoPardonText.Of(TimeSpan.FromDays(days)).ShouldBe(text);
 
     [Fact]
-    public void TheView_ShowsEachSetting()
-        => ViewModSettings.Render(true, AutoPardonWindow.Default, new ChannelLine.Deleted(new ChannelId(70)),
-                new MuteRoleState.NotConfigured()).Embed.Description
-            .ShouldBe("**Module Enabled:** True\n**Auto pardon after:** 30 years\n"
-                      + "**Public ban log:** deleted channel (`70`)\n**Mute role:** Off");
+    public void TheView_ShowsEachSetting() =>
+        ViewModSettings
+            .Render(
+                true,
+                AutoPardonWindow.Default,
+                new ChannelLine.Deleted(new ChannelId(70)),
+                new MuteRoleState.NotConfigured()
+            )
+            .Embed.Description.ShouldBe(
+                "**Module Enabled:** True\n**Auto pardon after:** 30 years\n"
+                    + "**Public ban log:** deleted channel (`70`)\n**Mute role:** Off"
+            );
 }

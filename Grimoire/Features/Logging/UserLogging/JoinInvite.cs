@@ -19,15 +19,23 @@ public closed record InviteUsed
     [Pure]
     public static InviteUsed Of(Fin<InviteMatch> matched, bool hasVanityUrl) =>
         matched.Match<InviteUsed>(
-            match => match switch
-            {
-                InviteMatch.Found found => new Invite(found.Invite.Url, found.Uses, found.Invite.Inviter),
-                InviteMatch.Several several => new Several(
-                    several.Invites.Take(SeveralShown).Map(invite => invite.Url), several.Invites.Count),
-                InviteMatch.NoneFound when hasVanityUrl => new Vanity(),
-                InviteMatch.Untracked or InviteMatch.NoneFound => new Unknown()
-            },
-            error => error is Forbidden ? new CannotSee() : new Unknown());
+            match =>
+                match switch
+                {
+                    InviteMatch.Found found => new Invite(
+                        found.Invite.Url,
+                        found.Uses,
+                        found.Invite.Inviter
+                    ),
+                    InviteMatch.Several several => new Several(
+                        several.Invites.Take(SeveralShown).Map(invite => invite.Url),
+                        several.Invites.Count
+                    ),
+                    InviteMatch.NoneFound when hasVanityUrl => new Vanity(),
+                    InviteMatch.Untracked or InviteMatch.NoneFound => new Unknown(),
+                },
+            error => error is Forbidden ? new CannotSee() : new Unknown()
+        );
 
     /// <summary>The <c>grimoire.join.invite</c> tag.</summary>
     public abstract string Tag { get; }

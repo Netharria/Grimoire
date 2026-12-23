@@ -31,14 +31,16 @@ public sealed class LevelingConfigTests
     {
         var config = new LevelingConfig { LogChannel = _levelUps };
 
-        Logs(config).WithLogChannel(GuildLogType.LevelRewards, _rewards)
+        Logs(config)
+            .WithLogChannel(GuildLogType.LevelRewards, _rewards)
             .ShouldBe(new LevelingConfig { LogChannel = _levelUps, RewardLogChannel = _rewards });
         Logs(config).WithLogChannel(GuildLogType.Leveling, null).ShouldBe(LevelingConfig.Empty);
     }
 
     [Fact]
-    public void TheStoredLogChannel_IsTheLevelUpLog()
-        => SettingsJson.Parse<LevelingConfig>("""{"LogChannel":"7"}""")
+    public void TheStoredLogChannel_IsTheLevelUpLog() =>
+        SettingsJson
+            .Parse<LevelingConfig>("""{"LogChannel":"7"}""")
             .ShouldBe(new LevelingConfig { LogChannel = _levelUps });
 
     [Fact]

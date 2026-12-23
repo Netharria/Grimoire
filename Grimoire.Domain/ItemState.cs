@@ -14,20 +14,23 @@ namespace Grimoire.Domain;
 /// </summary>
 public closed record ItemState
 {
-    public Fin<ItemState> Activate(DateTimeOffset at)
-        => this is Pending ? new Active(at) : Refused("activated");
+    public Fin<ItemState> Activate(DateTimeOffset at) =>
+        this is Pending ? new Active(at) : Refused("activated");
 
-    private Fin<ItemState> Refused(string transition)
-        => new Invalid($"An item that is {GetType().Name} can't be {transition}.");
+    private Fin<ItemState> Refused(string transition) =>
+        new Invalid($"An item that is {GetType().Name} can't be {transition}.");
 
-    public Fin<ItemState> Expire(DateTimeOffset at)
-        => InForce ? new Expired(at) : Refused("expired");
+    public Fin<ItemState> Expire(DateTimeOffset at) =>
+        InForce ? new Expired(at) : Refused("expired");
 
     /// <summary>In force: recorded, and either applied (Active) or waiting to be (Pending).</summary>
     public bool InForce => this is Pending or Active;
 
-    public Fin<ItemState> Remove(ModeratorId by, Option<ModerationReason> reason, DateTimeOffset at)
-        => InForce ? new Removed(at, by, reason) : Refused("removed");
+    public Fin<ItemState> Remove(
+        ModeratorId by,
+        Option<ModerationReason> reason,
+        DateTimeOffset at
+    ) => InForce ? new Removed(at, by, reason) : Refused("removed");
 
     /// <summary>Recorded and not applied yet.</summary>
     public sealed record Pending : ItemState;
@@ -38,5 +41,6 @@ public closed record ItemState
     public sealed record Expired(DateTimeOffset At) : ItemState;
 
     /// <summary>A moderator ended it, or a newer mute or lock of the same member or channel replaced it.</summary>
-    public sealed record Removed(DateTimeOffset At, ModeratorId By, Option<ModerationReason> Reason) : ItemState;
+    public sealed record Removed(DateTimeOffset At, ModeratorId By, Option<ModerationReason> Reason)
+        : ItemState;
 }

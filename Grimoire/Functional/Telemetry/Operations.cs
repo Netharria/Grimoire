@@ -25,86 +25,120 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
     public Option<ActivityContext> LinkedTo { get; init; }
 
     /// <summary>"command warn", "db Warn.InsertSin". Bounded: never an id or free text.</summary>
-    public string SpanName => Kind switch
-    {
-        OperationKind.Command => $"command {Name}",
-        OperationKind.Interaction => $"interaction {Name}",
-        OperationKind.Event => $"event {Name}",
-        OperationKind.WorkerTick => $"worker {Name}",
-        OperationKind.WorkerItem => "worker.item",
-        OperationKind.GuildLogPost => "guildlog post",
-        OperationKind.AlertPost => "alert post",
-        OperationKind.GuildIssue => "guild issue",
-        OperationKind.Database => $"db {Name}",
-        OperationKind.Discord => $"discord {Name}",
-        OperationKind.PluralKit => $"pluralkit {Name}",
-        OperationKind.Settings => $"settings {Name}",
-        _ => Name
-    };
+    public string SpanName =>
+        Kind switch
+        {
+            OperationKind.Command => $"command {Name}",
+            OperationKind.Interaction => $"interaction {Name}",
+            OperationKind.Event => $"event {Name}",
+            OperationKind.WorkerTick => $"worker {Name}",
+            OperationKind.WorkerItem => "worker.item",
+            OperationKind.GuildLogPost => "guildlog post",
+            OperationKind.AlertPost => "alert post",
+            OperationKind.GuildIssue => "guild issue",
+            OperationKind.Database => $"db {Name}",
+            OperationKind.Discord => $"discord {Name}",
+            OperationKind.PluralKit => $"pluralkit {Name}",
+            OperationKind.Settings => $"settings {Name}",
+            _ => Name,
+        };
 
     /// <summary>The tags the span starts with: the operation's own, plus <c>grimoire.root</c> on a boundary's.</summary>
     public Tags StartTags => IsRoot ? Tags.Add(TelemetryNames.Root, true) : Tags;
 
-    public ActivityKind ActivityKind => Kind switch
-    {
-        OperationKind.Command or OperationKind.Interaction => ActivityKind.Server,
-        OperationKind.Event or OperationKind.GuildLogPost or OperationKind.AlertPost or OperationKind.GuildIssue
-            => ActivityKind.Consumer,
-        OperationKind.WorkerTick or OperationKind.WorkerItem => ActivityKind.Internal,
-        _ => ActivityKind.Client
-    };
+    public ActivityKind ActivityKind =>
+        Kind switch
+        {
+            OperationKind.Command or OperationKind.Interaction => ActivityKind.Server,
+            OperationKind.Event
+            or OperationKind.GuildLogPost
+            or OperationKind.AlertPost
+            or OperationKind.GuildIssue => ActivityKind.Consumer,
+            OperationKind.WorkerTick or OperationKind.WorkerItem => ActivityKind.Internal,
+            _ => ActivityKind.Client,
+        };
 
     /// <summary>The dependency a call goes to, for <c>grimoire.call.duration</c>. None for boundaries and items.</summary>
-    public Option<string> Dependency => Kind switch
-    {
-        OperationKind.Database => "db",
-        OperationKind.Discord => "discord",
-        OperationKind.PluralKit => "pluralkit",
-        OperationKind.Settings => "settings",
-        _ => None
-    };
+    public Option<string> Dependency =>
+        Kind switch
+        {
+            OperationKind.Database => "db",
+            OperationKind.Discord => "discord",
+            OperationKind.PluralKit => "pluralkit",
+            OperationKind.Settings => "settings",
+            _ => None,
+        };
 
     /// <summary>A boundary's span: it starts a trace, and the sampler keeps it without a parent.</summary>
-    public bool IsRoot => Kind is OperationKind.Command or OperationKind.Interaction or OperationKind.Event
-        or OperationKind.WorkerTick or OperationKind.GuildLogPost or OperationKind.AlertPost
-        or OperationKind.GuildIssue;
+    public bool IsRoot =>
+        Kind
+            is OperationKind.Command
+                or OperationKind.Interaction
+                or OperationKind.Event
+                or OperationKind.WorkerTick
+                or OperationKind.GuildLogPost
+                or OperationKind.AlertPost
+                or OperationKind.GuildIssue;
 
     public static Operation Command(Invocation invocation, TimeSpan queueDelay) =>
-        new(OperationKind.Command, invocation.Command, Tags.Of(
-                (TelemetryNames.Command, invocation.Command),
-                (TelemetryNames.Invocation, invocation.Kind is InvocationKind.Slash ? "slash" : "text"),
-                (TelemetryNames.GuildId, GuildOf(invocation.Guild)),
-                (TelemetryNames.QueueDelayMs, (long)Math.Max(0, queueDelay.TotalMilliseconds)))
-            .Add(CommandOptions.Tags(invocation.Options)));
+        new(
+            OperationKind.Command,
+            invocation.Command,
+            Tags.Of(
+                    (TelemetryNames.Command, invocation.Command),
+                    (
+                        TelemetryNames.Invocation,
+                        invocation.Kind is InvocationKind.Slash ? "slash" : "text"
+                    ),
+                    (TelemetryNames.GuildId, GuildOf(invocation.Guild)),
+                    (TelemetryNames.QueueDelayMs, (long)Math.Max(0, queueDelay.TotalMilliseconds))
+                )
+                .Add(CommandOptions.Tags(invocation.Options))
+        );
 
     /// <summary>Ids as text.</summary>
-    private static string? GuildOf(Option<GuildId> guild) => guild.Map(id => id.Value.ToString()).OrNull();
+    private static string? GuildOf(Option<GuildId> guild) =>
+        guild.Map(id => id.Value.ToString()).OrNull();
 
     /// <summary>"interaction save": a button, menu or modal answered by its route, whose name is bounded.</summary>
     public static Operation Interaction(string route, Option<GuildId> guild, TimeSpan queueDelay) =>
-        new(OperationKind.Interaction, route, Tags.Of(
-            (TelemetryNames.InteractionRoute, route),
-            (TelemetryNames.GuildId, GuildOf(guild)),
-            (TelemetryNames.QueueDelayMs, (long)Math.Max(0, queueDelay.TotalMilliseconds))));
+        new(
+            OperationKind.Interaction,
+            route,
+            Tags.Of(
+                (TelemetryNames.InteractionRoute, route),
+                (TelemetryNames.GuildId, GuildOf(guild)),
+                (TelemetryNames.QueueDelayMs, (long)Math.Max(0, queueDelay.TotalMilliseconds))
+            )
+        );
 
     public static Operation Event(string handler, Option<GuildId> guild) =>
-        new(OperationKind.Event, handler, Tags.Of(
-            (TelemetryNames.Handler, handler),
-            (TelemetryNames.GuildId, GuildOf(guild))));
+        new(
+            OperationKind.Event,
+            handler,
+            Tags.Of((TelemetryNames.Handler, handler), (TelemetryNames.GuildId, GuildOf(guild)))
+        );
 
     public static Operation WorkerTick(string worker) =>
         new(OperationKind.WorkerTick, worker, Tags.Of((TelemetryNames.Worker, worker)));
 
     /// <summary>The key goes in a tag, not the name.</summary>
     public static Operation WorkerItem(string worker, string key) =>
-        new(OperationKind.WorkerItem, worker, Tags.Of(
-            (TelemetryNames.Worker, worker),
-            (TelemetryNames.WorkerItem, key)));
+        new(
+            OperationKind.WorkerItem,
+            worker,
+            Tags.Of((TelemetryNames.Worker, worker), (TelemetryNames.WorkerItem, key))
+        );
 
     public static Operation GuildLogPost(GuildId guild, string logType) =>
-        new(OperationKind.GuildLogPost, "post", Tags.Of(
-            (TelemetryNames.GuildId, guild.Value.ToString()),
-            (TelemetryNames.GuildLogType, logType)));
+        new(
+            OperationKind.GuildLogPost,
+            "post",
+            Tags.Of(
+                (TelemetryNames.GuildId, guild.Value.ToString()),
+                (TelemetryNames.GuildLogType, logType)
+            )
+        );
 
     /// <summary>"alert post": one urgent alert taken from the queue, tagged with its type.</summary>
     public static Operation AlertPost(string alertType) =>
@@ -112,30 +146,52 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
 
     /// <summary>"guild issue": one guild issue reported, tagged with its bounded code.</summary>
     public static Operation GuildIssue(GuildId guild, string code) =>
-        new(OperationKind.GuildIssue, "report", Tags.Of(
-            (TelemetryNames.GuildId, guild.Value.ToString()),
-            (TelemetryNames.IssueCode, code)));
+        new(
+            OperationKind.GuildIssue,
+            "report",
+            Tags.Of(
+                (TelemetryNames.GuildId, guild.Value.ToString()),
+                (TelemetryNames.IssueCode, code)
+            )
+        );
 
     public static Operation Database(Sql sql) =>
-        new(OperationKind.Database, sql.Name, Tags.Of(
-            (TelemetryNames.DbSystem, "postgresql"),
-            (TelemetryNames.SqlRead, sql.IsRead)));
+        new(
+            OperationKind.Database,
+            sql.Name,
+            Tags.Of((TelemetryNames.DbSystem, "postgresql"), (TelemetryNames.SqlRead, sql.IsRead))
+        );
 
     public static Operation DatabaseTransaction(IsolationLevel isolation) =>
-        new(OperationKind.Database, "transaction", Tags.Of(
-            (TelemetryNames.DbSystem, "postgresql"),
-            (TelemetryNames.DbIsolation, isolation.ToString())));
+        new(
+            OperationKind.Database,
+            "transaction",
+            Tags.Of(
+                (TelemetryNames.DbSystem, "postgresql"),
+                (TelemetryNames.DbIsolation, isolation.ToString())
+            )
+        );
 
     public static Operation Discord(string operation, Option<GuildId> guild = default) =>
         new(OperationKind.Discord, operation, Tags.Of((TelemetryNames.GuildId, GuildOf(guild))));
 
-    public static Operation PluralKit() => new(OperationKind.PluralKit, "PluralKit.GetMessage", Tags.Empty);
+    public static Operation PluralKit() =>
+        new(OperationKind.PluralKit, "PluralKit.GetMessage", Tags.Empty);
 
     /// <summary>"settings Modules.Read". The kind and action are bounded; the guild is a tag.</summary>
-    public static Operation Settings(SettingsDocument document, SettingsAction action, GuildId guild) =>
-        new(OperationKind.Settings, $"{document}.{action}", Tags.Of(
-            (TelemetryNames.GuildId, guild.Value.ToString()),
-            (TelemetryNames.SettingsDocument, document.ToString())));
+    public static Operation Settings(
+        SettingsDocument document,
+        SettingsAction action,
+        GuildId guild
+    ) =>
+        new(
+            OperationKind.Settings,
+            $"{document}.{action}",
+            Tags.Of(
+                (TelemetryNames.GuildId, guild.Value.ToString()),
+                (TelemetryNames.SettingsDocument, document.ToString())
+            )
+        );
 }
 
 public enum OperationKind
@@ -151,7 +207,7 @@ public enum OperationKind
     Database,
     Discord,
     PluralKit,
-    Settings
+    Settings,
 }
 
 /// <summary>Tag names and values. Values are ids, numbers, enums or fixed labels: never free text.</summary>
@@ -165,7 +221,8 @@ public sealed record Tags(Seq<(string Name, object Value)> Items)
 
     public Tags Add(Tags more) => new(Items + more.Items);
 
-    public Tags Add(string name, object? value) => value is null ? this : new Tags(Items.Add((name, value)));
+    public Tags Add(string name, object? value) =>
+        value is null ? this : new Tags(Items.Add((name, value)));
 
     /// <summary>The value of a tag, for tests and the sampler.</summary>
     public Option<object> Find(string name) =>
@@ -187,6 +244,7 @@ public static class TelemetryNames
     public const string Invocation = "grimoire.invocation";
     public const string GuildId = "grimoire.guild.id";
     public const string QueueDelayMs = "grimoire.command.queue_delay_ms";
+
     /// <summary>The prefix of a command option's tags: <c>grimoire.command.option.{name}</c>.</summary>
     public const string CommandOption = "grimoire.command.option";
     public const string InteractionRoute = "grimoire.interaction.route";
@@ -281,8 +339,23 @@ public static class TelemetryNames
     public const string GuildIssuePosts = "grimoire.guild_issues.posts";
     public const string GatewayGaps = "grimoire.gateway.gaps";
     public const string QuickRemovals = "grimoire.message_log.quick_removals";
+
     /// <summary>Duration buckets in seconds, 5 ms to 30 s.</summary>
-    public static readonly double[] DurationBuckets = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30];
+    public static readonly double[] DurationBuckets =
+    [
+        0.005,
+        0.01,
+        0.025,
+        0.05,
+        0.1,
+        0.25,
+        0.5,
+        1,
+        2,
+        5,
+        10,
+        30,
+    ];
 }
 
 /// <summary>What a settings span does to its document.</summary>
@@ -290,7 +363,7 @@ public enum SettingsAction
 {
     Read,
     Write,
-    History
+    History,
 }
 
 /// <summary>
@@ -424,5 +497,5 @@ public enum Counter
     GatewayGaps,
 
     /// <summary><c>grimoire.message_log.quick_removals</c>: a reaction removed within the window, posted or not.</summary>
-    QuickRemovals
+    QuickRemovals,
 }

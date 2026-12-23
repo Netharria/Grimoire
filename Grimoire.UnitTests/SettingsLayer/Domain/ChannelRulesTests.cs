@@ -18,7 +18,9 @@ public sealed class ChannelRulesTests
 
     private static readonly Dictionary<ChannelId, ChannelId?> _parents = new()
     {
-        [_thread] = _channel, [_channel] = _category, [_category] = null
+        [_thread] = _channel,
+        [_channel] = _category,
+        [_category] = null,
     };
 
     [Fact]
@@ -27,7 +29,10 @@ public sealed class ChannelRulesTests
         var set = ChannelRules.With([], _channel, ChannelRule.Never);
         set.Find(_channel).ShouldBe(Some(ChannelRule.Never));
 
-        ChannelRules.With(set, _channel, ChannelRule.Always).Find(_channel).ShouldBe(Some(ChannelRule.Always));
+        ChannelRules
+            .With(set, _channel, ChannelRule.Always)
+            .Find(_channel)
+            .ShouldBe(Some(ChannelRule.Always));
         ChannelRules.With(set, _channel, None).IsEmpty.ShouldBeTrue();
     }
 
@@ -41,20 +46,29 @@ public sealed class ChannelRulesTests
     }
 
     [Fact]
-    public void WithNoRuleAbove_ItIsNone()
-        => ChannelRules.Nearest(Map((_thread, ChannelRule.Never)), _channel, _parents).IsNone.ShouldBeTrue();
+    public void WithNoRuleAbove_ItIsNone() =>
+        ChannelRules
+            .Nearest(Map((_thread, ChannelRule.Never)), _channel, _parents)
+            .IsNone.ShouldBeTrue();
 
     [Fact]
-    public void AChannelMissingFromTheParents_IsCheckedAlone()
-        => ChannelRules.Nearest(Map((new ChannelId(9), ChannelRule.Never)), new ChannelId(9), _parents)
+    public void AChannelMissingFromTheParents_IsCheckedAlone() =>
+        ChannelRules
+            .Nearest(Map((new ChannelId(9), ChannelRule.Never)), new ChannelId(9), _parents)
             .ShouldBe(Some(ChannelRule.Never));
 
     /// <summary>Discord can't make a loop, but the walk is total: it stops after as many steps as there are channels.</summary>
     [Fact]
     public void ALoopInTheParents_Stops()
     {
-        var loop = new Dictionary<ChannelId, ChannelId?> { [_channel] = _thread, [_thread] = _channel };
+        var loop = new Dictionary<ChannelId, ChannelId?>
+        {
+            [_channel] = _thread,
+            [_thread] = _channel,
+        };
 
-        ChannelRules.Nearest(Map((_category, ChannelRule.Never)), _channel, loop).IsNone.ShouldBeTrue();
+        ChannelRules
+            .Nearest(Map((_category, ChannelRule.Never)), _channel, loop)
+            .IsNone.ShouldBeTrue();
     }
 }

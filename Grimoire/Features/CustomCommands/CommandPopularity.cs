@@ -14,7 +14,9 @@ namespace Grimoire.Features.CustomCommands;
 
 /// <summary>A command's place among the commands the viewer can see.</summary>
 public static class CommandPopularity<RT>
-    where RT : Has<Eff<RT>, ICommandCatalogIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>
+    where RT : Has<Eff<RT>, ICommandCatalogIO>,
+        Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, ITelemetryIO>
 {
     /// <summary><paramref name="name" />'s place; None when it hasn't been used.</summary>
     public static Eff<RT, Option<Popularity>> Of(UsageRequest request, CustomCommandName name) =>
@@ -23,8 +25,12 @@ public static class CommandPopularity<RT>
     /// <summary>Every command the viewer can see, ranked as the command leaderboard ranks them.</summary>
     public static Eff<RT, Seq<CustomCommandSql.OverallRow>> Ranked(UsageRequest request) =>
         from catalog in CommandCatalog<RT>.Of(request.Guild)
-        from rows in Db<RT>.Query<CustomCommandSql.OverallRow>(CustomCommandSql.Overall(request.Guild))
-        select CommandPopularity.Ranked(rows, name => catalog.Find(name).ForAll(request.Viewer.Sees));
+        from rows in Db<RT>.Query<CustomCommandSql.OverallRow>(
+            CustomCommandSql.Overall(request.Guild)
+        )
+        select CommandPopularity.Ranked(rows, name =>
+            catalog.Find(name).ForAll(request.Viewer.Sees)
+        );
 }
 
 public static class CommandPopularity
@@ -34,14 +40,23 @@ public static class CommandPopularity
     ///     order. Pure.
     /// </summary>
     [Pure]
-    public static Seq<CustomCommandSql.OverallRow> Ranked(Seq<CustomCommandSql.OverallRow> rows,
-        Func<CustomCommandName, bool> visible) =>
-        toSeq(rows.AsEnumerable().Where(row => visible(row.Name))
-            .OrderByDescending(row => row.Uses).ThenBy(row => row.Name.Value, StringComparer.Ordinal));
+    public static Seq<CustomCommandSql.OverallRow> Ranked(
+        Seq<CustomCommandSql.OverallRow> rows,
+        Func<CustomCommandName, bool> visible
+    ) =>
+        toSeq(
+            rows.AsEnumerable()
+                .Where(row => visible(row.Name))
+                .OrderByDescending(row => row.Uses)
+                .ThenBy(row => row.Name.Value, StringComparer.Ordinal)
+        );
 
     /// <summary><paramref name="name" />'s place in <paramref name="ranked" />; None when it hasn't been used. Pure.</summary>
     [Pure]
-    public static Option<Popularity> Of(Seq<CustomCommandSql.OverallRow> ranked, CustomCommandName name) =>
+    public static Option<Popularity> Of(
+        Seq<CustomCommandSql.OverallRow> ranked,
+        CustomCommandName name
+    ) =>
         ranked.AsEnumerable().ToList().FindIndex(row => row.Name == name) is var index and >= 0
             ? Some(new Popularity(index + 1, ranked.Count))
             : None;

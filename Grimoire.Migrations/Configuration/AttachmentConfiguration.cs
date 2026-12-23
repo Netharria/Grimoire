@@ -17,20 +17,18 @@ internal sealed class AttachmentConfiguration : IEntityTypeConfiguration<Attachm
     public void Configure(EntityTypeBuilder<Attachment> builder)
     {
         builder.HasKey(e => e.Id);
-        builder.Property(e => e.Id)
-            .ValueGeneratedNever()
-            .IsRequired();
-        builder.HasOne(e => e.Message)
+        builder.Property(e => e.Id).ValueGeneratedNever().IsRequired();
+        builder
+            .HasOne(e => e.Message)
             .WithMany(x => x.Attachments)
             .HasForeignKey(e => e.MessageId)
             .OnDelete(DeleteBehavior.Cascade)
             .IsRequired();
 
-        builder.Property(e => e.AttachmentUrl)
+        builder
+            .Property(e => e.AttachmentUrl)
             .HasMaxLength(2048)
-            .HasConversion(
-                url => url.Value,
-                value => AttachmentUrl.FromDatabase(value))
+            .HasConversion(url => url.Value, value => AttachmentUrl.FromDatabase(value))
             .IsRequired();
     }
 }

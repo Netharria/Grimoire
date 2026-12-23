@@ -38,18 +38,37 @@ public sealed class GuildIssueSqlTests(GrimoireCoreFactory factory) : IAsyncLife
         await factory.ResetDatabase();
     }
 
-    private static GuildIssue Issue(GuildId? guild = null, string code = "spam.cannot-delete:7",
-        string summary = "I caught spam") =>
-        new(guild ?? _guild, code, summary, "Give my role **Manage Messages** in that channel.",
+    private static GuildIssue Issue(
+        GuildId? guild = null,
+        string code = "spam.cannot-delete:7",
+        string summary = "I caught spam"
+    ) =>
+        new(
+            guild ?? _guild,
+            code,
+            summary,
+            "Give my role **Manage Messages** in that channel.",
             new IssueCheck.PermissionsIn(new ChannelId(7), [DiscordPermission.ManageMessages]),
-            IssueFix.DiagnosticsFix);
+            IssueFix.DiagnosticsFix
+        );
 
-    private Task<Fin<int>> Execute(Sql sql) => this._env.Run(Db<DatabaseRuntime>.Execute(sql), Token);
+    private Task<Fin<int>> Execute(Sql sql) =>
+        this._env.Run(Db<DatabaseRuntime>.Execute(sql), Token);
 
-    private async Task<Seq<RecordedIssue>> Recent(GuildId? guild = null, DateTimeOffset? since = null) =>
-        (await this._env.Run(Db<DatabaseRuntime>.Query<RecordedIssueRow>(
-            GuildIssueSql.Recent(guild ?? _guild, since ?? _at.AddDays(-7))), Token)).ShouldSucceed()
-        .Map(RecordedIssue.From);
+    private async Task<Seq<RecordedIssue>> Recent(
+        GuildId? guild = null,
+        DateTimeOffset? since = null
+    ) =>
+        (
+            await this._env.Run(
+                Db<DatabaseRuntime>.Query<RecordedIssueRow>(
+                    GuildIssueSql.Recent(guild ?? _guild, since ?? _at.AddDays(-7))
+                ),
+                Token
+            )
+        )
+            .ShouldSucceed()
+            .Map(RecordedIssue.From);
 
     [Fact]
     public async Task Record_KeepsANewIssueWithItsCheck()
@@ -57,15 +76,26 @@ public sealed class GuildIssueSqlTests(GrimoireCoreFactory factory) : IAsyncLife
         await Execute(GuildIssueSql.Record(Issue(), _at)).ShouldSucceed();
 
         var issue = (await Recent()).ShouldHaveSingleItem();
-        issue.ShouldBe(new RecordedIssue(_guild, "spam.cannot-delete:7", "I caught spam",
-            "Give my role **Manage Messages** in that channel.", Issue().Check, _at, _at, 1));
+        issue.ShouldBe(
+            new RecordedIssue(
+                _guild,
+                "spam.cannot-delete:7",
+                "I caught spam",
+                "Give my role **Manage Messages** in that channel.",
+                Issue().Check,
+                _at,
+                _at,
+                1
+            )
+        );
     }
 
     [Fact]
     public async Task Record_ARepeatCountsAndTakesTheNewestWording_AndKeepsTheFirstTime()
     {
         await Execute(GuildIssueSql.Record(Issue(), _at)).ShouldSucceed();
-        await Execute(GuildIssueSql.Record(Issue(summary: "newer"), _at.AddHours(2))).ShouldSucceed();
+        await Execute(GuildIssueSql.Record(Issue(summary: "newer"), _at.AddHours(2)))
+            .ShouldSucceed();
 
         var issue = (await Recent()).ShouldHaveSingleItem();
         issue.Summary.ShouldBe("newer");
@@ -106,7 +136,9 @@ public sealed class GuildIssueSqlTests(GrimoireCoreFactory factory) : IAsyncLife
     public async Task Recent_ShowsAtMostTwentyFive()
     {
         for (var index = 0; index < GuildIssueSql.RecentLimit + 3; index++)
-            await Execute(GuildIssueSql.Record(Issue(code: $"code-{index}"), _at.AddMinutes(-index)))
+            await Execute(
+                    GuildIssueSql.Record(Issue(code: $"code-{index}"), _at.AddMinutes(-index))
+                )
                 .ShouldSucceed();
 
         var recent = await Recent();
@@ -121,10 +153,16 @@ public sealed class GuildIssueSqlTests(GrimoireCoreFactory factory) : IAsyncLife
         await Execute(GuildIssueSql.Record(Issue(code: "again"), _at)).ShouldSucceed();
         await Execute(GuildIssueSql.Record(Issue(_otherGuild, "fixed"), _at)).ShouldSucceed();
         var read = await Recent();
-        await Execute(GuildIssueSql.Record(Issue(code: "again"), _at.AddMinutes(1))).ShouldSucceed();
+        await Execute(GuildIssueSql.Record(Issue(code: "again"), _at.AddMinutes(1)))
+            .ShouldSucceed();
 
-        (await Execute(GuildIssueSql.Resolve(_guild, read.Map(issue => (issue.Code, issue.LastSeen)))))
-            .ShouldSucceed().ShouldBe(1);
+        (
+            await Execute(
+                GuildIssueSql.Resolve(_guild, read.Map(issue => (issue.Code, issue.LastSeen)))
+            )
+        )
+            .ShouldSucceed()
+            .ShouldBe(1);
 
         (await Recent()).Map(issue => issue.Code).ShouldBe(["again"]);
         (await Recent(_otherGuild)).ShouldHaveSingleItem();
@@ -134,7 +172,8 @@ public sealed class GuildIssueSqlTests(GrimoireCoreFactory factory) : IAsyncLife
     public async Task Prune_DeletesEveryGuildsIssuesLastSeenBeforeTheCutoff()
     {
         await Execute(GuildIssueSql.Record(Issue(code: "old"), _at.AddDays(-8))).ShouldSucceed();
-        await Execute(GuildIssueSql.Record(Issue(_otherGuild, "old"), _at.AddDays(-8))).ShouldSucceed();
+        await Execute(GuildIssueSql.Record(Issue(_otherGuild, "old"), _at.AddDays(-8)))
+            .ShouldSucceed();
         await Execute(GuildIssueSql.Record(Issue(code: "recent"), _at.AddDays(-6))).ShouldSucceed();
 
         (await Execute(GuildIssueSql.Prune(_at - GuildIssueSql.Kept))).ShouldSucceed().ShouldBe(2);

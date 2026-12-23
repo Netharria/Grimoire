@@ -56,10 +56,14 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
         const ulong gone = 1_100_000_000_000_099_999;
         await this._bot.SetLogChannelIdAsync(GuildLogType.Leveling, gone);
 
-        var line = (await LevelSettingsAsync("view")).Description.ShouldNotBeNull()
-            .Split('\n').Single(text => text.StartsWith("**Level-up log:**", StringComparison.Ordinal));
+        var line = (await LevelSettingsAsync("view"))
+            .Description.ShouldNotBeNull()
+            .Split('\n')
+            .Single(text => text.StartsWith("**Level-up log:**", StringComparison.Ordinal));
 
-        line.ShouldBe($"**Level-up log:** deleted channel (`{gone.ToString(CultureInfo.InvariantCulture)}`)");
+        line.ShouldBe(
+            $"**Level-up log:** deleted channel (`{gone.ToString(CultureInfo.InvariantCulture)}`)"
+        );
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -69,7 +73,9 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
     {
         var expectedLog = $"{Guild.Admin.Mention} set XP per message to 6.";
         (await SetAsync(Option.Amount, 6)).Description.ShouldBe("XP per message is now 6.");
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>() == expectedLog);
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>() == expectedLog
+        );
 
         (await SetAsync(Option.Amount, 6)).Description.ShouldBe("XP per message is already 6.");
 
@@ -109,14 +115,22 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
     [Fact]
     public async Task LogSet_CurrentChannel_UsesTheChannelItRanIn()
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync(Guild.Announcements, "level_settings", Guild.Admin,
-            SlashOption.Subcommand("log_set", SlashOption.Enum("option", ChannelOption.CurrentChannel)));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            Guild.Announcements,
+            "level_settings",
+            Guild.Admin,
+            SlashOption.Subcommand(
+                "log_set",
+                SlashOption.Enum("option", ChannelOption.CurrentChannel)
+            )
+        );
 
         reply.Description.ShouldBe($"Updated the level-up log to {Guild.Announcements.Mention}");
         (await LogChannelAsync()).ShouldBe(Guild.Announcements.Id);
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                     ==
-                                                     $"{Guild.Admin.Mention} updated the level-up log to {Guild.Announcements.Mention}.");
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>()
+            == $"{Guild.Admin.Mention} updated the level-up log to {Guild.Announcements.Mention}."
+        );
     }
 
     /// <summary>Off clears the log and says so in the mod log.</summary>
@@ -128,8 +142,10 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
         (await LogSetAsync(ChannelOption.Off)).Description.ShouldBe("Disabled the level-up log.");
 
         (await LogChannelAsync()).ShouldBeNull();
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                     == $"{Guild.Admin.Mention} disabled the level-up log.");
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>()
+            == $"{Guild.Admin.Mention} disabled the level-up log."
+        );
     }
 
     /// <summary>Select Channel without a channel is refused.</summary>
@@ -148,10 +164,13 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
     public async Task LogSet_WhereTheBotCannotEmbedLinks_IsRefused()
     {
         await StartAsync(guild =>
-            guild.BotPermissions = FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission);
+            guild.BotPermissions =
+                FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission
+        );
 
-        (await LogSetAsync(ChannelOption.SelectChannel, Guild.General)).Description
-            .ShouldBe($"{Guild.Bot.Mention} also needs **Embed Links** in that channel to post these logs.");
+        (await LogSetAsync(ChannelOption.SelectChannel, Guild.General)).Description.ShouldBe(
+            $"{Guild.Bot.Mention} also needs **Embed Links** in that channel to post these logs."
+        );
         (await LogChannelAsync()).ShouldBeNull();
     }
 
@@ -163,42 +182,57 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
     {
         var channel = kind == "category" ? Guild.Category : Guild.Forum;
 
-        (await LogSetAsync(ChannelOption.SelectChannel, channel)).Description
-            .ShouldBe($"{channel.Mention} can't hold messages. Pick a text channel.");
+        (await LogSetAsync(ChannelOption.SelectChannel, channel)).Description.ShouldBe(
+            $"{channel.Mention} can't hold messages. Pick a text channel."
+        );
         (await LogChannelAsync()).ShouldBeNull();
     }
 
-    private int ModLogPostsWith(string description)
-        => this._bot.Rest.Requests.Where(this._bot.IsModLogPost)
-            .Count(request => request.Json?["embeds"]?[0]?["description"]?.GetValue<string>() == description);
+    private int ModLogPostsWith(string description) =>
+        this
+            ._bot.Rest.Requests.Where(this._bot.IsModLogPost)
+            .Count(request =>
+                request.Json?["embeds"]?[0]?["description"]?.GetValue<string>() == description
+            );
 
-    private Task<FakeReply> LevelSettingsAsync(string subcommand, params SlashOption[] options)
-        => this._bot.RunSlashCommandAndWaitAsync("level_settings", Guild.Admin,
-            SlashOption.Subcommand(subcommand, options));
+    private Task<FakeReply> LevelSettingsAsync(string subcommand, params SlashOption[] options) =>
+        this._bot.RunSlashCommandAndWaitAsync(
+            "level_settings",
+            Guild.Admin,
+            SlashOption.Subcommand(subcommand, options)
+        );
 
-    private Task<FakeReply> SetAsync(Option option, int value)
-        => LevelSettingsAsync("set", SlashOption.Enum("setting", option), SlashOption.Integer("value", value));
+    private Task<FakeReply> SetAsync(Option option, int value) =>
+        LevelSettingsAsync(
+            "set",
+            SlashOption.Enum("setting", option),
+            SlashOption.Integer("value", value)
+        );
 
-    private Task<FakeReply> LogSetAsync(ChannelOption option, FakeChannel? channel = null)
-        => LevelSettingsAsync("log_set",
-        [
-            SlashOption.Enum("option", option),
-            .. channel is null ? Array.Empty<SlashOption>() : [SlashOption.Channel("channel", channel)]
-        ]);
+    private Task<FakeReply> LogSetAsync(ChannelOption option, FakeChannel? channel = null) =>
+        LevelSettingsAsync(
+            "log_set",
+            [
+                SlashOption.Enum("option", option),
+                .. channel is null
+                    ? Array.Empty<SlashOption>()
+                    : [SlashOption.Channel("channel", channel)],
+            ]
+        );
 
-    private async Task<ulong?> LogChannelAsync()
-        => (await this._bot.Settings.LogChannelAsync(GuildLogType.Leveling, GuildId)).Map(channel => channel.Value)
+    private async Task<ulong?> LogChannelAsync() =>
+        (await this._bot.Settings.LogChannelAsync(GuildLogType.Leveling, GuildId))
+            .Map(channel => channel.Value)
             .ToNullable();
 
-    private Task<List<LevelingRows.StoredXp>> WaitForEarnedAsync(FakeUser user, int count)
-        => GrimoireTestBot.EventuallyAsync(() => EarnedAsync(user), earned => earned.Count >= count);
+    private Task<List<LevelingRows.StoredXp>> WaitForEarnedAsync(FakeUser user, int count) =>
+        GrimoireTestBot.EventuallyAsync(() => EarnedAsync(user), earned => earned.Count >= count);
 
     private async Task<List<LevelingRows.StoredXp>> EarnedAsync(FakeUser user) =>
-    [
-        .. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpSql.Types.Earned)
-    ];
+        [.. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpSql.Types.Earned)];
 
-    private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
-            .GetValue<string>();
+    private static string Field(JsonNode embed, string name) =>
+        embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)![
+            "value"
+        ]!.GetValue<string>();
 }

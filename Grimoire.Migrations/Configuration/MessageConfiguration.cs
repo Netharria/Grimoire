@@ -17,11 +17,8 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
     public void Configure(EntityTypeBuilder<Message> builder)
     {
         builder.HasKey(e => e.Id);
-        builder.Property(e => e.Id)
-            .ValueGeneratedNever()
-            .IsRequired();
-        builder.Property(e => e.CreatedTimestamp)
-            .HasDefaultValueSql("now()");
+        builder.Property(e => e.Id).ValueGeneratedNever().IsRequired();
+        builder.Property(e => e.CreatedTimestamp).HasDefaultValueSql("now()");
         builder.HasIndex(x => x.CreatedTimestamp);
     }
 }

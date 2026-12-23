@@ -13,8 +13,8 @@ namespace Grimoire.UnitTests.Extensions;
 /// <summary><c>AddMessageTextToFields</c> splits message text into embed fields of at most 1024 characters.</summary>
 public sealed class DiscordEmbedBuilderExtensionsTests
 {
-    private static IReadOnlyList<DiscordEmbedField> Split(string content)
-        => new DiscordEmbedBuilder().AddMessageTextToFields("Content", content).Fields;
+    private static IReadOnlyList<DiscordEmbedField> Split(string content) =>
+        new DiscordEmbedBuilder().AddMessageTextToFields("Content", content).Fields;
 
     [Fact]
     public void LongText_IsSplitIntoFieldsOfAtMost1024()
@@ -42,6 +42,6 @@ public sealed class DiscordEmbedBuilderExtensionsTests
     }
 
     [Fact]
-    public void BlankText_GetsABlankMarker()
-        => Split("   ").ShouldHaveSingleItem().Value.ShouldBe("`blank`");
+    public void BlankText_GetsABlankMarker() =>
+        Split("   ").ShouldHaveSingleItem().Value.ShouldBe("`blank`");
 }

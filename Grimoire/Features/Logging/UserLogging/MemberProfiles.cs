@@ -14,14 +14,15 @@ public enum ProfileField
 {
     Username,
     DisplayName,
-    Avatar
+    Avatar,
 }
 
 /// <summary>A member's values as last recorded: what the next update is compared against.</summary>
 public sealed record StoredProfile(
     Option<Username> Username,
     StoredDisplayName DisplayName,
-    Option<AvatarUrl> Avatar)
+    Option<AvatarUrl> Avatar
+)
 {
     /// <summary>What is stored once <paramref name="profile" /> is recorded.</summary>
     [Pure]
@@ -51,15 +52,18 @@ public sealed record MemberProfile(
     DisplayName DisplayName,
     bool HasNickname,
     AvatarUrl Avatar,
-    string UserAvatarUrl)
+    string UserAvatarUrl
+)
 {
     [Pure]
     public static MemberProfile From(GuildId guild, DiscordMember member) =>
-        new(guild,
+        new(
+            guild,
             member.GetUserId(),
             Username.FromDiscord(member.Username),
             DisplayName.FromDiscord(member.DisplayName),
             !string.IsNullOrWhiteSpace(member.Nickname),
             AvatarUrl.FromDiscord(member.DisplayAvatarUrl),
-            member.AvatarUrl);
+            member.AvatarUrl
+        );
 }

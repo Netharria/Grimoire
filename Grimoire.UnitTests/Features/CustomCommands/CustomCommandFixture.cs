@@ -13,17 +13,28 @@ public static class CustomCommandFixture
     public static readonly GuildId Guild = new(1UL);
     public static readonly DateTimeOffset Created = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
 
-    public static CustomCommandName Name(string name) => CustomCommandName.Create(name).ShouldSucceed();
+    public static CustomCommandName Name(string name) =>
+        CustomCommandName.Create(name).ShouldSucceed();
 
     public static LearnedCommand Plain(string name, string content, CommandAccess? access = null) =>
-        new(Name(name), CommandFormat.PlainText,
+        new(
+            Name(name),
+            CommandFormat.PlainText,
             CustomCommandContent.Create(content, ContentLimit.Plain).ShouldSucceed(),
-            access ?? CommandAccess.Everyone, new ModerationActor.Moderator(new ModeratorId(7UL)), Created);
+            access ?? CommandAccess.Everyone,
+            new ModerationActor.Moderator(new ModeratorId(7UL)),
+            Created
+        );
 
     public static LearnedCommand Embedded(string name, string content, string? colour = null) =>
-        new(Name(name),
+        new(
+            Name(name),
             new CommandFormat.Embed(
-                Optional(colour).Map(value => CustomCommandEmbedColor.Create(value).ShouldSucceed())),
-            CustomCommandContent.Create(content, ContentLimit.Embed).ShouldSucceed(), CommandAccess.Everyone,
-            new ModerationActor.Moderator(new ModeratorId(7UL)), Created);
+                Optional(colour).Map(value => CustomCommandEmbedColor.Create(value).ShouldSucceed())
+            ),
+            CustomCommandContent.Create(content, ContentLimit.Embed).ShouldSucceed(),
+            CommandAccess.Everyone,
+            new ModerationActor.Moderator(new ModeratorId(7UL)),
+            Created
+        );
 }

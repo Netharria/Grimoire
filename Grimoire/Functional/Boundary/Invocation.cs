@@ -25,7 +25,8 @@ public sealed record Invocation(
     ChannelId Channel,
     UserId User,
     DiscordPermissions Permissions,
-    DateTimeOffset CreatedAt)
+    DateTimeOffset CreatedAt
+)
 {
     /// <summary>The command's arguments, as the "finished" line and the root span's tags show them.</summary>
     public Seq<CommandOption> Options { get; init; } = [];
@@ -37,7 +38,7 @@ public sealed record Invocation(
 public enum InvocationKind
 {
     Slash,
-    Text
+    Text,
 }
 
 public static class DeliveryRules
@@ -53,7 +54,7 @@ public static class DeliveryRules
             (Privacy.PublicReply, _) => Delivery.Public,
             (_, InvocationKind.Slash) => Delivery.Ephemeral,
             (Privacy.PrivateReply, _) => None,
-            (Privacy.PrivateReplyByDirectMessage, _) => Delivery.DirectMessage
+            (Privacy.PrivateReplyByDirectMessage, _) => Delivery.DirectMessage,
         };
 }
 

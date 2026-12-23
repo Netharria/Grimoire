@@ -35,13 +35,14 @@ public sealed class LeaderboardNameTests
     [InlineData(null, null, "<@40>", MemberNameKind.Mention)]
     [InlineData(" ", " ", "<@40>", MemberNameKind.Mention)]
     [InlineData("Old Name", "deleted_user_5a1b", MemberName.Deleted, MemberNameKind.Deleted)]
-    public void Names(string? display, string? username, string text, MemberNameKind kind)
-        => MemberName.Of(Optional(display), Optional(username), _user).ShouldBe((text, kind));
+    public void Names(string? display, string? username, string text, MemberNameKind kind) =>
+        MemberName.Of(Optional(display), Optional(username), _user).ShouldBe((text, kind));
 
     [Fact]
-    public void MarkdownInANameShowsAsTyped()
-        => MemberName.Of(Some("*bold*"), Some("under_score"), _user).Text
-            .ShouldBe(@"\*bold\* (under\_score)");
+    public void MarkdownInANameShowsAsTyped() =>
+        MemberName
+            .Of(Some("*bold*"), Some("under_score"), _user)
+            .Text.ShouldBe(@"\*bold\* (under\_score)");
 }
 
 /// <summary>Where a page starts.</summary>
@@ -59,8 +60,8 @@ public sealed class LeaderboardWindowTests
     [InlineData(21, 21, 7)]
     [InlineData(21, 11, 6)]
     [InlineData(10, 10, 1)]
-    public void FirstRank(long total, int? centre, long first)
-        => LeaderboardWindow.Of(total, Optional(centre).Map(rank => (long)rank)).ShouldBe(first);
+    public void FirstRank(long total, int? centre, long first) =>
+        LeaderboardWindow.Of(total, Optional(centre).Map(rank => (long)rank)).ShouldBe(first);
 }
 
 /// <summary>Reading the text form and checking the request.</summary>
@@ -94,51 +95,82 @@ public sealed class LeaderboardRequestTests
     [InlineData("<#123456789012345678>")]
     [InlineData("1234567890123456789012")]
     [InlineData("someone")]
-    public void AnythingElse_IsUnreadable(string word)
-        => LeaderboardText.Read(word).Unreadable.ShouldBeTrue();
+    public void AnythingElse_IsUnreadable(string word) =>
+        LeaderboardText.Read(word).Unreadable.ShouldBeTrue();
 
     [Fact]
-    public void Top_IgnoresAGivenUser()
-        => LeaderboardRequest.Validate(Slash("Leaderboard"), new LeaderboardInput(LeaderboardLead.Top, Some(_named)))
-            .ShouldSucceed().Centre.ShouldBe(None);
+    public void Top_IgnoresAGivenUser() =>
+        LeaderboardRequest
+            .Validate(Slash("Leaderboard"), new LeaderboardInput(LeaderboardLead.Top, Some(_named)))
+            .ShouldSucceed()
+            .Centre.ShouldBe(None);
 
     [Fact]
-    public void Me_IsTheInvoker()
-        => LeaderboardRequest.Validate(Text, new LeaderboardInput(LeaderboardText.Read("me"), None))
-            .ShouldSucceed().Centre.ShouldBe(Some(Moderator));
+    public void Me_IsTheInvoker() =>
+        LeaderboardRequest
+            .Validate(Text, new LeaderboardInput(LeaderboardText.Read("me"), None))
+            .ShouldSucceed()
+            .Centre.ShouldBe(Some(Moderator));
 
     [Fact]
-    public void User_FromText()
-        => LeaderboardRequest.Validate(Text, new LeaderboardInput(LeaderboardText.Read($"<@{_named}>"), None))
-            .ShouldSucceed().Centre.ShouldBe(Some(_named));
+    public void User_FromText() =>
+        LeaderboardRequest
+            .Validate(Text, new LeaderboardInput(LeaderboardText.Read($"<@{_named}>"), None))
+            .ShouldSucceed()
+            .Centre.ShouldBe(Some(_named));
 
     [Fact]
-    public void User_FromSlash()
-        => LeaderboardRequest.Validate(Slash("Leaderboard"),
-                new LeaderboardInput(new LeaderboardLead(LeaderboardOption.User, None, false), Some(_named)))
-            .ShouldSucceed().Centre.ShouldBe(Some(_named));
+    public void User_FromSlash() =>
+        LeaderboardRequest
+            .Validate(
+                Slash("Leaderboard"),
+                new LeaderboardInput(
+                    new LeaderboardLead(LeaderboardOption.User, None, false),
+                    Some(_named)
+                )
+            )
+            .ShouldSucceed()
+            .Centre.ShouldBe(Some(_named));
 
     [Fact]
-    public void User_WithNone_IsRefused()
-        => LeaderboardRequest.Validate(Slash("Leaderboard"),
-                new LeaderboardInput(new LeaderboardLead(LeaderboardOption.User, None, false), None))
-            .ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe(LeaderboardRequest.UserMissing);
+    public void User_WithNone_IsRefused() =>
+        LeaderboardRequest
+            .Validate(
+                Slash("Leaderboard"),
+                new LeaderboardInput(new LeaderboardLead(LeaderboardOption.User, None, false), None)
+            )
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe(LeaderboardRequest.UserMissing);
 
     [Fact]
-    public void OutsideAServer_IsRefused()
-        => LeaderboardRequest.Validate(Slash("Leaderboard") with { Guild = None },
-                new LeaderboardInput(LeaderboardLead.Top, None))
-            .ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("This command only works in a server.");
+    public void OutsideAServer_IsRefused() =>
+        LeaderboardRequest
+            .Validate(
+                Slash("Leaderboard") with
+                {
+                    Guild = None,
+                },
+                new LeaderboardInput(LeaderboardLead.Top, None)
+            )
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("This command only works in a server.");
 
     [Fact]
-    public void UnreadableText_IsRefused_WithTheForms()
-        => LeaderboardRequest.Validate(Text, new LeaderboardInput(LeaderboardText.Read("top"), None))
-            .ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe(LeaderboardRequest.Unreadable);
+    public void UnreadableText_IsRefused_WithTheForms() =>
+        LeaderboardRequest
+            .Validate(Text, new LeaderboardInput(LeaderboardText.Read("top"), None))
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe(LeaderboardRequest.Unreadable);
 
     [Fact]
     public void TheSpanNamesTheChoice_NeverTheUser()
     {
-        LeaderboardText.Read($"<@{_named}>").SpanTags.Map(tag => tag.ToString())
+        LeaderboardText
+            .Read($"<@{_named}>")
+            .SpanTags.Map(tag => tag.ToString())
             .ShouldNotContain(tag => tag.Contains(_named.ToString(), StringComparison.Ordinal));
         LeaderboardText.Read("top").SpanTags.Count.ShouldBe(1);
     }
@@ -155,9 +187,13 @@ public sealed class UserCommandPrivacyTests
     [InlineData(false, 77, 77, true)]
     [InlineData(false, 20, 77, false)]
     [InlineData(false, 20, null, false)]
-    public void Decides(bool moderator, ulong channel, int? allowed, bool isPublic)
-        => UserCommandPrivacy.Decide(moderator, new ChannelId(channel),
-                Optional(allowed).Map(id => new ChannelId((ulong)id)))
+    public void Decides(bool moderator, ulong channel, int? allowed, bool isPublic) =>
+        UserCommandPrivacy
+            .Decide(
+                moderator,
+                new ChannelId(channel),
+                Optional(allowed).Map(id => new ChannelId((ulong)id))
+            )
             .ShouldBe(isPublic ? Privacy.Public : Privacy.Private);
 
     [Fact]
@@ -166,11 +202,18 @@ public sealed class UserCommandPrivacyTests
         var env = new TestEnv();
         env.Settings.Fails<GeneralConfig>(Error.New("down"));
 
-        (await env.Run(UserCommandPrivacy<GrimoireRuntime>.Of(Slash("Level") with
-            {
-                Permissions = new DiscordPermissions(DiscordPermission.ManageMessages)
-            })))
-            .ShouldSucceed().ShouldBe(Privacy.Public);
+        (
+            await env.Run(
+                UserCommandPrivacy<GrimoireRuntime>.Of(
+                    Slash("Level") with
+                    {
+                        Permissions = new DiscordPermissions(DiscordPermission.ManageMessages),
+                    }
+                )
+            )
+        )
+            .ShouldSucceed()
+            .ShouldBe(Privacy.Public);
     }
 
     [Fact]
@@ -179,10 +222,21 @@ public sealed class UserCommandPrivacyTests
         var env = new TestEnv();
         env.Settings.Has(Guild, GeneralConfig.Empty with { UserCommandChannel = _botCommands });
 
-        (await env.Run(UserCommandPrivacy<GrimoireRuntime>.Of(Slash("Level") with { Channel = _botCommands })))
-            .ShouldSucceed().ShouldBe(Privacy.Public);
+        (
+            await env.Run(
+                UserCommandPrivacy<GrimoireRuntime>.Of(
+                    Slash("Level") with
+                    {
+                        Channel = _botCommands,
+                    }
+                )
+            )
+        )
+            .ShouldSucceed()
+            .ShouldBe(Privacy.Public);
         (await env.Run(UserCommandPrivacy<GrimoireRuntime>.Of(Slash("Level"))))
-            .ShouldSucceed().ShouldBe(Privacy.Private);
+            .ShouldSucceed()
+            .ShouldBe(Privacy.Private);
     }
 }
 
@@ -192,30 +246,52 @@ public sealed class ShowLeaderboardTests
     private readonly TestEnv _env = new();
 
     private Seq<string> NameKinds =>
-        this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.LeaderboardNames)
-            .Choose(count => count.Tags.Find(LevelingTelemetry.LeaderboardName).Map(value => (string)value));
+        this
+            ._env.Telemetry.Counts.Filter(count => count.Counter == Counter.LeaderboardNames)
+            .Choose(count =>
+                count.Tags.Find(LevelingTelemetry.LeaderboardName).Map(value => (string)value)
+            );
 
-    private static LeaderboardRequest Request(LeaderboardLead lead, Option<UserId> user = default) =>
-        LeaderboardRequest.Validate(Slash("Leaderboard"), new LeaderboardInput(lead, user)).ShouldSucceed();
+    private static LeaderboardRequest Request(
+        LeaderboardLead lead,
+        Option<UserId> user = default
+    ) =>
+        LeaderboardRequest
+            .Validate(Slash("Leaderboard"), new LeaderboardInput(lead, user))
+            .ShouldSucceed();
 
     [Fact]
     public async Task TheTop_ShowsNamedLines_AndCountsEachName()
     {
-        this._env.Database.Returns(LeaderboardSql.FindName, new LeaderboardSql.Position(5, null, At));
-        this._env.Database.Returns(LeaderboardSql.PageName,
+        this._env.Database.Returns(
+            LeaderboardSql.FindName,
+            new LeaderboardSql.Position(5, null, At)
+        );
+        this._env.Database.Returns(
+            LeaderboardSql.PageName,
             new LeaderboardSql.Row(1, new UserId(41), 30, "Shown", "stored"),
             new LeaderboardSql.Row(2, new UserId(42), 20, null, "only"),
             new LeaderboardSql.Row(3, new UserId(43), 10, null, null),
             new LeaderboardSql.Row(4, new UserId(44), 5, "Nick", null),
-            new LeaderboardSql.Row(5, new UserId(45), 1, "Old", "deleted_user_9f"));
+            new LeaderboardSql.Row(5, new UserId(45), 1, "Old", "deleted_user_9f")
+        );
 
-        var reply = await this._env.Run(ShowLeaderboard<GrimoireRuntime>.Run(Request(LeaderboardLead.Top)))
+        var reply = await this
+            ._env.Run(ShowLeaderboard<GrimoireRuntime>.Run(Request(LeaderboardLead.Top)))
             .ShouldSucceed();
 
         var embed = reply.Embed;
         embed.Title.ShouldBe("Leaderboard");
-        embed.Description.ShouldBe(string.Join('\n', "**1** Shown (stored) **XP:** 30", "**2** only **XP:** 20",
-            "**3** <@43> **XP:** 10", "**4** Nick **XP:** 5", "**5** Deleted User **XP:** 1"));
+        embed.Description.ShouldBe(
+            string.Join(
+                '\n',
+                "**1** Shown (stored) **XP:** 30",
+                "**2** only **XP:** 20",
+                "**3** <@43> **XP:** 10",
+                "**4** Nick **XP:** 5",
+                "**5** Deleted User **XP:** 1"
+            )
+        );
         embed.Footer!.Text.ShouldBe("Total Users 5 · Ranks updated");
         embed.Timestamp.ShouldBe(At);
         NameKinds.ShouldBe(["display_and_username", "username", "mention", "display", "deleted"]);
@@ -224,35 +300,70 @@ public sealed class ShowLeaderboardTests
     [Fact]
     public async Task AMemberNotRanked_IsNotFound_AndNoPageIsRead()
     {
-        this._env.Database.Returns(LeaderboardSql.FindName, new LeaderboardSql.Position(3, null, At));
+        this._env.Database.Returns(
+            LeaderboardSql.FindName,
+            new LeaderboardSql.Position(3, null, At)
+        );
 
-        (await this._env.Run(ShowLeaderboard<GrimoireRuntime>.Run(
-                Request(new LeaderboardLead(LeaderboardOption.User, None, false), Some(new UserId(99))))))
-            .ShouldFail().ShouldBeOfType<NotFound>().Message.ShouldBe(ShowLeaderboard<GrimoireRuntime>.NotRanked);
+        (
+            await this._env.Run(
+                ShowLeaderboard<GrimoireRuntime>.Run(
+                    Request(
+                        new LeaderboardLead(LeaderboardOption.User, None, false),
+                        Some(new UserId(99))
+                    )
+                )
+            )
+        )
+            .ShouldFail()
+            .ShouldBeOfType<NotFound>()
+            .Message.ShouldBe(ShowLeaderboard<GrimoireRuntime>.NotRanked);
         this._env.Database.Calls.Map(call => call.Name).ShouldBe([LeaderboardSql.FindName]);
     }
 
     [Fact]
     public async Task ARankedMember_ReadsThePageAroundThem()
     {
-        this._env.Database.Returns(LeaderboardSql.FindName, new LeaderboardSql.Position(100, 50, At));
-        this._env.Database.Returns(LeaderboardSql.PageName, new LeaderboardSql.Row(45, new UserId(41), 9, null, "a"));
+        this._env.Database.Returns(
+            LeaderboardSql.FindName,
+            new LeaderboardSql.Position(100, 50, At)
+        );
+        this._env.Database.Returns(
+            LeaderboardSql.PageName,
+            new LeaderboardSql.Row(45, new UserId(41), 9, null, "a")
+        );
 
-        await this._env.Run(ShowLeaderboard<GrimoireRuntime>.Run(
-            Request(new LeaderboardLead(LeaderboardOption.User, None, false), Some(new UserId(41))))).ShouldSucceed();
+        await this
+            ._env.Run(
+                ShowLeaderboard<GrimoireRuntime>.Run(
+                    Request(
+                        new LeaderboardLead(LeaderboardOption.User, None, false),
+                        Some(new UserId(41))
+                    )
+                )
+            )
+            .ShouldSucceed();
 
-        var page = this._env.Database.Calls.Single(call => call.Name == LeaderboardSql.PageName).Parameters!;
+        var page = this
+            ._env.Database.Calls.Single(call => call.Name == LeaderboardSql.PageName)
+            .Parameters!;
         page.GetType().GetProperty("First")!.GetValue(page).ShouldBe(45L);
     }
 
     [Fact]
     public async Task AGuildWithNoRanks_HasNoRefreshTime()
     {
-        this._env.Database.Returns(LeaderboardSql.FindName, new LeaderboardSql.Position(0, null, null));
+        this._env.Database.Returns(
+            LeaderboardSql.FindName,
+            new LeaderboardSql.Position(0, null, null)
+        );
         this._env.Database.Returns<LeaderboardSql.Row>(LeaderboardSql.PageName);
 
-        var embed = (await this._env.Run(ShowLeaderboard<GrimoireRuntime>.Run(Request(LeaderboardLead.Top)))
-            .ShouldSucceed()).Embed;
+        var embed = (
+            await this
+                ._env.Run(ShowLeaderboard<GrimoireRuntime>.Run(Request(LeaderboardLead.Top)))
+                .ShouldSucceed()
+        ).Embed;
 
         embed.Footer!.Text.ShouldBe("Total Users 0");
         embed.Timestamp.ShouldBeNull();
@@ -263,8 +374,10 @@ public sealed class ShowLeaderboardTests
 public sealed class LeaderboardRefreshTests
 {
     [Fact]
-    public void TheRefresh_LetsReadersKeepTheOldRanksMeanwhile()
-        => LeaderboardSql.Refresh().Text.ShouldBe("REFRESH MATERIALIZED VIEW CONCURRENTLY leaderboard_view");
+    public void TheRefresh_LetsReadersKeepTheOldRanksMeanwhile() =>
+        LeaderboardSql
+            .Refresh()
+            .Text.ShouldBe("REFRESH MATERIALIZED VIEW CONCURRENTLY leaderboard_view");
 
     [Fact]
     public async Task EachTick_RefreshesTheView()

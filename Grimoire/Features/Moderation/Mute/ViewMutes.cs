@@ -26,16 +26,21 @@ public partial class MuteAdminCommands
     [Command("View")]
     [Description("View the current configured mute role and any active mutes.")]
     [PrivateReply]
-    public Task ViewMutesAsync(CommandContext ctx)
-        => runner.Run(ctx,
+    public Task ViewMutesAsync(CommandContext ctx) =>
+        runner.Run(
+            ctx,
             (invocation, call) => ModeratorCall.Of(invocation, call),
-            ViewMutes<CommandRuntime>.Run);
+            ViewMutes<CommandRuntime>.Run
+        );
 }
 
 /// <summary><c>/Mutes View</c>: the mute role, and every mute in force, paged.</summary>
 public static class ViewMutes<RT>
-    where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>,
-    Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
+    where RT : Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ITimeIO>
 {
     public static Eff<RT, Reply> Run(ModeratorCall call) =>
         from moderation in Settings<RT>.Read<ModerationConfig>(call.Guild)
@@ -46,9 +51,16 @@ public static class ViewMutes<RT>
         select ViewMutes.Render(role, listed);
 
     /// <summary>Each row with whether the member is in the server, cache first.</summary>
-    private static Eff<RT, Seq<MuteListing>> Present(ModeratorCall call, Seq<MuteSql.Listed> rows) =>
-        rows.Traverse(row => Discord<RT>.FindMember(call.Guild, row.User)
-            .Map(member => MuteListing.Of(row, member.IsSome))).As();
+    private static Eff<RT, Seq<MuteListing>> Present(
+        ModeratorCall call,
+        Seq<MuteSql.Listed> rows
+    ) =>
+        rows.Traverse(row =>
+                Discord<RT>
+                    .FindMember(call.Guild, row.User)
+                    .Map(member => MuteListing.Of(row, member.IsSome))
+            )
+            .As();
 }
 
 public static class ViewMutes
@@ -56,9 +68,14 @@ public static class ViewMutes
     /// <summary>The mute role, then one line per mute in force, or "None".</summary>
     [Pure]
     public static Reply Render(MuteRoleState role, Seq<MuteListing> mutes) =>
-        Reply.Pages(GrimoireColor.Purple, Title, TextPages.Of(
-            Seq($"**Mute role:** {MuteRoleLookup.Text(role)}\n", "\n", "**Muted members**\n")
-            + (mutes.IsEmpty ? Seq("None") : mutes.Map(mute => Line(mute) + "\n"))));
+        Reply.Pages(
+            GrimoireColor.Purple,
+            Title,
+            TextPages.Of(
+                Seq($"**Mute role:** {MuteRoleLookup.Text(role)}\n", "\n", "**Muted members**\n")
+                    + (mutes.IsEmpty ? Seq("None") : mutes.Map(mute => Line(mute) + "\n"))
+            )
+        );
 
     public const string Title = "Mutes";
 
@@ -80,7 +97,7 @@ public static class ViewMutes
             (false, true) => " (waiting for them to rejoin)",
             (false, false) => " (left the server)",
             (true, true) => " (queued)",
-            _ => ""
+            _ => "",
         };
         return $"{who} · ends <t:{mute.EndsAt.ToUnixTimeSeconds()}:R>{state}";
     }
@@ -93,9 +110,17 @@ public sealed record MuteListing(
     bool Pending,
     Option<string> DisplayName,
     Option<string> Username,
-    bool InServer)
+    bool InServer
+)
 {
     [Pure]
     public static MuteListing Of(MuteSql.Listed row, bool inServer) =>
-        new(row.User, row.EndsAt, row.State == "Pending", Optional(row.DisplayName), Optional(row.Username), inServer);
+        new(
+            row.User,
+            row.EndsAt,
+            row.State == "Pending",
+            Optional(row.DisplayName),
+            Optional(row.Username),
+            inServer
+        );
 }

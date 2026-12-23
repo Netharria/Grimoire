@@ -18,8 +18,9 @@ using Sin = Model.Sin;
 ///     chain, and is never queried. Each <c>public</c> table is named after its set; each <c>Settings</c> table names
 ///     itself and its schema in its configuration.
 /// </summary>
-public sealed class GrimoireMigrationsDbContext(DbContextOptions<GrimoireMigrationsDbContext> options)
-    : DbContext(options)
+public sealed class GrimoireMigrationsDbContext(
+    DbContextOptions<GrimoireMigrationsDbContext> options
+) : DbContext(options)
 {
     internal DbSet<AlertOccurrence> AlertOccurrences { get; init; }
 
@@ -59,9 +60,9 @@ public sealed class GrimoireMigrationsDbContext(DbContextOptions<GrimoireMigrati
 
     internal DbSet<XpHistoryEntry> XpHistory { get; init; }
 
-    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
-        => configurationBuilder.ConfigureStronglyTypedIds();
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) =>
+        configurationBuilder.ConfigureStronglyTypedIds();
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
-        => modelBuilder.ApplyConfigurationsFromAssembly(typeof(GrimoireMigrationsDbContext).Assembly);
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(GrimoireMigrationsDbContext).Assembly);
 }

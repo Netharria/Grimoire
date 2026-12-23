@@ -17,13 +17,11 @@ internal sealed class UsernameHistoryConfiguration : IEntityTypeConfiguration<Us
     public void Configure(EntityTypeBuilder<UsernameHistory> builder)
     {
         builder.HasKey(x => new { x.UserId, x.Timestamp });
-        builder.Property(x => x.Username)
-            .HasMaxLength(37)
-            .IsRequired();
-        builder.Property(x => x.Timestamp)
-            .HasDefaultValueSql("now()");
+        builder.Property(x => x.Username).HasMaxLength(37).IsRequired();
+        builder.Property(x => x.Timestamp).HasDefaultValueSql("now()");
 
-        builder.Property(e => e.Username)
+        builder
+            .Property(e => e.Username)
             .HasConversion(e => e.Value, value => Username.FromDatabase(value));
     }
 }

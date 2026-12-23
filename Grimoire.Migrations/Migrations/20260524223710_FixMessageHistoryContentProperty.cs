@@ -18,7 +18,8 @@ namespace Grimoire.Migrations
                 nullable: true,
                 oldClrType: typeof(string),
                 oldType: "character varying(4000)",
-                oldMaxLength: 4000);
+                oldMaxLength: 4000
+            );
         }
 
         /// <inheritdoc />
@@ -34,7 +35,8 @@ namespace Grimoire.Migrations
                 oldClrType: typeof(string),
                 oldType: "character varying(4000)",
                 oldMaxLength: 4000,
-                oldNullable: true);
+                oldNullable: true
+            );
         }
     }
 }

@@ -18,8 +18,7 @@ namespace Grimoire.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropTable(
-                name: "OldLogMessages");
+            migrationBuilder.DropTable(name: "OldLogMessages");
         }
 
         /// <inheritdoc />
@@ -31,19 +30,29 @@ namespace Grimoire.Migrations
                 {
                     Id = table.Column<long>(type: "bigint", nullable: false),
                     ChannelId = table.Column<long>(type: "bigint", nullable: false),
-                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false, defaultValueSql: "now()"),
+                    CreatedAt = table.Column<DateTimeOffset>(
+                        type: "timestamp with time zone",
+                        nullable: false,
+                        defaultValueSql: "now()"
+                    ),
                     GuildId = table.Column<long>(type: "bigint", nullable: false),
-                    TimesTried = table.Column<int>(type: "integer", nullable: false, defaultValue: 0)
+                    TimesTried = table.Column<int>(
+                        type: "integer",
+                        nullable: false,
+                        defaultValue: 0
+                    ),
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_OldLogMessages", x => x.Id);
-                });
+                }
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_OldLogMessages_CreatedAt",
                 table: "OldLogMessages",
-                column: "CreatedAt");
+                column: "CreatedAt"
+            );
         }
     }
 }

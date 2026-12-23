@@ -13,9 +13,9 @@ using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
-using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 using static Grimoire.UnitTests.Features.Moderation.Mute.MuteFixture;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Mute;
 
@@ -47,14 +47,18 @@ public sealed class MuteRejoinedTests
     {
         await Join(AMute(new ItemState.Active(At), At.AddHours(1))).ShouldSucceed();
 
-        this._env.Discord.RoleChanges.Single().ShouldBe(
-            new FakeRoleChange("grant", Guild, Target, MuteRole, Some("Rejoined while muted")));
+        this._env.Discord.RoleChanges.Single()
+            .ShouldBe(
+                new FakeRoleChange("grant", Guild, Target, MuteRole, Some("Rejoined while muted"))
+            );
         this._env.Journal.Entries.ShouldNotContain(Activate);
-        this._env.GuildLog.Sent.Single().Message.Embeds.Single().Description
-            .ShouldBe("<@40> rejoined while muted; the mute role is back on.");
-        this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.MutesRestored
-                                                          && count.Tags.Find(MuteTelemetry.MuteVia) ==
-                                                          Some((object)"rejoin"));
+        this._env.GuildLog.Sent.Single()
+            .Message.Embeds.Single()
+            .Description.ShouldBe("<@40> rejoined while muted; the mute role is back on.");
+        this._env.Telemetry.Counts.ShouldContain(count =>
+            count.Counter == Counter.MutesRestored
+            && count.Tags.Find(MuteTelemetry.MuteVia) == Some((object)"rejoin")
+        );
     }
 
     /// <summary>A mute waiting for them applies now.</summary>
@@ -65,8 +69,9 @@ public sealed class MuteRejoinedTests
 
         this._env.Journal.Entries.ShouldContain(Grant);
         this._env.Journal.Entries.ShouldContain(Activate);
-        this._env.GuildLog.Sent.Single().Message.Embeds.Single().Description
-            .ShouldBe("Mute on <@40> is now in force.");
+        this._env.GuildLog.Sent.Single()
+            .Message.Embeds.Single()
+            .Description.ShouldBe("Mute on <@40> is now in force.");
     }
 
     /// <summary>Past its end, it's the processor's to close.</summary>
@@ -108,7 +113,8 @@ public sealed class MuteRejoinedTests
     [Fact]
     public async Task ADeletedRecordedRole_GivesTheConfiguredOne()
     {
-        await Join(AMute(new ItemState.Active(At), At.AddHours(1), new RoleId(401))).ShouldSucceed();
+        await Join(AMute(new ItemState.Active(At), At.AddHours(1), new RoleId(401)))
+            .ShouldSucceed();
 
         this._env.Discord.RoleChanges.Single().Role.ShouldBe(MuteRole);
     }
@@ -116,7 +122,10 @@ public sealed class MuteRejoinedTests
     [Fact]
     public async Task ARefusedGrant_OnAPendingMute_UsesATry()
     {
-        this._env.Discord.Fails("Discord.GrantRole", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
+        this._env.Discord.Fails(
+            "Discord.GrantRole",
+            FakeDiscord.MissingPermission(Guild, "Manage Roles")
+        );
 
         await Join(AMute(new ItemState.Pending(), At.AddHours(1))).ShouldSucceed();
 
@@ -126,7 +135,10 @@ public sealed class MuteRejoinedTests
     [Fact]
     public async Task ARefusedGrant_OnAnActiveMute_TellsTheGuild()
     {
-        this._env.Discord.Fails("Discord.GrantRole", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
+        this._env.Discord.Fails(
+            "Discord.GrantRole",
+            FakeDiscord.MissingPermission(Guild, "Manage Roles")
+        );
 
         await Join(AMute(new ItemState.Active(At), At.AddHours(1))).ShouldSucceed();
 
@@ -139,7 +151,9 @@ public sealed class MuteRejoinedTests
     {
         this._env.Discord.Fails("Discord.GrantRole", FakeDiscord.Outage());
 
-        (await Join(AMute(new ItemState.Active(At), At.AddHours(1)))).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await Join(AMute(new ItemState.Active(At), At.AddHours(1))))
+            .ShouldFail()
+            .ShouldBeOfType<Unavailable>();
     }
 }
 
@@ -152,15 +166,23 @@ public sealed class MuteRestoreTests
     private Task<Fin<Unit>> Restore(params Mute[] mutes)
     {
         this._env.Database.Returns(MuteSql.ActiveInGuildsName, mutes.Select(Row).ToArray());
-        return this._env.Run(Telemetry<GrimoireRuntime>.Span(
-            Operation.Event(MuteRestore<GrimoireRuntime>.Handler, None),
-            MuteRestore<GrimoireRuntime>.Handle([Guild])));
+        return this._env.Run(
+            Telemetry<GrimoireRuntime>.Span(
+                Operation.Event(MuteRestore<GrimoireRuntime>.Handler, None),
+                MuteRestore<GrimoireRuntime>.Handle([Guild])
+            )
+        );
     }
 
     private (Option<object> Checked, Option<object> Restored) Counts()
     {
-        var root = this._env.Telemetry.Single(Operation.Event(MuteRestore<GrimoireRuntime>.Handler, None).SpanName);
-        return (root.Tagged.Find(MuteTelemetry.MutesChecked), root.Tagged.Find(MuteTelemetry.MutesRestoredCount));
+        var root = this._env.Telemetry.Single(
+            Operation.Event(MuteRestore<GrimoireRuntime>.Handler, None).SpanName
+        );
+        return (
+            root.Tagged.Find(MuteTelemetry.MutesChecked),
+            root.Tagged.Find(MuteTelemetry.MutesRestoredCount)
+        );
     }
 
     /// <summary>Every skip and failure counts as checked, not restored.</summary>
@@ -179,20 +201,29 @@ public sealed class MuteRestoreTests
         if (situation == "no role")
             this._env.Settings.Has(Guild, new ModerationConfig());
         if (situation == "refused")
-            this._env.Discord.Fails("Discord.GrantRole", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
+            this._env.Discord.Fails(
+                "Discord.GrantRole",
+                FakeDiscord.MissingPermission(Guild, "Manage Roles")
+            );
 
-        await Restore(situation == "no role"
-                ? AMute(new ItemState.Active(At), At.AddHours(1), new RoleId(998))
-                : Active())
+        await Restore(
+                situation == "no role"
+                    ? AMute(new ItemState.Active(At), At.AddHours(1), new RoleId(998))
+                    : Active()
+            )
             .ShouldSucceed();
 
         Counts().ShouldBe((Some((object)1), Some((object)0)));
         this._env.Log.Entries.ShouldContain(entry =>
-            entry.Template == "The startup check looked at {Checked} mutes and restored {Restored}");
+            entry.Template == "The startup check looked at {Checked} mutes and restored {Restored}"
+        );
     }
 
     private static Mute Active(UserId? user = null) =>
-        AMute(new ItemState.Active(At), At.AddHours(1)) with { User = user ?? Target };
+        AMute(new ItemState.Active(At), At.AddHours(1)) with
+        {
+            User = user ?? Target,
+        };
 
     [Fact]
     public async Task AMemberWithoutTheRole_GetsItBack_AndItsLogged()
@@ -201,16 +232,30 @@ public sealed class MuteRestoreTests
 
         await Restore(Active()).ShouldSucceed();
 
-        this._env.Discord.RoleChanges.Single().ShouldBe(new FakeRoleChange("grant", Guild, Target, MuteRole,
-            Some(MuteRestore<GrimoireRuntime>.AuditReason)));
-        this._env.GuildLog.Sent.Single().Message.Embeds.Single().Description
-            .ShouldBe("<@40> rejoined while I was offline; the mute role is back on.");
-        this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.MutesRestored
-                                                          && count.Tags.Find(MuteTelemetry.MuteVia) ==
-                                                          Some((object)"startup"));
-        var root = this._env.Telemetry.Single(Operation.Event(MuteRestore<GrimoireRuntime>.Handler, None).SpanName);
-        (root.Tagged.Find(MuteTelemetry.MutesChecked), root.Tagged.Find(MuteTelemetry.MutesRestoredCount))
-            .ShouldBe((Some((object)1), Some((object)1)));
+        this._env.Discord.RoleChanges.Single()
+            .ShouldBe(
+                new FakeRoleChange(
+                    "grant",
+                    Guild,
+                    Target,
+                    MuteRole,
+                    Some(MuteRestore<GrimoireRuntime>.AuditReason)
+                )
+            );
+        this._env.GuildLog.Sent.Single()
+            .Message.Embeds.Single()
+            .Description.ShouldBe("<@40> rejoined while I was offline; the mute role is back on.");
+        this._env.Telemetry.Counts.ShouldContain(count =>
+            count.Counter == Counter.MutesRestored
+            && count.Tags.Find(MuteTelemetry.MuteVia) == Some((object)"startup")
+        );
+        var root = this._env.Telemetry.Single(
+            Operation.Event(MuteRestore<GrimoireRuntime>.Handler, None).SpanName
+        );
+        (
+            root.Tagged.Find(MuteTelemetry.MutesChecked),
+            root.Tagged.Find(MuteTelemetry.MutesRestoredCount)
+        ).ShouldBe((Some((object)1), Some((object)1)));
     }
 
     /// <summary>No state changes: the restored role is the mute already in force.</summary>
@@ -257,13 +302,21 @@ public sealed class MuteRestoreTests
     [Theory]
     [InlineData(true, 1)]
     [InlineData(false, 0)]
-    public async Task NoRoleLeft_IsSkipped_AndReportedWhenOneIsConfigured(bool configured, int issues)
+    public async Task NoRoleLeft_IsSkipped_AndReportedWhenOneIsConfigured(
+        bool configured,
+        int issues
+    )
     {
-        this._env.Settings.Has(Guild,
-            configured ? new ModerationConfig { MuteRole = new RoleId(999) } : new ModerationConfig());
+        this._env.Settings.Has(
+            Guild,
+            configured
+                ? new ModerationConfig { MuteRole = new RoleId(999) }
+                : new ModerationConfig()
+        );
         this._env.Discord.Has(Muted(false));
 
-        await Restore(AMute(new ItemState.Active(At), At.AddHours(1), new RoleId(998))).ShouldSucceed();
+        await Restore(AMute(new ItemState.Active(At), At.AddHours(1), new RoleId(998)))
+            .ShouldSucceed();
 
         this._env.Discord.RoleChanges.ShouldBeEmpty();
         this._env.GuildIssues.Reported.Count.ShouldBe(issues);
@@ -275,12 +328,18 @@ public sealed class MuteRestoreTests
     {
         this._env.Discord.Has(Muted(false));
         this._env.Discord.Has(Member(_other, 10));
-        this._env.Discord.Fails("Discord.GrantRole", FakeDiscord.MissingPermission(Guild, "Manage Roles"), 1);
+        this._env.Discord.Fails(
+            "Discord.GrantRole",
+            FakeDiscord.MissingPermission(Guild, "Manage Roles"),
+            1
+        );
 
         await Restore(Active(), Active(_other)).ShouldSucceed();
 
         this._env.Discord.RoleChanges.ShouldHaveSingleItem().User.ShouldBe(_other);
-        this._env.Log.Entries.ShouldContain(entry => entry.Template.StartsWith("Could not restore mute"));
+        this._env.Log.Entries.ShouldContain(entry =>
+            entry.Template.StartsWith("Could not restore mute")
+        );
         this._env.GuildIssues.Reported.ShouldHaveSingleItem();
     }
 

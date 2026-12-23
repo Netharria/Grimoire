@@ -16,22 +16,43 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Shared.Diagnostics;
 
-public static class DiagnosticsTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
+public static class DiagnosticsTelemetry<RT>
+    where RT : Has<Eff<RT>, ITelemetryIO>
 {
     /// <summary>The root span's tags, each problem counted by its module and kind, and each issue checked again.</summary>
     public static Eff<RT, Unit> Diagnosed(GuildState state, Diagnosis diagnosis) =>
         from _ in Telemetry<RT>.Tag(DiagnosticsTelemetry.Tags(state, diagnosis))
-        from __ in Counted(Counter.DiagnosticsFindings, diagnosis.Modules.Bind(module => module.Embed.Kinds.Map(kind =>
-            Tags.Of((DiagnosticsTelemetry.DiagnosticsModule, DiagnosticsTelemetry.KindOf(module.Embed.Module)),
-                (DiagnosticsTelemetry.DiagnosticsKind, kind)))))
-        from ___ in Counted(Counter.GuildIssuesRechecked, DiagnosticsTelemetry.Rechecked(diagnosis.Recent))
+        from __ in Counted(
+            Counter.DiagnosticsFindings,
+            diagnosis.Modules.Bind(module =>
+                module.Embed.Kinds.Map(kind =>
+                    Tags.Of(
+                        (
+                            DiagnosticsTelemetry.DiagnosticsModule,
+                            DiagnosticsTelemetry.KindOf(module.Embed.Module)
+                        ),
+                        (DiagnosticsTelemetry.DiagnosticsKind, kind)
+                    )
+                )
+            )
+        )
+        from ___ in Counted(
+            Counter.GuildIssuesRechecked,
+            DiagnosticsTelemetry.Rechecked(diagnosis.Recent)
+        )
         select unit;
 
     private static Eff<RT, Unit> Counted(Counter counter, Seq<Tags> tags) =>
-        tags.Fold(Effect.Done<RT>(), (counted, each) => counted.Bind(_ => Telemetry<RT>.Count(counter, each)));
+        tags.Fold(Effect.Done<RT>(), (counted, each) =>
+            counted.Bind(_ => Telemetry<RT>.Count(counter, each))
+        );
 
     /// <summary>Fix's part: what it read, and each issue checked again over the layout it left.</summary>
-    public static Eff<RT, Unit> Rechecked(GuildState state, SettingsResult settings, RecentProblems recent) =>
+    public static Eff<RT, Unit> Rechecked(
+        GuildState state,
+        SettingsResult settings,
+        RecentProblems recent
+    ) =>
         from _ in Telemetry<RT>.Tag(DiagnosticsTelemetry.Read(state, settings, recent))
         from __ in Counted(Counter.GuildIssuesRechecked, DiagnosticsTelemetry.Rechecked(recent))
         select unit;
@@ -64,12 +85,19 @@ public static partial class DiagnosticsTelemetry
     /// </summary>
     [Pure]
     public static Tags Tags(GuildState state, Diagnosis diagnosis) =>
-        diagnosis.Modules.Fold(Functional.Telemetry.Tags.Of(
+        diagnosis.Modules.Fold(
+            Functional
+                .Telemetry.Tags.Of(
                     (DiagnosticsTelemetry.DiagnosticsAutomatic, diagnosis.Automatic),
-                    (DiagnosticsTelemetry.DiagnosticsByHand, diagnosis.Problems - diagnosis.Automatic),
-                    (DiagnosticsTelemetry.DiagnosticsFixChannels, diagnosis.FixChannels))
+                    (
+                        DiagnosticsTelemetry.DiagnosticsByHand,
+                        diagnosis.Problems - diagnosis.Automatic
+                    ),
+                    (DiagnosticsTelemetry.DiagnosticsFixChannels, diagnosis.FixChannels)
+                )
                 .Add(Read(state, diagnosis.Settings, diagnosis.Recent)),
-            (tags, module) => tags.Add(module.Embed.Tags));
+            (tags, module) => tags.Add(module.Embed.Tags)
+        );
 
     /// <summary>What Check and Fix both tag: the leftovers, the lookups, the recent issues and those cleared.</summary>
     [Pure]
@@ -78,17 +106,20 @@ public static partial class DiagnosticsTelemetry
             (DiagnosticsTelemetry.DiagnosticsLeftovers, settings.Leftovers.Count),
             (DiagnosticsTelemetry.DiagnosticsLookups, state.Lookups.Count),
             (DiagnosticsTelemetry.DiagnosticsRecentIssues, state.Recent.Count),
-            (DiagnosticsTelemetry.DiagnosticsIssuesCleared, recent.Cleared.Count));
+            (DiagnosticsTelemetry.DiagnosticsIssuesCleared, recent.Cleared.Count)
+        );
 
     [Pure]
     private static Tags Recheck(IssueStatus status, IssueCheck check) =>
         Functional.Telemetry.Tags.Of(
             (DiagnosticsTelemetry.GuildIssueStatus, KindOf(status)),
-            (DiagnosticsTelemetry.GuildIssueCheck, CheckOf(check)));
+            (DiagnosticsTelemetry.GuildIssueCheck, CheckOf(check))
+        );
 
     /// <summary>A problem's kind as the counter tags it: <c>MuteRoleAboveBot</c> becomes <c>mute_role_above_bot</c>.</summary>
     [Pure]
-    public static string KindOf<T>(T kind) where T : struct, Enum => Snake(kind.ToString());
+    public static string KindOf<T>(T kind)
+        where T : struct, Enum => Snake(kind.ToString());
 
     [Pure]
     private static string Snake(string name) => Words().Replace(name, "_$1").ToLowerInvariant();

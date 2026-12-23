@@ -17,7 +17,9 @@ internal sealed class LiveTimeIO(TimeProvider timeProvider) : ITimeIO
 {
     public IO<DateTimeOffset> UtcNow => IO.lift(timeProvider.GetUtcNow);
     public IO<long> Timestamp => IO.lift(timeProvider.GetTimestamp);
-    public IO<TimeSpan> ElapsedSince(long timestamp) => IO.lift(() => timeProvider.GetElapsedTime(timestamp));
+
+    public IO<TimeSpan> ElapsedSince(long timestamp) =>
+        IO.lift(() => timeProvider.GetElapsedTime(timestamp));
 }
 
 internal sealed class LiveLogIO(ILoggerFactory loggerFactory) : ILogIO
@@ -26,7 +28,8 @@ internal sealed class LiveLogIO(ILoggerFactory loggerFactory) : ILogIO
         IO.lift(() =>
         {
 #pragma warning disable CA2254
-            loggerFactory.CreateLogger(entry.Category)
+            loggerFactory
+                .CreateLogger(entry.Category)
                 .Log(entry.Level, entry.Exception.OrNull(), entry.Template, [.. entry.Args]);
 #pragma warning restore CA2254
             return unit;
@@ -35,8 +38,7 @@ internal sealed class LiveLogIO(ILoggerFactory loggerFactory) : ILogIO
 
 internal sealed class LiveGuildLogIO(GuildLog guildLog) : IGuildLogIO
 {
-    public IO<bool> IsLogged(GuildId guild, GuildLogType type) =>
-        guildLog.IsLogged(guild, type);
+    public IO<bool> IsLogged(GuildId guild, GuildLogType type) => guildLog.IsLogged(guild, type);
 
     public IO<Unit> Enqueue(GuildLogMessage message) =>
         IO.liftAsync(async env =>

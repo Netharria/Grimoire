@@ -17,7 +17,8 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection(TestCollections.SharedSettings)]
 public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private const string SelectChannelError = "Select a channel when using the Select Channel option.";
+    private const string SelectChannelError =
+        "Select a channel when using the Select Channel option.";
 
     private GrimoireTestBot _bot = null!;
 
@@ -53,7 +54,8 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         await this._bot.SetUserCommandChannelAsync(Guild.General);
 
         (await ViewAsync()).Description.ShouldBe(
-            $"**Moderation log:** {Guild.ModLog.Mention}\n**User command channel:** {Guild.General.Mention}");
+            $"**Moderation log:** {Guild.ModLog.Mention}\n**User command channel:** {Guild.General.Mention}"
+        );
     }
 
     /// <summary>A channel deleted after being set shows as a deleted channel with its id, without an error.</summary>
@@ -64,7 +66,8 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         await this._bot.SetLogChannelIdAsync(GuildLogType.Moderation, deletedChannelId);
 
         (await ViewAsync()).Description.ShouldBe(
-            $"**Moderation log:** deleted channel (`{deletedChannelId}`)\n**User command channel:** Off");
+            $"**Moderation log:** deleted channel (`{deletedChannelId}`)\n**User command channel:** Off"
+        );
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -77,9 +80,10 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         reply.IsEphemeral.ShouldBeFalse();
         reply.Description.ShouldBe($"Updated the moderation log to {Guild.ModLog.Mention}");
         (await ModLogSettingAsync()).ShouldBe(Guild.ModLog.Id);
-        await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()
-                                                         ==
-                                                         $"{Guild.Admin.Mention} updated the moderation log to {Guild.ModLog.Mention}.");
+        await this._bot.WaitForModLogEmbedAsync(embed =>
+            embed["description"]?.GetValue<string>()
+            == $"{Guild.Admin.Mention} updated the moderation log to {Guild.ModLog.Mention}."
+        );
     }
 
     /// <summary>Current Channel uses the channel the command ran in, a thread included.</summary>
@@ -90,8 +94,15 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
     {
         var channel = where == "general" ? Guild.General : Guild.PublicThread;
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync(channel, "general_settings", Guild.Admin,
-            SlashOption.Subcommand("mod_log_channel", SlashOption.Enum("option", ChannelOption.CurrentChannel)));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            channel,
+            "general_settings",
+            Guild.Admin,
+            SlashOption.Subcommand(
+                "mod_log_channel",
+                SlashOption.Enum("option", ChannelOption.CurrentChannel)
+            )
+        );
 
         reply.Description.ShouldBe($"Updated the moderation log to {channel.Mention}");
         (await ModLogSettingAsync()).ShouldBe(channel.Id);
@@ -106,9 +117,14 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         await ModLogChannelAsync(ChannelOption.SelectChannel, Guild.General);
 
         var announcement = await this._bot.Rest.WaitForRequestAsync(request =>
-            request.Method == HttpMethod.Post && request.Path == $"channels/{Guild.General.Id}/messages");
-        announcement.Json!["embeds"]![0]!["description"]!.GetValue<string>()
-            .ShouldBe($"{Guild.Admin.Mention} updated the moderation log to {Guild.General.Mention}.");
+            request.Method == HttpMethod.Post
+            && request.Path == $"channels/{Guild.General.Id}/messages"
+        );
+        announcement.Json!["embeds"]![0]!["description"]!
+            .GetValue<string>()
+            .ShouldBe(
+                $"{Guild.Admin.Mention} updated the moderation log to {Guild.General.Mention}."
+            );
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }
 
@@ -122,9 +138,12 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
 
         reply.Description.ShouldBe("Disabled the moderation log.");
         (await ModLogSettingAsync()).ShouldBeNull();
-        (await this._bot.SentAfterSettlingAsync(request =>
-                request.Method == HttpMethod.Post && request.Path.EndsWith("/messages", StringComparison.Ordinal)))
-            .ShouldBeFalse();
+        (
+            await this._bot.SentAfterSettlingAsync(request =>
+                request.Method == HttpMethod.Post
+                && request.Path.EndsWith("/messages", StringComparison.Ordinal)
+            )
+        ).ShouldBeFalse();
     }
 
     /// <summary>The bot must be able to send in the channel. Administrator would ignore the overwrite.</summary>
@@ -132,13 +151,18 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
     public async Task ModLogChannel_WhereTheBotCannotSend_IsRefused_AndChangesNothing()
     {
         await this._bot.DisposeAsync();
-        this._bot = await GrimoireTestBot.StartAsync(database, guild => guild.BotPermissions =
-            FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission | FakeGuild.EmbedLinksPermission);
+        this._bot = await GrimoireTestBot.StartAsync(database, guild =>
+            guild.BotPermissions =
+                FakeGuild.ViewChannelPermission
+                | FakeGuild.SendMessagesPermission
+                | FakeGuild.EmbedLinksPermission
+        );
 
         var reply = await ModLogChannelAsync(ChannelOption.SelectChannel, Guild.Private);
 
         reply.Description.ShouldBe(
-            $"{Guild.Bot.Mention} doesn't have permission to send messages in that channel.");
+            $"{Guild.Bot.Mention} doesn't have permission to send messages in that channel."
+        );
         (await ModLogSettingAsync()).ShouldBeNull();
     }
 
@@ -148,8 +172,14 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
     [InlineData("user_commands")]
     public async Task SelectChannelWithoutAChannel_IsRejected(string subcommand)
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("general_settings", Guild.Admin,
-            SlashOption.Subcommand(subcommand, SlashOption.Enum("option", ChannelOption.SelectChannel)));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "general_settings",
+            Guild.Admin,
+            SlashOption.Subcommand(
+                subcommand,
+                SlashOption.Enum("option", ChannelOption.SelectChannel)
+            )
+        );
 
         reply.Description.ShouldBe(SelectChannelError);
         (await ModLogSettingAsync()).ShouldBeNull();
@@ -158,19 +188,32 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
 
     /// <summary>Errors sent after a public defer can't be ephemeral, so everyone in the channel sees them.</summary>
     [Fact]
-    public async Task SelectChannelWithoutAChannel_ErrorIsEphemeral()
-        => (await this._bot.RunSlashCommandAndWaitAsync("general_settings", Guild.Admin,
-                SlashOption.Subcommand("mod_log_channel", SlashOption.Enum("option", ChannelOption.SelectChannel))))
-            .IsEphemeral.ShouldBeTrue();
+    public async Task SelectChannelWithoutAChannel_ErrorIsEphemeral() =>
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "general_settings",
+                Guild.Admin,
+                SlashOption.Subcommand(
+                    "mod_log_channel",
+                    SlashOption.Enum("option", ChannelOption.SelectChannel)
+                )
+            )
+        ).IsEphemeral.ShouldBeTrue();
 
     [Theory]
     [InlineData("mod_log_channel")]
     [InlineData("user_commands")]
     public async Task ChangingASetting_WithoutManageGuild_IsDenied(string subcommand)
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("general_settings", Guild.Moderator,
-            SlashOption.Subcommand(subcommand, SlashOption.Enum("option", ChannelOption.SelectChannel),
-                SlashOption.Channel("channel", Guild.General)));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "general_settings",
+            Guild.Moderator,
+            SlashOption.Subcommand(
+                subcommand,
+                SlashOption.Enum("option", ChannelOption.SelectChannel),
+                SlashOption.Channel("channel", Guild.General)
+            )
+        );
 
         reply.Description.ShouldBe("You do not have the required permissions to use this command.");
         (await ModLogSettingAsync()).ShouldBeNull();
@@ -186,16 +229,24 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
 
         reply.Description.ShouldBe($"Updated the user command channel to {Guild.General.Mention}");
         (await this._bot.UserCommandChannelAsync()).ShouldBe(new ChannelId(Guild.General.Id));
-        await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()
-                                                         ==
-                                                         $"{Guild.Admin.Mention} updated the user command channel to {Guild.General.Mention}.");
+        await this._bot.WaitForModLogEmbedAsync(embed =>
+            embed["description"]?.GetValue<string>()
+            == $"{Guild.Admin.Mention} updated the user command channel to {Guild.General.Mention}."
+        );
     }
 
     [Fact]
     public async Task UserCommands_CurrentChannel_UsesTheChannelTheCommandRanIn()
     {
-        await this._bot.RunSlashCommandAndWaitAsync(Guild.ModLog, "general_settings", Guild.Admin,
-            SlashOption.Subcommand("user_commands", SlashOption.Enum("option", ChannelOption.CurrentChannel)));
+        await this._bot.RunSlashCommandAndWaitAsync(
+            Guild.ModLog,
+            "general_settings",
+            Guild.Admin,
+            SlashOption.Subcommand(
+                "user_commands",
+                SlashOption.Enum("option", ChannelOption.CurrentChannel)
+            )
+        );
 
         (await this._bot.UserCommandChannelAsync()).ShouldBe(new ChannelId(Guild.ModLog.Id));
     }
@@ -206,12 +257,15 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
         await this._bot.ConfigureModerationAsync();
         await this._bot.SetUserCommandChannelAsync(Guild.General);
 
-        (await UserCommandsAsync(ChannelOption.Off)).Description.ShouldBe("Disabled the user command channel.");
+        (await UserCommandsAsync(ChannelOption.Off)).Description.ShouldBe(
+            "Disabled the user command channel."
+        );
 
         (await this._bot.UserCommandChannelAsync()).ShouldBeNull();
-        await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()
-                                                         ==
-                                                         $"{Guild.Admin.Mention} disabled the user command channel.");
+        await this._bot.WaitForModLogEmbedAsync(embed =>
+            embed["description"]?.GetValue<string>()
+            == $"{Guild.Admin.Mention} disabled the user command channel."
+        );
     }
 
     /// <summary>
@@ -221,41 +275,61 @@ public sealed class GeneralSettingsCommandsTests(GrimoireCoreFactory database) :
     public async Task UserCommands_AcceptsAChannelTheBotCannotSendIn()
     {
         await this._bot.DisposeAsync();
-        this._bot = await GrimoireTestBot.StartAsync(database, guild => guild.BotPermissions =
-            FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission | FakeGuild.EmbedLinksPermission);
+        this._bot = await GrimoireTestBot.StartAsync(database, guild =>
+            guild.BotPermissions =
+                FakeGuild.ViewChannelPermission
+                | FakeGuild.SendMessagesPermission
+                | FakeGuild.EmbedLinksPermission
+        );
 
-        (await UserCommandsAsync(ChannelOption.SelectChannel, Guild.Private)).Description
-            .ShouldBe($"Updated the user command channel to {Guild.Private.Mention}");
+        (await UserCommandsAsync(ChannelOption.SelectChannel, Guild.Private)).Description.ShouldBe(
+            $"Updated the user command channel to {Guild.Private.Mention}"
+        );
         (await this._bot.UserCommandChannelAsync()).ShouldBe(new ChannelId(Guild.Private.Id));
     }
 
     [Fact]
     public async Task UserCommands_WithNoModLog_WorksQuietly()
     {
-        (await UserCommandsAsync(ChannelOption.SelectChannel, Guild.General)).Description
-            .ShouldBe($"Updated the user command channel to {Guild.General.Mention}");
+        (await UserCommandsAsync(ChannelOption.SelectChannel, Guild.General)).Description.ShouldBe(
+            $"Updated the user command channel to {Guild.General.Mention}"
+        );
 
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    private Task<FakeReply> ViewAsync()
-        => this._bot.RunSlashCommandAndWaitAsync("general_settings", Guild.Admin, SlashOption.Subcommand("view"));
+    private Task<FakeReply> ViewAsync() =>
+        this._bot.RunSlashCommandAndWaitAsync(
+            "general_settings",
+            Guild.Admin,
+            SlashOption.Subcommand("view")
+        );
 
-    private Task<FakeReply> ModLogChannelAsync(ChannelOption option, FakeChannel? channel = null)
-        => SettingAsync("mod_log_channel", option, channel);
+    private Task<FakeReply> ModLogChannelAsync(ChannelOption option, FakeChannel? channel = null) =>
+        SettingAsync("mod_log_channel", option, channel);
 
-    private Task<FakeReply> UserCommandsAsync(ChannelOption option, FakeChannel? channel = null)
-        => SettingAsync("user_commands", option, channel);
+    private Task<FakeReply> UserCommandsAsync(ChannelOption option, FakeChannel? channel = null) =>
+        SettingAsync("user_commands", option, channel);
 
-    private Task<FakeReply> SettingAsync(string subcommand, ChannelOption option, FakeChannel? channel)
-        => this._bot.RunSlashCommandAndWaitAsync("general_settings", Guild.Admin,
-            SlashOption.Subcommand(subcommand,
+    private Task<FakeReply> SettingAsync(
+        string subcommand,
+        ChannelOption option,
+        FakeChannel? channel
+    ) =>
+        this._bot.RunSlashCommandAndWaitAsync(
+            "general_settings",
+            Guild.Admin,
+            SlashOption.Subcommand(
+                subcommand,
                 channel is null
                     ? [SlashOption.Enum("option", option)]
-                    : [SlashOption.Enum("option", option), SlashOption.Channel("channel", channel)]));
+                    : [SlashOption.Enum("option", option), SlashOption.Channel("channel", channel)]
+            )
+        );
 
-    private async Task<ulong?> ModLogSettingAsync()
-        => (await this._bot.Settings.LogChannelAsync(GuildLogType.Moderation, GuildId)).Map(channel => channel.Value)
+    private async Task<ulong?> ModLogSettingAsync() =>
+        (await this._bot.Settings.LogChannelAsync(GuildLogType.Moderation, GuildId))
+            .Map(channel => channel.Value)
             .ToNullable();
 }

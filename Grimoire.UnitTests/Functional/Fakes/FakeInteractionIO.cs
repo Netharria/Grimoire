@@ -27,17 +27,19 @@ public sealed class FakeInteractionIO(Journal journal) : IInteractionIO
 
     public IO<Unit> Answer(Answer answer) =>
         IO.lift(() =>
-        {
-            journal.Add("answer");
-            this._answers.Swap(answers => answers.Add(answer));
-            return unit;
-        }).Bind(_ => AnswerFails.Match(IO.fail<Unit>, () => IO.pure(unit)));
+            {
+                journal.Add("answer");
+                this._answers.Swap(answers => answers.Add(answer));
+                return unit;
+            })
+            .Bind(_ => AnswerFails.Match(IO.fail<Unit>, () => IO.pure(unit)));
 
     public IO<Unit> Refuse(DiscordEmbed embed) =>
         IO.lift(() =>
-        {
-            journal.Add("refuse");
-            this._refusals.Swap(refusals => refusals.Add(embed));
-            return unit;
-        }).Bind(_ => RefuseFails.Match(IO.fail<Unit>, () => IO.pure(unit)));
+            {
+                journal.Add("refuse");
+                this._refusals.Swap(refusals => refusals.Add(embed));
+                return unit;
+            })
+            .Bind(_ => RefuseFails.Match(IO.fail<Unit>, () => IO.pure(unit)));
 }

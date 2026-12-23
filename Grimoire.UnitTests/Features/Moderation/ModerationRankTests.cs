@@ -9,8 +9,8 @@ using Grimoire.Features.Moderation;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using LanguageExt;
-using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation;
 
@@ -36,10 +36,13 @@ public sealed class ModerationRankTests
             "owner" => TheOwner,
             "level with the bot" => Member(Target, 50),
             "above the bot" => Member(Target, 60),
-            _ => TheBot
+            _ => TheBot,
         };
 
-        Check(target, Acting(TheOwner)).ShouldFail().ShouldBeOfType<Forbidden>().Message.ShouldBe(BotRefusal);
+        Check(target, Acting(TheOwner))
+            .ShouldFail()
+            .ShouldBeOfType<Forbidden>()
+            .Message.ShouldBe(BotRefusal);
         Check(target).ShouldFail().ShouldBeOfType<Forbidden>().Message.ShouldBe(BotRefusal);
     }
 
@@ -79,12 +82,17 @@ public sealed class ModerationRankTests
 
     [Fact]
     public void TheRefusals_CarryNoBotRefusal_SoNoGuildIssue() =>
-        Check(Member(Target, 30)).ShouldFail().ShouldBeOfType<Forbidden>().Refusal.IsNone.ShouldBeTrue();
+        Check(Member(Target, 30))
+            .ShouldFail()
+            .ShouldBeOfType<Forbidden>()
+            .Refusal.IsNone.ShouldBeTrue();
 
     [Fact]
     public void TheVerb_IsTheCallers() =>
-        ModerationRank.Check(Acting(), Member(Target, 30), MuteRole, "kick").ShouldFail().Message
-            .ShouldBe("You can't kick someone ranked at or above you.");
+        ModerationRank
+            .Check(Acting(), Member(Target, 30), MuteRole, "kick")
+            .ShouldFail()
+            .Message.ShouldBe("You can't kick someone ranked at or above you.");
 }
 
 /// <summary>The member's rank without one role.</summary>

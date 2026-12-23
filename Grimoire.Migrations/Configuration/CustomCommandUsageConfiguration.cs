@@ -16,17 +16,30 @@ internal sealed class CustomCommandUsageConfiguration : IEntityTypeConfiguration
 {
     public void Configure(EntityTypeBuilder<CustomCommandUsage> builder)
     {
-        builder.HasKey(e => new { e.Name, e.GuildId, e.UserId, e.UsedAt });
+        builder.HasKey(e => new
+        {
+            e.Name,
+            e.GuildId,
+            e.UserId,
+            e.UsedAt,
+        });
 
-        builder.Property(e => e.Name)
+        builder
+            .Property(e => e.Name)
             .HasConversion(name => name.Value, value => CustomCommandName.FromDatabase(value))
             .HasMaxLength(24);
 
-        builder.HasIndex(e => new { e.GuildId, e.Name, e.UsedAt });
+        builder.HasIndex(e => new
+        {
+            e.GuildId,
+            e.Name,
+            e.UsedAt,
+        });
 
-        builder.Property(e => e.Uses)
-            .HasDefaultValue(1);
+        builder.Property(e => e.Uses).HasDefaultValue(1);
 
-        builder.ToTable(table => table.HasCheckConstraint("CK_CustomCommandUsages_Uses", "\"Uses\" > 0"));
+        builder.ToTable(table =>
+            table.HasCheckConstraint("CK_CustomCommandUsages_Uses", "\"Uses\" > 0")
+        );
     }
 }

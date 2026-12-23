@@ -21,16 +21,25 @@ public sealed class FakeCommandDrafts : ICommandDraftsIO
 
     public IO<DraftToken> NewToken => IO.lift(() => Token(Interlocked.Increment(ref this._issued)));
 
-    public IO<Option<EditorSession>> Get(GuildId guild, UserId editor, DraftToken token, DateTimeOffset now) =>
-        this._live.Get(guild, editor, token, now);
+    public IO<Option<EditorSession>> Get(
+        GuildId guild,
+        UserId editor,
+        DraftToken token,
+        DateTimeOffset now
+    ) => this._live.Get(guild, editor, token, now);
 
     public IO<Unit> Put(EditorSession session, DateTimeOffset now) => this._live.Put(session, now);
 
-    public IO<Unit> Drop(GuildId guild, UserId editor, DraftToken token) => this._live.Drop(guild, editor, token);
+    public IO<Unit> Drop(GuildId guild, UserId editor, DraftToken token) =>
+        this._live.Drop(guild, editor, token);
 
     /// <summary>The session open now for the moderator, whatever its token.</summary>
-    public Option<EditorSession> Of(GuildId guild, UserId editor, DraftToken token, DateTimeOffset now) =>
-        this._live.Get(guild, editor, token, now).Run();
+    public Option<EditorSession> Of(
+        GuildId guild,
+        UserId editor,
+        DraftToken token,
+        DateTimeOffset now
+    ) => this._live.Get(guild, editor, token, now).Run();
 
     public static DraftToken Token(int number) => new($"token{number:000}");
 }

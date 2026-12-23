@@ -26,10 +26,14 @@ public sealed class IdConverterTests
     [MemberData(nameof(Values))]
     public void EverySnowflakeId_RoundTripsThroughBigint(ulong value)
     {
-        RoundTrip(Converter<Message>(nameof(Message.Id)), new MessageId(value)).ShouldBe(new MessageId(value));
-        RoundTrip(Converter<Message>(nameof(Message.GuildId)), new GuildId(value)).ShouldBe(new GuildId(value));
-        RoundTrip(Converter<Message>(nameof(Message.ChannelId)), new ChannelId(value)).ShouldBe(new ChannelId(value));
-        RoundTrip(Converter<Message>(nameof(Message.UserId)), new UserId(value)).ShouldBe(new UserId(value));
+        RoundTrip(Converter<Message>(nameof(Message.Id)), new MessageId(value))
+            .ShouldBe(new MessageId(value));
+        RoundTrip(Converter<Message>(nameof(Message.GuildId)), new GuildId(value))
+            .ShouldBe(new GuildId(value));
+        RoundTrip(Converter<Message>(nameof(Message.ChannelId)), new ChannelId(value))
+            .ShouldBe(new ChannelId(value));
+        RoundTrip(Converter<Message>(nameof(Message.UserId)), new UserId(value))
+            .ShouldBe(new UserId(value));
         RoundTrip(Converter<Pardon>(nameof(Pardon.ModeratorId)), new ModeratorId(value))
             .ShouldBe(new ModeratorId(value));
         RoundTrip(Converter<CustomCommandRole>(nameof(CustomCommandRole.RoleId)), new RoleId(value))
@@ -45,8 +49,9 @@ public sealed class IdConverterTests
 
         converter.ProviderClrType.ShouldBe(typeof(long));
         converter.ConvertToProvider(new GuildId(Snowflake)).ShouldBe((long)Snowflake);
-        ((long)converter.ConvertToProvider(new GuildId(Snowflake))!)
-            .ShouldBeLessThan((long)converter.ConvertToProvider(new GuildId(Snowflake + 1))!);
+        ((long)converter.ConvertToProvider(new GuildId(Snowflake))!).ShouldBeLessThan(
+            (long)converter.ConvertToProvider(new GuildId(Snowflake + 1))!
+        );
     }
 
     [Fact]
@@ -55,25 +60,33 @@ public sealed class IdConverterTests
         var converter = Converter<Sin>(nameof(Sin.Actor));
 
         converter.ProviderClrType.ShouldBe(typeof(long?));
-        converter.ConvertToProvider(new ModerationActor.Moderator(new ModeratorId(Snowflake)))
+        converter
+            .ConvertToProvider(new ModerationActor.Moderator(new ModeratorId(Snowflake)))
             .ShouldBe((long)Snowflake);
         converter.ConvertToProvider(new ModerationActor.System()).ShouldBeNull();
-        converter.ConvertFromProvider((long)Snowflake)
+        converter
+            .ConvertFromProvider((long)Snowflake)
             .ShouldBe(new ModerationActor.Moderator(new ModeratorId(Snowflake)));
     }
 
-    private static object? RoundTrip(ValueConverter converter, object value)
-        => converter.ConvertFromProvider(converter.ConvertToProvider(value));
+    private static object? RoundTrip(ValueConverter converter, object value) =>
+        converter.ConvertFromProvider(converter.ConvertToProvider(value));
 
     private static ValueConverter Converter<TEntity>(string property)
     {
         using var context = new GrimoireMigrationsDbContext(
-            new DbContextOptionsBuilder<GrimoireMigrationsDbContext>().UseNpgsql("Host=unused")
-                .EnableServiceProviderCaching(false).Options);
-        return context.Model.FindEntityType(typeof(TEntity))!.FindProperty(property)!.GetValueConverter()!;
+            new DbContextOptionsBuilder<GrimoireMigrationsDbContext>()
+                .UseNpgsql("Host=unused")
+                .EnableServiceProviderCaching(false)
+                .Options
+        );
+        return context
+            .Model.FindEntityType(typeof(TEntity))!
+            .FindProperty(property)!
+            .GetValueConverter()!;
     }
 
     [Fact]
-    public void ASinId_IsStoredAsItsOwnBigint()
-        => RoundTrip(Converter<Sin>(nameof(Sin.Id)), new SinId(42)).ShouldBe(new SinId(42));
+    public void ASinId_IsStoredAsItsOwnBigint() =>
+        RoundTrip(Converter<Sin>(nameof(Sin.Id)), new SinId(42)).ShouldBe(new SinId(42));
 }

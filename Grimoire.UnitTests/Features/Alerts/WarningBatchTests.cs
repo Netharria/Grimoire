@@ -21,14 +21,17 @@ public sealed class WarningBatchTests
 {
     private static readonly DateTimeOffset _now = new(2026, 12, 21, 9, 0, 0, TimeSpan.Zero);
 
-    private static WarningBatch Add(WarningBatch batch, Alert alert, DateTimeOffset? at = null)
-        => batch.Add(alert, at ?? _now).Batch;
+    private static WarningBatch Add(WarningBatch batch, Alert alert, DateTimeOffset? at = null) =>
+        batch.Add(alert, at ?? _now).Batch;
 
     [Fact]
     public void Repeats_of_one_key_merge_counts_times_and_guilds()
     {
-        var batch = Add(Add(WarningBatch.Empty, AlertTestHelpers.Warning(guild: 1)),
-            AlertTestHelpers.Warning(guild: 2), _now.AddSeconds(5));
+        var batch = Add(
+            Add(WarningBatch.Empty, AlertTestHelpers.Warning(guild: 1)),
+            AlertTestHelpers.Warning(guild: 2),
+            _now.AddSeconds(5)
+        );
 
         var warning = batch.Pending.Values.ShouldHaveSingleItem();
         warning.Count.Value.ShouldBe(2);
@@ -38,16 +41,21 @@ public sealed class WarningBatchTests
     }
 
     [Fact]
-    public void Different_keys_stay_apart()
-        => Add(Add(WarningBatch.Empty, AlertTestHelpers.Warning(discriminator: "a")),
-                AlertTestHelpers.Warning(discriminator: "b"))
+    public void Different_keys_stay_apart() =>
+        Add(
+            Add(WarningBatch.Empty, AlertTestHelpers.Warning(discriminator: "a")),
+            AlertTestHelpers.Warning(discriminator: "b")
+        )
             .Pending.Count.ShouldBe(2);
 
     [Fact]
     public void The_201st_kind_is_dropped_but_a_known_kind_still_merges()
     {
-        var full = Enumerable.Range(0, WarningBatch.MaxKinds)
-            .Aggregate(WarningBatch.Empty, (batch, i) => Add(batch, AlertTestHelpers.Warning(discriminator: $"{i}")));
+        var full = Enumerable
+            .Range(0, WarningBatch.MaxKinds)
+            .Aggregate(WarningBatch.Empty, (batch, i) =>
+                Add(batch, AlertTestHelpers.Warning(discriminator: $"{i}"))
+            );
 
         full.Add(AlertTestHelpers.Warning(discriminator: "new"), _now).Kept.ShouldBeFalse();
         var (merged, kept) = full.Add(AlertTestHelpers.Warning(discriminator: "0"), _now);
@@ -58,19 +66,32 @@ public sealed class WarningBatchTests
     [Fact]
     public void The_sample_is_cut_to_1000_characters_and_the_first_one_is_kept()
     {
-        var batch = Add(WarningBatch.Empty, AlertTestHelpers.Warning() with { Message = new string('x', 1500) });
+        var batch = Add(
+            WarningBatch.Empty,
+            AlertTestHelpers.Warning() with
+            {
+                Message = new string('x', 1500),
+            }
+        );
         batch = Add(batch, AlertTestHelpers.Warning() with { Message = "later" });
 
-        batch.Pending.Values.ShouldHaveSingleItem().Sample.ShouldBe(new string('x', PendingWarning.MaxSampleLength));
+        batch
+            .Pending.Values.ShouldHaveSingleItem()
+            .Sample.ShouldBe(new string('x', PendingWarning.MaxSampleLength));
     }
 
     [Fact]
     public void Restored_warnings_merge_ahead_of_what_arrived_and_may_pass_the_cap()
     {
-        var arrived = Enumerable.Range(0, WarningBatch.MaxKinds)
-            .Aggregate(WarningBatch.Empty, (batch, i) => Add(batch, AlertTestHelpers.Warning(discriminator: $"{i}")));
-        var failed = Add(Add(WarningBatch.Empty, AlertTestHelpers.Warning(discriminator: "0", guild: 9)),
-            AlertTestHelpers.Warning(discriminator: "lost"));
+        var arrived = Enumerable
+            .Range(0, WarningBatch.MaxKinds)
+            .Aggregate(WarningBatch.Empty, (batch, i) =>
+                Add(batch, AlertTestHelpers.Warning(discriminator: $"{i}"))
+            );
+        var failed = Add(
+            Add(WarningBatch.Empty, AlertTestHelpers.Warning(discriminator: "0", guild: 9)),
+            AlertTestHelpers.Warning(discriminator: "lost")
+        );
 
         var restored = arrived.Restore(failed.Pending.Values.ToSeq());
 
@@ -80,8 +101,8 @@ public sealed class WarningBatchTests
         zero.Guilds.ShouldBe([new GuildId(9), new GuildId(1)]);
     }
 
-    public static TheoryData<string> MergeCaseNames()
-        => new(AlertTestHelpers.MergeCases.Select(test => test.Name));
+    public static TheoryData<string> MergeCaseNames() =>
+        new(AlertTestHelpers.MergeCases.Select(test => test.Name));
 
     /// <summary>The same table checks <c>AlertSql.Add</c>.</summary>
     [Theory]
@@ -96,7 +117,10 @@ public sealed class WarningBatchTests
     [Fact]
     public async Task The_live_capability_batches_warnings_and_drains_them_once()
     {
-        var alerts = new LiveAlertIO(new ManualTimeProvider(_now), NullLogger<LiveAlertIO>.Instance);
+        var alerts = new LiveAlertIO(
+            new ManualTimeProvider(_now),
+            NullLogger<LiveAlertIO>.Instance
+        );
         using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
 
         await alerts.Send(AlertTestHelpers.Warning()).RunAsync(linked.Env);
@@ -110,7 +134,10 @@ public sealed class WarningBatchTests
     [Fact]
     public async Task Urgent_alerts_skip_the_batch_and_a_full_queue_drops_them()
     {
-        var alerts = new LiveAlertIO(new ManualTimeProvider(_now), NullLogger<LiveAlertIO>.Instance);
+        var alerts = new LiveAlertIO(
+            new ManualTimeProvider(_now),
+            NullLogger<LiveAlertIO>.Instance
+        );
         using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
 
         for (var i = 0; i < LiveAlertIO.QueueCapacity + 3; i++)
@@ -121,19 +148,25 @@ public sealed class WarningBatchTests
     }
 
     [Fact]
-    public void A_new_kind_is_kept()
-        => WarningBatch.Empty.Add(AlertTestHelpers.Warning(), _now).Kept.ShouldBeTrue();
+    public void A_new_kind_is_kept() =>
+        WarningBatch.Empty.Add(AlertTestHelpers.Warning(), _now).Kept.ShouldBeTrue();
 
     [Fact]
-    public void A_long_discriminator_is_cut_to_100_characters()
-        => Add(WarningBatch.Empty, AlertTestHelpers.Warning(discriminator: new string('d', 150)))
-            .Pending.Values.ShouldHaveSingleItem().Discriminator
-            .ShouldBe(Some(new string('d', PendingWarning.MaxDiscriminatorLength)));
+    public void A_long_discriminator_is_cut_to_100_characters() =>
+        Add(WarningBatch.Empty, AlertTestHelpers.Warning(discriminator: new string('d', 150)))
+            .Pending.Values.ShouldHaveSingleItem()
+            .Discriminator.ShouldBe(Some(new string('d', PendingWarning.MaxDiscriminatorLength)));
 
     [Fact]
     public void A_short_sample_and_discriminator_are_kept_whole()
     {
-        var warning = Add(WarningBatch.Empty, AlertTestHelpers.Warning(discriminator: "short") with { Message = "m" })
+        var warning = Add(
+            WarningBatch.Empty,
+            AlertTestHelpers.Warning(discriminator: "short") with
+            {
+                Message = "m",
+            }
+        )
             .Pending.Values.ShouldHaveSingleItem();
 
         (warning.Discriminator, warning.Sample).ShouldBe((Some("short"), "m"));
@@ -150,9 +183,14 @@ public sealed class WarningBatchTests
         foreach (var i in Enumerable.Range(0, WarningBatch.MaxKinds + 1))
             await alerts.Send(AlertTestHelpers.Warning(discriminator: $"{i}")).RunAsync(linked.Env);
 
-        logger.Entries.ShouldHaveSingleItem().Message
-            .ShouldBe("Dropped warning SlowCommand: the batch holds 200 kinds");
-        metrics.Dropped.ShouldBe([false, .. Enumerable.Repeat(false, WarningBatch.MaxKinds - 1), true]);
+        logger
+            .Entries.ShouldHaveSingleItem()
+            .Message.ShouldBe("Dropped warning SlowCommand: the batch holds 200 kinds");
+        metrics.Dropped.ShouldBe([
+            false,
+            .. Enumerable.Repeat(false, WarningBatch.MaxKinds - 1),
+            true,
+        ]);
     }
 
     [Fact]
@@ -165,14 +203,18 @@ public sealed class WarningBatchTests
         foreach (var i in Enumerable.Range(0, LiveAlertIO.QueueCapacity + 1))
             await alerts.Send(AlertTestHelpers.Urgent(discriminator: $"{i}")).RunAsync(linked.Env);
 
-        logger.Entries.ShouldHaveSingleItem().Message
-            .ShouldBe("Dropped urgent alert UnhandledException: the queue is full");
+        logger
+            .Entries.ShouldHaveSingleItem()
+            .Message.ShouldBe("Dropped urgent alert UnhandledException: the queue is full");
     }
 
     [Fact]
     public async Task The_live_capability_takes_back_a_failed_batch()
     {
-        var alerts = new LiveAlertIO(new ManualTimeProvider(_now), NullLogger<LiveAlertIO>.Instance);
+        var alerts = new LiveAlertIO(
+            new ManualTimeProvider(_now),
+            NullLogger<LiveAlertIO>.Instance
+        );
         using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
         var failed = AlertTestHelpers.Pending(2, _now, _now, 1);
 
@@ -197,12 +239,14 @@ internal sealed class MeasuredAlerts : IDisposable
             if (instrument.Meter.Name == this._name && instrument.Name == TelemetryNames.Alerts)
                 listener.EnableMeasurementEvents(instrument);
         };
-        this._listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
-        {
-            foreach (var tag in tags)
-                if (tag.Key == TelemetryNames.AlertDropped)
-                    this._dropped.Enqueue((bool)tag.Value!);
-        });
+        this._listener.SetMeasurementEventCallback<long>(
+            (_, _, tags, _) =>
+            {
+                foreach (var tag in tags)
+                    if (tag.Key == TelemetryNames.AlertDropped)
+                        this._dropped.Enqueue((bool)tag.Value!);
+            }
+        );
         this._listener.Start();
     }
 

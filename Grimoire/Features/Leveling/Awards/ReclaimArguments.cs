@@ -19,11 +19,15 @@ namespace Grimoire.Features.Leveling.Awards;
 /// <summary>The slash choices, registered as the enum's were.</summary>
 public sealed class ReclaimChoices : IChoiceProvider
 {
-    public ValueTask<IEnumerable<DiscordApplicationCommandOptionChoice>> ProvideAsync(CommandParameter parameter) =>
-        ValueTask.FromResult<IEnumerable<DiscordApplicationCommandOptionChoice>>(
-        [
+    public ValueTask<IEnumerable<DiscordApplicationCommandOptionChoice>> ProvideAsync(
+        CommandParameter parameter
+    ) =>
+        ValueTask.FromResult<IEnumerable<DiscordApplicationCommandOptionChoice>>([
             new DiscordApplicationCommandOptionChoice("Take all their xp.", (int)XpOption.All),
-            new DiscordApplicationCommandOptionChoice("Take a specific amount.", (int)XpOption.Amount)
+            new DiscordApplicationCommandOptionChoice(
+                "Take a specific amount.",
+                (int)XpOption.Amount
+            ),
         ]);
 }
 
@@ -31,13 +35,16 @@ public sealed class ReclaimChoices : IChoiceProvider
 public enum XpOption
 {
     All,
-    Amount
+    Amount,
 }
 
 /// <summary>Reads <see cref="ReclaimLead" />: slash's choice, or text's word. Never fails.</summary>
-public sealed class ReclaimLeadConverter : ITextArgumentConverter<ReclaimLead>, ISlashArgumentConverter<ReclaimLead>
+public sealed class ReclaimLeadConverter
+    : ITextArgumentConverter<ReclaimLead>,
+        ISlashArgumentConverter<ReclaimLead>
 {
-    public DiscordApplicationCommandOptionType ParameterType => DiscordApplicationCommandOptionType.Integer;
+    public DiscordApplicationCommandOptionType ParameterType =>
+        DiscordApplicationCommandOptionType.Integer;
     public string ReadableName => "Multiple Choice";
     public ConverterInputType RequiresText => ConverterInputType.Always;
 
@@ -50,7 +57,8 @@ public sealed class ReclaimLeadConverter : ITextArgumentConverter<ReclaimLead>, 
 ///     the amount (<c>!reclaim @user all</c>, <c>!reclaim @user 100</c>). Text that is neither is
 ///     <see cref="Unreadable" />, which validation refuses.
 /// </summary>
-public readonly record struct ReclaimLead(XpOption Option, Option<long> Amount, bool Unreadable) : ISpanOption
+public readonly record struct ReclaimLead(XpOption Option, Option<long> Amount, bool Unreadable)
+    : ISpanOption
 {
     /// <summary>The choice; never the amount, which the number option tags on slash.</summary>
     public Seq<OptionTag> SpanTags => [OptionTag.Of(Unreadable ? "unreadable" : Option.ToString())];
@@ -64,8 +72,12 @@ public readonly record struct ReclaimLead(XpOption Option, Option<long> Amount, 
         argument switch
         {
             string word => Read(word),
-            _ when ChoiceArgument.Of<XpOption>(argument) is { } option => new ReclaimLead(option, None, false),
-            _ => new ReclaimLead(XpOption.Amount, None, true)
+            _ when ChoiceArgument.Of<XpOption>(argument) is { } option => new ReclaimLead(
+                option,
+                None,
+                false
+            ),
+            _ => new ReclaimLead(XpOption.Amount, None, true),
         };
 
     /// <summary>Reads text's word. Pure.</summary>
@@ -73,10 +85,18 @@ public readonly record struct ReclaimLead(XpOption Option, Option<long> Amount, 
     public static ReclaimLead Read(string word) =>
         word.Trim() switch
         {
-            var all when all.Equals("all", StringComparison.OrdinalIgnoreCase) => new ReclaimLead(XpOption.All, None,
-                false),
-            var number when long.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var amount) =>
-                new ReclaimLead(XpOption.Amount, amount, false),
-            _ => new ReclaimLead(XpOption.Amount, None, true)
+            var all when all.Equals("all", StringComparison.OrdinalIgnoreCase) => new ReclaimLead(
+                XpOption.All,
+                None,
+                false
+            ),
+            var number
+                when long.TryParse(
+                    number,
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out var amount
+                ) => new ReclaimLead(XpOption.Amount, amount, false),
+            _ => new ReclaimLead(XpOption.Amount, None, true),
         };
 }

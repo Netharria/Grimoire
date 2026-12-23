@@ -30,10 +30,15 @@ internal sealed class MessageEvents(EventRunner runner, CommandsExtension comman
     : IEventHandler<MessageCreatedEventArgs>
 {
     public Task HandleEventAsync(DiscordClient sender, MessageCreatedEventArgs args) =>
-        MessageContext.From(args, sender.CurrentUser.Id).Match(
-            message => runner.RunSteps(HandleMessage<GrimoireRuntime>.Handler, message.Guild,
-                () => HandleMessage<GrimoireRuntime>.Run(message, commands.IsBuiltInCommandName)),
-            () => Task.CompletedTask);
+        MessageContext
+            .From(args, sender.CurrentUser.Id)
+            .Match(
+                message =>
+                    runner.RunSteps(HandleMessage<GrimoireRuntime>.Handler, message.Guild, () =>
+                        HandleMessage<GrimoireRuntime>.Run(message, commands.IsBuiltInCommandName)
+                    ),
+                () => Task.CompletedTask
+            );
 }
 
 /// <summary>What the steps need of a message, copied once.</summary>
@@ -47,7 +52,8 @@ public sealed record MessageContext(
     MessageKind Kind,
     Poster Poster,
     MessageFacts Facts,
-    MessageCopy Copy)
+    MessageCopy Copy
+)
 {
     /// <summary>
     ///     None for a DM, the bot's own message, and an author that's neither a member nor a webhook: no step acts on
@@ -59,11 +65,11 @@ public sealed record MessageContext(
         if (args.Guild is null || args.Author.Id == botId)
             return None;
 
-        Poster? poster = args.Message.WebhookId is not null
-            ? new Poster.Webhook()
+        Poster? poster =
+            args.Message.WebhookId is not null ? new Poster.Webhook()
             : args.Author is DiscordMember member
                 ? new Poster.Member(MemberSnapshot.From(member), member.IsOwner)
-                : null;
+            : null;
         if (poster is null)
             return None;
 
@@ -87,28 +93,45 @@ public sealed record MessageContext(
                 content.Count(character => character == '\n'),
                 args.Message.Attachments.Count > 0,
                 args.Message.Embeds.Count,
-                args.Message.MentionedRoles.Count + args.Message.MentionedUsers.Count),
+                args.Message.MentionedRoles.Count + args.Message.MentionedUsers.Count
+            ),
             new MessageCopy(
                 args.Author.GetUserId(),
                 args.Message.Timestamp,
                 content,
                 Optional(args.Message.ReferencedMessage).Map(reply => reply.GetMessageId()),
-                toSeq(args.Message.Attachments
-                    .Where(attachment => !string.IsNullOrWhiteSpace(attachment.Url))
-                    .Select(attachment => (new AttachmentId(attachment.Id), AttachmentUrl.FromDiscord(attachment.Url!)))))
+                toSeq(
+                    args.Message.Attachments.Where(attachment =>
+                            !string.IsNullOrWhiteSpace(attachment.Url)
+                        )
+                        .Select(attachment =>
+                            (
+                                new AttachmentId(attachment.Id),
+                                AttachmentUrl.FromDiscord(attachment.Url!)
+                            )
+                        )
+                )
+            )
             {
                 Mentions = new MessageMentions(
                     toSeq(args.Message.MentionedUsers.Select(user => user.GetUserId())),
-                    toSeq(args.Message.MentionedRoles.Select(role => role.GetRoleId())))
-            });
+                    toSeq(args.Message.MentionedRoles.Select(role => role.GetRoleId()))
+                ),
+            }
+        );
     }
 
     /// <summary>The channel and each parent above it, with its parent's id.</summary>
-    private static IEnumerable<KeyValuePair<ChannelId, ChannelId?>> ChannelTree(DiscordChannel? channel)
+    private static IEnumerable<KeyValuePair<ChannelId, ChannelId?>> ChannelTree(
+        DiscordChannel? channel
+    )
     {
         while (channel is not null)
         {
-            yield return new KeyValuePair<ChannelId, ChannelId?>(channel.GetChannelId(), channel.GetParentChannelId());
+            yield return new KeyValuePair<ChannelId, ChannelId?>(
+                channel.GetChannelId(),
+                channel.GetParentChannelId()
+            );
             channel = channel.Parent;
         }
     }
@@ -140,7 +163,7 @@ public enum MessageKind
     Regular,
 
     /// <summary>A system message ("X pinned a message"), a command's reply, and the like.</summary>
-    Other
+    Other,
 }
 
 /// <summary>The message as the log saves it, copied with the rest of the context. The text is checked when saved.</summary>
@@ -150,7 +173,8 @@ public sealed record MessageCopy(
     DateTimeOffset CreatedAt,
     string Content,
     Option<MessageId> ReplyTo,
-    Seq<(AttachmentId Id, AttachmentUrl Url)> Attachments)
+    Seq<(AttachmentId Id, AttachmentUrl Url)> Attachments
+)
 {
     /// <summary>The users and roles Discord resolved as mentioned in the text.</summary>
     public MessageMentions Mentions { get; init; } = MessageMentions.None;
@@ -163,10 +187,20 @@ public sealed record MessageMentions(Seq<UserId> Users, Seq<RoleId> Roles)
 }
 
 public static class HandleMessage<RT>
-    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
-    Has<Eff<RT>, IAlertIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IGuildLogIO>,
-    Has<Eff<RT>, IGuildIssueIO>, Has<Eff<RT>, IBotDeletionIO>, Has<Eff<RT>, ISpamTrackerIO>,
-    Has<Eff<RT>, IThreadLockIO>, Has<Eff<RT>, IXpCooldownIO>, Has<Eff<RT>, ICommandCatalogIO>
+    where RT : Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ILogIO>,
+        Has<Eff<RT>, IAlertIO>,
+        Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, ITimeIO>,
+        Has<Eff<RT>, IGuildLogIO>,
+        Has<Eff<RT>, IGuildIssueIO>,
+        Has<Eff<RT>, IBotDeletionIO>,
+        Has<Eff<RT>, ISpamTrackerIO>,
+        Has<Eff<RT>, IThreadLockIO>,
+        Has<Eff<RT>, IXpCooldownIO>,
+        Has<Eff<RT>, ICommandCatalogIO>
 {
     /// <summary>
     ///     The steps in order: the lock and the spam filter decide, the log saves the message, then the lock or the
@@ -174,53 +208,84 @@ public static class HandleMessage<RT>
     ///     are returned for the boundary to report. <paramref name="isBuiltIn" /> answers whether a name is one of the
     ///     bot's own commands, which a custom command never shadows.
     /// </summary>
-    public static Eff<RT, Seq<StepFailure>> Run(MessageContext message, Func<string, bool> isBuiltIn) =>
-        Settings<RT>.Read<ModuleStates>(message.Guild).Bind(modules => Steps(message, modules, isBuiltIn));
+    public static Eff<RT, Seq<StepFailure>> Run(
+        MessageContext message,
+        Func<string, bool> isBuiltIn
+    ) =>
+        Settings<RT>
+            .Read<ModuleStates>(message.Guild)
+            .Bind(modules => Steps(message, modules, isBuiltIn));
 
-    private static Eff<RT, Seq<StepFailure>> Steps(MessageContext message, ModuleStates modules,
-        Func<string, bool> isBuiltIn) =>
+    private static Eff<RT, Seq<StepFailure>> Steps(
+        MessageContext message,
+        ModuleStates modules,
+        Func<string, bool> isBuiltIn
+    ) =>
         from threadLock in Boundary<RT>.Attempt(ThreadLock(message, modules))
         from spam in Boundary<RT>.Attempt(Spam(message, modules, threadLock))
-        from logged in Boundary<RT>.Attempt(Effect.When(MessageGates.MessageLog(message, modules),
-            SaveMessage<RT>.Run(message)))
+        from logged in Boundary<RT>.Attempt(
+            Effect.When(MessageGates.MessageLog(message, modules), SaveMessage<RT>.Run(message))
+        )
         from fate in Eff<RT, MessageFate>.Pure(MessageFate.Of(threadLock, spam))
         from acted in Act(message, modules, fate, isBuiltIn)
         from _ in MessageTelemetry<RT>.Handled(fate, message.Poster)
-        select Failed(ThreadLockStep, threadLock) + Failed(SpamFilterStep, spam) + Failed(MessageLogStep, logged)
-               + acted;
+        select Failed(ThreadLockStep, threadLock)
+            + Failed(SpamFilterStep, spam)
+            + Failed(MessageLogStep, logged)
+            + acted;
 
-    private static Eff<RT, ThreadLockVerdict> ThreadLock(MessageContext message, ModuleStates modules) =>
+    private static Eff<RT, ThreadLockVerdict> ThreadLock(
+        MessageContext message,
+        ModuleStates modules
+    ) =>
         MessageGates.ThreadLock(message, modules)
             ? ThreadLockEnforcement<RT>.Decide(message.Guild, message.Channel, message.Poster)
             : Eff<RT, ThreadLockVerdict>.Pure(new ThreadLockVerdict.NotChecked());
 
     /// <summary>Not scored when the lock removes the message.</summary>
-    private static Eff<RT, SpamCheck> Spam(MessageContext message, ModuleStates modules,
-        Fin<ThreadLockVerdict> threadLock) =>
+    private static Eff<RT, SpamCheck> Spam(
+        MessageContext message,
+        ModuleStates modules,
+        Fin<ThreadLockVerdict> threadLock
+    ) =>
         threadLock is not Fin<ThreadLockVerdict>.Succ(ThreadLockVerdict.Remove)
         && MessageGates.SpamFilter(message, modules)
-            ? SpamMessage.Of(message).Match(
-                CatchSpam<RT>.Score,
-                () => Eff<RT, SpamCheck>.Pure(new SpamCheck.NotChecked()))
+            ? SpamMessage
+                .Of(message)
+                .Match(CatchSpam<RT>.Score, () =>
+                    Eff<RT, SpamCheck>.Pure(new SpamCheck.NotChecked())
+                )
             : Eff<RT, SpamCheck>.Pure(new SpamCheck.NotChecked());
 
-    private static Eff<RT, Seq<StepFailure>> Act(MessageContext message, ModuleStates modules, MessageFate fate,
-        Func<string, bool> isBuiltIn) =>
+    private static Eff<RT, Seq<StepFailure>> Act(
+        MessageContext message,
+        ModuleStates modules,
+        MessageFate fate,
+        Func<string, bool> isBuiltIn
+    ) =>
         fate switch
         {
-            MessageFate.ThreadLocked => Step(ThreadLockStep,
-                ThreadLockEnforcement<RT>.Remove(message.Guild, message.Channel, message.Message, message.Poster)),
-            MessageFate.Spam => Step(SpamFilterStep, Effect.ForSome(SpamMessage.Of(message), CatchSpam<RT>.Catch)),
-            MessageFate.Kept => Kept(message, modules, isBuiltIn)
+            MessageFate.ThreadLocked => Step(
+                ThreadLockStep,
+                ThreadLockEnforcement<RT>.Remove(
+                    message.Guild,
+                    message.Channel,
+                    message.Message,
+                    message.Poster
+                )
+            ),
+            MessageFate.Spam => Step(
+                SpamFilterStep,
+                Effect.ForSome(SpamMessage.Of(message), CatchSpam<RT>.Catch)
+            ),
+            MessageFate.Kept => Kept(message, modules, isBuiltIn),
         };
 
     private static Eff<RT, Seq<StepFailure>> Step(string name, Eff<RT, Unit> step) =>
         Boundary<RT>.Attempt(step).Map(result => Failed(name, result));
 
     private static Seq<StepFailure> Failed<A>(string step, Fin<A> result) =>
-        result.Match(
-            _ => Seq<StepFailure>(),
-            error => Seq(new StepFailure(step, error)));
+        result.Match(_ => Seq<StepFailure>(), error => Seq(new StepFailure(step, error)));
 
     public const string Handler = "MessageCreated";
     public const string ThreadLockStep = "thread_lock";
@@ -230,15 +295,21 @@ public static class HandleMessage<RT>
     public const string XpStep = "xp";
 
     /// <summary>The custom command, then XP.</summary>
-    private static Eff<RT, Seq<StepFailure>> Kept(MessageContext message, ModuleStates modules,
-        Func<string, bool> isBuiltIn) =>
+    private static Eff<RT, Seq<StepFailure>> Kept(
+        MessageContext message,
+        ModuleStates modules,
+        Func<string, bool> isBuiltIn
+    ) =>
         from commands in Step(CustomCommandsStep, CustomCommand(message, modules, isBuiltIn))
         from xp in Step(XpStep, Xp(message, modules))
         select commands + xp;
 
     /// <summary>The custom command a member's message names, when the gate lets it through.</summary>
-    private static Eff<RT, Unit> CustomCommand(MessageContext message, ModuleStates modules,
-        Func<string, bool> isBuiltIn) =>
+    private static Eff<RT, Unit> CustomCommand(
+        MessageContext message,
+        ModuleStates modules,
+        Func<string, bool> isBuiltIn
+    ) =>
         MessageGates.CustomCommands(message, modules) && message.Poster is Poster.Member member
             ? RunTextCommand<RT>.Run(message, member.Snapshot, isBuiltIn)
             : Effect.Done<RT>();
@@ -264,15 +335,17 @@ public static class MessageGates
 
     /// <summary>A regular message or reply from a member who isn't a bot.</summary>
     private static bool FromAPerson(MessageContext message) =>
-        message.Kind is MessageKind.Regular && message.Poster is Poster.Member { Snapshot.User.IsBot: false };
+        message.Kind is MessageKind.Regular
+        && message.Poster is Poster.Member { Snapshot.User.IsBot: false };
 
     /// <summary>
     ///     Regular messages and replies from members who aren't bots, and from webhooks, PluralKit's proxies among them.
     /// </summary>
     [System.Diagnostics.Contracts.Pure]
     public static bool MessageLog(MessageContext message, ModuleStates modules) =>
-        modules.MessageLog && message.Kind is MessageKind.Regular
-                           && message.Poster is Poster.Webhook or Poster.Member { Snapshot.User.IsBot: false };
+        modules.MessageLog
+        && message.Kind is MessageKind.Regular
+        && message.Poster is Poster.Webhook or Poster.Member { Snapshot.User.IsBot: false };
 
     [System.Diagnostics.Contracts.Pure]
     public static bool CustomCommands(MessageContext message, ModuleStates modules) =>
@@ -292,11 +365,9 @@ public closed record MessageFate
     /// <summary>The lock first. A decision that failed or wasn't made keeps the message. Pure.</summary>
     [System.Diagnostics.Contracts.Pure]
     public static MessageFate Of(Fin<ThreadLockVerdict> threadLock, Fin<SpamCheck> spam) =>
-        threadLock is Fin<ThreadLockVerdict>.Succ(ThreadLockVerdict.Remove)
-            ? new ThreadLocked()
-            : spam is Fin<SpamCheck>.Succ(SpamCheck.Scored(SpamVerdict.Spam))
-                ? new Spam()
-                : new Kept();
+        threadLock is Fin<ThreadLockVerdict>.Succ(ThreadLockVerdict.Remove) ? new ThreadLocked()
+        : spam is Fin<SpamCheck>.Succ(SpamCheck.Scored(SpamVerdict.Spam)) ? new Spam()
+        : new Kept();
 
     public sealed record Kept : MessageFate
     {

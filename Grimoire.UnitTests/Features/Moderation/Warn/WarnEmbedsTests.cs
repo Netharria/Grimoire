@@ -15,36 +15,43 @@ namespace Grimoire.UnitTests.Features.Moderation.Warn;
 /// <summary>The warn's reply and DM.</summary>
 public sealed class WarnEmbedsTests
 {
-    public static TheoryData<DirectMessageOutcome, string> Outcomes => new()
-    {
-        { new DirectMessageOutcome.Sent(), "By DM" },
-        { new DirectMessageOutcome.NotInServer(), "No: they aren't in the server" },
-        { new DirectMessageOutcome.Bot(), "No: bots can't receive DMs" },
-        { new DirectMessageOutcome.Refused(), "No: their DMs are closed" },
-        { new DirectMessageOutcome.Failed(), "No: the DM couldn't be sent" }
-    };
+    public static TheoryData<DirectMessageOutcome, string> Outcomes =>
+        new()
+        {
+            { new DirectMessageOutcome.Sent(), "By DM" },
+            { new DirectMessageOutcome.NotInServer(), "No: they aren't in the server" },
+            { new DirectMessageOutcome.Bot(), "No: bots can't receive DMs" },
+            { new DirectMessageOutcome.Refused(), "No: their DMs are closed" },
+            { new DirectMessageOutcome.Failed(), "No: the DM couldn't be sent" },
+        };
 
     [Fact]
     public void TheReply_HasItsFieldsInOrder()
     {
-        var embed = WarnUser.Warned(Request(User(Target)), SinNumber, new DirectMessageOutcome.Sent());
+        var embed = WarnUser.Warned(
+            Request(User(Target)),
+            SinNumber,
+            new DirectMessageOutcome.Sent()
+        );
 
         embed.Author!.Name.ShouldBe("Warn");
-        embed.Fields!.Select(field => (field.Name, field.Value, field.Inline)).ShouldBe([
-            ("User", "<@40>", true),
-            ("Sin Id", "**7**", true),
-            ("Moderator", "<@30>", true),
-            ("Reason", "be nice", false),
-            ("Notified", "By DM", false)
-        ]);
+        embed
+            .Fields!.Select(field => (field.Name, field.Value, field.Inline))
+            .ShouldBe([
+                ("User", "<@40>", true),
+                ("Sin Id", "**7**", true),
+                ("Moderator", "<@30>", true),
+                ("Reason", "be nice", false),
+                ("Notified", "By DM", false),
+            ]);
         embed.Color.ShouldBe(GrimoireColor.Yellow);
         embed.Timestamp.ShouldBe(At);
     }
 
     [Theory]
     [MemberData(nameof(Outcomes))]
-    public void Notified_SaysWhatHappenedToTheDm(DirectMessageOutcome dm, string wording)
-        => Field(WarnUser.Warned(Request(User(Target)), SinNumber, dm), "Notified").ShouldBe(wording);
+    public void Notified_SaysWhatHappenedToTheDm(DirectMessageOutcome dm, string wording) =>
+        Field(WarnUser.Warned(Request(User(Target)), SinNumber, dm), "Notified").ShouldBe(wording);
 
     /// <summary>Shown verbatim, and only in an embed, which never pings.</summary>
     [Fact]
@@ -52,7 +59,14 @@ public sealed class WarnEmbedsTests
     {
         const string reason = "@everyone **hi** `code`";
 
-        Field(WarnUser.Warned(Request(User(Target), reason), SinNumber, new DirectMessageOutcome.Sent()), "Reason")
+        Field(
+                WarnUser.Warned(
+                    Request(User(Target), reason),
+                    SinNumber,
+                    new DirectMessageOutcome.Sent()
+                ),
+                "Reason"
+            )
             .ShouldBe(reason);
     }
 

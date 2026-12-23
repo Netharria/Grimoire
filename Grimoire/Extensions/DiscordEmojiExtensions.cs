@@ -18,13 +18,19 @@ public static class DiscordEmojiExtensions
         ///     custom one.
         /// </summary>
         [Pure]
-        public Validation<Error, ReactionEmoji> ToReactionEmoji()
-            => emoji.Id == 0
-                ? ReactionEmoji.Standard.Create(emoji.Name).Map(ReactionEmoji (standard) => standard)
-                : (emoji.Name is null
-                    ? Success<Error, Option<EmojiName>>(None)
-                    : EmojiName.Create(emoji.Name).Map(Some))
-                .Bind(name => ReactionEmoji.Custom.Create(new EmojiId(emoji.Id), name, emoji.IsAnimated))
-                .Map(ReactionEmoji (custom) => custom);
+        public Validation<Error, ReactionEmoji> ToReactionEmoji() =>
+            emoji.Id == 0
+                ? ReactionEmoji
+                    .Standard.Create(emoji.Name)
+                    .Map(ReactionEmoji (standard) => standard)
+                : (
+                    emoji.Name is null
+                        ? Success<Error, Option<EmojiName>>(None)
+                        : EmojiName.Create(emoji.Name).Map(Some)
+                )
+                    .Bind(name =>
+                        ReactionEmoji.Custom.Create(new EmojiId(emoji.Id), name, emoji.IsAnimated)
+                    )
+                    .Map(ReactionEmoji (custom) => custom);
     }
 }

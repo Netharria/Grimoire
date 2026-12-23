@@ -45,11 +45,15 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         (await AddAsync(Guild.KickerRoleId, 3, "well done")).Description.ShouldBe(expected);
 
         var reward = (await RewardsAsync()).ShouldHaveSingleItem();
-        (reward.RoleId, reward.RewardLevel.Value, reward.RewardMessage.Map(message => message.Value))
-            .ShouldBe((new RoleId(Guild.KickerRoleId), 3, Prelude.Some("well done")));
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                     ==
-                                                     $"{Guild.Admin.Mention} added <@&{Guild.KickerRoleId}> as a reward at level 3.");
+        (
+            reward.RoleId,
+            reward.RewardLevel.Value,
+            reward.RewardMessage.Map(message => message.Value)
+        ).ShouldBe((new RoleId(Guild.KickerRoleId), 3, Prelude.Some("well done")));
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>()
+            == $"{Guild.Admin.Mention} added <@&{Guild.KickerRoleId}> as a reward at level 3."
+        );
         this._bot.Rest.Requests.ShouldNotContain(request => this._bot.IsLevelLogPost(request));
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -61,13 +65,15 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         await AddAsync(Guild.KickerRoleId, 3, "old");
 
         (await AddAsync(Guild.KickerRoleId, 7, null)).Description.ShouldBe(
-            $"<@&{Guild.KickerRoleId}> moved from level 3 to level 7. Members who already have it keep it.");
+            $"<@&{Guild.KickerRoleId}> moved from level 3 to level 7. Members who already have it keep it."
+        );
 
         var reward = (await RewardsAsync()).ShouldHaveSingleItem();
         (reward.RewardLevel.Value, reward.RewardMessage.IsNone).ShouldBe((7, true));
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                     ==
-                                                     $"{Guild.Admin.Mention} moved the <@&{Guild.KickerRoleId}> reward from level 3 to level 7.");
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>()
+            == $"{Guild.Admin.Mention} moved the <@&{Guild.KickerRoleId}> reward from level 3 to level 7."
+        );
     }
 
     /// <summary>The same level with a new message is a message change.</summary>
@@ -77,9 +83,13 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         await AddAsync(Guild.KickerRoleId, 3, "old");
 
         (await AddAsync(Guild.KickerRoleId, 3, "new")).Description.ShouldBe(
-            $"Updated the message for the <@&{Guild.KickerRoleId}> reward (level 3).");
+            $"Updated the message for the <@&{Guild.KickerRoleId}> reward (level 3)."
+        );
 
-        (await RewardsAsync()).ShouldHaveSingleItem().RewardMessage.ShouldBeSome().Value.ShouldBe("new");
+        (await RewardsAsync())
+            .ShouldHaveSingleItem()
+            .RewardMessage.ShouldBeSome()
+            .Value.ShouldBe("new");
     }
 
     /// <summary>Adding the reward already set says so in yellow and logs nothing.</summary>
@@ -88,11 +98,14 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     {
         await AddAsync(Guild.KickerRoleId, 3, "same");
         await this._bot.WaitForModLogEmbedAsync(e =>
-            e["description"]?.GetValue<string>()?.Contains("added", StringComparison.Ordinal) == true);
+            e["description"]?.GetValue<string>()?.Contains("added", StringComparison.Ordinal)
+            == true
+        );
         var modLogPosts = this._bot.Rest.Requests.Count(this._bot.IsModLogPost);
 
         (await AddAsync(Guild.KickerRoleId, 3, "same")).Description.ShouldBe(
-            $"<@&{Guild.KickerRoleId}> is already a reward at level 3.");
+            $"<@&{Guild.KickerRoleId}> is already a reward at level 3."
+        );
 
         await this._bot.SettleAsync();
         this._bot.Rest.Requests.Count(this._bot.IsModLogPost).ShouldBe(modLogPosts);
@@ -102,7 +115,8 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     public async Task Add_ARoleAboveTheBot_IsRefused()
     {
         (await AddAsync(Guild.HigherRoleId, 3, null)).Description.ShouldBe(
-            "Grimoire will not be able to apply this reward role because the role has the same or a higher rank than it does.");
+            "Grimoire will not be able to apply this reward role because the role has the same or a higher rank than it does."
+        );
 
         (await RewardsAsync()).ShouldBeEmpty();
     }
@@ -114,7 +128,8 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         var level = this._bot.Rest.CreateRole("Level", 0, FakeGuild.RoleAboveTheBot - 1);
 
         (await AddAsync(level, 3, null)).Description.ShouldBe(
-            "Grimoire will not be able to apply this reward role because the role has the same or a higher rank than it does.");
+            "Grimoire will not be able to apply this reward role because the role has the same or a higher rank than it does."
+        );
 
         (await RewardsAsync()).ShouldBeEmpty();
     }
@@ -126,7 +141,8 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         var booster = this._bot.Rest.CreateRole("Server Booster", managed: true);
 
         (await AddAsync(booster, 3, null)).Description.ShouldBe(
-            "That role is managed by an integration, such as a bot or Server Booster, so it can't be given out.");
+            "That role is managed by an integration, such as a bot or Server Booster, so it can't be given out."
+        );
 
         (await RewardsAsync()).ShouldBeEmpty();
     }
@@ -140,9 +156,16 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         var reply = await RewardsCommandAsync("view");
 
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Rewards");
-        reply.Description.ShouldNotBeNull().Split('\n').ShouldBe(
-            [$"Level:3 Role:<@&{Guild.KickerRoleId}> Reward Message: hi", $"Level:5 Role:<@&{Guild.BannerRoleId}>"],
-            true);
+        reply
+            .Description.ShouldNotBeNull()
+            .Split('\n')
+            .ShouldBe(
+                [
+                    $"Level:3 Role:<@&{Guild.KickerRoleId}> Reward Message: hi",
+                    $"Level:5 Role:<@&{Guild.BannerRoleId}>",
+                ],
+                true
+            );
     }
 
     [Fact]
@@ -151,11 +174,14 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         await AddAsync(Guild.KickerRoleId, 3, null);
         var expected = $"{Guild.Admin.Mention} removed <@&{Guild.KickerRoleId}> reward";
 
-        (await RewardsCommandAsync("remove", SlashOption.Role("role", Guild.KickerRoleId))).Description
-            .ShouldBe(expected);
+        (
+            await RewardsCommandAsync("remove", SlashOption.Role("role", Guild.KickerRoleId))
+        ).Description.ShouldBe(expected);
 
         (await RewardsAsync()).ShouldBeEmpty();
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>() == expected);
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>() == expected
+        );
         this._bot.Rest.Requests.ShouldNotContain(request => this._bot.IsLevelLogPost(request));
     }
 
@@ -163,19 +189,31 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     ///     <c>/Rewards</c> is registered for everyone; each subcommand checks Manage Guild itself.
     /// </summary>
     [Fact]
-    public async Task Add_ByAMemberWithoutManageGuild_IsRefused()
-        => (await this._bot.RunSlashCommandAndWaitAsync("rewards", Guild.Moderator, SlashOption.Subcommand("add",
-                SlashOption.Role("role", Guild.KickerRoleId), SlashOption.Integer("level", 3))))
-            .Description.ShouldBe("You do not have the required permissions to use this command.");
+    public async Task Add_ByAMemberWithoutManageGuild_IsRefused() =>
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "rewards",
+                Guild.Moderator,
+                SlashOption.Subcommand(
+                    "add",
+                    SlashOption.Role("role", Guild.KickerRoleId),
+                    SlashOption.Integer("level", 3)
+                )
+            )
+        ).Description.ShouldBe("You do not have the required permissions to use this command.");
 
     [Fact]
     public async Task Remove_ByAMemberWithoutManageGuild_IsRefused()
     {
         await AddAsync(Guild.KickerRoleId, 3, null);
 
-        (await this._bot.RunSlashCommandAndWaitAsync("rewards", Guild.User1,
-                SlashOption.Subcommand("remove", SlashOption.Role("role", Guild.KickerRoleId))))
-            .Description.ShouldBe("You do not have the required permissions to use this command.");
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "rewards",
+                Guild.User1,
+                SlashOption.Subcommand("remove", SlashOption.Role("role", Guild.KickerRoleId))
+            )
+        ).Description.ShouldBe("You do not have the required permissions to use this command.");
         (await RewardsAsync()).ShouldHaveSingleItem();
     }
 
@@ -186,10 +224,18 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     {
         await this._bot.SetModuleAsync(Module.Leveling, false);
 
-        (await RewardsCommandAsync(subcommand, subcommand == "add"
-                ? [SlashOption.Role("role", Guild.KickerRoleId), SlashOption.Integer("level", 3)]
-                : []))
-            .Description.ShouldBe("This module is disabled in this server.");
+        (
+            await RewardsCommandAsync(
+                subcommand,
+                subcommand == "add"
+                    ?
+                    [
+                        SlashOption.Role("role", Guild.KickerRoleId),
+                        SlashOption.Integer("level", 3),
+                    ]
+                    : []
+            )
+        ).Description.ShouldBe("This module is disabled in this server.");
     }
 
     [Fact]
@@ -198,8 +244,9 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         await AddAsync(Guild.KickerRoleId, 3, null);
         await this._bot.SetModuleAsync(Module.Leveling, false);
 
-        (await RewardsCommandAsync("remove", SlashOption.Role("role", Guild.KickerRoleId)))
-            .Description.ShouldBe("This module is disabled in this server.");
+        (
+            await RewardsCommandAsync("remove", SlashOption.Role("role", Guild.KickerRoleId))
+        ).Description.ShouldBe("This module is disabled in this server.");
     }
 
     /// <summary>
@@ -211,13 +258,19 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     {
         const ulong uncachedRole = 1_100_000_000_000_000_399;
         await AddRewardDirectlyAsync(uncachedRole, 2, null);
-        this._bot.Rest.On(HttpMethod.Get, @"guilds/\d+/roles(/\d+)?",
-            _ => FakeDiscordRest.Error(HttpStatusCode.ServiceUnavailable, 0, "Service Unavailable"));
+        this._bot.Rest.On(HttpMethod.Get, @"guilds/\d+/roles(/\d+)?", _ =>
+            FakeDiscordRest.Error(HttpStatusCode.ServiceUnavailable, 0, "Service Unavailable")
+        );
 
-        var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1)).Embed.ShouldNotBeNull();
+        var embed = (
+            await this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1)
+        ).Embed.ShouldNotBeNull();
 
-        embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == "Next Reward")!["value"]!
-            .GetValue<string>().ShouldBe("None");
+        embed["fields"]!
+            .AsArray()
+            .Single(field => field!["name"]!.GetValue<string>() == "Next Reward")!["value"]!
+            .GetValue<string>()
+            .ShouldBe("None");
     }
 
     /// <summary>A deleted role is listed by its id, with no lookup.</summary>
@@ -232,8 +285,10 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
 
     /// <summary>An empty list says so, not a blank embed.</summary>
     [Fact]
-    public async Task View_WithNoRewards_SaysSo()
-        => (await RewardsCommandAsync("view")).Description.ShouldBe("This server does not have any rewards.");
+    public async Task View_WithNoRewards_SaysSo() =>
+        (await RewardsCommandAsync("view")).Description.ShouldBe(
+            "This server does not have any rewards."
+        );
 
     /// <summary>
     ///     Two 3,000-character messages don't fit one embed: the second is a follow-up, and each message is shown whole.
@@ -244,25 +299,40 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         await AddRewardDirectlyAsync(Guild.KickerRoleId, 2, new string('a', 3000));
         await AddRewardDirectlyAsync(Guild.BannerRoleId, 4, new string('b', 3000));
 
-        var interaction = this._bot.RunSlashCommand("rewards", Guild.Admin, SlashOption.Subcommand("view"));
+        var interaction = this._bot.RunSlashCommand(
+            "rewards",
+            Guild.Admin,
+            SlashOption.Subcommand("view")
+        );
 
         await this._bot.Rest.WaitForRequestAsync(interaction.IsOriginalResponseEdit);
-        this._bot.ResponseMessageOf(interaction).ShouldNotBeNull()["embeds"]![0]!["description"]!.GetValue<string>()
-            .ShouldBe($"Level:2 Role:<@&{Guild.KickerRoleId}> Reward Message: {new string('a', 3000)}");
+        this._bot.ResponseMessageOf(interaction).ShouldNotBeNull()["embeds"]![0]!["description"]!
+            .GetValue<string>()
+            .ShouldBe(
+                $"Level:2 Role:<@&{Guild.KickerRoleId}> Reward Message: {new string('a', 3000)}"
+            );
         var second = await this._bot.Rest.WaitForRequestAsync(interaction.IsFollowup);
-        second.Json!["embeds"]![0]!["description"]!.GetValue<string>()
-            .ShouldBe($"Level:4 Role:<@&{Guild.BannerRoleId}> Reward Message: {new string('b', 3000)}");
+        second.Json!["embeds"]![0]!["description"]!
+            .GetValue<string>()
+            .ShouldBe(
+                $"Level:4 Role:<@&{Guild.BannerRoleId}> Reward Message: {new string('b', 3000)}"
+            );
     }
 
     /// <summary>A text command keeps the whole message, not only its first word.</summary>
     [Fact]
     public async Task Add_AsText_KeepsTheWholeMessage()
     {
-        this._bot.SendMessage(Guild.Admin, Guild.General,
-            $"!rewards add {Guild.KickerRoleId} 5 Well done, you made it");
+        this._bot.SendMessage(
+            Guild.Admin,
+            Guild.General,
+            $"!rewards add {Guild.KickerRoleId} 5 Well done, you made it"
+        );
 
-        var reward = await GrimoireTestBot.EventuallyAsync(async () => (await RewardsAsync()).SingleOrDefault(),
-            found => found is not null);
+        var reward = await GrimoireTestBot.EventuallyAsync(
+            async () => (await RewardsAsync()).SingleOrDefault(),
+            found => found is not null
+        );
         reward!.RewardMessage.ShouldBeSome().Value.ShouldBe("Well done, you made it");
         reward.RewardLevel.Value.ShouldBe(5);
     }
@@ -271,26 +341,39 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     [Fact]
     public async Task Remove_OfARoleThatIsNotAReward_IsRefused()
     {
-        var reply = await RewardsCommandAsync("remove", SlashOption.Role("role", Guild.KickerRoleId));
+        var reply = await RewardsCommandAsync(
+            "remove",
+            SlashOption.Role("role", Guild.KickerRoleId)
+        );
 
         reply.IsEphemeral.ShouldBeTrue();
         reply.Description.ShouldBe($"Did not find a saved reward for <@&{Guild.KickerRoleId}>.");
-        (await SettingsRows.LatestDocument(database.Rows, GuildId, SettingsDocument.Rewards)).IsNone.ShouldBeTrue();
+        (
+            await SettingsRows.LatestDocument(database.Rows, GuildId, SettingsDocument.Rewards)
+        ).IsNone.ShouldBeTrue();
     }
 
-    private Task AddRewardDirectlyAsync(ulong roleId, int level, string? message)
-        => this._bot.AddRewardAsync(roleId, level, message);
+    private Task AddRewardDirectlyAsync(ulong roleId, int level, string? message) =>
+        this._bot.AddRewardAsync(roleId, level, message);
 
-    private Task<FakeReply> RewardsCommandAsync(string subcommand, params SlashOption[] options)
-        => this._bot.RunSlashCommandAndWaitAsync("rewards", Guild.Admin, SlashOption.Subcommand(subcommand, options));
+    private Task<FakeReply> RewardsCommandAsync(string subcommand, params SlashOption[] options) =>
+        this._bot.RunSlashCommandAndWaitAsync(
+            "rewards",
+            Guild.Admin,
+            SlashOption.Subcommand(subcommand, options)
+        );
 
-    private Task<FakeReply> AddAsync(ulong roleId, int level, string? message)
-        => RewardsCommandAsync("add",
-        [
-            SlashOption.Role("role", roleId), SlashOption.Integer("level", level),
-            .. message is null ? Array.Empty<SlashOption>() : [SlashOption.String("message", message)]
-        ]);
+    private Task<FakeReply> AddAsync(ulong roleId, int level, string? message) =>
+        RewardsCommandAsync(
+            "add",
+            [
+                SlashOption.Role("role", roleId),
+                SlashOption.Integer("level", level),
+                .. message is null
+                    ? Array.Empty<SlashOption>()
+                    : [SlashOption.String("message", message)],
+            ]
+        );
 
-    private async Task<IReadOnlySet<RewardEntry>> RewardsAsync()
-        => await this._bot.RewardsAsync();
+    private async Task<IReadOnlySet<RewardEntry>> RewardsAsync() => await this._bot.RewardsAsync();
 }

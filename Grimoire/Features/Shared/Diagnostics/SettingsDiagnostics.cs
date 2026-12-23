@@ -27,50 +27,84 @@ public static class SettingsDiagnostics
     ///     findings.
     /// </summary>
     [Pure]
-    public static SettingsResult Check(GuildLayout now, GuildLayout afterFix, Seq<SettingReference> references,
-        HashMap<ChannelId, ChannelLookup> lookups)
+    public static SettingsResult Check(
+        GuildLayout now,
+        GuildLayout afterFix,
+        Seq<SettingReference> references,
+        HashMap<ChannelId, ChannelLookup> lookups
+    )
     {
-        var giveable = references.Choose(reference => reference is SettingReference.Reward reward
-                ? now.Roles.Find(role => role.Id == reward.Role)
-                : None)
+        var giveable = references
+            .Choose(reference =>
+                reference is SettingReference.Reward reward
+                    ? now.Roles.Find(role => role.Id == reward.Role)
+                    : None
+            )
             .Filter(role => !role.IsManaged);
-        var noManageRoles = !giveable.IsEmpty
-                            && !now.Bot.Permissions.HasPermission(DiscordPermission.Administrator)
-                            && !now.Bot.Permissions.HasPermission(DiscordPermission.ManageRoles);
-        var checks = references.Map(reference => One(now, afterFix, reference, lookups, noManageRoles));
+        var noManageRoles =
+            !giveable.IsEmpty
+            && !now.Bot.Permissions.HasPermission(DiscordPermission.Administrator)
+            && !now.Bot.Permissions.HasPermission(DiscordPermission.ManageRoles);
+        var checks = references.Map(reference =>
+            One(now, afterFix, reference, lookups, noManageRoles)
+        );
         return new SettingsResult(
             noManageRoles ? [SettingsSetupFinding.LevelingBotMissingManageRoles] : [],
             checks.Bind(check => check.Finding.ToSeq()),
-            checks.Filter(check => check.Leftover).Map(check => check.Reference));
+            checks.Filter(check => check.Leftover).Map(check => check.Reference)
+        );
     }
 
     /// <summary>The channel as the layout holds it, or as the lookup found it; None for one gone or hidden.</summary>
     [Pure]
-    public static Option<ChannelSnapshot> Resolve(GuildLayout layout, ChannelId channel,
-        HashMap<ChannelId, ChannelLookup> lookups) =>
+    public static Option<ChannelSnapshot> Resolve(
+        GuildLayout layout,
+        ChannelId channel,
+        HashMap<ChannelId, ChannelLookup> lookups
+    ) =>
         layout.Channel(channel).Map(found => found.Channel)
-        | lookups.Find(channel).Bind(lookup => lookup is ChannelLookup.Found(var found)
-            ? Some(found)
-            : Option<ChannelSnapshot>.None);
+        | lookups
+            .Find(channel)
+            .Bind(lookup =>
+                lookup is ChannelLookup.Found(var found)
+                    ? Some(found)
+                    : Option<ChannelSnapshot>.None
+            );
 
     [Pure]
-    private static (SettingReference Reference, Option<SettingFinding> Finding, bool Leftover) One(GuildLayout now,
-        GuildLayout afterFix, SettingReference reference, HashMap<ChannelId, ChannelLookup> lookups,
-        bool noManageRoles) =>
+    private static (SettingReference Reference, Option<SettingFinding> Finding, bool Leftover) One(
+        GuildLayout now,
+        GuildLayout afterFix,
+        SettingReference reference,
+        HashMap<ChannelId, ChannelLookup> lookups,
+        bool noManageRoles
+    ) =>
         reference switch
         {
             SettingReference.Log log => (reference, Log(now, afterFix, log, lookups), false),
-            SettingReference.UserCommandChannel setting => (reference,
+            SettingReference.UserCommandChannel setting => (
+                reference,
                 IsGone(now, setting.Channel, lookups)
                     ? Some<SettingFinding>(new SettingFinding.UserCommandChannelGone(setting))
-                    : None, false),
-            SettingReference.Reward reward => now.Roles.Find(role => role.Id == reward.Role).Match(
-                role => (reference, Reward(now, reward, role, noManageRoles), false),
-                () => (reference, Option<SettingFinding>.None, true)),
-            SettingReference.Entry(_, EntryTarget.Channel(var channel)) =>
-                (reference, None, IsGone(now, channel, lookups)),
-            SettingReference.Entry(_, EntryTarget.Role(var role)) =>
-                (reference, None, now.Roles.Find(held => held.Id == role).IsNone)
+                    : None,
+                false
+            ),
+            SettingReference.Reward reward => now
+                .Roles.Find(role => role.Id == reward.Role)
+                .Match(
+                    role => (reference, Reward(now, reward, role, noManageRoles), false),
+                    () => (reference, Option<SettingFinding>.None, true)
+                ),
+            SettingReference.Entry(_, EntryTarget.Channel(var channel)) => (
+                reference,
+                None,
+                IsGone(now, channel, lookups)
+            ),
+            SettingReference.Entry(_, EntryTarget.Role(var role)) => (
+                reference,
+                None,
+                now.Roles.Find(held => held.Id == role).IsNone
+            ),
         };
 
     /// <summary>
@@ -80,8 +114,11 @@ public static class SettingsDiagnostics
     [Pure]
     public static ChannelId Where(GuildLayout layout, ChannelSnapshot channel)
     {
-        var at = LogChannelRules.IsThread(channel.Type) ? channel.Parent.IfNone(channel.Id) : channel.Id;
-        return layout.Channel(at)
+        var at = LogChannelRules.IsThread(channel.Type)
+            ? channel.Parent.IfNone(channel.Id)
+            : channel.Id;
+        return layout
+            .Channel(at)
             .Bind(found => layout.FixedTogether(found).Head)
             .Map(head => head.Channel.Id)
             .IfNone(at);
@@ -89,46 +126,75 @@ public static class SettingsDiagnostics
 
     /// <summary>Whether a channel the layout doesn't hold was deleted.</summary>
     [Pure]
-    public static bool IsGone(GuildLayout layout, ChannelId channel, HashMap<ChannelId, ChannelLookup> lookups) =>
-        layout.Channel(channel).IsNone && lookups.Find(channel).Exists(lookup => lookup is ChannelLookup.Gone);
+    public static bool IsGone(
+        GuildLayout layout,
+        ChannelId channel,
+        HashMap<ChannelId, ChannelLookup> lookups
+    ) =>
+        layout.Channel(channel).IsNone
+        && lookups.Find(channel).Exists(lookup => lookup is ChannelLookup.Gone);
 
     [Pure]
-    private static Option<SettingFinding> Log(GuildLayout now, GuildLayout afterFix, SettingReference.Log log,
-        HashMap<ChannelId, ChannelLookup> lookups)
+    private static Option<SettingFinding> Log(
+        GuildLayout now,
+        GuildLayout afterFix,
+        SettingReference.Log log,
+        HashMap<ChannelId, ChannelLookup> lookups
+    )
     {
         if (IsGone(now, log.Channel, lookups))
             return new SettingFinding.LogChannelGone(log);
 
-        return Resolve(now, log.Channel, lookups).Match(
-            channel =>
-            {
-                if (!LogChannelRules.HoldsMessages(channel.Type))
-                    return Some<SettingFinding>(new SettingFinding.LogChannelCannotHoldMessages(log, channel));
+        return Resolve(now, log.Channel, lookups)
+            .Match(
+                channel =>
+                {
+                    if (!LogChannelRules.HoldsMessages(channel.Type))
+                        return Some<SettingFinding>(
+                            new SettingFinding.LogChannelCannotHoldMessages(log, channel)
+                        );
 
-                var needs = LogChannelRules.Needs(log.Type, channel.Type);
-                var missing = LogChannelRules.Lacks(now, channel, needs);
-                if (missing.IsEmpty)
-                    return None;
+                    var needs = LogChannelRules.Needs(log.Type, channel.Type);
+                    var missing = LogChannelRules.Lacks(now, channel, needs);
+                    if (missing.IsEmpty)
+                        return None;
 
-                var remedy = LogChannelRules.Lacks(afterFix, channel, needs).IsEmpty
-                    ? new Remedy.Automatic()
-                    : (Remedy)new Remedy.GrantIn(Where(now, channel), missing);
-                return new SettingFinding.LogChannelCannotPost(log, channel, missing, remedy);
-            },
-            () =>
-            {
-                var hidden = new ChannelSnapshot(log.Channel, Some(now.Guild), string.Empty, DiscordChannelType.Text,
-                    None);
-                return Some<SettingFinding>(new SettingFinding.LogChannelCannotPost(log, hidden,
-                    [DiscordPermission.ViewChannel], new Remedy.GrantIn(log.Channel, [DiscordPermission.ViewChannel])));
-            });
+                    var remedy = LogChannelRules.Lacks(afterFix, channel, needs).IsEmpty
+                        ? new Remedy.Automatic()
+                        : (Remedy)new Remedy.GrantIn(Where(now, channel), missing);
+                    return new SettingFinding.LogChannelCannotPost(log, channel, missing, remedy);
+                },
+                () =>
+                {
+                    var hidden = new ChannelSnapshot(
+                        log.Channel,
+                        Some(now.Guild),
+                        string.Empty,
+                        DiscordChannelType.Text,
+                        None
+                    );
+                    return Some<SettingFinding>(
+                        new SettingFinding.LogChannelCannotPost(
+                            log,
+                            hidden,
+                            [DiscordPermission.ViewChannel],
+                            new Remedy.GrantIn(log.Channel, [DiscordPermission.ViewChannel])
+                        )
+                    );
+                }
+            );
     }
 
     [Pure]
-    private static Option<SettingFinding> Reward(GuildLayout layout, SettingReference.Reward reward, RoleSnapshot role,
-        bool noManageRoles) =>
+    private static Option<SettingFinding> Reward(
+        GuildLayout layout,
+        SettingReference.Reward reward,
+        RoleSnapshot role,
+        bool noManageRoles
+    ) =>
         role.IsManaged ? new SettingFinding.RewardRoleManaged(reward, role)
-        : !noManageRoles && !BotRank.CanGive(layout.Bot, role) ? new SettingFinding.RewardRoleAboveBot(reward, role)
+        : !noManageRoles && !BotRank.CanGive(layout.Bot, role)
+            ? new SettingFinding.RewardRoleAboveBot(reward, role)
         : None;
 }
 
@@ -137,7 +203,8 @@ public static class SettingsDiagnostics
 public sealed record SettingsResult(
     Seq<SettingsSetupFinding> Setup,
     Seq<SettingFinding> Findings,
-    Seq<SettingReference> Leftovers)
+    Seq<SettingReference> Leftovers
+)
 {
     public static SettingsResult Empty { get; } = new([], [], []);
 
@@ -150,23 +217,26 @@ public sealed record SettingsResult(
     /// <summary>One module's part.</summary>
     [Pure]
     public SettingsResult For(Module module) =>
-        new(Setup.Filter(finding => ModuleOf(finding) == module),
+        new(
+            Setup.Filter(finding => ModuleOf(finding) == module),
             Findings.Filter(finding => finding.Reference.Module == module),
-            Leftovers.Filter(reference => reference.Module == module));
+            Leftovers.Filter(reference => reference.Module == module)
+        );
 
     [Pure]
-    public static Module ModuleOf(SettingsSetupFinding finding) => finding switch
-    {
-        SettingsSetupFinding.LevelingBotMissingManageRoles => Module.Leveling,
-        _ => throw new UnreachableException($"Unhandled setup finding {finding}.")
-    };
+    public static Module ModuleOf(SettingsSetupFinding finding) =>
+        finding switch
+        {
+            SettingsSetupFinding.LevelingBotMissingManageRoles => Module.Leveling,
+            _ => throw new UnreachableException($"Unhandled setup finding {finding}."),
+        };
 }
 
 /// <summary>A setup problem of a module's settings as a whole.</summary>
 public enum SettingsSetupFinding
 {
     /// <summary>The bot lacks Manage Roles, and there's a reward it could otherwise give.</summary>
-    LevelingBotMissingManageRoles
+    LevelingBotMissingManageRoles,
 }
 
 /// <summary>A setting that names a channel or role the bot can't use as set up, and what resolves it.</summary>
@@ -182,30 +252,34 @@ public closed record SettingFinding
     public Remedy Remedy { get; }
 
     /// <summary>The finding's kind, as the counter names it.</summary>
-    public SettingFindingKind Kind => this switch
-    {
-        LogChannelGone => SettingFindingKind.LogChannelGone,
-        LogChannelCannotHoldMessages => SettingFindingKind.LogChannelCannotHoldMessages,
-        LogChannelCannotPost => SettingFindingKind.LogChannelCannotPost,
-        UserCommandChannelGone => SettingFindingKind.UserCommandChannelGone,
-        RewardRoleManaged => SettingFindingKind.RewardRoleManaged,
-        RewardRoleAboveBot => SettingFindingKind.RewardRoleAboveBot
-    };
+    public SettingFindingKind Kind =>
+        this switch
+        {
+            LogChannelGone => SettingFindingKind.LogChannelGone,
+            LogChannelCannotHoldMessages => SettingFindingKind.LogChannelCannotHoldMessages,
+            LogChannelCannotPost => SettingFindingKind.LogChannelCannotPost,
+            UserCommandChannelGone => SettingFindingKind.UserCommandChannelGone,
+            RewardRoleManaged => SettingFindingKind.RewardRoleManaged,
+            RewardRoleAboveBot => SettingFindingKind.RewardRoleAboveBot,
+        };
 
     /// <summary>The log's channel was deleted.</summary>
     public sealed record LogChannelGone(SettingReference.Log Log)
         : SettingFinding(Log, new Remedy.ChooseAnotherChannel(Log));
 
     /// <summary>The log's channel is a category, forum, media or directory channel, which holds no messages.</summary>
-    public sealed record LogChannelCannotHoldMessages(SettingReference.Log Log, ChannelSnapshot Channel)
-        : SettingFinding(Log, new Remedy.ChooseAnotherChannel(Log));
+    public sealed record LogChannelCannotHoldMessages(
+        SettingReference.Log Log,
+        ChannelSnapshot Channel
+    ) : SettingFinding(Log, new Remedy.ChooseAnotherChannel(Log));
 
     /// <summary>The bot lacks <paramref name="Missing" /> in the log's channel.</summary>
     public sealed record LogChannelCannotPost(
         SettingReference.Log Log,
         ChannelSnapshot Channel,
         Seq<DiscordPermission> Missing,
-        Remedy Fix) : SettingFinding(Log, Fix);
+        Remedy Fix
+    ) : SettingFinding(Log, Fix);
 
     /// <summary>The user command channel was deleted.</summary>
     public sealed record UserCommandChannelGone(SettingReference.UserCommandChannel Setting)
@@ -228,7 +302,7 @@ public enum SettingFindingKind
     LogChannelCannotPost,
     UserCommandChannelGone,
     RewardRoleManaged,
-    RewardRoleAboveBot
+    RewardRoleAboveBot,
 }
 
 /// <summary>A configured channel the layout doesn't hold, as Discord answered for it.</summary>
@@ -253,36 +327,54 @@ public static class SettingsDiagnostics<RT>
     ///     another guild's is <c>Gone</c>, <c>Forbidden</c> <c>Hidden</c>, one of this guild <c>Found</c>. Any other
     ///     failure fails the whole.
     /// </summary>
-    public static Eff<RT, HashMap<ChannelId, ChannelLookup>> Lookups(GuildLayout layout,
-        Seq<SettingReference> references) =>
+    public static Eff<RT, HashMap<ChannelId, ChannelLookup>> Lookups(
+        GuildLayout layout,
+        Seq<SettingReference> references
+    ) =>
         Channels(references)
             .Filter(channel => layout.Channel(channel).IsNone)
             .Distinct()
-            .Fold(Eff<RT, HashMap<ChannelId, ChannelLookup>>.Pure(HashMap<ChannelId, ChannelLookup>()),
-                (sofar, channel) => sofar.Bind(found => Lookup(layout.Guild, channel).Map(lookup =>
-                    found.AddOrUpdate(channel, lookup))));
+            .Fold(
+                Eff<RT, HashMap<ChannelId, ChannelLookup>>.Pure(
+                    HashMap<ChannelId, ChannelLookup>()
+                ),
+                (sofar, channel) =>
+                    sofar.Bind(found =>
+                        Lookup(layout.Guild, channel)
+                            .Map(lookup => found.AddOrUpdate(channel, lookup))
+                    )
+            );
 
     /// <summary>The channels the references name, in order.</summary>
     [Pure]
     public static Seq<ChannelId> Channels(Seq<SettingReference> references) =>
-        references.Choose(reference => reference switch
-        {
-            SettingReference.Log log => Some(log.Channel),
-            SettingReference.UserCommandChannel setting => Some(setting.Channel),
-            SettingReference.Entry(_, EntryTarget.Channel(var channel)) => Some(channel),
-            SettingReference.Entry or SettingReference.Reward => Option<ChannelId>.None
-        });
+        references.Choose(reference =>
+            reference switch
+            {
+                SettingReference.Log log => Some(log.Channel),
+                SettingReference.UserCommandChannel setting => Some(setting.Channel),
+                SettingReference.Entry(_, EntryTarget.Channel(var channel)) => Some(channel),
+                SettingReference.Entry or SettingReference.Reward => Option<ChannelId>.None,
+            }
+        );
 
     private static Eff<RT, ChannelLookup> Lookup(GuildId guild, ChannelId channel) =>
-        Discord<RT>.GetChannel(channel)
-            .Match(found => Fin.Succ<ChannelLookup>(found.Guild == Some(guild)
-                    ? new ChannelLookup.Found(found)
-                    : new ChannelLookup.Gone()),
-                error => error switch
-                {
-                    NotFound => Fin.Succ<ChannelLookup>(new ChannelLookup.Gone()),
-                    Forbidden => Fin.Succ<ChannelLookup>(new ChannelLookup.Hidden()),
-                    _ => Fin.Fail<ChannelLookup>(error)
-                })
+        Discord<RT>
+            .GetChannel(channel)
+            .Match(
+                found =>
+                    Fin.Succ<ChannelLookup>(
+                        found.Guild == Some(guild)
+                            ? new ChannelLookup.Found(found)
+                            : new ChannelLookup.Gone()
+                    ),
+                error =>
+                    error switch
+                    {
+                        NotFound => Fin.Succ<ChannelLookup>(new ChannelLookup.Gone()),
+                        Forbidden => Fin.Succ<ChannelLookup>(new ChannelLookup.Hidden()),
+                        _ => Fin.Fail<ChannelLookup>(error),
+                    }
+            )
             .Bind(result => result.Match(Eff<RT, ChannelLookup>.Pure, Eff<RT, ChannelLookup>.Fail));
 }

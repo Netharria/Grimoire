@@ -12,14 +12,20 @@ using LanguageExt.Traits;
 
 namespace Grimoire.Features.Shared.Commands;
 
-public static class ChannelLine<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>
+public static class ChannelLine<RT>
+    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>
 {
     /// <summary>Off without a lookup; otherwise the channel, cache first, with NotFound as deleted.</summary>
     public static Eff<RT, ChannelLine> Of(ChannelId? channel) =>
         channel is { } id
-            ? Effect.OrNone(Discord<RT>.GetChannel(id)).Map(found => found.Match<ChannelLine>(
-                _ => new ChannelLine.Found(id),
-                () => new ChannelLine.Deleted(id)))
+            ? Effect
+                .OrNone(Discord<RT>.GetChannel(id))
+                .Map(found =>
+                    found.Match<ChannelLine>(
+                        _ => new ChannelLine.Found(id),
+                        () => new ChannelLine.Deleted(id)
+                    )
+                )
             : Eff<RT, ChannelLine>.Pure(new ChannelLine.Off());
 }
 
@@ -28,12 +34,13 @@ public closed record ChannelLine
 {
     /// <summary>"Off", the mention, or "deleted channel (`id`)".</summary>
     [Pure]
-    public static string Text(ChannelLine line) => line switch
-    {
-        Found found => MentionText.Of(found.Channel),
-        Deleted deleted => $"deleted channel (`{deleted.Channel.Value}`)",
-        Off => "Off"
-    };
+    public static string Text(ChannelLine line) =>
+        line switch
+        {
+            Found found => MentionText.Of(found.Channel),
+            Deleted deleted => $"deleted channel (`{deleted.Channel.Value}`)",
+            Off => "Off",
+        };
 
     public sealed record Off : ChannelLine;
 

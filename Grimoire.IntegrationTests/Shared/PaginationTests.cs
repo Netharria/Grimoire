@@ -45,8 +45,11 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         await OverrideChannelsAsync(3);
 
-        var (_, reply) = await RunPagedAsync(Guild.Admin, "log",
-            SlashOption.Group("message", SlashOption.Subcommand("view_channels")));
+        var (_, reply) = await RunPagedAsync(
+            Guild.Admin,
+            "log",
+            SlashOption.Group("message", SlashOption.Subcommand("view_channels"))
+        );
 
         GrimoireTestBot.ComponentIds(reply).ShouldBeEmpty();
         reply["embeds"]![0]!["footer"].ShouldBeNull();
@@ -60,15 +63,21 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         var channels = AnswerForExtraChannels(150);
         foreach (var channel in channels)
             await this._bot.UpdateSettingAsync<SpamFilterOverrides>(overrides =>
-                overrides.With(new ChannelId(channel), ChannelRule.Never));
+                overrides.With(new ChannelId(channel), ChannelRule.Never)
+            );
 
         var pages = await FollowUpPagesAsync("spam_filter", SlashOption.Subcommand("view"));
 
         pages[0]["author"]!["name"]!.GetValue<string>().ShouldBe("Spam filter channel rules");
         pages.Count.ShouldBeGreaterThan(1);
-        var everyPage = string.Join("\n", pages.Select(page => page["description"]!.GetValue<string>()));
+        var everyPage = string.Join(
+            "\n",
+            pages.Select(page => page["description"]!.GetValue<string>())
+        );
         foreach (var channel in channels)
-            everyPage.ShouldContain($"<#{channel}> · ✖ Never filter *(a thread, or a deleted channel)*");
+            everyPage.ShouldContain(
+                $"<#{channel}> · ✖ Never filter *(a thread, or a deleted channel)*"
+            );
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -82,7 +91,10 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         pages[0]["author"]!["name"]!.GetValue<string>().ShouldBe("Mutes");
         pages.Count.ShouldBeGreaterThan(1);
-        var everyPage = string.Join("\n", pages.Select(page => page["description"]!.GetValue<string>()));
+        var everyPage = string.Join(
+            "\n",
+            pages.Select(page => page["description"]!.GetValue<string>())
+        );
         foreach (var userId in muted)
             everyPage.ShouldContain($"<@{userId}> · ends ");
         everyPage.ShouldContain("(left the server)");
@@ -95,46 +107,70 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         var channels = await OverrideChannelsAsync(150);
 
-        var pages = await FollowUpPagesAsync("log",
-            SlashOption.Group("message", SlashOption.Subcommand("view_channels")));
+        var pages = await FollowUpPagesAsync(
+            "log",
+            SlashOption.Group("message", SlashOption.Subcommand("view_channels"))
+        );
 
         pages[0]["author"]!["name"]!.GetValue<string>().ShouldBe("Message log channel rules");
         pages.Count.ShouldBeGreaterThan(1);
-        var everyPage = string.Join("\n", pages.Select(page => page["description"]!.GetValue<string>()));
+        var everyPage = string.Join(
+            "\n",
+            pages.Select(page => page["description"]!.GetValue<string>())
+        );
         foreach (var channel in channels)
-            everyPage.ShouldContain($"<#{channel}> · ✖ Never log *(a thread, or a deleted channel)*");
+            everyPage.ShouldContain(
+                $"<#{channel}> · ✖ Never log *(a thread, or a deleted channel)*"
+            );
     }
 
     /// <summary>
     ///     Runs a ported view and returns the first embed of each message it sent: the reply, then its follow-ups.
     /// </summary>
-    private async Task<IReadOnlyList<JsonNode>> FollowUpPagesAsync(string command, params SlashOption[] options)
+    private async Task<IReadOnlyList<JsonNode>> FollowUpPagesAsync(
+        string command,
+        params SlashOption[] options
+    )
     {
         var interaction = this._bot.RunSlashCommand(command, Guild.Admin, options);
         await this._bot.Rest.WaitForRequestAsync(interaction.IsFollowup);
         await this._bot.SettleAsync();
         return
         [
-            .. this._bot.Rest.Requests
-                .Where(request => request.Path.Contains(interaction.Token, StringComparison.Ordinal)
-                                  && request.Json?["embeds"]?[0] is not null)
-                .Select(request => request.Json!["embeds"]![0]!)
+            .. this
+                ._bot.Rest.Requests.Where(request =>
+                    request.Path.Contains(interaction.Token, StringComparison.Ordinal)
+                    && request.Json?["embeds"]?[0] is not null
+                )
+                .Select(request => request.Json!["embeds"]![0]!),
         ];
     }
 
     /// <summary>Gives <paramref name="count" /> members who left the server a mute in force, and returns their ids.</summary>
     private async Task<IReadOnlyList<ulong>> SeedMutesAsync(int count)
     {
-        var muted = Enumerable.Range(0, count).Select(i => 1_100_000_000_000_010_000 + (ulong)i).ToArray();
+        var muted = Enumerable
+            .Range(0, count)
+            .Select(i => 1_100_000_000_000_010_000 + (ulong)i)
+            .ToArray();
         var setAt = DateTimeOffset.UtcNow.AddMinutes(-10);
         foreach (var userId in muted)
-            await database.Rows.SeedActiveMuteAsync(GuildId, new UserId(userId), new ModeratorId(Guild.Moderator.Id),
-                setAt, 20, new RoleId(Guild.KickerRoleId));
+            await database.Rows.SeedActiveMuteAsync(
+                GuildId,
+                new UserId(userId),
+                new ModeratorId(Guild.Moderator.Id),
+                setAt,
+                20,
+                new RoleId(Guild.KickerRoleId)
+            );
         return muted;
     }
 
-    private async Task<(FakeInteraction Command, JsonObject Message)> RunPagedAsync(FakeUser invoker, string command,
-        params SlashOption[] options)
+    private async Task<(FakeInteraction Command, JsonObject Message)> RunPagedAsync(
+        FakeUser invoker,
+        string command,
+        params SlashOption[] options
+    )
     {
         var interaction = this._bot.RunSlashCommand(command, invoker, options);
         await this._bot.Rest.WaitForRequestAsync(interaction.IsOriginalResponseEdit);
@@ -148,7 +184,8 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         var channels = AnswerForExtraChannels(count);
         foreach (var channel in channels)
             await this._bot.UpdateSettingAsync<MessageLogOverrides>(overrides =>
-                overrides.With(new ChannelId(channel), ChannelRule.Never));
+                overrides.With(new ChannelId(channel), ChannelRule.Never)
+            );
         return channels;
     }
 
@@ -163,14 +200,21 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         this._bot.Rest.On(HttpMethod.Get, @"^channels/\d+$", request =>
         {
             var id = ulong.Parse(request.Path.Split('/')[1]);
-            var channel = known.GetValueOrDefault(id) ??
-                          (ids.Contains(id) ? new FakeChannel(id, $"extra-{id - FirstExtraChannelId}") : null);
+            var channel = known.GetValueOrDefault(id)
+                ?? (
+                    ids.Contains(id)
+                        ? new FakeChannel(id, $"extra-{id - FirstExtraChannelId}")
+                        : null
+                );
             return channel is null
                 ? FakeDiscordRest.Error(HttpStatusCode.NotFound, 10003, "Unknown Channel")
                 : new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new StringContent(Guild.ChannelJson(channel).ToJsonString(), Encoding.UTF8,
-                        "application/json")
+                    Content = new StringContent(
+                        Guild.ChannelJson(channel).ToJsonString(),
+                        Encoding.UTF8,
+                        "application/json"
+                    ),
                 };
         });
         return ids;

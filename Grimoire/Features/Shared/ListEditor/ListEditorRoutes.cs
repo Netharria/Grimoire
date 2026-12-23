@@ -29,24 +29,52 @@ public static class ListEditorRoutes<RT>
             ? None
             : from page in SettingsEditorIds.PageOf(id)
             from act in Act(set, id.Action, page)
-            select new InteractionRoute<RT>($"{set.Editor}.{id.Action}", set.Module, set.Permission, act);
+            select new InteractionRoute<RT>(
+                $"{set.Editor}.{id.Action}",
+                set.Module,
+                set.Permission,
+                act
+            );
 
-    private static Option<Func<Interaction, ModeratorCall, Eff<RT, Answer>>> Act<TDoc>(ListEditorSet<TDoc> set,
-        string action, int page) where TDoc : class, ISettingsDocument<TDoc> =>
+    private static Option<Func<Interaction, ModeratorCall, Eff<RT, Answer>>> Act<TDoc>(
+        ListEditorSet<TDoc> set,
+        string action,
+        int page
+    )
+        where TDoc : class, ISettingsDocument<TDoc> =>
         action switch
         {
-            SettingsEditorIds.Open => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>((_, call) =>
-                OpenListEditor<RT>.View(set, call, 0, string.Empty).Map(Answer (view) => new Answer.Private(view))),
-            SettingsEditorIds.Page => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>((_, call) =>
-                OpenListEditor<RT>.View(set, call, page, string.Empty)
-                    .Map(Answer (view) => new Answer.Update(view))),
+            SettingsEditorIds.Open => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>(
+                (_, call) =>
+                    OpenListEditor<RT>
+                        .View(set, call, 0, string.Empty)
+                        .Map(Answer (view) => new Answer.Private(view))
+            ),
+            SettingsEditorIds.Page => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>(
+                (_, call) =>
+                    OpenListEditor<RT>
+                        .View(set, call, page, string.Empty)
+                        .Map(Answer (view) => new Answer.Update(view))
+            ),
             ListEditorIds.Add => Change(set, ListChange.Add, page),
             ListEditorIds.Remove => Change(set, ListChange.Remove, page),
-            _ => None
+            _ => None,
         };
 
-    private static Option<Func<Interaction, ModeratorCall, Eff<RT, Answer>>> Change<TDoc>(ListEditorSet<TDoc> set,
-        ListChange change, int page) where TDoc : class, ISettingsDocument<TDoc> =>
-        Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>((interaction, call) =>
-            ApplyListChange<RT>.Run(set, change, ApplyListChange.Picked(interaction, call.Guild), page, call));
+    private static Option<Func<Interaction, ModeratorCall, Eff<RT, Answer>>> Change<TDoc>(
+        ListEditorSet<TDoc> set,
+        ListChange change,
+        int page
+    )
+        where TDoc : class, ISettingsDocument<TDoc> =>
+        Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>(
+            (interaction, call) =>
+                ApplyListChange<RT>.Run(
+                    set,
+                    change,
+                    ApplyListChange.Picked(interaction, call.Guild),
+                    page,
+                    call
+                )
+        );
 }

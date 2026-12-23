@@ -22,7 +22,8 @@ namespace Grimoire.IntegrationTests.Moderation;
 [Collection(TestCollections.Moderation)]
 public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private const string PermissionError = "You do not have the required permissions to use this command.";
+    private const string PermissionError =
+        "You do not have the required permissions to use this command.";
 
     private GrimoireTestBot _bot = null!;
 
@@ -56,19 +57,30 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         var requests = this._bot.Rest.Requests.ToList();
         var ban = requests.FindIndex(request => IsBanOf(Guild.User1)(request));
         requests[ban].AuditLogReason.ShouldBe("spam");
-        (requests[ban].QueryValue("delete_message_seconds") ?? "0").ShouldBe("0", "a ban deletes no messages");
-        requests.FindIndex(request => request.Method == HttpMethod.Post && request.Path == "users/@me/channels")
-            .ShouldBeLessThan(ban, "the DM goes before the ban, while the bot can still reach them");
+        (requests[ban].QueryValue("delete_message_seconds") ?? "0").ShouldBe(
+            "0",
+            "a ban deletes no messages"
+        );
+        requests
+            .FindIndex(request =>
+                request.Method == HttpMethod.Post && request.Path == "users/@me/channels"
+            )
+            .ShouldBeLessThan(
+                ban,
+                "the DM goes before the ban, while the bot can still reach them"
+            );
         this._bot.Rest.Banned.ShouldContain(Guild.User1.Id);
 
         var sin = await SingleSinAsync();
         sin.SinType.ShouldBe(SinType.Ban);
         sin.Actor.ShouldBe(new ModerationActor.Moderator(new ModeratorId(Guild.Admin.Id)));
         sin.Reasons.ShouldHaveSingleItem().ShouldBe("spam");
-        Field(embed, "Sin Id").ShouldBe($"**{sin.Id.Value.ToString(CultureInfo.InvariantCulture)}**");
+        Field(embed, "Sin Id")
+            .ShouldBe($"**{sin.Id.Value.ToString(CultureInfo.InvariantCulture)}**");
 
         var logged = await this._bot.WaitForModLogEmbedAsync(IsBannedEmbed);
-        Field(logged, "Sin Id").ShouldBe($"**{sin.Id.Value.ToString(CultureInfo.InvariantCulture)}**");
+        Field(logged, "Sin Id")
+            .ShouldBe($"**{sin.Id.Value.ToString(CultureInfo.InvariantCulture)}**");
         Field(logged, "Moderator").ShouldBe($"<@{Guild.Admin.Id}>");
         Field(logged, "Reason").ShouldBe("spam");
         Field(logged, "Notified").ShouldBe("By DM");
@@ -84,7 +96,8 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         var options = this._bot.Rest.RegisteredCommands["ban"]["options"]!.AsArray();
 
         options.Select(option => option!["name"]!.GetValue<string>()).ShouldBe(["user", "reason"]);
-        options.Single(option => option!["name"]!.GetValue<string>() == "reason")!["max_length"]!.GetValue<int>()
+        options.Single(option => option!["name"]!.GetValue<string>() == "reason")!["max_length"]!
+            .GetValue<int>()
             .ShouldBe(1000);
     }
 
@@ -94,16 +107,23 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task Ban_AsText_RepliesPublicly_WithTheWholeReason()
     {
-        this._bot.SendMessageMentioning(Guild.Admin, Guild.General,
-            $"!ban {Guild.User1.Mention} spamming links", Guild.User1);
+        this._bot.SendMessageMentioning(
+            Guild.Admin,
+            Guild.General,
+            $"!ban {Guild.User1.Mention} spamming links",
+            Guild.User1
+        );
 
         var post = await this._bot.Rest.WaitForRequestAsync(request =>
-            request.Method == HttpMethod.Post && request.Path == $"channels/{Guild.General.Id}/messages"
-                                              && request.Json?["embeds"]?[0]?["author"]?["name"] is not null);
+            request.Method == HttpMethod.Post
+            && request.Path == $"channels/{Guild.General.Id}/messages"
+            && request.Json?["embeds"]?[0]?["author"]?["name"] is not null
+        );
         var embed = post.Json!["embeds"]![0]!;
         embed["author"]!["name"]!.GetValue<string>().ShouldBe("Banned", post.Body);
         Field(embed, "Reason").ShouldBe("spamming links");
-        this._bot.Rest.Requests.Single(IsBanOf(Guild.User1)).AuditLogReason.ShouldBe("spamming links");
+        this._bot.Rest.Requests.Single(IsBanOf(Guild.User1))
+            .AuditLogReason.ShouldBe("spamming links");
     }
 
     /// <summary>
@@ -148,12 +168,16 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         {
             "owner" => Guild.Owner,
             "admin" => Guild.Admin,
-            _ => Guild.Moderator
+            _ => Guild.Moderator,
         };
 
-        (await BanAsync(moderator, Guild.User1)).Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Banned");
+        (await BanAsync(moderator, Guild.User1)).Embed!["author"]!["name"]!
+            .GetValue<string>()
+            .ShouldBe("Banned");
 
-        (await SingleSinAsync()).Actor.ShouldBe(new ModerationActor.Moderator(new ModeratorId(moderator.Id)));
+        (await SingleSinAsync()).Actor.ShouldBe(
+            new ModerationActor.Moderator(new ModeratorId(moderator.Id))
+        );
     }
 
     /// <summary>
@@ -176,14 +200,23 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task WhenTheBotLacksBanMembers_IsRefused(string command)
     {
         await this._bot.DisposeAsync();
-        this._bot = await GrimoireTestBot.StartAsync(database, guild => guild.BotPermissions =
-            FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission | FakeGuild.EmbedLinksPermission);
+        this._bot = await GrimoireTestBot.StartAsync(database, guild =>
+            guild.BotPermissions =
+                FakeGuild.ViewChannelPermission
+                | FakeGuild.SendMessagesPermission
+                | FakeGuild.EmbedLinksPermission
+        );
         await this._bot.ConfigureModerationAsync();
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync(command, Guild.Admin,
-            SlashOption.User("user", Guild.User1));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            command,
+            Guild.Admin,
+            SlashOption.User("user", Guild.User1)
+        );
 
-        reply.Description.ShouldBe("The bot did not have the needed permissions to execute this command.");
+        reply.Description.ShouldBe(
+            "The bot did not have the needed permissions to execute this command."
+        );
         await ShouldHaveNoSinsOrBansAsync();
     }
 
@@ -196,7 +229,10 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         var logged = await this._bot.WaitForModLogEmbedAsync(IsBannedEmbed);
         Field(logged, "Moderator").ShouldBe($"<@{Guild.Moderator.Id}>");
         Field(logged, "Reason").ShouldBe("manual");
-        logged["fields"]!.AsArray().Select(field => field!["name"]!.GetValue<string>()).ShouldNotContain("Notified");
+        logged["fields"]!
+            .AsArray()
+            .Select(field => field!["name"]!.GetValue<string>())
+            .ShouldNotContain("Notified");
 
         var sin = await SingleSinAsync();
         sin.Actor.ShouldBe(new ModerationActor.Moderator(new ModeratorId(Guild.Moderator.Id)));
@@ -212,12 +248,21 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         this._bot.Rest.RememberUser(Guild.User1);
         this._bot.Rest.MarkBanned(Guild.User1.Id, "spam bot");
-        this._bot.Gateway.Dispatch("GUILD_BAN_ADD",
-            new JsonObject { ["guild_id"] = FakeUser.Snowflake(Guild.Id), ["user"] = Guild.User1.ToJson() });
+        this._bot.Gateway.Dispatch(
+            "GUILD_BAN_ADD",
+            new JsonObject
+            {
+                ["guild_id"] = FakeUser.Snowflake(Guild.Id),
+                ["user"] = Guild.User1.ToJson(),
+            }
+        );
 
         var logged = await this._bot.WaitForModLogEmbedAsync(IsBannedEmbed);
         Field(logged, "Reason").ShouldBe("spam bot");
-        logged["fields"]!.AsArray().Select(field => field!["name"]!.GetValue<string>()).ShouldNotContain("Moderator");
+        logged["fields"]!
+            .AsArray()
+            .Select(field => field!["name"]!.GetValue<string>())
+            .ShouldNotContain("Moderator");
         var sin = await SingleSinAsync();
         sin.Actor.ShouldBe(new ModerationActor.System());
         sin.Reasons.ShouldBe(["spam bot"]);
@@ -231,15 +276,21 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task ClientBan_WithoutViewAuditLog_ReportsAnIssue_AndRecordsItAsSystem()
     {
         await this._bot.DisposeAsync();
-        this._bot = await GrimoireTestBot.StartAsync(database, guild => guild.BotPermissions =
-            FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission | FakeGuild.EmbedLinksPermission);
+        this._bot = await GrimoireTestBot.StartAsync(database, guild =>
+            guild.BotPermissions =
+                FakeGuild.ViewChannelPermission
+                | FakeGuild.SendMessagesPermission
+                | FakeGuild.EmbedLinksPermission
+        );
         await this._bot.ConfigureModerationAsync();
 
         this._bot.BanFromClient(Guild.Moderator, Guild.User1, "manual");
 
         await this._bot.WaitForModLogEmbedAsync(embed =>
-            embed["description"]?.GetValue<string>().Contains("cannot read the audit log", StringComparison.Ordinal) ==
-            true);
+            embed["description"]
+                ?.GetValue<string>()
+                .Contains("cannot read the audit log", StringComparison.Ordinal) == true
+        );
         Field(await this._bot.WaitForModLogEmbedAsync(IsBannedEmbed), "Reason").ShouldBe("manual");
         var sin = await SingleSinAsync();
         sin.Actor.ShouldBe(new ModerationActor.System());
@@ -257,7 +308,9 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.BanFromClient(Guild.Moderator, Guild.User1, "second");
 
         var embeds = await GrimoireTestBot.EventuallyAsync(
-            () => Task.FromResult(ModLogEmbeds(IsBannedEmbed)), found => found.Count >= 2);
+            () => Task.FromResult(ModLogEmbeds(IsBannedEmbed)),
+            found => found.Count >= 2
+        );
         embeds.Count.ShouldBe(2);
         Field(embeds[1], "Moderator").ShouldBe($"<@{Guild.Moderator.Id}>");
         Field(embeds[1], "Reason").ShouldBe("second");
@@ -274,8 +327,11 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         await BanAsync(Guild.Admin, Guild.User1);
         var sin = await SingleSinAsync();
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("unban", Guild.Moderator,
-            SlashOption.User("user", Guild.User1));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "unban",
+            Guild.Moderator,
+            SlashOption.User("user", Guild.User1)
+        );
 
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Unbanned");
         Field(reply.Embed!, "User").ShouldBe(Guild.User1.Mention);
@@ -283,7 +339,8 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.Rest.Banned.ShouldNotContain(Guild.User1.Id);
 
         var logged = await this._bot.WaitForModLogEmbedAsync(IsUnbannedEmbed);
-        Field(logged, "Sin Id").ShouldBe($"**{sin.Id.Value.ToString(CultureInfo.InvariantCulture)}**");
+        Field(logged, "Sin Id")
+            .ShouldBe($"**{sin.Id.Value.ToString(CultureInfo.InvariantCulture)}**");
         Field(logged, "Banned by").ShouldBe($"<@{Guild.Admin.Id}>");
         Field(logged, "Unbanned by").ShouldBe($"<@{Guild.Moderator.Id}>");
         (await SingleSinAsync()).Id.ShouldBe(sin.Id);
@@ -294,7 +351,10 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task ClientUnban_LogsTheNewestBanSin()
     {
-        await SeedBanSinsAsync(DateTimeOffset.UtcNow.AddDays(-2), DateTimeOffset.UtcNow.AddDays(-1));
+        await SeedBanSinsAsync(
+            DateTimeOffset.UtcNow.AddDays(-2),
+            DateTimeOffset.UtcNow.AddDays(-1)
+        );
         this._bot.Rest.RememberUser(Guild.User1);
         this._bot.Rest.MarkBanned(Guild.User1.Id);
         var newest = (await database.Rows.SinsAsync()).OrderByDescending(sin => sin.SinOn).First();
@@ -302,7 +362,8 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.UnbanFromClient(Guild.Moderator, Guild.User1);
 
         var logged = await this._bot.WaitForModLogEmbedAsync(IsUnbannedEmbed);
-        Field(logged, "Sin Id").ShouldBe($"**{newest.Id.Value.ToString(CultureInfo.InvariantCulture)}**");
+        Field(logged, "Sin Id")
+            .ShouldBe($"**{newest.Id.Value.ToString(CultureInfo.InvariantCulture)}**");
         Field(logged, "Unbanned by").ShouldBe($"<@{Guild.Moderator.Id}>");
     }
 
@@ -310,8 +371,11 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task Unban_OfSomeoneNotBanned_SaysSoPrivately()
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("unban", Guild.Admin,
-            SlashOption.User("user", Guild.User1));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "unban",
+            Guild.Admin,
+            SlashOption.User("user", Guild.User1)
+        );
 
         reply.Description.ShouldBe("user1 was not unbanned because user is not banned.");
         reply.IsEphemeral.ShouldBeTrue();
@@ -326,8 +390,11 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
         if (hasManageMessages)
             Guild.SetRoles(Guild.User1, Guild.ModeratorRoleId);
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("unban", Guild.User1,
-            SlashOption.User("user", Guild.Higher));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "unban",
+            Guild.User1,
+            SlashOption.User("user", Guild.Higher)
+        );
 
         if (hasManageMessages)
             reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Unbanned");
@@ -335,21 +402,35 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
             reply.Description.ShouldBe(PermissionError);
     }
 
-    private Task<FakeReply> BanAsync(FakeUser moderator, FakeUser target, params SlashOption[] extra)
-        => this._bot.RunSlashCommandAndWaitAsync("ban", moderator, [SlashOption.User("user", target), .. extra]);
+    private Task<FakeReply> BanAsync(
+        FakeUser moderator,
+        FakeUser target,
+        params SlashOption[] extra
+    ) =>
+        this._bot.RunSlashCommandAndWaitAsync(
+            "ban",
+            moderator,
+            [SlashOption.User("user", target), .. extra]
+        );
 
-    private Func<RecordedRequest, bool> IsBanOf(FakeUser target)
-        => request => request.Method == HttpMethod.Put && request.Path == $"guilds/{Guild.Id}/bans/{target.Id}";
+    private Func<RecordedRequest, bool> IsBanOf(FakeUser target) =>
+        request =>
+            request.Method == HttpMethod.Put
+            && request.Path == $"guilds/{Guild.Id}/bans/{target.Id}";
 
-    private static bool IsBannedEmbed(JsonNode embed) => embed["author"]?["name"]?.GetValue<string>() == "Banned";
+    private static bool IsBannedEmbed(JsonNode embed) =>
+        embed["author"]?["name"]?.GetValue<string>() == "Banned";
 
-    private static bool IsUnbannedEmbed(JsonNode embed) => embed["author"]?["name"]?.GetValue<string>() == "Unbanned";
+    private static bool IsUnbannedEmbed(JsonNode embed) =>
+        embed["author"]?["name"]?.GetValue<string>() == "Unbanned";
 
-    private List<JsonNode> ModLogEmbeds(Func<JsonNode, bool> match)
-        =>
+    private List<JsonNode> ModLogEmbeds(Func<JsonNode, bool> match) =>
         [
-            .. this._bot.Rest.Requests.Where(this._bot.IsModLogPost)
-                .Select(request => request.Json?["embeds"]?[0]).OfType<JsonNode>().Where(match)
+            .. this
+                ._bot.Rest.Requests.Where(this._bot.IsModLogPost)
+                .Select(request => request.Json?["embeds"]?[0])
+                .OfType<JsonNode>()
+                .Where(match),
         ];
 
     /// <summary>Counts matching mod-log embeds once the bot has finished posting.</summary>
@@ -371,11 +452,19 @@ public sealed class BanTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         var actor = new ModerationActor.Moderator(new ModeratorId(Guild.Admin.Id));
         foreach (var at in times)
-            await database.Rows.AddSinAsync(NewSin.Ban(actor, new UserId(Guild.User1.Id), new GuildId(Guild.Id), at,
-                Option<ModerationReason>.None));
+            await database.Rows.AddSinAsync(
+                NewSin.Ban(
+                    actor,
+                    new UserId(Guild.User1.Id),
+                    new GuildId(Guild.Id),
+                    at,
+                    Option<ModerationReason>.None
+                )
+            );
     }
 
-    private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
-            .GetValue<string>();
+    private static string Field(JsonNode embed, string name) =>
+        embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)![
+            "value"
+        ]!.GetValue<string>();
 }

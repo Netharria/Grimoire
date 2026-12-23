@@ -20,7 +20,12 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection(TestCollections.Shared)]
 public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private static readonly Module[] _sectionModules = [Module.UserLog, Module.Leveling, Module.Moderation];
+    private static readonly Module[] _sectionModules =
+    [
+        Module.UserLog,
+        Module.Leveling,
+        Module.Moderation,
+    ];
 
     /// <summary>The User Log section makes the command throw, so most tests leave that module off.</summary>
     private static readonly Module[] _workingSectionModules = [Module.Leveling, Module.Moderation];
@@ -50,18 +55,26 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
 
         embed["author"]!["name"]!.GetValue<string>().ShouldBe("User info for user1");
         embed["thumbnail"]!["url"]!.GetValue<string>().ShouldNotBeNullOrEmpty();
-        FieldNames(embed).ShouldBe([
-            "Joined On", "Usernames", "Display Names", "Level", "Can Gain Xp", "Earned Rewards", "Warns", "Mutes",
-            "Bans"
-        ]);
+        FieldNames(embed)
+            .ShouldBe([
+                "Joined On",
+                "Usernames",
+                "Display Names",
+                "Level",
+                "Can Gain Xp",
+                "Earned Rewards",
+                "Warns",
+                "Mutes",
+                "Bans",
+            ]);
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
     /// <summary>A member shows their join date, and their roles count.</summary>
     [Fact]
-    public async Task ForAMember_ShowsTheirJoinDate()
-        => Field(await UserInfoAsync(Guild.User1), "Joined On").ShouldStartWith("<t:");
+    public async Task ForAMember_ShowsTheirJoinDate() =>
+        Field(await UserInfoAsync(Guild.User1), "Joined On").ShouldStartWith("<t:");
 
     /// <summary>Newest first, at most three, and empty nicknames left out.</summary>
     [Fact]
@@ -70,13 +83,28 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         await this._bot.SetModuleAsync(Module.UserLog, true);
         var userId = new UserId(Guild.User1.Id);
         var start = DateTimeOffset.UtcNow.AddMinutes(1);
-        foreach (var (name, minutes) in new[] { ("first", 1), ("second", 2), ("third", 3), ("fourth", 4) })
+        foreach (
+            var (name, minutes) in new[]
+            {
+                ("first", 1),
+                ("second", 2),
+                ("third", 3),
+                ("fourth", 4),
+            }
+        )
         {
             await database.Rows.RecordUsernameAsync(userId, name, start.AddMinutes(minutes));
-            await database.Rows.RecordDisplayNameAsync(GuildId, userId, $"nick-{name}", start.AddMinutes(minutes));
+            await database.Rows.RecordDisplayNameAsync(
+                GuildId,
+                userId,
+                $"nick-{name}",
+                start.AddMinutes(minutes)
+            );
         }
 
-        await database.Rows.Execute(LoggingRows.AddEmptyDisplayName(GuildId, userId, start.AddMinutes(5)));
+        await database.Rows.Execute(
+            LoggingRows.AddEmptyDisplayName(GuildId, userId, start.AddMinutes(5))
+        );
 
         var embed = await UserInfoAsync(Guild.User1);
 
@@ -95,7 +123,9 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         Field(embed, "Joined On").ShouldBe("Not On Server");
         Field(embed, "Level").ShouldBe((await LevelForXpAsync(0)).ToString());
         Field(embed, "Earned Rewards").ShouldBe("None");
-        new[] { "Warns", "Mutes", "Bans" }.Select(name => Field(embed, name)).ShouldAllBe(count => count == "0");
+        new[] { "Warns", "Mutes", "Bans" }
+            .Select(name => Field(embed, name))
+            .ShouldAllBe(count => count == "0");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -106,7 +136,8 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         await SeedXpAsync(GuildId, 120, 80);
         await SeedXpAsync(new GuildId(1_100_000_000_000_000_999), 100_000);
 
-        Field(await UserInfoAsync(Guild.User1), "Level").ShouldBe((await LevelForXpAsync(200)).ToString());
+        Field(await UserInfoAsync(Guild.User1), "Level")
+            .ShouldBe((await LevelForXpAsync(200)).ToString());
     }
 
     [Fact]
@@ -140,7 +171,8 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
         await AddRewardAsync(Guild.ManagerRoleId, level);
         await AddRewardAsync(Guild.AdminRoleId, level + 1);
 
-        Field(await UserInfoAsync(Guild.User1), "Earned Rewards").ShouldBe($"<@&{Guild.ManagerRoleId}>");
+        Field(await UserInfoAsync(Guild.User1), "Earned Rewards")
+            .ShouldBe($"<@&{Guild.ManagerRoleId}>");
     }
 
     /// <summary>
@@ -151,11 +183,19 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
     public async Task SinCounts_ArePerType_AndExcludeSinsOlderThanTheAutoPardonWindow()
     {
         await this._bot.UpdateSettingAsync<ModerationConfig>(moderation =>
-            moderation with { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(30)) });
+            moderation with
+            {
+                AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(30)),
+            }
+        );
         var now = DateTimeOffset.UtcNow;
         await SeedSinsAsync(
-            (SinType.Warn, now.AddDays(-1)), (SinType.Warn, now.AddDays(-2)), (SinType.Mute, now.AddDays(-3)),
-            (SinType.Ban, now.AddDays(-4)), (SinType.Warn, now.AddDays(-40)));
+            (SinType.Warn, now.AddDays(-1)),
+            (SinType.Warn, now.AddDays(-2)),
+            (SinType.Mute, now.AddDays(-3)),
+            (SinType.Ban, now.AddDays(-4)),
+            (SinType.Warn, now.AddDays(-40))
+        );
 
         var embed = await UserInfoAsync(Guild.User1);
 
@@ -184,7 +224,8 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
             await this._bot.SetModuleAsync(other, false);
         await this._bot.SetModuleAsync(Module.UserLog, true);
 
-        FieldNames(await UserInfoAsync(Guild.User1)).ShouldBe(["Joined On", "Usernames", "Display Names"]);
+        FieldNames(await UserInfoAsync(Guild.User1))
+            .ShouldBe(["Joined On", "Usernames", "Display Names"]);
     }
 
     [Fact]
@@ -199,45 +240,69 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task ForTheBot_Works()
     {
-        (await UserInfoAsync(Guild.Bot))["author"]!["name"]!.GetValue<string>().ShouldBe("User info for Grimoire");
+        (await UserInfoAsync(Guild.Bot))["author"]!["name"]!
+            .GetValue<string>()
+            .ShouldBe("User info for Grimoire");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
     /// <summary>UserInfo needs ManageMessages, the same gate as the other moderator commands.</summary>
     [Fact]
-    public async Task WithoutManageMessages_IsDenied()
-        => (await this._bot.RunSlashCommandAndWaitAsync("user_info", Guild.User1,
-                SlashOption.User("user", Guild.User1)))
-            .Description.ShouldBe("You do not have the required permissions to use this command.");
+    public async Task WithoutManageMessages_IsDenied() =>
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "user_info",
+                Guild.User1,
+                SlashOption.User("user", Guild.User1)
+            )
+        ).Description.ShouldBe("You do not have the required permissions to use this command.");
 
     [Fact]
-    public async Task AModerator_CanUseIt()
-        => (await this._bot.RunSlashCommandAndWaitAsync("user_info", Guild.Moderator,
-                SlashOption.User("user", Guild.User1)))
-            .Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("User info for user1");
+    public async Task AModerator_CanUseIt() =>
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "user_info",
+                Guild.Moderator,
+                SlashOption.User("user", Guild.User1)
+            )
+        ).Embed!["author"]!["name"]!
+            .GetValue<string>()
+            .ShouldBe("User info for user1");
 
     private async Task<JsonNode> UserInfoAsync(FakeUser target)
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("user_info", Guild.Admin,
-            SlashOption.User("user", target));
-        return reply.Embed ?? throw new InvalidOperationException($"No embed in reply: {reply.Message.ToJsonString()}");
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "user_info",
+            Guild.Admin,
+            SlashOption.User("user", target)
+        );
+        return reply.Embed
+            ?? throw new InvalidOperationException(
+                $"No embed in reply: {reply.Message.ToJsonString()}"
+            );
     }
 
-    private static string[] FieldNames(JsonNode embed)
-        => [.. (embed["fields"]?.AsArray() ?? []).Select(field => field!["name"]!.GetValue<string>())];
+    private static string[] FieldNames(JsonNode embed) =>
+        [.. (embed["fields"]?.AsArray() ?? []).Select(field => field!["name"]!.GetValue<string>())];
 
-    private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
-            .GetValue<string>();
+    private static string Field(JsonNode embed, string name) =>
+        embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)![
+            "value"
+        ]!.GetValue<string>();
 
-    private async Task<int> LevelForXpAsync(long xp)
-        => (await this._bot.LevelSettingsAsync()).Curve.LevelAt(XpTotal.FromSum(xp)).Value;
+    private async Task<int> LevelForXpAsync(long xp) =>
+        (await this._bot.LevelSettingsAsync()).Curve.LevelAt(XpTotal.FromSum(xp)).Value;
 
     private async Task SeedXpAsync(GuildId guildId, params long[] amounts)
     {
         var at = DateTimeOffset.UtcNow;
         foreach (var (amount, index) in amounts.Select((amount, index) => (amount, index)))
-            await database.Rows.EarnAsync(guildId, new UserId(Guild.User1.Id), (int)amount, at.AddMilliseconds(index));
+            await database.Rows.EarnAsync(
+                guildId,
+                new UserId(Guild.User1.Id),
+                (int)amount,
+                at.AddMilliseconds(index)
+            );
     }
 
     private Task AddRewardAsync(ulong roleId, int level) => this._bot.AddRewardAsync(roleId, level);

@@ -20,7 +20,8 @@ public sealed class MessageStateTests
     private static MessageHistoryRow Edited(int minutes, string text) =>
         new MessageHistoryRow.Edited(_at.AddMinutes(minutes), Text(text));
 
-    private static MessageHistoryRow Deleted(int minutes) => new MessageHistoryRow.Deleted(_at.AddMinutes(minutes));
+    private static MessageHistoryRow Deleted(int minutes) =>
+        new MessageHistoryRow.Deleted(_at.AddMinutes(minutes));
 
     [Fact]
     public void NoRows_IsLiveWithoutText() =>
@@ -32,29 +33,28 @@ public sealed class MessageStateTests
 
     [Fact]
     public void TheNewestEdit_Wins_InAnyOrder() =>
-        MessageState.Of([
-            Edited(5, "third"), Created(0, "first"),
-            Edited(2, "second")
-        ]).ShouldBe(new MessageState.Live(Text("third")));
+        MessageState
+            .Of([Edited(5, "third"), Created(0, "first"), Edited(2, "second")])
+            .ShouldBe(new MessageState.Live(Text("third")));
 
     [Fact]
     public void ADelete_IsFinal_EvenBeforeALaterStampedEdit() =>
-        MessageState.Of([
-            Created(0, "hi"), Deleted(1),
-            Edited(2, "late")
-        ]).ShouldBe(new MessageState.Deleted(_at.AddMinutes(1), None));
+        MessageState
+            .Of([Created(0, "hi"), Deleted(1), Edited(2, "late")])
+            .ShouldBe(new MessageState.Deleted(_at.AddMinutes(1), None));
 
     [Fact]
     public void ADeleteByAModerator_CarriesTheModerator() =>
-        MessageState.Of([
-            Created(0, "hi"),
-            new MessageHistoryRow.DeletedByModerator(_at.AddMinutes(1), _moderator)
-        ]).ShouldBe(new MessageState.Deleted(_at.AddMinutes(1), _moderator));
+        MessageState
+            .Of([
+                Created(0, "hi"),
+                new MessageHistoryRow.DeletedByModerator(_at.AddMinutes(1), _moderator),
+            ])
+            .ShouldBe(new MessageState.Deleted(_at.AddMinutes(1), _moderator));
 
     [Fact]
     public void Versions_AreTheTexts_OldestFirst_WithoutDeletes() =>
-        MessageState.Versions([
-            Deleted(3), Edited(2, "b"),
-            Created(0, "a")
-        ]).ShouldBe([(_at, Text("a")), (_at.AddMinutes(2), Text("b"))]);
+        MessageState
+            .Versions([Deleted(3), Edited(2, "b"), Created(0, "a")])
+            .ShouldBe([(_at, Text("a")), (_at.AddMinutes(2), Text("b"))]);
 }

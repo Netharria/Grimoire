@@ -29,14 +29,15 @@ public sealed class LogSettingsTests
         Seed(this._env.Discord);
     }
 
-    private static ModeratorCall TheCall => ModeratorCall.Of(Slash("Log Message View"), Call()).ShouldSucceed();
+    private static ModeratorCall TheCall =>
+        ModeratorCall.Of(Slash("Log Message View"), Call()).ShouldSucceed();
 
     [Theory]
     [InlineData(MessageLogSetting.DeleteLog, GuildLogType.MessageDeleted)]
     [InlineData(MessageLogSetting.BulkDeleteLog, GuildLogType.BulkMessageDeleted)]
     [InlineData(MessageLogSetting.EditLog, GuildLogType.MessageEdited)]
-    public void EachMessageSetting_IsItsLog(MessageLogSetting setting, GuildLogType type)
-        => MessageLogs.Of(setting).Type.ShouldBe(type);
+    public void EachMessageSetting_IsItsLog(MessageLogSetting setting, GuildLogType type) =>
+        MessageLogs.Of(setting).Type.ShouldBe(type);
 
     [Theory]
     [InlineData(UserLogSetting.JoinLog, GuildLogType.UserJoined)]
@@ -44,83 +45,122 @@ public sealed class LogSettingsTests
     [InlineData(UserLogSetting.UsernameLog, GuildLogType.UsernameUpdated)]
     [InlineData(UserLogSetting.NicknameLog, GuildLogType.NicknameUpdated)]
     [InlineData(UserLogSetting.AvatarLog, GuildLogType.AvatarUpdated)]
-    public void EachUserSetting_IsItsLog(UserLogSetting setting, GuildLogType type)
-        => UserLogs.Of(setting).Type.ShouldBe(type);
+    public void EachUserSetting_IsItsLog(UserLogSetting setting, GuildLogType type) =>
+        UserLogs.Of(setting).Type.ShouldBe(type);
 
     [Fact]
-    public void TheLogsThatSendFiles_NeedAttachFiles()
-        => MessageLogs.All.Map(entry => entry.Kind).Concat(UserLogs.All.Map(entry => entry.Kind))
+    public void TheLogsThatSendFiles_NeedAttachFiles() =>
+        MessageLogs
+            .All.Map(entry => entry.Kind)
+            .Concat(UserLogs.All.Map(entry => entry.Kind))
             .Filter(kind => kind.Needs.Exists(need => need == DiscordPermission.AttachFiles))
             .Map(kind => kind.Type)
-            .ShouldBe([GuildLogType.MessageDeleted, GuildLogType.BulkMessageDeleted, GuildLogType.AvatarUpdated]);
+            .ShouldBe([
+                GuildLogType.MessageDeleted,
+                GuildLogType.BulkMessageDeleted,
+                GuildLogType.AvatarUpdated,
+            ]);
 
     [Fact]
     public async Task TheMessageView_RunsWithTheModuleOff_AndShowsEachLog()
     {
         var edits = new ChannelId(71);
-        this._env.Discord.Has(new ChannelSnapshot(edits, Guild, "edits", DiscordChannelType.Text, None));
-        this._env.Settings.Has(Guild,
-            new MessageLogConfig { DeleteLogChannel = new ChannelId(70), EditLogChannel = edits });
+        this._env.Discord.Has(
+            new ChannelSnapshot(edits, Guild, "edits", DiscordChannelType.Text, None)
+        );
+        this._env.Settings.Has(
+            Guild,
+            new MessageLogConfig { DeleteLogChannel = new ChannelId(70), EditLogChannel = edits }
+        );
 
-        var reply = await this._env.Run(ViewLogSettings<GrimoireRuntime>.Message(TheCall)).ShouldSucceed();
+        var reply = await this
+            ._env.Run(ViewLogSettings<GrimoireRuntime>.Message(TheCall))
+            .ShouldSucceed();
 
-        reply.Embed.Description.ShouldBe("**Module Enabled:** False\n**Delete log:** deleted channel (`70`)\n"
-                                         + "**Bulk delete log:** Off\n**Edit log:** <#71>\n"
-                                         + "**Reaction removal log:** Off\n**Reaction removal window:** 30 seconds");
+        reply.Embed.Description.ShouldBe(
+            "**Module Enabled:** False\n**Delete log:** deleted channel (`70`)\n"
+                + "**Bulk delete log:** Off\n**Edit log:** <#71>\n"
+                + "**Reaction removal log:** Off\n**Reaction removal window:** 30 seconds"
+        );
     }
 
     [Fact]
     public async Task TheMessageView_ShowsTheReactionLogAndASetWindow()
     {
         var reactions = new ChannelId(72);
-        this._env.Discord.Has(new ChannelSnapshot(reactions, Guild, "reactions", DiscordChannelType.Text, None));
-        this._env.Settings.Has(Guild,
+        this._env.Discord.Has(
+            new ChannelSnapshot(reactions, Guild, "reactions", DiscordChannelType.Text, None)
+        );
+        this._env.Settings.Has(
+            Guild,
             new MessageLogConfig
             {
-                ReactionLogChannel = reactions, QuickRemoval = QuickRemovalWindow.Create(90).ShouldSucceed()
-            });
+                ReactionLogChannel = reactions,
+                QuickRemoval = QuickRemovalWindow.Create(90).ShouldSucceed(),
+            }
+        );
 
-        var reply = await this._env.Run(ViewLogSettings<GrimoireRuntime>.Message(TheCall)).ShouldSucceed();
+        var reply = await this
+            ._env.Run(ViewLogSettings<GrimoireRuntime>.Message(TheCall))
+            .ShouldSucceed();
 
         reply.Embed.Description.ShouldEndWith(
-            "**Reaction removal log:** <#72>\n**Reaction removal window:** 90 seconds");
+            "**Reaction removal log:** <#72>\n**Reaction removal window:** 90 seconds"
+        );
     }
 
     [Fact]
     public async Task TheUserView_ListsEveryUserLog()
     {
-        var reply = await this._env.Run(ViewLogSettings<GrimoireRuntime>.User(TheCall)).ShouldSucceed();
+        var reply = await this
+            ._env.Run(ViewLogSettings<GrimoireRuntime>.User(TheCall))
+            .ShouldSucceed();
 
-        reply.Embed.Description.ShouldBe("**Module Enabled:** False\n**Join log:** Off\n**Leave log:** Off\n"
-                                         + "**Username log:** Off\n**Nickname log:** Off\n**Avatar log:** Off");
+        reply.Embed.Description.ShouldBe(
+            "**Module Enabled:** False\n**Join log:** Off\n**Leave log:** Off\n"
+                + "**Username log:** Off\n**Nickname log:** Off\n**Avatar log:** Off"
+        );
     }
 
     private static Validation<Error, ReactionWindowRequest> WindowRequest(int seconds) =>
-        ReactionWindowRequest.Validate(Slash("Log Message ReactionWindow"), new ReactionWindowInput(Call(), seconds));
+        ReactionWindowRequest.Validate(
+            Slash("Log Message ReactionWindow"),
+            new ReactionWindowInput(Call(), seconds)
+        );
 
     [Fact]
     public async Task AReactionWindow_IsStored_AndLogged()
     {
-        var reply = await this._env.Run(SetReactionWindow<GrimoireRuntime>.Run(WindowRequest(45).ShouldSucceed()))
+        var reply = await this
+            ._env.Run(SetReactionWindow<GrimoireRuntime>.Run(WindowRequest(45).ShouldSucceed()))
             .ShouldSucceed();
 
-        reply.Embed.Description.ShouldBe("Reactions removed within 45 seconds of being added are now logged.");
-        reply.Log.Map(log => log.Message.Embeds.Single().Description ?? "")
+        reply.Embed.Description.ShouldBe(
+            "Reactions removed within 45 seconds of being added are now logged."
+        );
+        reply
+            .Log.Map(log => log.Message.Embeds.Single().Description ?? "")
             .ShouldBe(Some($"<@{Moderator}> set the reaction removal window to 45 seconds."));
-        this._env.Settings.Versions<MessageLogConfig>(Guild).Last
-            .Map(version => version.Document.Window.Value).ShouldBe(Some(TimeSpan.FromSeconds(45)));
+        this._env.Settings.Versions<MessageLogConfig>(Guild)
+            .Last.Map(version => version.Document.Window.Value)
+            .ShouldBe(Some(TimeSpan.FromSeconds(45)));
     }
 
     [Fact]
     public async Task TheReactionWindowItIsAlready_SaysSo_InYellow()
     {
-        this._env.Settings.Has(Guild,
-            new MessageLogConfig { QuickRemoval = QuickRemovalWindow.Create(60).ShouldSucceed() });
+        this._env.Settings.Has(
+            Guild,
+            new MessageLogConfig { QuickRemoval = QuickRemovalWindow.Create(60).ShouldSucceed() }
+        );
 
-        var reply = await this._env.Run(SetReactionWindow<GrimoireRuntime>.Run(WindowRequest(60).ShouldSucceed()))
+        var reply = await this
+            ._env.Run(SetReactionWindow<GrimoireRuntime>.Run(WindowRequest(60).ShouldSucceed()))
             .ShouldSucceed();
 
-        reply.Embed.Description.ShouldBe("Reactions removed within 1 minute of being added were already logged.");
+        reply.Embed.Description.ShouldBe(
+            "Reactions removed within 1 minute of being added were already logged."
+        );
         reply.Embed.Color?.Value.ShouldBe(GrimoireColor.Yellow.Value);
         reply.Log.IsNone.ShouldBeTrue();
     }
@@ -128,7 +168,9 @@ public sealed class LogSettingsTests
     [Theory]
     [InlineData(0)]
     [InlineData(301)]
-    public void AReactionWindowOutsideItsRange_IsRefused(int seconds)
-        => WindowRequest(seconds).ShouldFail().ShouldBeOfType<Invalid>().Message
-            .ShouldBe("The reaction removal window must be between 1 and 300 seconds.");
+    public void AReactionWindowOutsideItsRange_IsRefused(int seconds) =>
+        WindowRequest(seconds)
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("The reaction removal window must be between 1 and 300 seconds.");
 }

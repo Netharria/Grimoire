@@ -15,16 +15,34 @@ namespace Grimoire.UnitTests.Domain;
 public sealed class SinStandingTests
 {
     private static readonly DateTimeOffset _now = new(2026, 11, 25, 12, 0, 0, TimeSpan.Zero);
-    private static readonly AutoPardonWindow _tenDays = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(10));
+    private static readonly AutoPardonWindow _tenDays = AutoPardonWindow.FromDatabase(
+        TimeSpan.FromDays(10)
+    );
     private static readonly ModeratorId _moderator = new(30);
 
-    internal static Sin Sin(DateTimeOffset at, Option<SinPardon> pardon = default, SinType type = SinType.Warn,
-        long id = 1) =>
-        new(new SinId(id), type, new UserId(40), new GuildId(10), new ModerationActor.Moderator(_moderator), at,
-            ModerationReason.Create("rude").ShouldSucceed(), pardon);
+    internal static Sin Sin(
+        DateTimeOffset at,
+        Option<SinPardon> pardon = default,
+        SinType type = SinType.Warn,
+        long id = 1
+    ) =>
+        new(
+            new SinId(id),
+            type,
+            new UserId(40),
+            new GuildId(10),
+            new ModerationActor.Moderator(_moderator),
+            at,
+            ModerationReason.Create("rude").ShouldSucceed(),
+            pardon
+        );
 
     private static SinPardon Pardon(DateTimeOffset at, string? reason = "sorry") =>
-        new(_moderator, at, Optional(reason).Map(text => ModerationReason.Create(text).ShouldSucceed()));
+        new(
+            _moderator,
+            at,
+            Optional(reason).Map(text => ModerationReason.Create(text).ShouldSucceed())
+        );
 
     [Fact]
     public void InsideTheWindow_IsActive_AndCounts()
@@ -63,8 +81,9 @@ public sealed class SinStandingTests
         var standing = SinStanding.Of(Sin(_now.AddDays(-2), Pardon(pardonedAt)), _tenDays, _now);
 
         var pardoned = standing.ShouldBeOfType<SinStanding.Pardoned>();
-        (pardoned.By, pardoned.At, pardoned.Reason.Map(reason => reason.Value)).ShouldBe((_moderator, pardonedAt,
-            Some("sorry")));
+        (pardoned.By, pardoned.At, pardoned.Reason.Map(reason => reason.Value)).ShouldBe(
+            (_moderator, pardonedAt, Some("sorry"))
+        );
         standing.Counts.ShouldBeFalse();
     }
 
@@ -72,14 +91,17 @@ public sealed class SinStandingTests
     [Fact]
     public void PardonedAndOutOfTheWindow_IsPardoned()
     {
-        SinStanding.Of(Sin(_now.AddYears(-5), Pardon(_now.AddYears(-4))), _tenDays, _now)
+        SinStanding
+            .Of(Sin(_now.AddYears(-5), Pardon(_now.AddYears(-4))), _tenDays, _now)
             .ShouldBeOfType<SinStanding.Pardoned>();
     }
 
     [Fact]
     public void ALegacyPardonWithNoReason_IsPardonedWithNone()
     {
-        SinStanding.Of(Sin(_now, Pardon(_now, null)), _tenDays, _now).ShouldBeOfType<SinStanding.Pardoned>()
+        SinStanding
+            .Of(Sin(_now, Pardon(_now, null)), _tenDays, _now)
+            .ShouldBeOfType<SinStanding.Pardoned>()
             .Reason.IsNone.ShouldBeTrue();
     }
 
@@ -98,14 +120,18 @@ public sealed class SinStandingTests
     }
 
     [Fact]
-    public void AStoredWindow_ReadsAsItsSeconds()
-        => SettingsJson.Parse<ModerationConfig>("""{"AutoPardonAfterSeconds":86400}""").AutoPardon
-            .ShouldBe(AutoPardonWindow.FromDatabase(TimeSpan.FromDays(1)));
+    public void AStoredWindow_ReadsAsItsSeconds() =>
+        SettingsJson
+            .Parse<ModerationConfig>("""{"AutoPardonAfterSeconds":86400}""")
+            .AutoPardon.ShouldBe(AutoPardonWindow.FromDatabase(TimeSpan.FromDays(1)));
 
     [Fact]
     public void TheModerationDocument_GivesItsWindow_WithoutSerialisingIt()
     {
-        var config = new ModerationConfig { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(3)) };
+        var config = new ModerationConfig
+        {
+            AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(3)),
+        };
 
         config.AutoPardon.ShouldBe(AutoPardonWindow.FromDatabase(TimeSpan.FromDays(3)));
         ModerationConfig.Empty.AutoPardon.ShouldBe(AutoPardonWindow.Default);
@@ -132,16 +158,23 @@ public sealed class SinStandingTests
     [Theory]
     [InlineData(1)]
     [InlineData(36_500)]
-    public void AWindow_FromADayToAHundredYears_IsCreated(int days)
-        => AutoPardonWindow.Create(TimeSpan.FromDays(days)).ShouldSucceed().Length.ShouldBe(TimeSpan.FromDays(days));
+    public void AWindow_FromADayToAHundredYears_IsCreated(int days) =>
+        AutoPardonWindow
+            .Create(TimeSpan.FromDays(days))
+            .ShouldSucceed()
+            .Length.ShouldBe(TimeSpan.FromDays(days));
 
     [Fact]
-    public void AWindow_UnderADay_IsRefused()
-        => AutoPardonWindow.Create(TimeSpan.FromHours(23)).ShouldFail().Message
-            .ShouldBe("Auto pardon must be at least a day.");
+    public void AWindow_UnderADay_IsRefused() =>
+        AutoPardonWindow
+            .Create(TimeSpan.FromHours(23))
+            .ShouldFail()
+            .Message.ShouldBe("Auto pardon must be at least a day.");
 
     [Fact]
-    public void AWindow_OverAHundredYears_IsRefused()
-        => AutoPardonWindow.Create(TimeSpan.FromDays(36_501)).ShouldFail().Message
-            .ShouldBe(AutoPardonWindow.TooLong);
+    public void AWindow_OverAHundredYears_IsRefused() =>
+        AutoPardonWindow
+            .Create(TimeSpan.FromDays(36_501))
+            .ShouldFail()
+            .Message.ShouldBe(AutoPardonWindow.TooLong);
 }

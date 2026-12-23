@@ -19,23 +19,25 @@ namespace Grimoire.Migrations
         {
             migrationBuilder.DropForeignKey(
                 name: "FK_CustomCommands_Guilds_GuildId",
-                table: "CustomCommands");
+                table: "CustomCommands"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_CustomCommandsRole_Guilds_GuildId",
-                table: "CustomCommandsRole");
+                table: "CustomCommandsRole"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_CustomCommandsRole_Roles_RoleId",
-                table: "CustomCommandsRole");
+                table: "CustomCommandsRole"
+            );
 
-            migrationBuilder.DropIndex(
-                name: "IX_CustomCommands_GuildId",
-                table: "CustomCommands");
+            migrationBuilder.DropIndex(name: "IX_CustomCommands_GuildId", table: "CustomCommands");
 
             migrationBuilder.DropIndex(
                 name: "IX_CustomCommandsRole_GuildId",
-                table: "CustomCommandsRole");
+                table: "CustomCommandsRole"
+            );
         }
 
         /// <inheritdoc />
@@ -44,12 +46,14 @@ namespace Grimoire.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_CustomCommandsRole_GuildId",
                 table: "CustomCommandsRole",
-                column: "GuildId");
+                column: "GuildId"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_CustomCommands_GuildId",
                 table: "CustomCommands",
-                column: "GuildId");
+                column: "GuildId"
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_CustomCommandsRole_Roles_RoleId",
@@ -57,7 +61,8 @@ namespace Grimoire.Migrations
                 column: "RoleId",
                 principalTable: "Roles",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_CustomCommandsRole_Guilds_GuildId",
@@ -65,7 +70,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_CustomCommands_Guilds_GuildId",
@@ -73,7 +79,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
         }
     }
 }

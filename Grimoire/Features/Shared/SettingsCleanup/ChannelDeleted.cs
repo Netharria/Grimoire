@@ -20,25 +20,39 @@ namespace Grimoire.Features.Shared.SettingsCleanup;
 /// <summary>The shell: copies the deleted channel or thread and hands the effect to the runner. DMs are ignored.</summary>
 [UsedImplicitly]
 internal sealed class ChannelDeletedHandler(EventRunner runner)
-    : IEventHandler<ChannelDeletedEventArgs>, IEventHandler<ThreadDeletedEventArgs>
+    : IEventHandler<ChannelDeletedEventArgs>,
+        IEventHandler<ThreadDeletedEventArgs>
 {
     public Task HandleEventAsync(DiscordClient sender, ChannelDeletedEventArgs args) =>
         args.Guild is null
             ? Task.CompletedTask
-            : Run(new DeletedChannel(args.Guild.GetGuildId(), args.Channel.GetChannelId(),
-                Optional(args.Channel.Name).Filter(name => name.Length > 0), new ModeratorId(sender.CurrentUser.Id),
-                false));
+            : Run(
+                new DeletedChannel(
+                    args.Guild.GetGuildId(),
+                    args.Channel.GetChannelId(),
+                    Optional(args.Channel.Name).Filter(name => name.Length > 0),
+                    new ModeratorId(sender.CurrentUser.Id),
+                    false
+                )
+            );
 
     private Task Run(DeletedChannel deleted) =>
-        runner.Run(ChannelDeleted<GrimoireRuntime>.Handler, deleted.Guild,
-            () => ChannelDeleted<GrimoireRuntime>.Run(deleted));
+        runner.Run(ChannelDeleted<GrimoireRuntime>.Handler, deleted.Guild, () =>
+            ChannelDeleted<GrimoireRuntime>.Run(deleted)
+        );
 
     public Task HandleEventAsync(DiscordClient sender, ThreadDeletedEventArgs args) =>
         args.Guild is null
             ? Task.CompletedTask
-            : Run(new DeletedChannel(args.Guild.GetGuildId(), new ChannelId(args.Thread.Id),
-                Optional(args.Thread.Name).Filter(name => name.Length > 0), new ModeratorId(sender.CurrentUser.Id),
-                true));
+            : Run(
+                new DeletedChannel(
+                    args.Guild.GetGuildId(),
+                    new ChannelId(args.Thread.Id),
+                    Optional(args.Thread.Name).Filter(name => name.Length > 0),
+                    new ModeratorId(sender.CurrentUser.Id),
+                    true
+                )
+            );
 }
 
 /// <summary>
@@ -50,24 +64,39 @@ public sealed record DeletedChannel(
     ChannelId Channel,
     Option<string> Name,
     ModeratorId Bot,
-    bool Thread);
+    bool Thread
+);
 
 /// <summary>
 ///     A channel or thread is deleted in Discord: every setting of a module that's on that names it comes off, written
 ///     by the bot, and the moderators are told. A module that's off is neither read nor written.
 /// </summary>
 public static class ChannelDeleted<RT>
-    where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>,
-    Has<Eff<RT>, IGuildLogIO>, Has<Eff<RT>, IGuildIssueIO>
+    where RT : Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ITimeIO>,
+        Has<Eff<RT>, IGuildLogIO>,
+        Has<Eff<RT>, IGuildIssueIO>
 {
     public const string Handler = "ConfiguredChannelDeleted";
 
     public static Eff<RT, Unit> Run(DeletedChannel deleted) =>
         from modules in Settings<RT>.Read<ModuleStates>(deleted.Guild)
-        from removed in Cleanup<RT>.Many(deleted.Guild, deleted.Bot, modules, DeletedTargets.Channel(deleted.Channel))
-        from _ in SettingsCleanupTelemetry<RT>.Removed(removed,
-            deleted.Thread ? CleanupTrigger.Thread : CleanupTrigger.Channel)
-        from __ in Cleanup<RT>.Tell(deleted.Guild, removed,
-            () => SettingsCleanupEmbeds.Issue(deleted, removed), () => SettingsCleanupEmbeds.Line(deleted, removed))
+        from removed in Cleanup<RT>.Many(
+            deleted.Guild,
+            deleted.Bot,
+            modules,
+            DeletedTargets.Channel(deleted.Channel)
+        )
+        from _ in SettingsCleanupTelemetry<RT>.Removed(
+            removed,
+            deleted.Thread ? CleanupTrigger.Thread : CleanupTrigger.Channel
+        )
+        from __ in Cleanup<RT>.Tell(
+            deleted.Guild,
+            removed,
+            () => SettingsCleanupEmbeds.Issue(deleted, removed),
+            () => SettingsCleanupEmbeds.Line(deleted, removed)
+        )
         select unit;
 }

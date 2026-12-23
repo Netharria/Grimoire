@@ -26,7 +26,9 @@ namespace Grimoire.Functional.Capabilities;
 internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
 {
     private readonly Atom<Option<Delivery>> _deferred = Atom(Option<Delivery>.None);
-    private readonly Atom<Option<DiscordChannel>> _directMessages = Atom(Option<DiscordChannel>.None);
+    private readonly Atom<Option<DiscordChannel>> _directMessages = Atom(
+        Option<DiscordChannel>.None
+    );
     private readonly Atom<Option<long>> _lastProgress = Atom(Option<long>.None);
 
     public IO<Option<long>> LastProgress => IO.lift(() => this._lastProgress.Value);
@@ -54,7 +56,8 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
     ///     with the channel, so the boundary tells the guild; an interaction reply needs no channel permission.
     /// </summary>
     private IO<Unit> Call(string name, string action, Func<Task> call) =>
-        LiveDiscordIO.Attempt(Operation(name, action), async _ =>
+        LiveDiscordIO
+            .Attempt(Operation(name, action), async _ =>
             {
                 await call();
                 return unit;
@@ -63,13 +66,22 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
 
     private DiscordOperation Operation(string name, string action) =>
         ctx is TextCommandContext
-            ? new DiscordOperation(name, action, "this command's response",
-                Optional(ctx.Guild).Map(guild => guild.GetGuildId()), ctx.GetChannelId(),
-                name is "Discord.React" ? "Add Reactions" : "Send Messages")
+            ? new DiscordOperation(
+                name,
+                action,
+                "this command's response",
+                Optional(ctx.Guild).Map(guild => guild.GetGuildId()),
+                ctx.GetChannelId(),
+                name is "Discord.React" ? "Add Reactions" : "Send Messages"
+            )
             : new DiscordOperation(name, action, "this command's response");
 
-    public IO<Unit> Reply(Delivery delivery, DiscordEmbed embed, Seq<DiscordEmbed> followUps,
-        Option<ReplyFile> file) =>
+    public IO<Unit> Reply(
+        Delivery delivery,
+        DiscordEmbed embed,
+        Seq<DiscordEmbed> followUps,
+        Option<ReplyFile> file
+    ) =>
         delivery is Delivery.DirectMessage
             ? Call("Discord.Reply", "reply to this command", async () =>
             {
@@ -78,32 +90,59 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
                 foreach (var page in followUps)
                     await channel.SendMessageAsync(page);
             })
-            : FirstResponse("Discord.Reply", () => Message(embed, file), delivery is Delivery.Ephemeral)
+            : FirstResponse(
+                    "Discord.Reply",
+                    () => Message(embed, file),
+                    delivery is Delivery.Ephemeral
+                )
                 .Bind(_ => FollowUps(followUps, delivery is Delivery.Ephemeral));
 
     /// <summary>The embed, with the file as UTF-8 text if there is one.</summary>
     private static DiscordMessageBuilder Message(DiscordEmbed embed, Option<ReplyFile> file) =>
         file.Match(
-            attached => new DiscordMessageBuilder().AddEmbed(embed)
-                .AddFile(attached.Name, new MemoryStream(Encoding.UTF8.GetBytes(attached.Text))),
-            () => new DiscordMessageBuilder().AddEmbed(embed));
+            attached =>
+                new DiscordMessageBuilder()
+                    .AddEmbed(embed)
+                    .AddFile(
+                        attached.Name,
+                        new MemoryStream(Encoding.UTF8.GetBytes(attached.Text))
+                    ),
+            () => new DiscordMessageBuilder().AddEmbed(embed)
+        );
 
     /// <summary>
     ///     The initial response if none was sent yet (not retried), otherwise an edit of it, retried. Which one is
     ///     read when the <c>IO</c> runs. Each attempt builds its own message.
     /// </summary>
-    private IO<Unit> FirstResponse(string name, Func<DiscordMessageBuilder> message, bool ephemeral) =>
-        IO.lift(() => ctx switch
-        {
-            SlashCommandContext
-            {
-                Interaction.ResponseState: DiscordInteractionResponseState.Unacknowledged
-            } slash => Call(name, "reply to this command", async () =>
-                await slash.RespondAsync(new DiscordInteractionResponseBuilder(message()).AsEphemeral(ephemeral))),
-            TextCommandContext { Response: null } => Call(name, "reply to this command", async () =>
-                await ctx.RespondAsync(message())),
-            _ => Retried(Call(name, "reply to this command", async () => await ctx.EditResponseAsync(message())))
-        }).Bind(response => response);
+    private IO<Unit> FirstResponse(
+        string name,
+        Func<DiscordMessageBuilder> message,
+        bool ephemeral
+    ) =>
+        IO.lift(() =>
+                ctx switch
+                {
+                    SlashCommandContext
+                    {
+                        Interaction.ResponseState: DiscordInteractionResponseState.Unacknowledged
+                    } slash => Call(name, "reply to this command", async () =>
+                        await slash.RespondAsync(
+                            new DiscordInteractionResponseBuilder(message()).AsEphemeral(ephemeral)
+                        )
+                    ),
+                    TextCommandContext { Response: null } => Call(
+                        name,
+                        "reply to this command",
+                        async () => await ctx.RespondAsync(message())
+                    ),
+                    _ => Retried(
+                        Call(name, "reply to this command", async () =>
+                            await ctx.EditResponseAsync(message())
+                        )
+                    ),
+                }
+            )
+            .Bind(response => response);
 
     /// <summary>
     ///     An edit or a delete, repeated on <see cref="DiscordRetry.Reads" /> while Discord fails with a 5xx or no
@@ -114,9 +153,7 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
 
     /// <summary>Each page as a follow-up, in order. Never retried.</summary>
     private IO<Unit> FollowUps(Seq<DiscordEmbed> pages, bool ephemeral) =>
-        pages.IsEmpty
-            ? IO.pure(unit)
-            : Call("Discord.Reply", "reply to this command", async () =>
+        pages.IsEmpty ? IO.pure(unit) : Call("Discord.Reply", "reply to this command", async () =>
             {
                 foreach (var page in pages)
                     _ = ctx is SlashCommandContext slash
@@ -127,7 +164,8 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
     public IO<Unit> ReplyMessage(Delivery delivery, ReplyMessage message) =>
         delivery is Delivery.DirectMessage
             ? Call("Discord.Reply", "reply to this command", async () =>
-                await (await DirectMessageChannelAsync()).SendMessageAsync(message.ToBuilder()))
+                await (await DirectMessageChannelAsync()).SendMessageAsync(message.ToBuilder())
+            )
             : FirstResponse("Discord.Reply", message.ToBuilder, delivery is Delivery.Ephemeral);
 
     /// <summary>
@@ -135,29 +173,56 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
     ///     ephemeral follow-up. A deferred response that is already gone counts as deleted.
     /// </summary>
     public IO<Unit> Refuse(Delivery delivery, DiscordEmbed embed) =>
-        IO.lift(() => (ctx, delivery) switch
-        {
-            (not SlashCommandContext, Delivery.DirectMessage) =>
-                Call("Discord.Refuse", "reply to this command", async () =>
-                    await (await DirectMessageChannelAsync()).SendMessageAsync(embed)),
-            (SlashCommandContext
+        IO.lift(() =>
+                (ctx, delivery) switch
                 {
-                    Interaction.ResponseState: not DiscordInteractionResponseState.Unacknowledged
-                } slash, _) =>
-                Retried(Call("Discord.DeleteResponse", "replace this command's response", async () =>
-                        await slash.DeleteResponseAsync()))
-                    .Catch(error => error is NotFound, _ => IO.pure(unit)).As()
-                    .Bind(_ => Call("Discord.Refuse", "reply to this command", async () =>
-                        await slash.FollowupAsync(embed, true))),
-            _ => FirstResponse("Discord.Refuse", () => new DiscordMessageBuilder().AddEmbed(embed), true)
-        }).Bind(refusal => refusal);
+                    (not SlashCommandContext, Delivery.DirectMessage) => Call(
+                        "Discord.Refuse",
+                        "reply to this command",
+                        async () =>
+                            await (await DirectMessageChannelAsync()).SendMessageAsync(embed)
+                    ),
+                    (
+                        SlashCommandContext
+                        {
+                            Interaction.ResponseState: not DiscordInteractionResponseState.Unacknowledged
+                        } slash,
+                        _
+                    ) => Retried(
+                            Call(
+                                "Discord.DeleteResponse",
+                                "replace this command's response",
+                                async () => await slash.DeleteResponseAsync()
+                            )
+                        )
+                        .Catch(error => error is NotFound, _ => IO.pure(unit))
+                        .As()
+                        .Bind(_ =>
+                            Call("Discord.Refuse", "reply to this command", async () =>
+                                await slash.FollowupAsync(embed, true)
+                            )
+                        ),
+                    _ => FirstResponse(
+                        "Discord.Refuse",
+                        () => new DiscordMessageBuilder().AddEmbed(embed),
+                        true
+                    ),
+                }
+            )
+            .Bind(refusal => refusal);
 
     public IO<Unit> Progress(DiscordEmbed embed, long at) =>
         IO.lift(() => this._lastProgress.Swap(_ => Some(at)))
-            .Bind(_ => this._deferred.Value.Filter(delivery => delivery is not Delivery.DirectMessage).Match(
-                _ => Call("Discord.Progress", "show this command's progress", async () =>
-                    await ctx.EditResponseAsync(embed)),
-                () => IO.pure(unit)));
+            .Bind(_ =>
+                this._deferred.Value.Filter(delivery => delivery is not Delivery.DirectMessage)
+                    .Match(
+                        _ =>
+                            Call("Discord.Progress", "show this command's progress", async () =>
+                                await ctx.EditResponseAsync(embed)
+                            ),
+                        () => IO.pure(unit)
+                    )
+            );
 
     private async Task<DiscordChannel> DirectMessageChannelAsync()
     {
@@ -165,7 +230,9 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
             return open;
 
         var member = ctx.Member
-                     ?? throw new InvariantViolationException($"{ctx.Command.FullName} DMs only inside a guild.");
+            ?? throw new InvariantViolationException(
+                $"{ctx.Command.FullName} DMs only inside a guild."
+            );
         var channel = await member.CreateDmChannelAsync();
         this._directMessages.Swap(_ => Some<DiscordChannel>(channel));
         return channel;
@@ -178,15 +245,19 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
                 await text.Message.CreateReactionAsync(DiscordEmoji.FromUnicode(emoji));
         });
 
-    public IO<Unit> Open(Opening opening) =>
-        Call("Discord.Open", "answer this command", async () =>
+    public IO<Unit> Open(Opening opening) => Call("Discord.Open", "answer this command", async () =>
         {
             if (ctx is not SlashCommandContext slash)
-                throw new InvariantViolationException($"{ctx.Command.FullName} opens only from a slash command.");
+                throw new InvariantViolationException(
+                    $"{ctx.Command.FullName} opens only from a slash command."
+                );
             switch (opening)
             {
                 case Opening.Modal(var form):
-                    await slash.Interaction.CreateResponseAsync(DiscordInteractionResponseType.Modal, form);
+                    await slash.Interaction.CreateResponseAsync(
+                        DiscordInteractionResponseType.Modal,
+                        form
+                    );
                     break;
                 case Opening.Message(var content):
                     await slash.RespondAsync(content.AsEphemeral());

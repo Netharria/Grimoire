@@ -20,18 +20,42 @@ namespace Grimoire.UnitTests.Features.Logging.MessageLogging;
 public sealed class MessageRecordTests
 {
     private static MessageContext Context(string content, Option<MessageId> replyTo = default) =>
-        new(Guild, GuildName, Channel, false, new Dictionary<ChannelId, ChannelId?>(), TheMessage, MessageKind.Regular,
-            new Poster.Webhook(), new MessageFacts(TheMessage, Created, content.Length, 0, 0, false, 0, 0),
-            new MessageCopy(Author, Created, content, replyTo,
-                [(new AttachmentId(7), AttachmentUrl.FromDiscord("https://cdn.test/a.png"))]));
+        new(
+            Guild,
+            GuildName,
+            Channel,
+            false,
+            new Dictionary<ChannelId, ChannelId?>(),
+            TheMessage,
+            MessageKind.Regular,
+            new Poster.Webhook(),
+            new MessageFacts(TheMessage, Created, content.Length, 0, 0, false, 0, 0),
+            new MessageCopy(
+                Author,
+                Created,
+                content,
+                replyTo,
+                [(new AttachmentId(7), AttachmentUrl.FromDiscord("https://cdn.test/a.png"))]
+            )
+        );
 
     [Fact]
     public void AMessage_IsCopiedWhole()
     {
         var record = MessageRecord.Of(Context("hi", new MessageId(5))).ShouldSucceed();
 
-        record.ShouldBe(new MessageRecord(TheMessage, Guild, Channel, Author, Created, Text("hi"), new MessageId(5),
-            [(new AttachmentId(7), AttachmentUrl.FromDiscord("https://cdn.test/a.png"))]));
+        record.ShouldBe(
+            new MessageRecord(
+                TheMessage,
+                Guild,
+                Channel,
+                Author,
+                Created,
+                Text("hi"),
+                new MessageId(5),
+                [(new AttachmentId(7), AttachmentUrl.FromDiscord("https://cdn.test/a.png"))]
+            )
+        );
     }
 
     [Fact]
@@ -43,24 +67,32 @@ public sealed class EditDecisionTests
 {
     [Fact]
     public void TheSameText_IsIgnored() =>
-        EditDecision.Of(Stored("hi"), Text("hi")).ShouldBe(new EditDecision.Ignore(MessageLogged.Unchanged));
+        EditDecision
+            .Of(Stored("hi"), Text("hi"))
+            .ShouldBe(new EditDecision.Ignore(MessageLogged.Unchanged));
 
     [Fact]
     public void ACaseOnlyChange_IsRecorded() =>
-        EditDecision.Of(Stored("Hi"), Text("hi")).ShouldBe(new EditDecision.Record(Text("Hi"), Text("hi")));
+        EditDecision
+            .Of(Stored("Hi"), Text("hi"))
+            .ShouldBe(new EditDecision.Record(Text("Hi"), Text("hi")));
 
     [Fact]
     public void AnEditToNoText_IsRecorded() =>
-        EditDecision.Of(Stored("caption"), Text("")).ShouldBe(new EditDecision.Record(Text("caption"), Text("")));
+        EditDecision
+            .Of(Stored("caption"), Text(""))
+            .ShouldBe(new EditDecision.Record(Text("caption"), Text("")));
 
     [Fact]
     public void ALaterEdit_ComparesWithTheLastText() =>
-        EditDecision.Of(Stored("one", [Edited(1, "two")]), Text("two"))
+        EditDecision
+            .Of(Stored("one", [Edited(1, "two")]), Text("two"))
             .ShouldBe(new EditDecision.Ignore(MessageLogged.Unchanged));
 
     [Fact]
     public void ADeletedMessage_IsIgnored() =>
-        EditDecision.Of(Stored("hi", [Deleted(1)]), Text("late"))
+        EditDecision
+            .Of(Stored("hi", [Deleted(1)]), Text("late"))
             .ShouldBe(new EditDecision.Ignore(MessageLogged.AlreadyDeleted));
 }
 
@@ -70,44 +102,60 @@ public sealed class DeleteDecisionTests
     public void ALiveMessage_IsLogged() => DeleteDecision.ShouldLog(Stored(), BotId).ShouldBeTrue();
 
     [Fact]
-    public void AReplay_IsNot() => DeleteDecision.ShouldLog(Stored(more: [Deleted(1)]), BotId).ShouldBeFalse();
+    public void AReplay_IsNot() =>
+        DeleteDecision.ShouldLog(Stored(more: [Deleted(1)]), BotId).ShouldBeFalse();
 
     [Fact]
-    public void TheBotsOwnMessage_IsNot() => DeleteDecision.ShouldLog(Stored(author: BotId), BotId).ShouldBeFalse();
+    public void TheBotsOwnMessage_IsNot() =>
+        DeleteDecision.ShouldLog(Stored(author: BotId), BotId).ShouldBeFalse();
 }
 
 public sealed class ProxyCheckTests
 {
-    public static TheoryData<string, bool, bool> Cases => new()
-    {
-        { "uncached", false, true },
-        { "person", false, true },
-        { "bot", false, false },
-        { "webhook", false, false },
-        { "uncached", true, false },
-        { "person", true, false }
-    };
+    public static TheoryData<string, bool, bool> Cases =>
+        new()
+        {
+            { "uncached", false, true },
+            { "person", false, true },
+            { "bot", false, false },
+            { "webhook", false, false },
+            { "uncached", true, false },
+            { "person", true, false },
+        };
 
     private static DeletedMessage Deleted(Option<CachedAuthor> cached) =>
         new(Guild, Channel, "general", TheMessage, Created, cached, BotId);
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public void PluralKit_IsAskedOnlyAboutAPossibleOriginal(string cached, bool storedAsProxy, bool asked) =>
-        ProxyCheck.ShouldAsk(Stored(proxy: storedAsProxy ? Some(Proxy) : None), Deleted(cached switch
-        {
-            "person" => Some<CachedAuthor>(new CachedAuthor.Person(Author)),
-            "bot" => Some<CachedAuthor>(new CachedAuthor.Bot(Author)),
-            "webhook" => Some<CachedAuthor>(new CachedAuthor.Webhook()),
-            _ => None
-        })).ShouldBe(asked);
+    public void PluralKit_IsAskedOnlyAboutAPossibleOriginal(
+        string cached,
+        bool storedAsProxy,
+        bool asked
+    ) =>
+        ProxyCheck
+            .ShouldAsk(
+                Stored(proxy: storedAsProxy ? Some(Proxy) : None),
+                Deleted(
+                    cached switch
+                    {
+                        "person" => Some<CachedAuthor>(new CachedAuthor.Person(Author)),
+                        "bot" => Some<CachedAuthor>(new CachedAuthor.Bot(Author)),
+                        "webhook" => Some<CachedAuthor>(new CachedAuthor.Webhook()),
+                        _ => None,
+                    }
+                )
+            )
+            .ShouldBe(asked);
 }
 
 public sealed class DeleteClaimsTests
 {
-    private static (DeleteClaimState State, Option<DeleteAuditEntry> Claimed) Claim(DeleteClaimState state,
-        ClaimRule rule, params DeleteAuditEntry[] candidates) =>
-        DeleteClaims.Claim(state, toSeq(candidates), rule, At);
+    private static (DeleteClaimState State, Option<DeleteAuditEntry> Claimed) Claim(
+        DeleteClaimState state,
+        ClaimRule rule,
+        params DeleteAuditEntry[] candidates
+    ) => DeleteClaims.Claim(state, toSeq(candidates), rule, At);
 
     [Fact]
     public void ACountOfTwo_GivesTwoClaims_ThenNone()
@@ -138,11 +186,13 @@ public sealed class DeleteClaimsTests
 
     [Fact]
     public void OnlyOneLeft_ClaimsTheOnlyCandidate() =>
-        Claim(DeleteClaimState.Empty, ClaimRule.OnlyOneLeft, Entry(1)).Claimed.ShouldBe(Some(Entry(1)));
+        Claim(DeleteClaimState.Empty, ClaimRule.OnlyOneLeft, Entry(1))
+            .Claimed.ShouldBe(Some(Entry(1)));
 
     [Fact]
     public void OnlyOneLeft_ClaimsNothingFromTwo() =>
-        Claim(DeleteClaimState.Empty, ClaimRule.OnlyOneLeft, Entry(1), Entry(2)).Claimed.IsNone.ShouldBeTrue();
+        Claim(DeleteClaimState.Empty, ClaimRule.OnlyOneLeft, Entry(1), Entry(2))
+            .Claimed.IsNone.ShouldBeTrue();
 
     [Fact]
     public void Whole_TakesEveryUnit_AndNeverTheSameEntryTwice()
@@ -171,8 +221,11 @@ public sealed class DeleteClaimsTests
         var mine = Entry(1);
         Seq<DeleteAuditEntry> entries =
         [
-            mine, Entry(2, author: Original), Entry(3, channel: new ChannelId(9)), Entry(4, minutesAgo: 11),
-            Entry(5, kind: DeleteAuditKind.Bulk)
+            mine,
+            Entry(2, author: Original),
+            Entry(3, channel: new ChannelId(9)),
+            Entry(4, minutesAgo: 11),
+            Entry(5, kind: DeleteAuditKind.Bulk),
         ];
 
         DeleteClaims.ForAuthor(entries, Channel, Author, At).ShouldBe([mine]);
@@ -198,7 +251,8 @@ public sealed class DeleteClaimsTests
 
     [Fact]
     public void EntriesAtTheSameTime_AreTakenNewestIdFirst() =>
-        Claim(DeleteClaimState.Empty, ClaimRule.Newest, Entry(1), Entry(2)).Claimed.ShouldBe(Some(Entry(2)));
+        Claim(DeleteClaimState.Empty, ClaimRule.Newest, Entry(1), Entry(2))
+            .Claimed.ShouldBe(Some(Entry(2)));
 
     [Fact]
     public void TheBulkCandidates_MatchTheChannelAndCount_WithinAMinute()
@@ -206,8 +260,10 @@ public sealed class DeleteClaimsTests
         var match = Entry(1, 3, kind: DeleteAuditKind.Bulk);
         Seq<DeleteAuditEntry> entries =
         [
-            match, Entry(2, 4, kind: DeleteAuditKind.Bulk),
-            Entry(3, 3, 2, kind: DeleteAuditKind.Bulk), Entry(4, 3)
+            match,
+            Entry(2, 4, kind: DeleteAuditKind.Bulk),
+            Entry(3, 3, 2, kind: DeleteAuditKind.Bulk),
+            Entry(4, 3),
         ];
 
         DeleteClaims.ForBulk(entries, Channel, 3, At).ShouldBe([match]);

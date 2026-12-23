@@ -33,7 +33,7 @@ public sealed record PluralKitOptions(Uri Endpoint, string UserAgent, string Tok
                 : uri.IsNone ? Some($"{EndpointKey} is not an absolute http(s) URL")
                 : None,
                 userAgent.IsNone ? Some($"{UserAgentKey} is missing") : None,
-                token.IsNone ? Some($"{TokenKey} is missing") : None
+                token.IsNone ? Some($"{TokenKey} is missing") : None,
             ])
             .Somes();
 
@@ -43,9 +43,9 @@ public sealed record PluralKitOptions(Uri Endpoint, string UserAgent, string Tok
             from validToken in token
             select new PluralKitOptions(validEndpoint, validUserAgent, validToken);
 
-        return options.Match(
-            Either.Right<Seq<string>, PluralKitOptions>,
-            () => Either.Left<Seq<string>, PluralKitOptions>(problems));
+        return options.Match(Either.Right<Seq<string>, PluralKitOptions>, () =>
+            Either.Left<Seq<string>, PluralKitOptions>(problems)
+        );
     }
 
     private static Option<string> Value(IConfiguration configuration, string key) =>

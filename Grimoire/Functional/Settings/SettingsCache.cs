@@ -34,7 +34,8 @@ public static class SettingsCache
     public static readonly TimeSpan FactorySoftTimeout = TimeSpan.FromSeconds(2);
 
     /// <summary>One entry per guild and document.</summary>
-    public static string Document(SettingsDocument document, GuildId guildId) => $"Settings_{document}_{guildId}";
+    public static string Document(SettingsDocument document, GuildId guildId) =>
+        $"Settings_{document}_{guildId}";
 
     extension(IServiceCollection services)
     {
@@ -44,7 +45,8 @@ public static class SettingsCache
         /// </summary>
         public IServiceCollection AddSettingsCache()
         {
-            services.AddFusionCache(Name)
+            services
+                .AddFusionCache(Name)
                 .WithDefaultEntryOptions(options =>
                 {
                     options.Duration = Duration;

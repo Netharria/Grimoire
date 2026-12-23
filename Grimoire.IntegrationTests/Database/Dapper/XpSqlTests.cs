@@ -43,43 +43,104 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         await factory.ResetDatabase();
     }
 
-    private Task<XpSql.Earning> Earn(DateTimeOffset at, long xp = 5, UserId? user = null, GuildId? guild = null) =>
-        this._env.Run(Db<DatabaseRuntime>.WriteReturning<XpSql.Earning>(XpSql.Earn(
-            new XpEntry.Earned(guild ?? _guild, user ?? _member, at, PositiveXpAmount.Create(xp).ShouldSucceed()),
-            at - _cooldown)), Token).ShouldSucceed();
+    private Task<XpSql.Earning> Earn(
+        DateTimeOffset at,
+        long xp = 5,
+        UserId? user = null,
+        GuildId? guild = null
+    ) =>
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.WriteReturning<XpSql.Earning>(
+                    XpSql.Earn(
+                        new XpEntry.Earned(
+                            guild ?? _guild,
+                            user ?? _member,
+                            at,
+                            PositiveXpAmount.Create(xp).ShouldSucceed()
+                        ),
+                        at - _cooldown
+                    )
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
-    private Task<int> Insert(string type, DateTimeOffset at, long xp, UserId? user = null, GuildId? guild = null,
-        ulong? awarder = null) =>
-        this._env.Run(Db<DatabaseRuntime>.Execute(Sql.Write("Test.Insert", """
-                                                                           INSERT INTO "XpHistory" ("GuildId", "UserId", "At", "Type", "Xp", "AwarderId")
-                                                                           VALUES (@Guild, @User, @At, @Type, @Xp, @Awarder)
-                                                                           """,
-            new
-            {
-                Guild = (long)(guild ?? _guild).Value,
-                User = (long)(user ?? _member).Value,
-                At = at,
-                Type = type,
-                Xp = xp,
-                Awarder = (long?)awarder
-            })), Token).ShouldSucceed();
+    private Task<int> Insert(
+        string type,
+        DateTimeOffset at,
+        long xp,
+        UserId? user = null,
+        GuildId? guild = null,
+        ulong? awarder = null
+    ) =>
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.Execute(
+                    Sql.Write(
+                        "Test.Insert",
+                        """
+                        INSERT INTO "XpHistory" ("GuildId", "UserId", "At", "Type", "Xp", "AwarderId")
+                        VALUES (@Guild, @User, @At, @Type, @Xp, @Awarder)
+                        """,
+                        new
+                        {
+                            Guild = (long)(guild ?? _guild).Value,
+                            User = (long)(user ?? _member).Value,
+                            At = at,
+                            Type = type,
+                            Xp = xp,
+                            Awarder = (long?)awarder,
+                        }
+                    )
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
     private Task<Seq<(string Type, long Xp, DateTimeOffset At)>> Rows(UserId? user = null) =>
-        this._env.Run(Db<DatabaseRuntime>.Query<(string, long, DateTimeOffset)>(Sql.Read("Test.Rows", """
-            SELECT "Type", "Xp", "At" FROM "XpHistory"
-            WHERE "GuildId" = @Guild AND "UserId" = @User ORDER BY "At", "Type"
-            """, new { Guild = (long)_guild.Value, User = (long)(user ?? _member).Value })), Token).ShouldSucceed();
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.Query<(string, long, DateTimeOffset)>(
+                    Sql.Read(
+                        "Test.Rows",
+                        """
+                        SELECT "Type", "Xp", "At" FROM "XpHistory"
+                        WHERE "GuildId" = @Guild AND "UserId" = @User ORDER BY "At", "Type"
+                        """,
+                        new { Guild = (long)_guild.Value, User = (long)(user ?? _member).Value }
+                    )
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
     private Task<Seq<XpSql.Candidate>> Candidates(int batch = 200) =>
-        this._env.Run(Db<DatabaseRuntime>.Query<XpSql.Candidate>(XpSql.CompactionCandidates(_cutoff, batch)), Token)
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.Query<XpSql.Candidate>(
+                    XpSql.CompactionCandidates(_cutoff, batch)
+                ),
+                Token
+            )
             .ShouldSucceed();
 
     private Task<Seq<XpSql.MemberTotal>> Totals(params XpMember[] members) =>
-        this._env.Run(Db<DatabaseRuntime>.Query<XpSql.MemberTotal>(XpSql.Totals(toSeq(members))), Token)
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.Query<XpSql.MemberTotal>(XpSql.Totals(toSeq(members))),
+                Token
+            )
             .ShouldSucceed();
 
     private Task<XpSql.Folded> Fold(params XpMember[] members) =>
-        this._env.Run(Db<DatabaseRuntime>.WriteReturning<XpSql.Folded>(XpSql.Fold(toSeq(members), _cutoff)), Token)
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.WriteReturning<XpSql.Folded>(
+                    XpSql.Fold(toSeq(members), _cutoff)
+                ),
+                Token
+            )
             .ShouldSucceed();
 
     private static XpMember Member(UserId? user = null, GuildId? guild = null) =>
@@ -96,7 +157,8 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Earn_WithNoHistory_StartsFromZero() => (await Earn(_now)).ShouldBe(new XpSql.Earning(0, true));
+    public async Task Earn_WithNoHistory_StartsFromZero() =>
+        (await Earn(_now)).ShouldBe(new XpSql.Earning(0, true));
 
     [Fact]
     public async Task Earn_DuringTheStoredCooldown_WritesNothing()
@@ -176,7 +238,10 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
 
         (await Totals(Member(), Member(_other), Member(new UserId(99))))
             .OrderBy(total => total.User.Value)
-            .ShouldBe([new XpSql.MemberTotal(_guild, _member, 75), new XpSql.MemberTotal(_guild, _other, 7)]);
+            .ShouldBe([
+                new XpSql.MemberTotal(_guild, _member, 75),
+                new XpSql.MemberTotal(_guild, _other, 7),
+            ]);
     }
 
     [Fact]
@@ -194,8 +259,10 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
 
         (await Totals(Member())).ShouldBe(before);
         (await Rows()).ShouldBe([
-            ("Migrated", 7L, _cutoff.AddDays(-50)), ("Awarded", 100L, _cutoff.AddDays(-4)),
-            ("EarnedCompacted", 510L, _cutoff.AddDays(-2)), ("Earned", 5L, _cutoff)
+            ("Migrated", 7L, _cutoff.AddDays(-50)),
+            ("Awarded", 100L, _cutoff.AddDays(-4)),
+            ("EarnedCompacted", 510L, _cutoff.AddDays(-2)),
+            ("Earned", 5L, _cutoff),
         ]);
     }
 
@@ -234,14 +301,35 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         var members = toSeq([Member()]);
         await using var other = new DatabaseTestEnv(factory.ConnectionString);
 
-        var (before, after) = await this._env.Run(Db<DatabaseRuntime>.Transaction(session =>
-            from first in session.Query<XpSql.MemberTotal>(XpSql.Totals(members))
-            from _ in IO.liftAsync(() => other.Run(Db<DatabaseRuntime>.WriteReturning<XpSql.Earning>(XpSql.Earn(
-                new XpEntry.Earned(_guild, _member, _now, PositiveXpAmount.Create(5).ShouldSucceed()),
-                _now - _cooldown)), Token))
-            from __ in session.QuerySingle<XpSql.Folded>(XpSql.Fold(members, _cutoff))
-            from second in session.Query<XpSql.MemberTotal>(XpSql.Totals(members))
-            select (first, second), IsolationLevel.RepeatableRead), Token).ShouldSucceed();
+        var (before, after) = await this
+            ._env.Run(
+                Db<DatabaseRuntime>.Transaction(
+                    session =>
+                        from first in session.Query<XpSql.MemberTotal>(XpSql.Totals(members))
+                        from _ in IO.liftAsync(() =>
+                            other.Run(
+                                Db<DatabaseRuntime>.WriteReturning<XpSql.Earning>(
+                                    XpSql.Earn(
+                                        new XpEntry.Earned(
+                                            _guild,
+                                            _member,
+                                            _now,
+                                            PositiveXpAmount.Create(5).ShouldSucceed()
+                                        ),
+                                        _now - _cooldown
+                                    )
+                                ),
+                                Token
+                            )
+                        )
+                        from __ in session.QuerySingle<XpSql.Folded>(XpSql.Fold(members, _cutoff))
+                        from second in session.Query<XpSql.MemberTotal>(XpSql.Totals(members))
+                        select (first, second),
+                    IsolationLevel.RepeatableRead
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
         after.ShouldBe(before);
         (await Totals(Member())).Single().Total.ShouldBe(15);
@@ -255,36 +343,88 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         await Insert("Earned", _cutoff.AddDays(-2), 5);
         var members = toSeq([Member()]);
 
-        (await this._env.Run(Db<DatabaseRuntime>.Transaction(session =>
-            from _ in session.QuerySingle<XpSql.Folded>(XpSql.Fold(members, _cutoff))
-            from failed in IO.fail<Unit>(Error.New("mismatch"))
-            select failed, IsolationLevel.RepeatableRead), Token)).ShouldFail();
+        (
+            await this._env.Run(
+                Db<DatabaseRuntime>.Transaction(
+                    session =>
+                        from _ in session.QuerySingle<XpSql.Folded>(XpSql.Fold(members, _cutoff))
+                        from failed in IO.fail<Unit>(Error.New("mismatch"))
+                        select failed,
+                    IsolationLevel.RepeatableRead
+                ),
+                Token
+            )
+        ).ShouldFail();
 
         (await Rows()).Count.ShouldBe(2);
     }
 
     private Task<long> Total(UserId? user = null, GuildId? guild = null) =>
-        this._env.Run(Db<DatabaseRuntime>.QuerySingle<long>(XpSql.Total(guild ?? _guild, user ?? _member)), Token)
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.QuerySingle<long>(
+                    XpSql.Total(guild ?? _guild, user ?? _member)
+                ),
+                Token
+            )
             .ShouldSucceed();
 
     private Task<XpSql.Awarding> Award(DateTimeOffset at, long xp, ulong moderator = 9) =>
-        this._env.Run(Db<DatabaseRuntime>.WriteReturning<XpSql.Awarding>(XpSql.Award(new XpEntry.Awarded(_guild,
-                _member, at, PositiveXpAmount.Create(xp).ShouldSucceed(), new ModeratorId(moderator)))), Token)
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.WriteReturning<XpSql.Awarding>(
+                    XpSql.Award(
+                        new XpEntry.Awarded(
+                            _guild,
+                            _member,
+                            at,
+                            PositiveXpAmount.Create(xp).ShouldSucceed(),
+                            new ModeratorId(moderator)
+                        )
+                    )
+                ),
+                Token
+            )
             .ShouldSucceed();
 
     private Task<long> Reclaim(DateTimeOffset at, long? amount, ModerationActor? actor = null) =>
-        this._env.Run(Db<DatabaseRuntime>.Transaction(session =>
-            from _ in session.Execute(XpSql.ReclaimLock(_guild, _member))
-            from taken in session.QuerySingle<long>(XpSql.Reclaim(_guild, _member,
-                amount is { } limit ? Some(PositiveXpAmount.Create(limit).ShouldSucceed()) : None, at,
-                actor ?? new ModerationActor.Moderator(new ModeratorId(9))))
-            select taken), Token).ShouldSucceed();
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.Transaction(session =>
+                    from _ in session.Execute(XpSql.ReclaimLock(_guild, _member))
+                    from taken in session.QuerySingle<long>(
+                        XpSql.Reclaim(
+                            _guild,
+                            _member,
+                            amount is { } limit
+                                ? Some(PositiveXpAmount.Create(limit).ShouldSucceed())
+                                : None,
+                            at,
+                            actor ?? new ModerationActor.Moderator(new ModeratorId(9))
+                        )
+                    )
+                    select taken
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
     private Task<Seq<(string Type, long Xp, long? Awarder)>> Adjustments() =>
-        this._env.Run(Db<DatabaseRuntime>.Query<(string, long, long?)>(Sql.Read("Test.Adjustments", """
-            SELECT "Type", "Xp", "AwarderId" FROM "XpHistory"
-            WHERE "GuildId" = @Guild AND "UserId" = @User AND "Type" IN ('Awarded', 'Reclaimed') ORDER BY "At"
-            """, new { Guild = (long)_guild.Value, User = (long)_member.Value })), Token).ShouldSucceed();
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.Query<(string, long, long?)>(
+                    Sql.Read(
+                        "Test.Adjustments",
+                        """
+                        SELECT "Type", "Xp", "AwarderId" FROM "XpHistory"
+                        WHERE "GuildId" = @Guild AND "UserId" = @User AND "Type" IN ('Awarded', 'Reclaimed') ORDER BY "At"
+                        """,
+                        new { Guild = (long)_guild.Value, User = (long)_member.Value }
+                    )
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
     [Fact]
     public async Task Total_SumsEveryType_InTheGuildOnly()

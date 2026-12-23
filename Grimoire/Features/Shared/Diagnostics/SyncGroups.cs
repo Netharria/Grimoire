@@ -21,11 +21,13 @@ public static class LayoutSync
 
         /// <summary>The channel's category, when the channel is synced with it (<see cref="SyncGroups" />).</summary>
         [Pure]
-        public Option<ChannelLayout> SyncedCategory(ChannelLayout channel) => layout.Groups().CategoryOf(channel);
+        public Option<ChannelLayout> SyncedCategory(ChannelLayout channel) =>
+            layout.Groups().CategoryOf(channel);
 
         /// <summary>Where a change to this channel's overwrites is made (<see cref="SyncGroups.For" />).</summary>
         [Pure]
-        public Seq<ChannelLayout> FixedTogether(ChannelLayout channel) => layout.Groups().For(channel);
+        public Seq<ChannelLayout> FixedTogether(ChannelLayout channel) =>
+            layout.Groups().For(channel);
     }
 }
 
@@ -35,18 +37,24 @@ public static class LayoutSync
 /// </summary>
 public sealed record SyncGroups(
     HashMap<ChannelId, ChannelLayout> Categories,
-    HashMap<ChannelId, Seq<ChannelLayout>> Synced)
+    HashMap<ChannelId, Seq<ChannelLayout>> Synced
+)
 {
     [Pure]
     public static SyncGroups Of(GuildLayout layout)
     {
-        var categories = toHashMap(layout.Channels
-            .Filter(channel => channel.Channel.Type is DiscordChannelType.Category)
-            .Map(category => (category.Channel.Id, category)));
+        var categories = toHashMap(
+            layout
+                .Channels.Filter(channel => channel.Channel.Type is DiscordChannelType.Category)
+                .Map(category => (category.Channel.Id, category))
+        );
         var overwrites = categories.Map(category => toHashSet(category.Overwrites));
-        var synced = layout.Channels
-            .Filter(channel => channel.Channel.Parent.Bind(overwrites.Find)
-                .Exists(parent => parent.Equals(toHashSet(channel.Overwrites))))
+        var synced = layout
+            .Channels.Filter(channel =>
+                channel
+                    .Channel.Parent.Bind(overwrites.Find)
+                    .Exists(parent => parent.Equals(toHashSet(channel.Overwrites)))
+            )
             .Fold(HashMap<ChannelId, Seq<ChannelLayout>>(), (groups, channel) =>
             {
                 var category = channel.Channel.Parent.IfNone(default(ChannelId));
@@ -68,8 +76,13 @@ public sealed record SyncGroups(
     /// <summary>The channel's category, when the channel is synced with it.</summary>
     [Pure]
     public Option<ChannelLayout> CategoryOf(ChannelLayout channel) =>
-        channel.Channel.Parent
-            .Filter(parent => Synced.Find(parent).Exists(members =>
-                members.Exists(member => member.Channel.Id == channel.Channel.Id)))
+        channel
+            .Channel.Parent.Filter(parent =>
+                Synced
+                    .Find(parent)
+                    .Exists(members =>
+                        members.Exists(member => member.Channel.Id == channel.Channel.Id)
+                    )
+            )
             .Bind(Categories.Find);
 }

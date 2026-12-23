@@ -9,11 +9,11 @@ using Grimoire.Features.Shared.Commands;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
+using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
-using Grimoire.Functional.Runtime;
 using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.ModSettings;
@@ -25,10 +25,12 @@ internal partial class ModSettingsCommands
     [Command("View")]
     [Description("View the current moderation settings for this server.")]
     [PrivateReply]
-    public Task ViewSettingsAsync(CommandContext ctx)
-        => runner.Run(ctx,
+    public Task ViewSettingsAsync(CommandContext ctx) =>
+        runner.Run(
+            ctx,
             (invocation, call) => ModeratorCall.Of(invocation, call),
-            ViewModSettings<CommandRuntime>.Run);
+            ViewModSettings<CommandRuntime>.Run
+        );
 }
 
 /// <summary>
@@ -36,7 +38,10 @@ internal partial class ModSettingsCommands
 ///     role.
 /// </summary>
 public static class ViewModSettings<RT>
-    where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
+    where RT : Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ITimeIO>
 {
     public static Eff<RT, Reply> Run(ModeratorCall call) =>
         from enabled in Settings<RT>.IsEnabled(call.Guild, Module.Moderation)
@@ -49,13 +54,20 @@ public static class ViewModSettings<RT>
 public static class ViewModSettings
 {
     [Pure]
-    public static Reply Render(bool enabled, AutoPardonWindow window, ChannelLine banLog, MuteRoleState muteRole) =>
-        Reply.Of(GrimoireColor.Purple,
+    public static Reply Render(
+        bool enabled,
+        AutoPardonWindow window,
+        ChannelLine banLog,
+        MuteRoleState muteRole
+    ) =>
+        Reply.Of(
+            GrimoireColor.Purple,
             $"**Module Enabled:** {enabled}\n"
-            + $"**Auto pardon after:** {AutoPardonText.Of(window.Length)}\n"
-            + $"**Public ban log:** {ChannelLine.Text(banLog)}\n"
-            + $"**Mute role:** {MuteRoleLookup.Text(muteRole)}",
-            Title);
+                + $"**Auto pardon after:** {AutoPardonText.Of(window.Length)}\n"
+                + $"**Public ban log:** {ChannelLine.Text(banLog)}\n"
+                + $"**Mute role:** {MuteRoleLookup.Text(muteRole)}",
+            Title
+        );
 
     public const string Title = "Moderation settings";
 }

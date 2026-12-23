@@ -24,18 +24,20 @@ public sealed class CommandNameArgumentConverterTests
     }
 
     [Fact]
-    public async Task A_valid_name_converts_to_the_same_name_as_create()
-        => (await ConvertAsync("wave")).Value.ShouldBe(CustomCommandName.Create("wave").ShouldSucceed());
+    public async Task A_valid_name_converts_to_the_same_name_as_create() =>
+        (await ConvertAsync("wave")).Value.ShouldBe(
+            CustomCommandName.Create("wave").ShouldSucceed()
+        );
 
     [Theory]
     [InlineData("two words")]
     [InlineData("")]
-    public async Task An_invalid_name_is_no_value(string argument)
-        => (await ConvertAsync(argument)).HasValue.ShouldBeFalse();
+    public async Task An_invalid_name_is_no_value(string argument) =>
+        (await ConvertAsync(argument)).HasValue.ShouldBeFalse();
 
     [Theory]
     [InlineData(null)]
     [InlineData(5)]
-    public async Task A_non_string_argument_is_no_value(object? argument)
-        => (await ConvertAsync(argument)).HasValue.ShouldBeFalse();
+    public async Task A_non_string_argument_is_no_value(object? argument) =>
+        (await ConvertAsync(argument)).HasValue.ShouldBeFalse();
 }

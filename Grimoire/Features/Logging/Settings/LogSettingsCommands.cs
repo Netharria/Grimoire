@@ -33,19 +33,33 @@ public partial class LogSettingsCommands
         [Description("Set a Message Log setting.")]
         public Task SetAsync(
             CommandContext ctx,
-            [Parameter("setting")] [Description("The setting to change.")]
-            MessageLogSetting logSetting,
+            [Parameter("setting")]
+            [Description("The setting to change.")]
+                MessageLogSetting logSetting,
             [Parameter("option")]
-            [Description("Select whether to turn log off, use the current channel, or specify a channel")]
+            [Description(
+                "Select whether to turn log off, use the current channel, or specify a channel"
+            )]
             [SlashChoiceProvider<ChannelPickChoices>]
-            ChannelPick option,
-            [Parameter("value")] [Description("The channel to change the log setting to.")]
-            DiscordChannel? channel = null)
-            => runner.Run(ctx,
-                (invocation, call) => LogChannelRequest.Validate(invocation,
-                    new LogChannelInput(call, option, Optional(channel).Map(ChannelSnapshot.From)),
-                    MessageLogs.Of(logSetting)),
-                LogChannelSetting<CommandRuntime>.Set<MessageLogConfig>);
+                ChannelPick option,
+            [Parameter("value")]
+            [Description("The channel to change the log setting to.")]
+                DiscordChannel? channel = null
+        ) =>
+            runner.Run(
+                ctx,
+                (invocation, call) =>
+                    LogChannelRequest.Validate(
+                        invocation,
+                        new LogChannelInput(
+                            call,
+                            option,
+                            Optional(channel).Map(ChannelSnapshot.From)
+                        ),
+                        MessageLogs.Of(logSetting)
+                    ),
+                LogChannelSetting<CommandRuntime>.Set<MessageLogConfig>
+            );
     }
 
     [Command("User")]
@@ -58,18 +72,32 @@ public partial class LogSettingsCommands
         [Description("Set a User Log setting.")]
         public Task SetAsync(
             CommandContext ctx,
-            [Parameter("setting")] [Description("The setting to change.")]
-            UserLogSetting logSetting,
+            [Parameter("setting")]
+            [Description("The setting to change.")]
+                UserLogSetting logSetting,
             [Parameter("option")]
-            [Description("Select whether to turn log off, use the current channel, or specify a channel")]
+            [Description(
+                "Select whether to turn log off, use the current channel, or specify a channel"
+            )]
             [SlashChoiceProvider<ChannelPickChoices>]
-            ChannelPick option,
-            [Parameter("value")] [Description("The channel to change the log setting to.")]
-            DiscordChannel? channel = null)
-            => runner.Run(ctx,
-                (invocation, call) => LogChannelRequest.Validate(invocation,
-                    new LogChannelInput(call, option, Optional(channel).Map(ChannelSnapshot.From)),
-                    UserLogs.Of(logSetting)),
-                LogChannelSetting<CommandRuntime>.Set<UserLogConfig>);
+                ChannelPick option,
+            [Parameter("value")]
+            [Description("The channel to change the log setting to.")]
+                DiscordChannel? channel = null
+        ) =>
+            runner.Run(
+                ctx,
+                (invocation, call) =>
+                    LogChannelRequest.Validate(
+                        invocation,
+                        new LogChannelInput(
+                            call,
+                            option,
+                            Optional(channel).Map(ChannelSnapshot.From)
+                        ),
+                        UserLogs.Of(logSetting)
+                    ),
+                LogChannelSetting<CommandRuntime>.Set<UserLogConfig>
+            );
     }
 }

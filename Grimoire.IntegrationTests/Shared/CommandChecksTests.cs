@@ -19,7 +19,8 @@ namespace Grimoire.IntegrationTests.Shared;
 [Collection(TestCollections.Shared)]
 public sealed class CommandChecksTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
-    private const string PermissionError = "You do not have the required permissions to use this command.";
+    private const string PermissionError =
+        "You do not have the required permissions to use this command.";
     private const string ModuleDisabledError = "This module is disabled in this server.";
 
     private GrimoireTestBot _bot = null!;
@@ -40,17 +41,17 @@ public sealed class CommandChecksTests(GrimoireCoreFactory database) : IAsyncLif
         title.ShouldBe("Modules", reply.Message.ToJsonString());
     }
 
-    private Task<FakeReply> ViewModulesAs(FakeUser user)
-        => this._bot.RunSlashCommandAndWaitAsync("modules", user, SlashOption.Subcommand("view"));
+    private Task<FakeReply> ViewModulesAs(FakeUser user) =>
+        this._bot.RunSlashCommandAndWaitAsync("modules", user, SlashOption.Subcommand("view"));
 
     /// <summary>The owner holds no role with ManageGuild, but the owner is always allowed.</summary>
     [Fact]
-    public async Task Owner_IsAllowed_WithoutAnyRole()
-        => ShouldBeModulesView(await ViewModulesAs(Guild.Owner));
+    public async Task Owner_IsAllowed_WithoutAnyRole() =>
+        ShouldBeModulesView(await ViewModulesAs(Guild.Owner));
 
     [Fact]
-    public async Task Administrator_IsAllowed_WithoutExplicitManageGuild()
-        => ShouldBeModulesView(await ViewModulesAs(Guild.Admin));
+    public async Task Administrator_IsAllowed_WithoutExplicitManageGuild() =>
+        ShouldBeModulesView(await ViewModulesAs(Guild.Admin));
 
     [Theory]
     [InlineData("mod")]
@@ -77,9 +78,11 @@ public sealed class CommandChecksTests(GrimoireCoreFactory database) : IAsyncLif
 
     /// <summary>No command is offered in DMs, so Discord never sends one from a DM.</summary>
     [Fact]
-    public void NoCommand_IsAvailableInDirectMessages()
-        => this._bot.Rest.RegisteredCommands
-            .Where(command => command.Value["dm_permission"]?.GetValue<bool>() != false)
+    public void NoCommand_IsAvailableInDirectMessages() =>
+        this
+            ._bot.Rest.RegisteredCommands.Where(command =>
+                command.Value["dm_permission"]?.GetValue<bool>() != false
+            )
             .Select(command => command.Key)
             .ShouldBeEmpty();
 
@@ -96,18 +99,37 @@ public sealed class CommandChecksTests(GrimoireCoreFactory database) : IAsyncLif
         {
             "moderation" => ("ban", [SlashOption.User("user", Guild.User1)]),
             "leveling" => ("level", Array.Empty<SlashOption>()),
-            "commands" => ("commands", [SlashOption.Subcommand("stats", SlashOption.String("name", "hello"))]),
-            "message log" => ("log", [
-                SlashOption.Group("message",
-                    SlashOption.Subcommand("set", SlashOption.Enum("setting", MessageLogSetting.DeleteLog),
-                        SlashOption.Enum("option", ChannelOption.Off)))
-            ]),
-            "user log" => ("log", [
-                SlashOption.Group("user",
-                    SlashOption.Subcommand("set", SlashOption.Enum("setting", UserLogSetting.JoinLog),
-                        SlashOption.Enum("option", ChannelOption.Off)))
-            ]),
-            _ => throw new ArgumentOutOfRangeException(nameof(module), module, null)
+            "commands" => (
+                "commands",
+                [SlashOption.Subcommand("stats", SlashOption.String("name", "hello"))]
+            ),
+            "message log" => (
+                "log",
+                [
+                    SlashOption.Group(
+                        "message",
+                        SlashOption.Subcommand(
+                            "set",
+                            SlashOption.Enum("setting", MessageLogSetting.DeleteLog),
+                            SlashOption.Enum("option", ChannelOption.Off)
+                        )
+                    ),
+                ]
+            ),
+            "user log" => (
+                "log",
+                [
+                    SlashOption.Group(
+                        "user",
+                        SlashOption.Subcommand(
+                            "set",
+                            SlashOption.Enum("setting", UserLogSetting.JoinLog),
+                            SlashOption.Enum("option", ChannelOption.Off)
+                        )
+                    ),
+                ]
+            ),
+            _ => throw new ArgumentOutOfRangeException(nameof(module), module, null),
         };
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(command, Guild.Admin, options);
@@ -121,9 +143,14 @@ public sealed class CommandChecksTests(GrimoireCoreFactory database) : IAsyncLif
     public async Task EnablingAModule_UnblocksItsCommandsImmediately()
     {
         await this._bot.SetModuleAsync(Module.Moderation, false);
-        var warn = new[] { SlashOption.User("user", Guild.User1), SlashOption.String("reason", "test") };
-        (await this._bot.RunSlashCommandAndWaitAsync("warn", Guild.Moderator, warn))
-            .Description.ShouldBe(ModuleDisabledError);
+        var warn = new[]
+        {
+            SlashOption.User("user", Guild.User1),
+            SlashOption.String("reason", "test"),
+        };
+        (
+            await this._bot.RunSlashCommandAndWaitAsync("warn", Guild.Moderator, warn)
+        ).Description.ShouldBe(ModuleDisabledError);
 
         await this._bot.SetModuleAsync(Module.Moderation, true);
 
@@ -135,17 +162,30 @@ public sealed class CommandChecksTests(GrimoireCoreFactory database) : IAsyncLif
     [Fact]
     public async Task ModulesCommands_WorkWithEveryModuleDisabled()
     {
-        foreach (var module in new[]
-                 {
-                     Module.Leveling, Module.UserLog, Module.Moderation, Module.MessageLog, Module.Commands,
-                     Module.AntiSpam
-                 })
+        foreach (
+            var module in new[]
+            {
+                Module.Leveling,
+                Module.UserLog,
+                Module.Moderation,
+                Module.MessageLog,
+                Module.Commands,
+                Module.AntiSpam,
+            }
+        )
             await this._bot.SetModuleAsync(module, false);
 
         ShouldBeModulesView(await ViewModulesAs(Guild.Admin));
-        (await this._bot.RunSlashCommandAndWaitAsync("modules", Guild.Admin, SlashOption.Subcommand("set",
-                SlashOption.Enum("module", ModuleChoice.Moderation),
-                SlashOption.Boolean("enable", true))))
-            .Description.ShouldBe("Moderation is now on.");
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "modules",
+                Guild.Admin,
+                SlashOption.Subcommand(
+                    "set",
+                    SlashOption.Enum("module", ModuleChoice.Moderation),
+                    SlashOption.Boolean("enable", true)
+                )
+            )
+        ).Description.ShouldBe("Moderation is now on.");
     }
 }

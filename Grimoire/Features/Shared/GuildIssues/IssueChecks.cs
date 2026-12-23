@@ -29,7 +29,7 @@ public enum IssueFix
     DiagnosticsFix,
 
     /// <summary>Only a person can fix it.</summary>
-    ByHand
+    ByHand,
 }
 
 /// <summary>Whether a recorded issue still holds. Pure.</summary>
@@ -41,45 +41,78 @@ public static class IssueChecks
     ///     hold (a thread, or one deleted or hidden), are <c>Unknown</c>.
     /// </summary>
     [Pure]
-    public static IssueStatus StillHolds(IssueCheck check, GuildLayout layout, ConfiguredSettings settings) =>
+    public static IssueStatus StillHolds(
+        IssueCheck check,
+        GuildLayout layout,
+        ConfiguredSettings settings
+    ) =>
         check switch
         {
             IssueCheck.LogPostable(var type) => LogPostable(type, layout, settings),
-            IssueCheck.PermissionsIn(var channel, var permissions) => layout.Channel(channel).Match(
-                found => Status(HoldsAll(EffectivePermissions.OfBot(layout, found), permissions)),
-                () => IssueStatus.Unknown),
-            IssueCheck.PermissionInServer(var permission) =>
-                Status(HoldsAll(layout.Bot.Permissions, [permission])),
+            IssueCheck.PermissionsIn(var channel, var permissions) => layout
+                .Channel(channel)
+                .Match(
+                    found =>
+                        Status(HoldsAll(EffectivePermissions.OfBot(layout, found), permissions)),
+                    () => IssueStatus.Unknown
+                ),
+            IssueCheck.PermissionInServer(var permission) => Status(
+                HoldsAll(layout.Bot.Permissions, [permission])
+            ),
             IssueCheck.CanLock(var channel) => settings.Moderation.IsNone
                 ? IssueStatus.Resolved
-                : layout.Channel(channel).Match(found => Status(BotCanLock(layout, found)),
-                    () => IssueStatus.Unknown),
+                : layout
+                    .Channel(channel)
+                    .Match(found => Status(BotCanLock(layout, found)), () => IssueStatus.Unknown),
             IssueCheck.MuteRoleUsable => settings.Moderation.Match(
                 moderation => Status(MuteRoleUsable(layout, moderation.MuteRole)),
-                () => IssueStatus.Resolved),
+                () => IssueStatus.Resolved
+            ),
             IssueCheck.RewardsGiveable => settings.Leveling.Match(
                 leveling => Status(RewardsGiveable(layout, leveling.Rewards)),
-                () => IssueStatus.Resolved),
+                () => IssueStatus.Resolved
+            ),
             IssueCheck.SetAgain(var removed) => SetAgain(removed, settings),
-            IssueCheck.None => IssueStatus.Unknown
+            IssueCheck.None => IssueStatus.Unknown,
         };
 
     [Pure]
-    private static IssueStatus LogPostable(GuildLogType type, GuildLayout layout, ConfiguredSettings settings) =>
-        LogChannel(settings, type).Match(
-            channel => layout.Channel(channel).Match(
-                found => Status(LogChannelRules.Lacks(layout, found.Channel,
-                    LogChannelRules.Needs(type, found.Channel.Type)).IsEmpty),
-                () => IssueStatus.Unknown),
-            () => IssueStatus.Resolved);
+    private static IssueStatus LogPostable(
+        GuildLogType type,
+        GuildLayout layout,
+        ConfiguredSettings settings
+    ) =>
+        LogChannel(settings, type)
+            .Match(
+                channel =>
+                    layout
+                        .Channel(channel)
+                        .Match(
+                            found =>
+                                Status(
+                                    LogChannelRules
+                                        .Lacks(
+                                            layout,
+                                            found.Channel,
+                                            LogChannelRules.Needs(type, found.Channel.Type)
+                                        )
+                                        .IsEmpty
+                                ),
+                            () => IssueStatus.Unknown
+                        ),
+                () => IssueStatus.Resolved
+            );
 
     /// <summary>The log's channel, when its module is on and the log is set.</summary>
     [Pure]
     public static Option<ChannelId> LogChannel(ConfiguredSettings settings, GuildLogType type) =>
-        SettingReferences.Of(settings)
-            .Choose(reference => reference is SettingReference.Log log && log.Type == type
-                ? Some(log.Channel)
-                : Option<ChannelId>.None)
+        SettingReferences
+            .Of(settings)
+            .Choose(reference =>
+                reference is SettingReference.Log log && log.Type == type
+                    ? Some(log.Channel)
+                    : Option<ChannelId>.None
+            )
             .Head;
 
     [Pure]
@@ -90,20 +123,31 @@ public static class IssueChecks
     public static Option<DiscordPermission> LockLacks(GuildLayout layout, ChannelLayout channel)
     {
         var bot = layout.Bot;
-        var inParent = channel.Channel.Parent.Bind(layout.Channel)
+        var inParent = channel
+            .Channel.Parent.Bind(layout.Channel)
             .Filter(parent => parent.Channel.Type is DiscordChannelType.Category)
             .Map(parent => EffectivePermissions.OfBot(layout, parent));
-        var target = new LockTarget.Channel(channel.Channel, LockPermissions.SetFor(channel.Channel.Type));
-        return LockPermissions.BotLacks(target, EffectivePermissions.OfBot(layout, channel), bot.Permissions,
-            inParent, Overwrites.BotAllows(channel.Overwrites, bot));
+        var target = new LockTarget.Channel(
+            channel.Channel,
+            LockPermissions.SetFor(channel.Channel.Type)
+        );
+        return LockPermissions.BotLacks(
+            target,
+            EffectivePermissions.OfBot(layout, channel),
+            bot.Permissions,
+            inParent,
+            Overwrites.BotAllows(channel.Overwrites, bot)
+        );
     }
 
     [Pure]
     private static bool HoldsAll(DiscordPermissions held, Seq<DiscordPermission> permissions) =>
-        held.HasPermission(DiscordPermission.Administrator) || permissions.ForAll(held.HasPermission);
+        held.HasPermission(DiscordPermission.Administrator)
+        || permissions.ForAll(held.HasPermission);
 
     [Pure]
-    private static bool BotCanLock(GuildLayout layout, ChannelLayout channel) => LockLacks(layout, channel).IsNone;
+    private static bool BotCanLock(GuildLayout layout, ChannelLayout channel) =>
+        LockLacks(layout, channel).IsNone;
 
     /// <summary>
     ///     Resolved once every removed setting that needs setting again is set, or its module is off; a notice with
@@ -115,32 +159,41 @@ public static class IssueChecks
         var needed = removed.Filter(setting => setting.NeedsSettingAgain);
         return needed.IsEmpty
             ? IssueStatus.Unknown
-            : Status(needed.ForAll(setting => setting switch
-            {
-                RemovedSetting.Log(var type) => LogChannel(settings, type).IsSome
-                                                || !IsOn(settings, type.GetLogTypeModule()),
-                RemovedSetting.UserCommandChannel => settings.General.UserCommandChannel is not null,
-                RemovedSetting.MuteRole => settings.Moderation.ForAll(moderation => moderation.MuteRole is not null),
-                RemovedSetting.Reward or RemovedSetting.Entry => true
-            }));
+            : Status(
+                needed.ForAll(setting =>
+                    setting switch
+                    {
+                        RemovedSetting.Log(var type) => LogChannel(settings, type).IsSome
+                            || !IsOn(settings, type.GetLogTypeModule()),
+                        RemovedSetting.UserCommandChannel => settings.General.UserCommandChannel
+                            is not null,
+                        RemovedSetting.MuteRole => settings.Moderation.ForAll(moderation =>
+                            moderation.MuteRole is not null
+                        ),
+                        RemovedSetting.Reward or RemovedSetting.Entry => true,
+                    }
+                )
+            );
     }
 
     [Pure]
-    private static bool IsOn(ConfiguredSettings settings, Module module) => module switch
-    {
-        Module.General => true,
-        Module.Moderation => settings.Moderation.IsSome,
-        Module.MessageLog => settings.MessageLog.IsSome,
-        Module.UserLog => settings.UserLog.IsSome,
-        Module.Leveling => settings.Leveling.IsSome,
-        Module.AntiSpam => settings.SpamFilter.IsSome,
-        _ => false
-    };
+    private static bool IsOn(ConfiguredSettings settings, Module module) =>
+        module switch
+        {
+            Module.General => true,
+            Module.Moderation => settings.Moderation.IsSome,
+            Module.MessageLog => settings.MessageLog.IsSome,
+            Module.UserLog => settings.UserLog.IsSome,
+            Module.Leveling => settings.Leveling.IsSome,
+            Module.AntiSpam => settings.SpamFilter.IsSome,
+            _ => false,
+        };
 
     [Pure]
     private static bool MuteRoleUsable(GuildLayout layout, RoleId? muteRole) =>
         muteRole is { } id
-        && layout.Roles.Find(role => role.Id == id)
+        && layout
+            .Roles.Find(role => role.Id == id)
             .Exists(role => RewardRefusals.Of(layout.Bot, role) is RewardRefusal.Unknown);
 
     [Pure]
@@ -157,7 +210,8 @@ public closed record IssueCheck
     public sealed record LogPostable(GuildLogType Type) : IssueCheck;
 
     /// <summary>The bot holds these in the channel.</summary>
-    public sealed record PermissionsIn(ChannelId Channel, Seq<DiscordPermission> Permissions) : IssueCheck;
+    public sealed record PermissionsIn(ChannelId Channel, Seq<DiscordPermission> Permissions)
+        : IssueCheck;
 
     /// <summary>The bot holds it in the server.</summary>
     public sealed record PermissionInServer(DiscordPermission Permission) : IssueCheck;
@@ -183,7 +237,7 @@ public enum IssueStatus
 {
     Holds,
     Resolved,
-    Unknown
+    Unknown,
 }
 
 /// <summary>
@@ -195,8 +249,13 @@ public static class IssueCheckJson
     private static readonly JsonSerializerOptions _options = new()
     {
         AllowOutOfOrderMetadataProperties = true,
-        Converters = { new JsonStringEnumConverter(), new ChannelIdConverter(), new SeqConverterFactory() },
-        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { Polymorphism } }
+        Converters =
+        {
+            new JsonStringEnumConverter(),
+            new ChannelIdConverter(),
+            new SeqConverterFactory(),
+        },
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { Polymorphism } },
     };
 
     [Pure]
@@ -212,17 +271,32 @@ public static class IssueCheckJson
     {
         if (info.Type == typeof(IssueCheck))
             info.PolymorphismOptions = Derived(
-                typeof(IssueCheck.LogPostable), typeof(IssueCheck.PermissionsIn), typeof(IssueCheck.PermissionInServer),
-                typeof(IssueCheck.CanLock), typeof(IssueCheck.MuteRoleUsable), typeof(IssueCheck.RewardsGiveable),
-                typeof(IssueCheck.SetAgain), typeof(IssueCheck.None));
+                typeof(IssueCheck.LogPostable),
+                typeof(IssueCheck.PermissionsIn),
+                typeof(IssueCheck.PermissionInServer),
+                typeof(IssueCheck.CanLock),
+                typeof(IssueCheck.MuteRoleUsable),
+                typeof(IssueCheck.RewardsGiveable),
+                typeof(IssueCheck.SetAgain),
+                typeof(IssueCheck.None)
+            );
         else if (info.Type == typeof(RemovedSetting))
             info.PolymorphismOptions = Derived(
-                typeof(RemovedSetting.Log), typeof(RemovedSetting.UserCommandChannel), typeof(RemovedSetting.MuteRole),
-                typeof(RemovedSetting.Reward), typeof(RemovedSetting.Entry));
+                typeof(RemovedSetting.Log),
+                typeof(RemovedSetting.UserCommandChannel),
+                typeof(RemovedSetting.MuteRole),
+                typeof(RemovedSetting.Reward),
+                typeof(RemovedSetting.Entry)
+            );
 
         if (info.Type.IsAssignableTo(typeof(RemovedSetting)))
-            foreach (var derived in info.Properties.Where(property =>
-                         property.Name == nameof(RemovedSetting.NeedsSettingAgain)).ToList())
+            foreach (
+                var derived in info
+                    .Properties.Where(property =>
+                        property.Name == nameof(RemovedSetting.NeedsSettingAgain)
+                    )
+                    .ToList()
+            )
                 info.Properties.Remove(derived);
     }
 
@@ -236,29 +310,51 @@ public static class IssueCheckJson
 
     private sealed class ChannelIdConverter : JsonConverter<ChannelId>
     {
-        public override ChannelId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-            new(ulong.Parse(reader.GetString()!, NumberStyles.None, CultureInfo.InvariantCulture));
+        public override ChannelId Read(
+            ref Utf8JsonReader reader,
+            Type typeToConvert,
+            JsonSerializerOptions options
+        ) => new(ulong.Parse(reader.GetString()!, NumberStyles.None, CultureInfo.InvariantCulture));
 
-        public override void Write(Utf8JsonWriter writer, ChannelId value, JsonSerializerOptions options) =>
-            writer.WriteStringValue(value.Value.ToString(CultureInfo.InvariantCulture));
+        public override void Write(
+            Utf8JsonWriter writer,
+            ChannelId value,
+            JsonSerializerOptions options
+        ) => writer.WriteStringValue(value.Value.ToString(CultureInfo.InvariantCulture));
     }
 
     private sealed class SeqConverterFactory : JsonConverterFactory
     {
         public override bool CanConvert(Type typeToConvert) =>
-            typeToConvert.IsGenericType && typeToConvert.GetGenericTypeDefinition() == typeof(Seq<>);
+            typeToConvert.IsGenericType
+            && typeToConvert.GetGenericTypeDefinition() == typeof(Seq<>);
 
-        public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
-            (JsonConverter)Activator.CreateInstance(
-                typeof(SeqConverter<>).MakeGenericType(typeToConvert.GetGenericArguments()))!;
+        public override JsonConverter CreateConverter(
+            Type typeToConvert,
+            JsonSerializerOptions options
+        ) =>
+            (JsonConverter)
+                Activator.CreateInstance(
+                    typeof(SeqConverter<>).MakeGenericType(typeToConvert.GetGenericArguments())
+                )!;
     }
 
     private sealed class SeqConverter<T> : JsonConverter<Seq<T>>
     {
-        public override Seq<T> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-            toSeq(JsonSerializer.Deserialize<T[]>(ref reader, options) ?? throw new JsonException("A list is null."));
+        public override Seq<T> Read(
+            ref Utf8JsonReader reader,
+            Type typeToConvert,
+            JsonSerializerOptions options
+        ) =>
+            toSeq(
+                JsonSerializer.Deserialize<T[]>(ref reader, options)
+                    ?? throw new JsonException("A list is null.")
+            );
 
-        public override void Write(Utf8JsonWriter writer, Seq<T> value, JsonSerializerOptions options) =>
-            JsonSerializer.Serialize(writer, value.ToArray(), options);
+        public override void Write(
+            Utf8JsonWriter writer,
+            Seq<T> value,
+            JsonSerializerOptions options
+        ) => JsonSerializer.Serialize(writer, value.ToArray(), options);
     }
 }

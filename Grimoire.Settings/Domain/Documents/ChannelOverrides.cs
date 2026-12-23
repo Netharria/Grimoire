@@ -21,15 +21,19 @@ public sealed record MessageLogOverrides : IModuleDocument<MessageLogOverrides>
     public Option<ChannelRule> For(ChannelId channel) => Channels.Find(channel);
 
     /// <summary>Sets the channel's rule, or with <c>None</c> clears it.</summary>
-    public MessageLogOverrides With(ChannelId channel, Option<ChannelRule> rule)
-        => this with { Channels = ChannelRules.With(Channels, channel, rule) };
+    public MessageLogOverrides With(ChannelId channel, Option<ChannelRule> rule) =>
+        this with
+        {
+            Channels = ChannelRules.With(Channels, channel, rule),
+        };
 
     /// <summary>
     ///     The nearest rule from the channel up through its parents decides (<see cref="ChannelRules.Nearest" />), and
     ///     with none the message is logged.
     /// </summary>
-    public bool ShouldLog(ChannelId channel, IReadOnlyDictionary<ChannelId, ChannelId?> parents)
-        => ChannelRules.Nearest(Channels, channel, parents)
+    public bool ShouldLog(ChannelId channel, IReadOnlyDictionary<ChannelId, ChannelId?> parents) =>
+        ChannelRules
+            .Nearest(Channels, channel, parents)
             .Match(rule => rule is ChannelRule.Always, () => true);
 }
 
@@ -45,14 +49,18 @@ public sealed record SpamFilterOverrides : IModuleDocument<SpamFilterOverrides>
     public Option<ChannelRule> For(ChannelId channel) => Channels.Find(channel);
 
     /// <summary>Sets the channel's rule, or with <c>None</c> clears it.</summary>
-    public SpamFilterOverrides With(ChannelId channel, Option<ChannelRule> rule)
-        => this with { Channels = ChannelRules.With(Channels, channel, rule) };
+    public SpamFilterOverrides With(ChannelId channel, Option<ChannelRule> rule) =>
+        this with
+        {
+            Channels = ChannelRules.With(Channels, channel, rule),
+        };
 
     /// <summary>
     ///     The nearest rule from the channel up through its parents decides (<see cref="ChannelRules.Nearest" />), and
     ///     with none the message is filtered.
     /// </summary>
-    public bool Filters(ChannelId channel, IReadOnlyDictionary<ChannelId, ChannelId?> parents)
-        => ChannelRules.Nearest(Channels, channel, parents)
+    public bool Filters(ChannelId channel, IReadOnlyDictionary<ChannelId, ChannelId?> parents) =>
+        ChannelRules
+            .Nearest(Channels, channel, parents)
             .Match(rule => rule is ChannelRule.Always, () => true);
 }

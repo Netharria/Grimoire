@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-
 using Grimoire.Features.Logging.MessageLogging;
 using Grimoire.Features.Shared;
 using Grimoire.Functional.Runtime;
@@ -26,7 +25,8 @@ public sealed class ReactionEffectTests : MessageLogEffectTestBase
     private bool Ran(string statement) => Entries.Exists(entry => entry == "db " + statement);
 
     private void ReactedSecondsAgo(int seconds) =>
-        Env.Database.Returns(MessageLogSql.RemoveReactionName, Some(At.AddSeconds(-seconds)))
+        Env
+            .Database.Returns(MessageLogSql.RemoveReactionName, Some(At.AddSeconds(-seconds)))
             .Returns(MessageLogSql.ForEditName, Row(Stored("honestly fine")))
             .Returns(MessageLogSql.ReactorName, new StoredReactor(None, None));
 
@@ -58,7 +58,9 @@ public sealed class ReactionEffectTests : MessageLogEffectTestBase
 
         await Run(RecordReaction<GrimoireRuntime>.Run(new AddedReaction(Key())));
         await Run(RemoveReaction<GrimoireRuntime>.Run(TheRemoval));
-        await Run(ClearReactions<GrimoireRuntime>.Run(new ClearedReactions(Guild, TheMessage, None)));
+        await Run(
+            ClearReactions<GrimoireRuntime>.Run(new ClearedReactions(Guild, TheMessage, None))
+        );
 
         Env.Database.Calls.ShouldBeEmpty();
     }
@@ -74,7 +76,9 @@ public sealed class ReactionEffectTests : MessageLogEffectTestBase
         post.Type.ShouldBe(GuildLogType.ReactionRemoved);
         post.Message.Embeds[0].Description!.ShouldContain("removed 2 s after it was added");
         var entries = Entries.ToList();
-        entries.IndexOf("db " + MessageLogSql.RemoveReactionName).ShouldBeLessThan(entries.IndexOf("guild log"));
+        entries
+            .IndexOf("db " + MessageLogSql.RemoveReactionName)
+            .ShouldBeLessThan(entries.IndexOf("guild log"));
         Tag(MessageLogTelemetry.ReactionOutcomeTag).ShouldBe(Some((object)"quick"));
         Env.Telemetry.Counts.ShouldContain(counter => counter.Counter == Counter.QuickRemovals);
     }
@@ -94,7 +98,10 @@ public sealed class ReactionEffectTests : MessageLogEffectTestBase
     [Fact]
     public async Task TheGuildsWindow_DecidesWhatIsQuick()
     {
-        Env.Settings.Has(Guild, new MessageLogConfig { QuickRemoval = QuickRemovalWindow.Create(60).ShouldSucceed() });
+        Env.Settings.Has(
+            Guild,
+            new MessageLogConfig { QuickRemoval = QuickRemovalWindow.Create(60).ShouldSucceed() }
+        );
         ReactedSecondsAgo(45);
 
         await Run(RemoveReaction<GrimoireRuntime>.Run(TheRemoval));
@@ -144,7 +151,11 @@ public sealed class ReactionEffectTests : MessageLogEffectTestBase
     {
         Env.Database.Affects(MessageLogSql.ClearReactionsName, 3);
 
-        await Traced(ClearReactions<GrimoireRuntime>.Run(new ClearedReactions(Guild, TheMessage, Some(Skull))));
+        await Traced(
+            ClearReactions<GrimoireRuntime>.Run(
+                new ClearedReactions(Guild, TheMessage, Some(Skull))
+            )
+        );
 
         Ran(MessageLogSql.ClearReactionsName).ShouldBeTrue();
         Env.GuildLog.Sent.ShouldBeEmpty();
@@ -158,11 +169,17 @@ public sealed class ReactionEffectTests : MessageLogEffectTestBase
             .Affects(MessageLogSql.RecordDeleteName, 1)
             .Returns(MessageLogSql.ReactionsOfName, Row(Reacted(5, Skull, 1)));
 
-        await Traced(LogDelete<GrimoireRuntime>.Run(
-            new DeletedMessage(Guild, Channel, "general", TheMessage, Created, None, BotId)));
+        await Traced(
+            LogDelete<GrimoireRuntime>.Run(
+                new DeletedMessage(Guild, Channel, "general", TheMessage, Created, None, BotId)
+            )
+        );
 
-        Env.GuildLog.Sent.ShouldHaveSingleItem().Message.Embeds[0].Fields!
-            .ShouldContain(field => field.Name == "Reactions" && field.Value == "💀 1: <@5>");
+        Env.GuildLog.Sent.ShouldHaveSingleItem()
+            .Message.Embeds[0]
+            .Fields!.ShouldContain(field =>
+                field.Name == "Reactions" && field.Value == "💀 1: <@5>"
+            );
         Tag(MessageLogTelemetry.MessageReactions).ShouldBe(Some((object)1));
     }
 
@@ -173,8 +190,11 @@ public sealed class ReactionEffectTests : MessageLogEffectTestBase
             .Affects(MessageLogSql.RecordDeleteName, 1);
         Env.GuildLog.Logged = false;
 
-        await Run(LogDelete<GrimoireRuntime>.Run(
-            new DeletedMessage(Guild, Channel, "general", TheMessage, Created, None, BotId)));
+        await Run(
+            LogDelete<GrimoireRuntime>.Run(
+                new DeletedMessage(Guild, Channel, "general", TheMessage, Created, None, BotId)
+            )
+        );
 
         Ran(MessageLogSql.ReactionsOfName).ShouldBeFalse();
     }
@@ -186,7 +206,11 @@ public sealed class ReactionEffectTests : MessageLogEffectTestBase
             .Affects(MessageLogSql.RecordDeletesName, 1)
             .Returns(MessageLogSql.ReactionsOfName, Row(Reacted(5, Skull, 1, username: "ana")));
 
-        await Run(LogBulkDelete<GrimoireRuntime>.Run(new BulkDeletedMessages(Guild, Channel, [TheMessage], BotId)));
+        await Run(
+            LogBulkDelete<GrimoireRuntime>.Run(
+                new BulkDeletedMessages(Guild, Channel, [TheMessage], BotId)
+            )
+        );
 
         var file = Env.GuildLog.Sent.ShouldHaveSingleItem().Message.Files.ShouldHaveSingleItem();
         file.Stream.Position = 0;

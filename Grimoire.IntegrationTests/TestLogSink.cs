@@ -15,7 +15,10 @@ public sealed class TestLogSink : ILogEventSink
 {
     private readonly List<LogEvent> _events = [];
     private readonly Lock _lock = new();
-    private readonly List<(Func<LogEvent, bool> Match, TaskCompletionSource<LogEvent> Done)> _waiters = [];
+    private readonly List<(
+        Func<LogEvent, bool> Match,
+        TaskCompletionSource<LogEvent> Done
+    )> _waiters = [];
 
     public IReadOnlyList<LogEvent> Events
     {
@@ -26,12 +29,11 @@ public sealed class TestLogSink : ILogEventSink
         }
     }
 
-    public IReadOnlyList<string> Errors
-        =>
+    public IReadOnlyList<string> Errors =>
         [
             .. Events
                 .Where(logEvent => logEvent.Level >= LogEventLevel.Error)
-                .Select(logEvent => $"{logEvent.RenderMessage()} {logEvent.Exception}")
+                .Select(logEvent => $"{logEvent.RenderMessage()} {logEvent.Exception}"),
         ];
 
     public void Emit(LogEvent logEvent)
@@ -49,7 +51,9 @@ public sealed class TestLogSink : ILogEventSink
 
     public Task<LogEvent> WaitForAsync(Func<LogEvent, bool> match, TimeSpan timeout)
     {
-        TaskCompletionSource<LogEvent> done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<LogEvent> done = new(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
         lock (this._lock)
         {
             if (this._events.FirstOrDefault(match) is { } existing)

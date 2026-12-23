@@ -18,7 +18,8 @@ public sealed record ThreadLock(
     ModeratorId SetBy,
     DateTimeOffset SetAt,
     DateTimeOffset EndTime,
-    ItemState State)
+    ItemState State
+)
 {
     /// <summary>
     ///     Never retried; an Expired lock's failure says its thread was deleted. None otherwise.

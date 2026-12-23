@@ -41,8 +41,9 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
         foreach (var logType in new[] { GuildLogType.UserJoined, GuildLogType.AvatarUpdated })
             await this._bot.SetLogChannelAsync(logType, Guild.ModLog);
 
-        await GrimoireTestBot.EventuallyAsync(HistoryAsync,
-            history => history.Usernames.Count >= Guild.Members.Count);
+        await GrimoireTestBot.EventuallyAsync(HistoryAsync, history =>
+            history.Usernames.Count >= Guild.Members.Count
+        );
         await this._bot.SettleAsync();
     }
 
@@ -53,10 +54,19 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
 
         var memberIds = Guild.Members.Select(member => new UserId(member.User.Id)).ToHashSet();
         var (usernames, nicknames, avatars) = await HistoryAsync();
-        usernames.Select(row => new UserId(unchecked((ulong)row.UserId))).ToHashSet().ShouldBe(memberIds, true);
+        usernames
+            .Select(row => new UserId(unchecked((ulong)row.UserId)))
+            .ToHashSet()
+            .ShouldBe(memberIds, true);
         usernames.Single(row => row.UserId == (long)Guild.User1.Id).Username.ShouldBe("user1");
-        nicknames.Select(row => new UserId(unchecked((ulong)row.UserId))).ToHashSet().ShouldBe(memberIds, true);
-        avatars.Select(row => new UserId(unchecked((ulong)row.UserId))).ToHashSet().ShouldBe(memberIds, true);
+        nicknames
+            .Select(row => new UserId(unchecked((ulong)row.UserId)))
+            .ToHashSet()
+            .ShouldBe(memberIds, true);
+        avatars
+            .Select(row => new UserId(unchecked((ulong)row.UserId)))
+            .ToHashSet()
+            .ShouldBe(memberIds, true);
     }
 
     /// <summary>
@@ -69,21 +79,28 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
         var invite = new FakeInvite("once", new FakeGuild().Admin, 0, 1);
         await StartAsync(guild =>
         {
-            guild.BotPermissions = FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission
-                                                                   | FakeGuild.EmbedLinksPermission |
-                                                                   FakeGuild.ViewAuditLogPermission;
+            guild.BotPermissions =
+                FakeGuild.ViewChannelPermission
+                | FakeGuild.SendMessagesPermission
+                | FakeGuild.EmbedLinksPermission
+                | FakeGuild.ViewAuditLogPermission;
             guild.Invites.Add(invite);
         });
 
         var memberIds = Guild.Members.Select(member => new UserId(member.User.Id)).ToHashSet();
-        (await HistoryAsync()).Usernames.Select(row => new UserId(unchecked((ulong)row.UserId))).ToHashSet()
+        (await HistoryAsync())
+            .Usernames.Select(row => new UserId(unchecked((ulong)row.UserId)))
+            .ToHashSet()
             .ShouldBe(memberIds, true);
 
         this._bot.MemberLeaves(Guild.User1);
         this._bot.MemberJoinsWithInvite(Guild.User1, invite);
 
-        Field(await WaitForJoinLogAsync(), "Invite Used").ShouldBe("Unknown (I need Manage Server to see invites)");
-        this._bot.Rest.Requests.ShouldNotContain(request => request.Path == $"guilds/{Guild.Id}/invites");
+        Field(await WaitForJoinLogAsync(), "Invite Used")
+            .ShouldBe("Unknown (I need Manage Server to see invites)");
+        this._bot.Rest.Requests.ShouldNotContain(request =>
+            request.Path == $"guilds/{Guild.Id}/invites"
+        );
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -113,15 +130,18 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
         await StartAsync();
 
         var after = await HistoryAsync();
-        (after.Usernames.Count, after.Nicknames.Count, after.Avatars.Count)
-            .ShouldBe((before.Usernames.Count, before.Nicknames.Count, before.Avatars.Count));
+        (after.Usernames.Count, after.Nicknames.Count, after.Avatars.Count).ShouldBe(
+            (before.Usernames.Count, before.Nicknames.Count, before.Avatars.Count)
+        );
     }
 
     [Fact]
     public async Task AJoin_ShowsTheInviteThatWasUsed()
     {
         var invite = new FakeInvite("abc123", new FakeGuild().Moderator, 4);
-        await StartAsync(guild => guild.Invites.AddRange([new FakeInvite("other", guild.Admin, 9), invite]));
+        await StartAsync(guild =>
+            guild.Invites.AddRange([new FakeInvite("other", guild.Admin, 9), invite])
+        );
         this._bot.MemberLeaves(Guild.User1);
 
         this._bot.MemberJoinsWithInvite(Guild.User1, invite);
@@ -155,7 +175,8 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
 
         this._bot.MemberJoinsWithInvite(Guild.User1, invite);
 
-        Field(await WaitForJoinLogAsync(), "Invite Used").ShouldStartWith("https://discord.gg/once (1 uses)");
+        Field(await WaitForJoinLogAsync(), "Invite Used")
+            .ShouldStartWith("https://discord.gg/once (1 uses)");
     }
 
     /// <summary>Two joins in a row are each matched to their own invite.</summary>
@@ -170,10 +191,12 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
         await this._bot.SettleAsync();
 
         this._bot.MemberJoinsWithInvite(Guild.User1, first);
-        Field(await WaitForJoinLogAsync(Guild.User1), "Invite Used").ShouldStartWith("https://discord.gg/first ");
+        Field(await WaitForJoinLogAsync(Guild.User1), "Invite Used")
+            .ShouldStartWith("https://discord.gg/first ");
         this._bot.MemberJoinsWithInvite(Guild.Higher, second);
 
-        Field(await WaitForJoinLogAsync(Guild.Higher), "Invite Used").ShouldStartWith("https://discord.gg/second ");
+        Field(await WaitForJoinLogAsync(Guild.Higher), "Invite Used")
+            .ShouldStartWith("https://discord.gg/second ");
     }
 
     /// <summary>A rejoining member's next profile event shouldn't read as an avatar change.</summary>
@@ -187,9 +210,12 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
 
         this._bot.SetRolesByHand(Guild.User1, Guild.KickerRoleId);
 
-        (await this._bot.SentAfterSettlingAsync(request => this._bot.IsModLogPost(request)
-                                                           && request.Json?["embeds"]?[0]?["author"]?["name"]
-                                                               ?.ToString() == "Avatar Updated")).ShouldBeFalse();
+        (
+            await this._bot.SentAfterSettlingAsync(request =>
+                this._bot.IsModLogPost(request)
+                && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString() == "Avatar Updated"
+            )
+        ).ShouldBeFalse();
     }
 
     /// <summary>A member the bot has never seen gets history rows when they join.</summary>
@@ -202,26 +228,38 @@ public sealed class GuildSyncAndInviteTests(GrimoireCoreFactory database) : IAsy
 
         this._bot.MemberJoins(Guild.User1);
 
-        (await GrimoireTestBot.EventuallyAsync(async () => (await HistoryAsync()).Usernames
-                .Count(row => row.UserId == (long)Guild.User1.Id), count => count == 1))
-            .ShouldBe(1);
+        (
+            await GrimoireTestBot.EventuallyAsync(
+                async () =>
+                    (await HistoryAsync()).Usernames.Count(row =>
+                        row.UserId == (long)Guild.User1.Id
+                    ),
+                count => count == 1
+            )
+        ).ShouldBe(1);
     }
 
-    private async Task<JsonNode> WaitForJoinLogAsync(FakeUser? user = null)
-        => await this._bot.WaitForModLogEmbedAsync(embed =>
+    private async Task<JsonNode> WaitForJoinLogAsync(FakeUser? user = null) =>
+        await this._bot.WaitForModLogEmbedAsync(embed =>
             embed["author"]?["name"]?.GetValue<string>() == "User Joined"
-            && Field(embed, "Name") == (user ?? Guild.User1).Mention);
+            && Field(embed, "Name") == (user ?? Guild.User1).Mention
+        );
 
-    private async
-        Task<(Seq<LoggingRows.StoredUsername> Usernames, Seq<LoggingRows.StoredDisplayName> Nicknames,
-            Seq<LoggingRows.StoredAvatar> Avatars)>
-        HistoryAsync()
+    private async Task<(
+        Seq<LoggingRows.StoredUsername> Usernames,
+        Seq<LoggingRows.StoredDisplayName> Nicknames,
+        Seq<LoggingRows.StoredAvatar> Avatars
+    )> HistoryAsync()
     {
-        return (await database.Rows.AllUsernamesAsync(), await database.Rows.DisplayNamesAsync(),
-            await database.Rows.AllAvatarsAsync());
+        return (
+            await database.Rows.AllUsernamesAsync(),
+            await database.Rows.DisplayNamesAsync(),
+            await database.Rows.AllAvatarsAsync()
+        );
     }
 
-    private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
-            .GetValue<string>();
+    private static string Field(JsonNode embed, string name) =>
+        embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)![
+            "value"
+        ]!.GetValue<string>();
 }

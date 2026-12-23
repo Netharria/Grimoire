@@ -17,7 +17,9 @@ public sealed class PurgeEmbedsTests
     private static readonly ChannelId Channel = new(20);
 
     private static PurgeRequest Request(PurgeTarget target) =>
-        PurgeRequest.Validate(Slash("Purge All"), new PurgeInput(Call(), Channel, target, 5, None)).ShouldSucceed();
+        PurgeRequest
+            .Validate(Slash("Purge All"), new PurgeInput(Call(), Channel, target, 5, None))
+            .ShouldSucceed();
 
     [Theory]
     [InlineData(1, PurgeStop.Count, "Purged 1 message.")]
@@ -25,8 +27,16 @@ public sealed class PurgeEmbedsTests
     [InlineData(3, PurgeStop.Age, "Purged 3 messages.\n" + PurgeMessages.OlderMessagesStay)]
     [InlineData(2, PurgeStop.ScanLimit, "Purged 2 messages.\n" + PurgeMessages.LookedThroughLimit)]
     [InlineData(0, PurgeStop.End, PurgeMessages.NothingToPurge)]
-    [InlineData(0, PurgeStop.Age, PurgeMessages.NothingToPurge + "\n" + PurgeMessages.OlderMessagesStay)]
-    public void TheReply_GivesTheCount_AndWhyItStoppedShort(int deleted, PurgeStop stop, string expected)
+    [InlineData(
+        0,
+        PurgeStop.Age,
+        PurgeMessages.NothingToPurge + "\n" + PurgeMessages.OlderMessagesStay
+    )]
+    public void TheReply_GivesTheCount_AndWhyItStoppedShort(
+        int deleted,
+        PurgeStop stop,
+        string expected
+    )
     {
         var reply = PurgeMessages.Reply(new PurgeResult.Done(deleted, stop));
 
@@ -46,17 +56,22 @@ public sealed class PurgeEmbedsTests
     [Fact]
     public void TheLogLine_NamesWhoWhoseAndWhere()
     {
-        PurgeMessages.Log(Request(new PurgeTarget.Everyone()), 1).Message.Embeds[0].Description
-            .ShouldBe("<@30> purged 1 message in <#20>");
-        PurgeMessages.Log(Request(new PurgeTarget.Author(User(new UserId(100)))), 3).Message.Embeds[0].Description
-            .ShouldBe("<@30> purged 3 messages from <@100> in <#20>");
+        PurgeMessages
+            .Log(Request(new PurgeTarget.Everyone()), 1)
+            .Message.Embeds[0]
+            .Description.ShouldBe("<@30> purged 1 message in <#20>");
+        PurgeMessages
+            .Log(Request(new PurgeTarget.Author(User(new UserId(100)))), 3)
+            .Message.Embeds[0]
+            .Description.ShouldBe("<@30> purged 3 messages from <@100> in <#20>");
     }
 
     [Fact]
     public void TheAuditReason_IsPlainText()
     {
         PurgeMessages.Reason(Request(new PurgeTarget.Everyone())).ShouldBe("/Purge by mod");
-        PurgeMessages.Reason(Request(new PurgeTarget.Author(User(new UserId(100)))))
+        PurgeMessages
+            .Reason(Request(new PurgeTarget.Author(User(new UserId(100)))))
             .ShouldBe("/Purge of someone's messages by mod");
     }
 

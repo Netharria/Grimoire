@@ -48,15 +48,23 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         await SpamAsync(Guild.User1, Guild.General);
 
-        await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
-                                                            && request.Path.EndsWith(
-                                                                $"/members/{Guild.User1.Id}/roles/{this._muteRoleId}",
-                                                                StringComparison.Ordinal));
-        await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
-                                                            && request.Path.StartsWith(
-                                                                $"channels/{Guild.General.Id}/messages/",
-                                                                StringComparison.Ordinal));
-        await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Mute");
+        await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Put
+            && request.Path.EndsWith(
+                $"/members/{Guild.User1.Id}/roles/{this._muteRoleId}",
+                StringComparison.Ordinal
+            )
+        );
+        await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Delete
+            && request.Path.StartsWith(
+                $"channels/{Guild.General.Id}/messages/",
+                StringComparison.Ordinal
+            )
+        );
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["author"]?["name"]?.GetValue<string>() == "Mute"
+        );
         await this._bot.SettleAsync();
         (await database.Rows.SingleSinAsync()).Actor.ShouldBe(new ModerationActor.System());
         (await database.Rows.CountsAsync()).Mutes.ShouldBe(1);
@@ -69,15 +77,19 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task Spam_WhoseMessageCannotBeDeleted_IsStillLoggedAndTold()
     {
-        this._bot.Rest.On(HttpMethod.Delete, @"channels/\d+/messages/\d+",
-            _ => FakeDiscordRest.Error(HttpStatusCode.NotFound, 10008, "Unknown Message"));
+        this._bot.Rest.On(HttpMethod.Delete, @"channels/\d+/messages/\d+", _ =>
+            FakeDiscordRest.Error(HttpStatusCode.NotFound, 10008, "Unknown Message")
+        );
 
         await SpamAsync(Guild.User1, Guild.General);
 
-        await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Mute");
-        await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
-                                                            && request.Path ==
-                                                            $"channels/{Guild.User1.Id + 1000}/messages");
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["author"]?["name"]?.GetValue<string>() == "Mute"
+        );
+        await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Post
+            && request.Path == $"channels/{Guild.User1.Id + 1000}/messages"
+        );
     }
 
     /// <summary>
@@ -137,7 +149,8 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         var overridden = where == "channel" ? Guild.General : Guild.Forum;
         await this._bot.UpdateSettingAsync<SpamFilterOverrides>(overrides =>
-            overrides.With(new ChannelId(overridden.Id), ChannelRule.Never));
+            overrides.With(new ChannelId(overridden.Id), ChannelRule.Never)
+        );
 
         await SpamAsync(Guild.User1, where == "channel" ? Guild.General : Guild.ForumPost);
 
@@ -151,7 +164,10 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Theory]
     [InlineData("moderation off", "the Moderation module is off.")]
     [InlineData("no mute role", "no mute role is set. Use `/Mutes Create` or `/Mutes Set`.")]
-    public async Task WithoutAMuteRole_TheSpamIsDeleted_AndTheModLogSaysWhy(string situation, string why)
+    public async Task WithoutAMuteRole_TheSpamIsDeleted_AndTheModLogSaysWhy(
+        string situation,
+        string why
+    )
     {
         if (situation == "moderation off")
             await this._bot.SetModuleAsync(Module.Moderation, false);
@@ -160,13 +176,17 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         await SpamAsync(Guild.User1, Guild.General);
 
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                     ==
-                                                     $"Deleted spam from {Guild.User1.Mention} in {Guild.General.Mention}. Nobody was muted: {why}");
-        await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
-                                                            && request.Path.StartsWith(
-                                                                $"channels/{Guild.General.Id}/messages/",
-                                                                StringComparison.Ordinal));
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>()
+            == $"Deleted spam from {Guild.User1.Mention} in {Guild.General.Mention}. Nobody was muted: {why}"
+        );
+        await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Delete
+            && request.Path.StartsWith(
+                $"channels/{Guild.General.Id}/messages/",
+                StringComparison.Ordinal
+            )
+        );
         await ShouldNotBeFilteredAsync();
     }
 
@@ -192,34 +212,51 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this._bot.SetLogChannelAsync(GuildLogType.MessageDeleted, Guild.ModLog);
 
         await SpamAsync(Guild.User1, Guild.General);
-        var delete = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
-                                                                         && request.Path.StartsWith(
-                                                                             $"channels/{Guild.General.Id}/messages/",
-                                                                             StringComparison.Ordinal));
+        var delete = await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Delete
+            && request.Path.StartsWith(
+                $"channels/{Guild.General.Id}/messages/",
+                StringComparison.Ordinal
+            )
+        );
         var messageId = ulong.Parse(delete.Path.Split('/')[^1], CultureInfo.InvariantCulture);
-        (await GrimoireTestBot.EventuallyAsync(
-            async () => (await database.Rows.MessageAsync(GuildId, new MessageId(messageId))).IsSome,
-            saved => saved)).ShouldBeTrue();
+        (
+            await GrimoireTestBot.EventuallyAsync(
+                async () =>
+                    (await database.Rows.MessageAsync(GuildId, new MessageId(messageId))).IsSome,
+                saved => saved
+            )
+        ).ShouldBeTrue();
         this._bot.DeleteMessage(messageId, Guild.General);
 
         var log = await this._bot.WaitForModLogEmbedAsync(embed =>
-            embed["author"]?["name"]?.GetValue<string>()?.StartsWith("Message deleted", StringComparison.Ordinal) ==
-            true);
-        log["fields"]!.AsArray().ShouldContain(field => field!["name"]!.GetValue<string>() == "Deleted By"
-                                                        && field["value"]!.GetValue<string>()
-                                                            .EndsWith("(spam)", StringComparison.Ordinal));
+            embed["author"]
+                ?["name"]?.GetValue<string>()
+                ?.StartsWith("Message deleted", StringComparison.Ordinal) == true
+        );
+        log["fields"]!
+            .AsArray()
+            .ShouldContain(field =>
+                field!["name"]!.GetValue<string>() == "Deleted By"
+                && field["value"]!.GetValue<string>().EndsWith("(spam)", StringComparison.Ordinal)
+            );
         this._bot.Rest.Requests.ShouldNotContain(request =>
-            request.Path.Contains("audit-logs", StringComparison.Ordinal));
+            request.Path.Contains("audit-logs", StringComparison.Ordinal)
+        );
     }
 
     /// <summary>Channels and View both need Manage Channels.</summary>
     [Theory]
     [InlineData("channels")]
     [InlineData("view")]
-    public async Task SpamFilter_NeedsManageChannels(string subcommand)
-        => (await this._bot.RunSlashCommandAndWaitAsync("spam_filter", Guild.Moderator,
-                SlashOption.Subcommand(subcommand))).Description
-            .ShouldBe("You do not have the required permissions to use this command.");
+    public async Task SpamFilter_NeedsManageChannels(string subcommand) =>
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "spam_filter",
+                Guild.Moderator,
+                SlashOption.Subcommand(subcommand)
+            )
+        ).Description.ShouldBe("You do not have the required permissions to use this command.");
 
     /// <summary>Six identical messages in a row, well over the threshold.</summary>
     private async Task SpamAsync(FakeUser user, FakeChannel channel)
@@ -236,7 +273,9 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this._bot.SettleAsync();
         (await database.Rows.CountsAsync()).Sins.ShouldBe(0);
         this._bot.Rest.Requests.Count(request =>
-                request.Method == HttpMethod.Put && request.Path.Contains("/roles/", StringComparison.Ordinal))
+                request.Method == HttpMethod.Put
+                && request.Path.Contains("/roles/", StringComparison.Ordinal)
+            )
             .ShouldBe(0);
         this._bot.Logs.Errors.ShouldBeEmpty("a flagged message currently logs an error (KI-31)");
     }

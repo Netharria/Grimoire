@@ -19,18 +19,21 @@ internal sealed class SinReasonHistoryConfiguration : IEntityTypeConfiguration<S
     {
         builder.HasKey(e => new { e.SinId, e.SetAt });
 
-        builder.HasOne(e => e.Sin)
+        builder
+            .HasOne(e => e.Sin)
             .WithMany(e => e.ReasonHistory)
             .HasForeignKey(e => e.SinId)
             .OnDelete(DeleteBehavior.Cascade)
             .IsRequired();
 
-        builder.Property(e => e.Reason)
+        builder
+            .Property(e => e.Reason)
             .HasConversion(r => r.Value, v => ModerationReason.FromDatabase(v))
             .HasMaxLength(1000)
             .IsRequired();
 
-        builder.Property(e => e.Actor)
+        builder
+            .Property(e => e.Actor)
             .HasConversion<ModerationActorConverter>()
             .HasColumnName("ModeratorId")
             .IsRequired(false);

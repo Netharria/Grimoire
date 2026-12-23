@@ -19,12 +19,13 @@ public readonly record struct ModerationDuration
     /// <summary>100 years in days, as the commands' <c>[MinMaxValue(1, 36_500)]</c> allows.</summary>
     public const int MaxAmount = 36_500;
 
-    public const string FormatMessage = "Give the length as a number and a unit, such as 10m, 2h or 7d.";
+    public const string FormatMessage =
+        "Give the length as a number and a unit, such as 10m, 2h or 7d.";
 
-    private static readonly Regex _shape =
-        new(@"^\s*(\d{1,6})\s*([a-z]+)\s*$",
-            RegexOptions.IgnoreCase
-            | RegexOptions.CultureInvariant);
+    private static readonly Regex _shape = new(
+        @"^\s*(\d{1,6})\s*([a-z]+)\s*$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    );
 
     private ModerationDuration(DurationType unit, int amount, TimeSpan value)
     {
@@ -44,17 +45,22 @@ public readonly record struct ModerationDuration
     public static Validation<Error, ModerationDuration> From(DurationType unit, int amount)
     {
         if (amount is < 1 or > MaxAmount)
-            return new Invalid($"A mute or lock lasts from 1 to {MaxAmount} minutes, hours or days.");
+            return new Invalid(
+                $"A mute or lock lasts from 1 to {MaxAmount} minutes, hours or days."
+            );
 
         return unit switch
         {
-            DurationType.Minutes => Success<Error, ModerationDuration>(new ModerationDuration(unit, amount,
-                TimeSpan.FromMinutes(amount))),
-            DurationType.Hours => Success<Error, ModerationDuration>(new ModerationDuration(unit, amount,
-                TimeSpan.FromHours(amount))),
-            DurationType.Days => Success<Error, ModerationDuration>(new ModerationDuration(unit, amount,
-                TimeSpan.FromDays(amount))),
-            _ => new Invalid("Choose minutes, hours or days.")
+            DurationType.Minutes => Success<Error, ModerationDuration>(
+                new ModerationDuration(unit, amount, TimeSpan.FromMinutes(amount))
+            ),
+            DurationType.Hours => Success<Error, ModerationDuration>(
+                new ModerationDuration(unit, amount, TimeSpan.FromHours(amount))
+            ),
+            DurationType.Days => Success<Error, ModerationDuration>(
+                new ModerationDuration(unit, amount, TimeSpan.FromDays(amount))
+            ),
+            _ => new Invalid("Choose minutes, hours or days."),
         };
     }
 
@@ -67,19 +73,22 @@ public readonly record struct ModerationDuration
         var match = _shape.Match(text ?? string.Empty);
         if (!match.Success)
             return new Invalid(FormatMessage);
-        return UnitOf(match.Groups[2].Value).Match(
-            unit => From(unit, int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)),
-            () => Fail<Error, ModerationDuration>(new Invalid(FormatMessage)));
+        return UnitOf(match.Groups[2].Value)
+            .Match(
+                unit => From(unit, int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)),
+                () => Fail<Error, ModerationDuration>(new Invalid(FormatMessage))
+            );
     }
 
     /// <summary>The unit a word names, for <see cref="Parse" /> and the text converter's look at the next word.</summary>
-    public static Option<DurationType> UnitOf(string word) => word.ToLowerInvariant() switch
-    {
-        "m" or "min" or "mins" or "minute" or "minutes" => DurationType.Minutes,
-        "h" or "hr" or "hrs" or "hour" or "hours" => DurationType.Hours,
-        "d" or "day" or "days" => DurationType.Days,
-        _ => None
-    };
+    public static Option<DurationType> UnitOf(string word) =>
+        word.ToLowerInvariant() switch
+        {
+            "m" or "min" or "mins" or "minute" or "minutes" => DurationType.Minutes,
+            "h" or "hr" or "hrs" or "hour" or "hours" => DurationType.Hours,
+            "d" or "day" or "days" => DurationType.Days,
+            _ => None,
+        };
 
     /// <summary>"1 Minute", "5 Minutes".</summary>
     public override string ToString()
@@ -88,7 +97,7 @@ public readonly record struct ModerationDuration
         {
             DurationType.Minutes => "Minute",
             DurationType.Hours => "Hour",
-            _ => "Day"
+            _ => "Day",
         };
         return Amount == 1 ? $"1 {unit}" : $"{Amount} {unit}s";
     }
@@ -99,5 +108,5 @@ public enum DurationType
 {
     Minutes,
     Hours,
-    Days
+    Days,
 }

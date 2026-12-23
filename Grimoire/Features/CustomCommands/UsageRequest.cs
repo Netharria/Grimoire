@@ -17,15 +17,28 @@ public static class VisibleCommand<RT>
     where RT : Has<Eff<RT>, ICommandCatalogIO>
 {
     public static Eff<RT, LearnedCommand> Find(UsageRequest request, CustomCommandName name) =>
-        CommandCatalog<RT>.Find(request.Guild, name).Bind(found => found.Filter(request.Viewer.Sees).Match(
-            Eff<RT, LearnedCommand>.Pure,
-            () => Eff<RT, LearnedCommand>.Fail(new NotFound(CustomCommandEmbeds.NotFound(name)))));
+        CommandCatalog<RT>
+            .Find(request.Guild, name)
+            .Bind(found =>
+                found
+                    .Filter(request.Viewer.Sees)
+                    .Match(Eff<RT, LearnedCommand>.Pure, () =>
+                        Eff<RT, LearnedCommand>.Fail(
+                            new NotFound(CustomCommandEmbeds.NotFound(name))
+                        )
+                    )
+            );
 }
 
 /// <summary>A member asking about one command, or (no name) every command.</summary>
 public sealed record UsageRequest
 {
-    private UsageRequest(GuildId guild, CommandViewer viewer, Option<CustomCommandName> name, DateTimeOffset at)
+    private UsageRequest(
+        GuildId guild,
+        CommandViewer viewer,
+        Option<CustomCommandName> name,
+        DateTimeOffset at
+    )
     {
         Guild = guild;
         Viewer = viewer;
@@ -39,10 +52,19 @@ public sealed record UsageRequest
     public DateTimeOffset At { get; }
 
     [Pure]
-    public static Validation<Error, UsageRequest> Validate(Invocation invocation, Option<MemberSnapshot> member,
-        Option<CustomCommandName> name) =>
-        (from guild in invocation.Guild
+    public static Validation<Error, UsageRequest> Validate(
+        Invocation invocation,
+        Option<MemberSnapshot> member,
+        Option<CustomCommandName> name
+    ) =>
+        (
+            from guild in invocation.Guild
             from invoker in member
-            select new UsageRequest(guild, CommandViewer.Of(invocation, invoker), name, invocation.CreatedAt))
-        .ToValidation<Error>(new Invalid("This command only works in a server."));
+            select new UsageRequest(
+                guild,
+                CommandViewer.Of(invocation, invoker),
+                name,
+                invocation.CreatedAt
+            )
+        ).ToValidation<Error>(new Invalid("This command only works in a server."));
 }

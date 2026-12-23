@@ -22,7 +22,10 @@ public sealed record Sql
     private Sql(string name, string text, object? parameters, bool isRead)
     {
         if (string.IsNullOrWhiteSpace(name))
-            throw new ArgumentException("A statement needs a name, such as \"Warn.InsertSin\".", nameof(name));
+            throw new ArgumentException(
+                "A statement needs a name, such as \"Warn.InsertSin\".",
+                nameof(name)
+            );
         if (string.IsNullOrWhiteSpace(text))
             throw new ArgumentException($"Statement {name} has no text.", nameof(text));
 
@@ -47,14 +50,19 @@ public sealed record Sql
     public bool IsRead { get; }
 
     /// <summary>The parameter names, never their values: what an error log may say about the parameters.</summary>
-    public Seq<string> ParameterNames => Parameters switch
-    {
-        null => [],
-        DynamicParameters dynamic => toSeq(dynamic.ParameterNames),
-        var parameters => toSeq(parameters.GetType().GetProperties().Select(property => property.Name))
-    };
+    public Seq<string> ParameterNames =>
+        Parameters switch
+        {
+            null => [],
+            DynamicParameters dynamic => toSeq(dynamic.ParameterNames),
+            var parameters => toSeq(
+                parameters.GetType().GetProperties().Select(property => property.Name)
+            ),
+        };
 
-    public static Sql Read(string name, string text, object? parameters = null) => new(name, text, parameters, true);
+    public static Sql Read(string name, string text, object? parameters = null) =>
+        new(name, text, parameters, true);
 
-    public static Sql Write(string name, string text, object? parameters = null) => new(name, text, parameters, false);
+    public static Sql Write(string name, string text, object? parameters = null) =>
+        new(name, text, parameters, false);
 }

@@ -18,8 +18,10 @@ public sealed record LevelRewards : IModuleDocument<LevelRewards>
     public Map<RoleId, Reward> Roles { get; init; }
 
     [JsonIgnore]
-    public IReadOnlySet<RewardEntry> Entries
-        => Roles.Pairs.Select(pair => new RewardEntry(pair.Key, pair.Value.Level, pair.Value.Message)).ToFrozenSet();
+    public IReadOnlySet<RewardEntry> Entries =>
+        Roles
+            .Pairs.Select(pair => new RewardEntry(pair.Key, pair.Value.Level, pair.Value.Message))
+            .ToFrozenSet();
 
     public static SettingsDocument Kind => SettingsDocument.Rewards;
     public static LevelRewards Empty { get; } = new();
@@ -29,11 +31,15 @@ public sealed record LevelRewards : IModuleDocument<LevelRewards>
     public (LevelRewards Document, RewardChange Change) Set(RewardEntry entry)
     {
         var reward = new Reward(entry.RewardLevel, entry.RewardMessage);
-        var change = Roles.Find(entry.RoleId).Match<RewardChange>(
-            None: () => new RewardChange.Added(),
-            Some: current => current == reward ? new RewardChange.Unchanged()
-                : current.Level != reward.Level ? new RewardChange.Moved(current.Level)
-                : new RewardChange.MessageChanged());
+        var change = Roles
+            .Find(entry.RoleId)
+            .Match<RewardChange>(
+                None: () => new RewardChange.Added(),
+                Some: current =>
+                    current == reward ? new RewardChange.Unchanged()
+                    : current.Level != reward.Level ? new RewardChange.Moved(current.Level)
+                    : new RewardChange.MessageChanged()
+            );
         return (this with { Roles = Roles.AddOrUpdate(entry.RoleId, reward) }, change);
     }
 

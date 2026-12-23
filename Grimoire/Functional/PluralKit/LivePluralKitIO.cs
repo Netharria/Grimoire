@@ -17,8 +17,10 @@ namespace Grimoire.Functional.PluralKit;
 ///     PluralKit's message lookup over the named <see cref="HttpClient" />. A singleton that owns the one rate
 ///     limiter: every lookup in the process shares its bucket. No try/catch outside <see cref="Attempt" />.
 /// </summary>
-internal sealed class LivePluralKitIO(IHttpClientFactory httpClientFactory, GrimoireMetrics? metrics = null)
-    : IPluralKitIO, IDisposable
+internal sealed class LivePluralKitIO(
+    IHttpClientFactory httpClientFactory,
+    GrimoireMetrics? metrics = null
+) : IPluralKitIO, IDisposable
 {
     /// <summary>The bucket's queue and tokens, for the "PluralKit queue" gauge.</summary>
     public RateLimiterStatistics? Statistics => this._limiter.GetStatistics();
@@ -29,15 +31,16 @@ internal sealed class LivePluralKitIO(IHttpClientFactory httpClientFactory, Grim
     ///     5 a second: one token every 200 ms with a burst of 2, so no second ever sees more than 7. A queue of 50
     ///     keeps the longest wait at about 10 s.
     /// </summary>
-    internal static TokenBucketRateLimiterOptions Limits => new()
-    {
-        TokenLimit = 2,
-        TokensPerPeriod = 1,
-        ReplenishmentPeriod = TimeSpan.FromMilliseconds(200),
-        QueueLimit = 50,
-        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-        AutoReplenishment = true
-    };
+    internal static TokenBucketRateLimiterOptions Limits =>
+        new()
+        {
+            TokenLimit = 2,
+            TokensPerPeriod = 1,
+            ReplenishmentPeriod = TimeSpan.FromMilliseconds(200),
+            QueueLimit = 50,
+            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+            AutoReplenishment = true,
+        };
 
     public void Dispose() => this._limiter.Dispose();
 
@@ -65,16 +68,22 @@ internal sealed class LivePluralKitIO(IHttpClientFactory httpClientFactory, Grim
 
                 var waited = Stopwatch.GetElapsedTime(waiting);
                 metrics?.RecordPluralKitQueueWait(waited);
-                Activity.Current?.SetTag(TelemetryNames.PluralKitQueueWaitMs, (long)waited.TotalMilliseconds);
+                Activity.Current?.SetTag(
+                    TelemetryNames.PluralKitQueueWaitMs,
+                    (long)waited.TotalMilliseconds
+                );
 
-                using var response = await httpClientFactory.CreateClient(ClientName)
+                using var response = await httpClientFactory
+                    .CreateClient(ClientName)
                     .GetAsync(MessageEndpoint + message.Value, env.Token);
                 var body = await response.Content.ReadAsStringAsync(env.Token);
                 return PluralKitErrors.FromResponse(response.StatusCode, body);
             }
             catch (Exception exception)
             {
-                return Fin.Fail<Option<PluralKitMessage>>(PluralKitErrors.Classify(exception, env.Token));
+                return Fin.Fail<Option<PluralKitMessage>>(
+                    PluralKitErrors.Classify(exception, env.Token)
+                );
             }
         });
 
@@ -94,7 +103,9 @@ internal sealed partial class DisabledPluralKitIO : IPluralKitIO
     }
 
     public IO<Option<PluralKitMessage>> GetMessage(MessageId message) =>
-        IO.fail<Option<PluralKitMessage>>(Error.New("PluralKit isn't configured; check IsEnabled before asking."));
+        IO.fail<Option<PluralKitMessage>>(
+            Error.New("PluralKit isn't configured; check IsEnabled before asking.")
+        );
 
     public bool IsEnabled => false;
 

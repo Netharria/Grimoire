@@ -21,29 +21,40 @@ public static class MessageLogs
         LogChannelKind.For(GuildLogType.MessageDeleted, "the delete log", GrimoireColor.Purple);
 
     public static LogChannelKind BulkDelete { get; } =
-        LogChannelKind.For(GuildLogType.BulkMessageDeleted, "the bulk delete log", GrimoireColor.Purple);
+        LogChannelKind.For(
+            GuildLogType.BulkMessageDeleted,
+            "the bulk delete log",
+            GrimoireColor.Purple
+        );
 
     public static LogChannelKind Edit { get; } =
         LogChannelKind.For(GuildLogType.MessageEdited, "the edit log", GrimoireColor.Purple);
 
     public static LogChannelKind Reaction { get; } =
-        LogChannelKind.For(GuildLogType.ReactionRemoved, "the reaction removal log", GrimoireColor.Purple);
+        LogChannelKind.For(
+            GuildLogType.ReactionRemoved,
+            "the reaction removal log",
+            GrimoireColor.Purple
+        );
 
     public static Seq<LogListing> All { get; } =
     [
-        new("Delete log", Delete), new("Bulk delete log", BulkDelete), new("Edit log", Edit),
-        new("Reaction removal log", Reaction)
+        new("Delete log", Delete),
+        new("Bulk delete log", BulkDelete),
+        new("Edit log", Edit),
+        new("Reaction removal log", Reaction),
     ];
 
     [Pure]
-    public static LogChannelKind Of(MessageLogSetting setting) => setting switch
-    {
-        MessageLogSetting.DeleteLog => Delete,
-        MessageLogSetting.BulkDeleteLog => BulkDelete,
-        MessageLogSetting.EditLog => Edit,
-        MessageLogSetting.ReactionLog => Reaction,
-        _ => throw new InvariantViolationException($"Unknown message log setting {setting}.")
-    };
+    public static LogChannelKind Of(MessageLogSetting setting) =>
+        setting switch
+        {
+            MessageLogSetting.DeleteLog => Delete,
+            MessageLogSetting.BulkDeleteLog => BulkDelete,
+            MessageLogSetting.EditLog => Edit,
+            MessageLogSetting.ReactionLog => Reaction,
+            _ => throw new InvariantViolationException($"Unknown message log setting {setting}."),
+        };
 }
 
 public enum MessageLogSetting
@@ -58,7 +69,7 @@ public enum MessageLogSetting
     EditLog,
 
     [ChoiceDisplayName("Quick Reaction Removal Log")]
-    ReactionLog
+    ReactionLog,
 }
 
 /// <summary>A log as a settings View lists it: its label and its kind.</summary>
@@ -86,20 +97,24 @@ public static class UserLogs
 
     public static Seq<LogListing> All { get; } =
     [
-        new("Join log", Join), new("Leave log", Leave), new("Username log", Username),
-        new("Nickname log", Nickname), new("Avatar log", Avatar)
+        new("Join log", Join),
+        new("Leave log", Leave),
+        new("Username log", Username),
+        new("Nickname log", Nickname),
+        new("Avatar log", Avatar),
     ];
 
     [Pure]
-    public static LogChannelKind Of(UserLogSetting setting) => setting switch
-    {
-        UserLogSetting.JoinLog => Join,
-        UserLogSetting.LeaveLog => Leave,
-        UserLogSetting.UsernameLog => Username,
-        UserLogSetting.NicknameLog => Nickname,
-        UserLogSetting.AvatarLog => Avatar,
-        _ => throw new InvariantViolationException($"Unknown user log setting {setting}.")
-    };
+    public static LogChannelKind Of(UserLogSetting setting) =>
+        setting switch
+        {
+            UserLogSetting.JoinLog => Join,
+            UserLogSetting.LeaveLog => Leave,
+            UserLogSetting.UsernameLog => Username,
+            UserLogSetting.NicknameLog => Nickname,
+            UserLogSetting.AvatarLog => Avatar,
+            _ => throw new InvariantViolationException($"Unknown user log setting {setting}."),
+        };
 }
 
 public enum UserLogSetting
@@ -107,7 +122,8 @@ public enum UserLogSetting
     [ChoiceDisplayName("Joined Server Log")]
     JoinLog,
 
-    [ChoiceDisplayName("Left Server Log")] LeaveLog,
+    [ChoiceDisplayName("Left Server Log")]
+    LeaveLog,
 
     [ChoiceDisplayName("Username Change Log")]
     UsernameLog,
@@ -116,5 +132,5 @@ public enum UserLogSetting
     NicknameLog,
 
     [ChoiceDisplayName("Avatar Change Log")]
-    AvatarLog
+    AvatarLog,
 }

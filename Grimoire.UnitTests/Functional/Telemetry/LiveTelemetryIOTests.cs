@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Functional.Effects;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
@@ -13,6 +12,7 @@ using DSharpPlus.Entities;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Data;
+using Grimoire.Functional.Effects;
 using Grimoire.Functional.Telemetry;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
@@ -34,8 +34,11 @@ public sealed class LiveTelemetryIOTests : IDisposable
     private readonly List<LinkedEnvIO> _envs = [];
     private readonly ActivityListener _listener;
 
-    private readonly ConcurrentQueue<(string Instrument, double Value, Dictionary<string, object?> Tags)> _measured =
-        new();
+    private readonly ConcurrentQueue<(
+        string Instrument,
+        double Value,
+        Dictionary<string, object?> Tags
+    )> _measured = new();
 
     private readonly MeterListener _meterListener = new();
     private readonly GrimoireMetrics _metrics;
@@ -54,7 +57,7 @@ public sealed class LiveTelemetryIOTests : IDisposable
                 GrimoireSampler.Decide(options.Parent, options.Tags)
                     ? ActivitySamplingResult.AllDataAndRecorded
                     : ActivitySamplingResult.None,
-            ActivityStopped = activity => this._ended.Enqueue(activity)
+            ActivityStopped = activity => this._ended.Enqueue(activity),
         };
         ActivitySource.AddActivityListener(this._listener);
 
@@ -63,10 +66,12 @@ public sealed class LiveTelemetryIOTests : IDisposable
             if (instrument.Meter.Name == this._name)
                 listener.EnableMeasurementEvents(instrument);
         };
-        this._meterListener.SetMeasurementEventCallback<double>((instrument, value, tags, _) =>
-            Measured(instrument, value, tags));
-        this._meterListener.SetMeasurementEventCallback<long>((instrument, value, tags, _) =>
-            Measured(instrument, value, tags));
+        this._meterListener.SetMeasurementEventCallback<double>(
+            (instrument, value, tags, _) => Measured(instrument, value, tags)
+        );
+        this._meterListener.SetMeasurementEventCallback<long>(
+            (instrument, value, tags, _) => Measured(instrument, value, tags)
+        );
         this._meterListener.Start();
 
         this._telemetry = new LiveTelemetryIO(this._source, this._metrics, TimeProvider.System);
@@ -96,10 +101,17 @@ public sealed class LiveTelemetryIOTests : IDisposable
         return linked.Env;
     }
 
-    private Activity Ended(string name) => this._ended.Single(activity => activity.DisplayName == name);
+    private Activity Ended(string name) =>
+        this._ended.Single(activity => activity.DisplayName == name);
 
-    private void Measured(Instrument instrument, double value, ReadOnlySpan<KeyValuePair<string, object?>> tags) =>
-        this._measured.Enqueue((instrument.Name, value, tags.ToArray().ToDictionary(tag => tag.Key, tag => tag.Value)));
+    private void Measured(
+        Instrument instrument,
+        double value,
+        ReadOnlySpan<KeyValuePair<string, object?>> tags
+    ) =>
+        this._measured.Enqueue(
+            (instrument.Name, value, tags.ToArray().ToDictionary(tag => tag.Key, tag => tag.Value))
+        );
 
     private IO<A> Span<A>(Operation operation, IO<A> body) =>
         this._telemetry.Span(operation, body, _ => SpanResult.Succeeded());
@@ -134,7 +146,12 @@ public sealed class LiveTelemetryIOTests : IDisposable
         });
         var body = Span(Call, flaky.RetryWhile(Schedule.recurs(3), _ => true))
             .Timeout(TimeSpan.FromSeconds(10))
-            .Bind(inRetry => CurrentAfterAYield().Fork().Bind(fork => fork.Await).Map(inFork => (inRetry, inFork)));
+            .Bind(inRetry =>
+                CurrentAfterAYield()
+                    .Fork()
+                    .Bind(fork => fork.Await)
+                    .Map(inFork => (inRetry, inFork))
+            );
 
         var (inRetry, inFork) = await Span(Root, body).RunAsync(NewEnv());
 
@@ -160,7 +177,8 @@ public sealed class LiveTelemetryIOTests : IDisposable
         var written = sink.Events.Single(logEvent => logEvent.MessageTemplate.Text == "inside");
         written.TraceId.ShouldBe(root.TraceId);
         written.SpanId.ShouldBe(root.SpanId);
-        sink.Events.Single(logEvent => logEvent.MessageTemplate.Text == "after").TraceId.ShouldBeNull();
+        sink.Events.Single(logEvent => logEvent.MessageTemplate.Text == "after")
+            .TraceId.ShouldBeNull();
     }
 
     [Fact]
@@ -202,10 +220,18 @@ public sealed class LiveTelemetryIOTests : IDisposable
     [Fact]
     public async Task AnOutage_EndsTheSpanAsAnError_AndFailsWithTheSameError()
     {
-        var outage = DatabaseErrors.Classify(new TimeoutException(), Sql.Read("Probe.Read", "SELECT 1"), false,
-            "db:5432", CancellationToken.None);
+        var outage = DatabaseErrors.Classify(
+            new TimeoutException(),
+            Sql.Read("Probe.Read", "SELECT 1"),
+            false,
+            "db:5432",
+            CancellationToken.None
+        );
 
-        var result = await Span(Root, Span(Call, IO.fail<int>(outage))).Try().Run().RunAsync(NewEnv());
+        var result = await Span(Root, Span(Call, IO.fail<int>(outage)))
+            .Try()
+            .Run()
+            .RunAsync(NewEnv());
 
         result.ShouldFail().ShouldBeSameAs(outage);
         var span = Ended("db Probe.Read");
@@ -218,7 +244,10 @@ public sealed class LiveTelemetryIOTests : IDisposable
     [Fact]
     public async Task ARefusal_LeavesTheStatusUnset()
     {
-        await Span(Root, Span(Call, IO.fail<int>(new NotFound("gone")))).Try().Run().RunAsync(NewEnv());
+        await Span(Root, Span(Call, IO.fail<int>(new NotFound("gone"))))
+            .Try()
+            .Run()
+            .RunAsync(NewEnv());
 
         var span = Ended("db Probe.Read");
         span.Status.ShouldBe(ActivityStatusCode.Unset);
@@ -228,7 +257,8 @@ public sealed class LiveTelemetryIOTests : IDisposable
     [Fact]
     public async Task ARoot_CarriesItsTags_AndTheRootMarker()
     {
-        await Span(Operation.Event("ProbeHandler", new GuildId(10)), IO.pure(unit)).RunAsync(NewEnv());
+        await Span(Operation.Event("ProbeHandler", new GuildId(10)), IO.pure(unit))
+            .RunAsync(NewEnv());
 
         var span = Ended("event ProbeHandler");
         span.Kind.ShouldBe(ActivityKind.Consumer);
@@ -240,7 +270,8 @@ public sealed class LiveTelemetryIOTests : IDisposable
     [Fact]
     public async Task EventsAndTags_GoOnTheCurrentSpan()
     {
-        var body = this._telemetry.Event(TelemetryNames.RetryEvent, Tags.Of((TelemetryNames.Attempt, 2)))
+        var body = this
+            ._telemetry.Event(TelemetryNames.RetryEvent, Tags.Of((TelemetryNames.Attempt, 2)))
             .Bind(_ => this._telemetry.Tag(Tags.Of((TelemetryNames.WorkerItems, 4))));
 
         await Span(Root, body).RunAsync(NewEnv());
@@ -256,7 +287,9 @@ public sealed class LiveTelemetryIOTests : IDisposable
         await Span(Call, IO.fail<int>(new NotFound("gone"))).Try().Run().RunAsync(NewEnv());
 
         this._ended.ShouldBeEmpty();
-        var (_, _, tags) = this._measured.Single(measurement => measurement.Instrument == TelemetryNames.CallDuration);
+        var (_, _, tags) = this._measured.Single(measurement =>
+            measurement.Instrument == TelemetryNames.CallDuration
+        );
         tags[TelemetryNames.Dependency].ShouldBe("db");
         tags[TelemetryNames.OperationName].ShouldBe("Probe.Read");
         tags[TelemetryNames.Outcome].ShouldBe("NotFound");
@@ -265,27 +298,36 @@ public sealed class LiveTelemetryIOTests : IDisposable
     [Fact]
     public async Task EachKind_RecordsItsOwnMetric()
     {
-        await Span(Operation.WorkerTick("Probe"),
-                Span(Operation.WorkerItem("Probe", "a"), IO.pure(unit)))
+        await Span(
+                Operation.WorkerTick("Probe"),
+                Span(Operation.WorkerItem("Probe", "a"), IO.pure(unit))
+            )
             .RunAsync(NewEnv());
         await Span(Root, IO.pure(unit)).RunAsync(NewEnv());
-        await Span(Operation.Command(Invocations.Slash, TimeSpan.Zero), IO.pure(unit)).RunAsync(NewEnv());
+        await Span(Operation.Command(Invocations.Slash, TimeSpan.Zero), IO.pure(unit))
+            .RunAsync(NewEnv());
 
         var instruments = this._measured.Select(measurement => measurement.Instrument).ToArray();
-        instruments.ShouldBe([
-            TelemetryNames.WorkerItemsCounter, TelemetryNames.WorkerTickDuration,
-            TelemetryNames.EventDuration
-        ], true);
+        instruments.ShouldBe(
+            [
+                TelemetryNames.WorkerItemsCounter,
+                TelemetryNames.WorkerTickDuration,
+                TelemetryNames.EventDuration,
+            ],
+            true
+        );
     }
 
     [Fact]
     public async Task ACounter_IsAdded()
     {
-        await this._telemetry.Count(Counter.GuildIssues, Tags.Of((TelemetryNames.IssueCode, "BOT-PERM")))
+        await this
+            ._telemetry.Count(Counter.GuildIssues, Tags.Of((TelemetryNames.IssueCode, "BOT-PERM")))
             .RunAsync(NewEnv());
 
-        var (_, value, tags) =
-            this._measured.Single(measurement => measurement.Instrument == TelemetryNames.GuildIssues);
+        var (_, value, tags) = this._measured.Single(measurement =>
+            measurement.Instrument == TelemetryNames.GuildIssues
+        );
         value.ShouldBe(1);
         tags[TelemetryNames.IssueCode].ShouldBe("BOT-PERM");
     }
@@ -303,7 +345,14 @@ public sealed class LiveTelemetryIOTests : IDisposable
 /// <summary>Invocations the telemetry tests share.</summary>
 internal static class Invocations
 {
-    public static Invocation Slash { get; } = new("Probe",
-        InvocationKind.Slash, new GuildId(10), new ChannelId(20), new UserId(30),
-        DiscordPermissions.None, TestEnv.Start);
+    public static Invocation Slash { get; } =
+        new(
+            "Probe",
+            InvocationKind.Slash,
+            new GuildId(10),
+            new ChannelId(20),
+            new UserId(30),
+            DiscordPermissions.None,
+            TestEnv.Start
+        );
 }

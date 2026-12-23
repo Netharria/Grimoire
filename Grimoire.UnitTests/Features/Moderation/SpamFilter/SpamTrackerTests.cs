@@ -29,10 +29,16 @@ public sealed class LiveSpamTrackerIOTests
         var tracker = new LiveSpamTrackerIO();
         var otherGuild = _member with { Guild = new GuildId(2) };
 
-        var verdicts = Enumerable.Range(1, 5).SelectMany(id => new[]
-        {
-            Score(tracker, _member, Empty(id)), Score(tracker, otherGuild, Empty(100 + id))
-        }).ToList();
+        var verdicts = Enumerable
+            .Range(1, 5)
+            .SelectMany(id =>
+                new[]
+                {
+                    Score(tracker, _member, Empty(id)),
+                    Score(tracker, otherGuild, Empty(100 + id)),
+                }
+            )
+            .ToList();
 
         verdicts.ShouldAllBe(verdict => verdict is SpamVerdict.Clean);
         tracker.Tracked.ShouldBe(2);
@@ -47,7 +53,9 @@ public sealed class LiveSpamTrackerIOTests
             Score(before, _member, Empty(id));
 
         var after = new LiveSpamTrackerIO();
-        Enumerable.Range(6, 5).Select(id => Score(after, _member, Empty(id)))
+        Enumerable
+            .Range(6, 5)
+            .Select(id => Score(after, _member, Empty(id)))
             .ShouldAllBe(verdict => verdict is SpamVerdict.Clean);
     }
 
@@ -70,37 +78,64 @@ public sealed class LiveSpamTrackerIOTests
         Score(tracker, _member, Empty(1));
         Score(tracker, _member with { User = new UserId(6) }, Empty(2, 50));
 
-        tracker.Tracked.ShouldBe(2, "the first message set the prune clock, so no prune ran a minute early");
+        tracker.Tracked.ShouldBe(
+            2,
+            "the first message set the prune clock, so no prune ran a minute early"
+        );
 
         Score(tracker, _member with { User = new UserId(7) }, Empty(3, 61));
 
-        tracker.Tracked.ShouldBe(2, "the first member was idle for over 30 seconds; the second wasn't");
+        tracker.Tracked.ShouldBe(
+            2,
+            "the first member was idle for over 30 seconds; the second wasn't"
+        );
     }
 
     /// <summary>Exactly a minute after the last prune prunes again; exactly 30 seconds idle is forgotten.</summary>
     [Fact]
     public void Pruned_AtTheBoundaries()
     {
-        var states = HashMap((_member, new SpamState(0, new MessageId(1), 0, _start)),
-            (_member with { User = new UserId(6) }, new SpamState(0, new MessageId(2), 0, _start.AddSeconds(31))));
+        var states = HashMap(
+            (_member, new SpamState(0, new MessageId(1), 0, _start)),
+            (
+                _member with
+                {
+                    User = new UserId(6),
+                },
+                new SpamState(0, new MessageId(2), 0, _start.AddSeconds(31))
+            )
+        );
         var tracked = new LiveSpamTrackerIO.TrackedStates(states, _start);
 
         LiveSpamTrackerIO.Pruned(tracked, _start.AddSeconds(59)).ShouldBeSameAs(tracked);
         var pruned = LiveSpamTrackerIO.Pruned(tracked, _start.AddSeconds(60));
-        pruned.States.Keys.ShouldBe([_member with { User = new UserId(6) }],
-            "the first was idle exactly 60 seconds; the second 29");
-        LiveSpamTrackerIO.Pruned(tracked, _start.AddSeconds(61)).States.IsEmpty
-            .ShouldBeTrue("by then the second has been idle exactly 30 seconds too");
+        pruned.States.Keys.ShouldBe(
+            [_member with { User = new UserId(6) }],
+            "the first was idle exactly 60 seconds; the second 29"
+        );
+        LiveSpamTrackerIO
+            .Pruned(tracked, _start.AddSeconds(61))
+            .States.IsEmpty.ShouldBeTrue("by then the second has been idle exactly 30 seconds too");
     }
 
     [Fact]
     public void Pruned_KeepsWhatIsntIdle()
     {
-        var states = HashMap((_member, new SpamState(0, new MessageId(1), 0, _start)),
-            (_member with { User = new UserId(6) }, new SpamState(0, new MessageId(2), 0, _start.AddSeconds(40))));
+        var states = HashMap(
+            (_member, new SpamState(0, new MessageId(1), 0, _start)),
+            (
+                _member with
+                {
+                    User = new UserId(6),
+                },
+                new SpamState(0, new MessageId(2), 0, _start.AddSeconds(40))
+            )
+        );
 
-        var pruned = LiveSpamTrackerIO.Pruned(new LiveSpamTrackerIO.TrackedStates(states, DateTimeOffset.MinValue),
-            _start.AddSeconds(60));
+        var pruned = LiveSpamTrackerIO.Pruned(
+            new LiveSpamTrackerIO.TrackedStates(states, DateTimeOffset.MinValue),
+            _start.AddSeconds(60)
+        );
 
         pruned.States.Keys.ShouldBe([_member with { User = new UserId(6) }]);
         pruned.PrunedAt.ShouldBe(_start.AddSeconds(60));

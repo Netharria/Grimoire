@@ -18,8 +18,8 @@ using Grimoire.Settings.Domain.Documents;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Features.Moderation.Lock.LockFixture;
-using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Shared.Messages;
 
@@ -41,7 +41,7 @@ public sealed class HandleMessageTests
         AntiSpam = true,
         MessageLog = true,
         Commands = true,
-        Leveling = true
+        Leveling = true,
     };
 
     private readonly TestEnv _env = Env();
@@ -57,18 +57,37 @@ public sealed class HandleMessageTests
 
     private Seq<string> Entries => this._env.Journal.Entries;
 
-    private static MessageContext Message(ChannelId? channel = null, Poster? poster = null,
-        MessageKind kind = MessageKind.Regular) =>
-        new(Guild, GuildName, channel ?? TextId, (channel ?? TextId) == ThreadId,
-            new Dictionary<ChannelId, ChannelId?> { [ThreadId] = TextId, [TextId] = CategoryId, [CategoryId] = null },
-            _message, kind, poster ?? PosterOf(Target), new MessageFacts(_message, At, 4, 0, 0, false, 0, 0),
-            new MessageCopy(Target, At, "!hello", None, []));
+    private static MessageContext Message(
+        ChannelId? channel = null,
+        Poster? poster = null,
+        MessageKind kind = MessageKind.Regular
+    ) =>
+        new(
+            Guild,
+            GuildName,
+            channel ?? TextId,
+            (channel ?? TextId) == ThreadId,
+            new Dictionary<ChannelId, ChannelId?>
+            {
+                [ThreadId] = TextId,
+                [TextId] = CategoryId,
+                [CategoryId] = null,
+            },
+            _message,
+            kind,
+            poster ?? PosterOf(Target),
+            new MessageFacts(_message, At, 4, 0, 0, false, 0, 0),
+            new MessageCopy(Target, At, "!hello", None, [])
+        );
 
     private static bool NotBuiltIn(string name) => false;
 
     private async Task<Seq<StepFailure>> Run(MessageContext? message = null) =>
-        (await this._env.Run(HandleMessage<GrimoireRuntime>.Run(message ?? Message(), NotBuiltIn)))
-        .ShouldSucceed();
+        (
+            await this._env.Run(
+                HandleMessage<GrimoireRuntime>.Run(message ?? Message(), NotBuiltIn)
+            )
+        ).ShouldSucceed();
 
     private void ShouldRunInOrder(params string[] entries)
     {
@@ -141,12 +160,17 @@ public sealed class HandleMessageTests
     public async Task SpamThatCantBeDeleted_StillEarnsNothing()
     {
         this._env.SpamTracker.Says(new SpamVerdict.Spam(70));
-        this._env.Discord.Fails("Discord.DeleteMessage", FakeDiscord.MissingPermission(Guild, "Manage Messages"));
+        this._env.Discord.Fails(
+            "Discord.DeleteMessage",
+            FakeDiscord.MissingPermission(Guild, "Manage Messages")
+        );
 
         (await Run()).ShouldBeEmpty();
 
         Entries.ShouldNotContain(Xp);
-        this._env.GuildIssues.Reported.ShouldContain(issue => issue.Code.StartsWith("spam.cannot-delete"));
+        this._env.GuildIssues.Reported.ShouldContain(issue =>
+            issue.Code.StartsWith("spam.cannot-delete")
+        );
     }
 
     [Fact]
@@ -176,7 +200,9 @@ public sealed class HandleMessageTests
     {
         await Run(Message(poster: PosterOf(Target, true)));
 
-        Entries.Where(entry => entry.StartsWith("bridge", StringComparison.Ordinal)).ShouldBeEmpty();
+        Entries
+            .Where(entry => entry.StartsWith("bridge", StringComparison.Ordinal))
+            .ShouldBeEmpty();
         Entries.ShouldNotContain(Log);
         Entries.ShouldNotContain(Score);
     }
@@ -214,7 +240,9 @@ public sealed class HandleMessageTests
 
         var failures = await Run(Message(ThreadId));
 
-        failures.ShouldHaveSingleItem().Step.ShouldBe(HandleMessage<GrimoireRuntime>.ThreadLockStep);
+        failures
+            .ShouldHaveSingleItem()
+            .Step.ShouldBe(HandleMessage<GrimoireRuntime>.ThreadLockStep);
         ShouldRunInOrder(Score, Log, Commands, Xp);
         this._env.Discord.Deleted.ShouldBeEmpty();
     }
@@ -228,7 +256,9 @@ public sealed class HandleMessageTests
 
         var failures = await Run(Message(ThreadId));
 
-        failures.ShouldHaveSingleItem().Step.ShouldBe(HandleMessage<GrimoireRuntime>.MessageLogStep);
+        failures
+            .ShouldHaveSingleItem()
+            .Step.ShouldBe(HandleMessage<GrimoireRuntime>.MessageLogStep);
         this._env.Discord.Deleted.ShouldBe([(ThreadId, _message)]);
     }
 
@@ -241,8 +271,12 @@ public sealed class HandleMessageTests
 
         var failures = await Run();
 
-        failures.Map(failure => failure.Step).ShouldBe(
-            [HandleMessage<GrimoireRuntime>.CustomCommandsStep, HandleMessage<GrimoireRuntime>.XpStep]);
+        failures
+            .Map(failure => failure.Step)
+            .ShouldBe([
+                HandleMessage<GrimoireRuntime>.CustomCommandsStep,
+                HandleMessage<GrimoireRuntime>.XpStep,
+            ]);
     }
 
     [Fact]
@@ -251,7 +285,8 @@ public sealed class HandleMessageTests
         this._env.Settings.Fails<ModuleStates>(new Unavailable("down"));
 
         (await this._env.Run(HandleMessage<GrimoireRuntime>.Run(Message(), NotBuiltIn)))
-            .ShouldFail().ShouldBeOfType<Unavailable>();
+            .ShouldFail()
+            .ShouldBeOfType<Unavailable>();
 
         Entries.ShouldNotContain(entry => entry.StartsWith("bridge", StringComparison.Ordinal));
     }
@@ -267,8 +302,12 @@ public sealed class HandleMessageTests
         if (spam)
             this._env.SpamTracker.Says(new SpamVerdict.Spam(70));
 
-        await this._env.Run(Telemetry<GrimoireRuntime>.Span(Operation.Event("Probe", Guild),
-            HandleMessage<GrimoireRuntime>.Run(Message(locked ? ThreadId : TextId), NotBuiltIn)));
+        await this._env.Run(
+            Telemetry<GrimoireRuntime>.Span(
+                Operation.Event("Probe", Guild),
+                HandleMessage<GrimoireRuntime>.Run(Message(locked ? ThreadId : TextId), NotBuiltIn)
+            )
+        );
 
         var span = this._env.Telemetry.Single("event Probe");
         span.Tagged.Find(MessageTelemetry.MessageFateTag).ShouldBe(Some((object)fate));
@@ -285,36 +324,57 @@ public sealed class MessageRulesTests
         AntiSpam = true,
         MessageLog = true,
         Commands = true,
-        Leveling = true
+        Leveling = true,
     };
 
-    public static TheoryData<string, bool, bool, bool, bool, bool> Gates => new()
-    {
-        { "member", true, true, true, true, true },
-        { "bot", true, false, false, false, false },
-        { "webhook", true, false, true, false, false },
-        { "member system message", true, false, false, false, false }
-    };
+    public static TheoryData<string, bool, bool, bool, bool, bool> Gates =>
+        new()
+        {
+            { "member", true, true, true, true, true },
+            { "bot", true, false, false, false, false },
+            { "webhook", true, false, true, false, false },
+            { "member system message", true, false, false, false, false },
+        };
 
-    private static MessageContext Message(Poster poster, MessageKind kind = MessageKind.Regular,
-        bool inThread = false) =>
-        new(Guild, GuildName, TextId, inThread, new Dictionary<ChannelId, ChannelId?>(), new MessageId(1), kind,
-            poster, new MessageFacts(new MessageId(1), At, 1, 0, 0, false, 0, 0),
-            new MessageCopy(Target, At, "a", None, []));
+    private static MessageContext Message(
+        Poster poster,
+        MessageKind kind = MessageKind.Regular,
+        bool inThread = false
+    ) =>
+        new(
+            Guild,
+            GuildName,
+            TextId,
+            inThread,
+            new Dictionary<ChannelId, ChannelId?>(),
+            new MessageId(1),
+            kind,
+            poster,
+            new MessageFacts(new MessageId(1), At, 1, 0, 0, false, 0, 0),
+            new MessageCopy(Target, At, "a", None, [])
+        );
 
     [Theory]
     [MemberData(nameof(Gates))]
-    public void EachStep_SeesItsMessages(string who, bool threadLock, bool spam, bool log, bool commands, bool xp)
+    public void EachStep_SeesItsMessages(
+        string who,
+        bool threadLock,
+        bool spam,
+        bool log,
+        bool commands,
+        bool xp
+    )
     {
         var message = Message(
             who switch
             {
                 "bot" => PosterOf(Target, true),
                 "webhook" => new Poster.Webhook(),
-                _ => PosterOf(Target)
+                _ => PosterOf(Target),
             },
             who == "member system message" ? MessageKind.Other : MessageKind.Regular,
-            true);
+            true
+        );
 
         MessageGates.ThreadLock(message, _everythingOn).ShouldBe(threadLock);
         MessageGates.SpamFilter(message, _everythingOn).ShouldBe(spam);
@@ -342,28 +402,39 @@ public sealed class MessageRulesTests
 
     [Fact]
     public void TheLock_WinsOverSpam() =>
-        MessageFate.Of(new ThreadLockVerdict.Remove(), new SpamCheck.Scored(new SpamVerdict.Spam(70)))
+        MessageFate
+            .Of(new ThreadLockVerdict.Remove(), new SpamCheck.Scored(new SpamVerdict.Spam(70)))
             .ShouldBeOfType<MessageFate.ThreadLocked>();
 
     [Fact]
     public void ASpamVerdict_IsSpam_WhenTheLockKeepsIt() =>
-        MessageFate.Of(new ThreadLockVerdict.Exempt(), new SpamCheck.Scored(new SpamVerdict.Spam(70)))
+        MessageFate
+            .Of(new ThreadLockVerdict.Exempt(), new SpamCheck.Scored(new SpamVerdict.Spam(70)))
             .ShouldBeOfType<MessageFate.Spam>();
 
     [Fact]
     public void FailedOrSkippedDecisions_KeepTheMessage()
     {
-        MessageFate.Of(Fin.Fail<ThreadLockVerdict>(new Unavailable("down")),
-                Fin.Fail<SpamCheck>(new Unavailable("down")))
+        MessageFate
+            .Of(
+                Fin.Fail<ThreadLockVerdict>(new Unavailable("down")),
+                Fin.Fail<SpamCheck>(new Unavailable("down"))
+            )
             .ShouldBeOfType<MessageFate.Kept>();
-        MessageFate.Of(new ThreadLockVerdict.NotChecked(), new SpamCheck.NotChecked())
+        MessageFate
+            .Of(new ThreadLockVerdict.NotChecked(), new SpamCheck.NotChecked())
             .ShouldBeOfType<MessageFate.Kept>();
-        MessageFate.Of(new ThreadLockVerdict.NotLocked(), new SpamCheck.Scored(new SpamVerdict.Clean()))
+        MessageFate
+            .Of(new ThreadLockVerdict.NotLocked(), new SpamCheck.Scored(new SpamVerdict.Clean()))
             .ShouldBeOfType<MessageFate.Kept>();
     }
 
     [Fact]
     public void ThePosterTags() =>
-        new[] { PosterOf(Target).Tag, PosterOf(Target, true).Tag, new Poster.Webhook().Tag }
-            .ShouldBe(["member", "bot", "webhook"]);
+        new[]
+        {
+            PosterOf(Target).Tag,
+            PosterOf(Target, true).Tag,
+            new Poster.Webhook().Tag,
+        }.ShouldBe(["member", "bot", "webhook"]);
 }

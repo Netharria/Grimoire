@@ -24,20 +24,22 @@ namespace Grimoire.Migrations
                 columns: table => new
                 {
                     GuildId = table.Column<long>(type: "bigint", nullable: false),
-                    ScannedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                    ScannedAt = table.Column<DateTimeOffset>(
+                        type: "timestamp with time zone",
+                        nullable: false
+                    ),
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_SettingsScans", x => x.GuildId);
-                });
+                }
+            );
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropTable(
-                name: "SettingsScans",
-                schema: "Settings");
+            migrationBuilder.DropTable(name: "SettingsScans", schema: "Settings");
         }
     }
 }

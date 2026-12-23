@@ -47,24 +47,33 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
     /// <summary>Starts the bot, or disposes it and starts a new one on the same database and clock.</summary>
-    private async Task StartAsync(bool warningChannel = true, ulong? channel = null, string? reportTime = null)
+    private async Task StartAsync(
+        bool warningChannel = true,
+        ulong? channel = null,
+        string? reportTime = null
+    )
     {
         if (this._bot is not null)
             await this._bot.DisposeAsync();
         this._bot = await GrimoireTestBot.StartAsync(database, configureHost: builder =>
         {
             var guild = new FakeGuild();
-            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["channelId"] = guild.General.Id.ToString(),
-                ["warningChannelId"] = warningChannel ? (channel ?? guild.Announcements.Id).ToString() : null,
-                ["warningReportTimeUtc"] = reportTime
-            });
+            builder.Configuration.AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    ["channelId"] = guild.General.Id.ToString(),
+                    ["warningChannelId"] = warningChannel
+                        ? (channel ?? guild.Announcements.Id).ToString()
+                        : null,
+                    ["warningReportTimeUtc"] = reportTime,
+                }
+            );
             builder.Services.Replace(ServiceDescriptor.Singleton<TimeProvider>(this._clock));
         });
     }
 
-    private void Send(Alert alert) => this._bot.Services.GetRequiredService<IAlertIO>().Send(alert).Run();
+    private void Send(Alert alert) =>
+        this._bot.Services.GetRequiredService<IAlertIO>().Send(alert).Run();
 
     private Task TickAsync() => this._bot.RunEffectTickAsync<WarningReports>();
 
@@ -83,8 +92,12 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
         report["description"]!.GetValue<string>().ShouldStartWith("**2×** SlowCommand `slow`");
         report["footer"]!["text"]!.GetValue<string>().ShouldBe("1 kind of warning, 2 in all");
         var occurrence = (await OccurrencesAsync()).ShouldHaveSingleItem();
-        (occurrence.AlertType, occurrence.Discriminator, occurrence.Count, occurrence.ReportedAt)
-            .ShouldBe(("SlowCommand", "slow", 2, _start));
+        (
+            occurrence.AlertType,
+            occurrence.Discriminator,
+            occurrence.Count,
+            occurrence.ReportedAt
+        ).ShouldBe(("SlowCommand", "slow", 2, _start));
 
         Send(Warning("slow"));
         await TickAsync();
@@ -109,7 +122,8 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
 
         var row = (await OccurrencesAsync()).ShouldHaveSingleItem();
         row.Count.ShouldBe(3);
-        row.GuildIds.Select(id => new GuildId(unchecked((ulong)id))).ShouldBe([new GuildId(Guild.Id), otherGuild]);
+        row.GuildIds.Select(id => new GuildId(unchecked((ulong)id)))
+            .ShouldBe([new GuildId(Guild.Id), otherGuild]);
         (row.FirstSeen, row.LastSeen).ShouldBe((_start, _start + TimeSpan.FromMinutes(10)));
         row.ReportedAt.ShouldBeNull();
 
@@ -122,7 +136,9 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
         description.ShouldContain("· 2 guilds");
         description.ShouldContain("> it was slow");
         report["footer"]!["text"]!.GetValue<string>().ShouldBe("1 kind of warning, 3 in all");
-        (await OccurrencesAsync()).ShouldHaveSingleItem().ReportedAt.ShouldBe(this._clock.GetUtcNow());
+        (await OccurrencesAsync())
+            .ShouldHaveSingleItem()
+            .ReportedAt.ShouldBe(this._clock.GetUtcNow());
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -136,8 +152,9 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
 
         await TickAsync();
 
-        var post = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
-                                                                       && request.Path == ReportPath);
+        var post = await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Post && request.Path == ReportPath
+        );
         var description = post.Json!["embeds"]![0]!["description"]!.GetValue<string>();
         description.ShouldEndWith("…and 5 more, in the attached file.");
         Regex.Count(description, @"\*\*\d+×\*\* SlowCommand").ShouldBe(AlertMessages.MaxEntries);
@@ -179,7 +196,10 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
 
         await SeedOccurrenceAsync("old", _start - TimeSpan.FromDays(31));
         await TickAsync();
-        (await OccurrencesAsync()).Count.ShouldBe(2, "the day was already done, so nothing was pruned");
+        (await OccurrencesAsync()).Count.ShouldBe(
+            2,
+            "the day was already done, so nothing was pruned"
+        );
 
         this._clock.Advance(TimeSpan.FromDays(1));
         await TickAsync();
@@ -196,17 +216,21 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
         await TickAsync();
 
         this._bot.Logs.Events.ShouldContain(logEvent =>
-            logEvent.MessageTemplate.Text == "Warning channel {Channel} not found; the report waits");
+            logEvent.MessageTemplate.Text == "Warning channel {Channel} not found; the report waits"
+        );
         (await OccurrencesAsync()).ShouldHaveSingleItem().ReportedAt.ShouldBeNull();
-        (await this._bot.SentAfterSettlingAsync(IsPost(null, "Daily warning report"))).ShouldBeFalse();
+        (
+            await this._bot.SentAfterSettlingAsync(IsPost(null, "Daily warning report"))
+        ).ShouldBeFalse();
     }
 
     /// <summary>A warning channel Discord refuses fails each try, after its backoff, and the rows stay open.</summary>
     [Fact]
     public async Task ARefusedWarningChannel_FailsEachTry_AndKeepsRowsOpen()
     {
-        this._bot.Rest.On(HttpMethod.Post, ReportPath,
-            _ => FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions"));
+        this._bot.Rest.On(HttpMethod.Post, ReportPath, _ =>
+            FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions")
+        );
         Send(Warning("slow"));
 
         foreach (var _ in Enumerable.Range(0, 3))
@@ -215,10 +239,13 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
             this._clock.Advance(TimeSpan.FromMinutes(5));
         }
 
-        this._bot.Rest.Requests.Count(request => request.Method == HttpMethod.Post && request.Path == ReportPath)
+        this._bot.Rest.Requests.Count(request =>
+                request.Method == HttpMethod.Post && request.Path == ReportPath
+            )
             .ShouldBe(3);
-        (await OccurrencesAsync()).Single(row => row.AlertType == nameof(AlertType.SlowCommand)).ReportedAt
-            .ShouldBeNull();
+        (await OccurrencesAsync())
+            .Single(row => row.AlertType == nameof(AlertType.SlowCommand))
+            .ReportedAt.ShouldBeNull();
     }
 
     /// <summary>A written warning survives a restart and is in the report.</summary>
@@ -232,7 +259,8 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
         await StartAsync();
         await TickAsync();
 
-        (await WaitForPostAsync(Guild.Announcements))["embeds"]![0]!["description"]!.GetValue<string>()
+        (await WaitForPostAsync(Guild.Announcements))["embeds"]![0]!["description"]!
+            .GetValue<string>()
             .ShouldStartWith("**1×** SlowCommand `before restart`");
     }
 
@@ -263,40 +291,70 @@ public sealed class WarningReportTests(GrimoireCoreFactory database) : IAsyncLif
         this._clock.Advance(TimeSpan.FromMinutes(1));
         await TickAsync();
 
-        (await this._bot.SentAfterSettlingAsync(IsPost(Guild.Announcements, "Daily warning report"))).ShouldBeFalse();
-        (await OccurrencesAsync()).Single(row => row.Discriminator == "second").ReportedAt.ShouldBeNull();
+        (
+            await this._bot.SentAfterSettlingAsync(
+                IsPost(Guild.Announcements, "Daily warning report")
+            )
+        ).ShouldBeFalse();
+        (await OccurrencesAsync())
+            .Single(row => row.Discriminator == "second")
+            .ReportedAt.ShouldBeNull();
     }
 
-    private static Alert Warning(string discriminator, GuildId? guild = null) => new()
-    {
-        Severity = AlertSeverity.Warning,
-        Type = AlertType.SlowCommand,
-        Discriminator = Some(discriminator),
-        Message = "it was slow",
-        Guild = Some(guild ?? new GuildId(new FakeGuild().Id))
-    };
+    private static Alert Warning(string discriminator, GuildId? guild = null) =>
+        new()
+        {
+            Severity = AlertSeverity.Warning,
+            Type = AlertType.SlowCommand,
+            Discriminator = Some(discriminator),
+            Message = "it was slow",
+            Guild = Some(guild ?? new GuildId(new FakeGuild().Id)),
+        };
 
     private async Task SeedOccurrenceAsync(string discriminator, DateTimeOffset lastSeen)
     {
-        (await database.Rows.Execute(AlertSql.Add(new PendingWarning(
-            AlertKey.Of(AlertType.SlowCommand, Some(discriminator), None), AlertType.SlowCommand, Some(discriminator),
-            None, "seeded", AlertTestHelpers.Count(1), lastSeen, lastSeen, Seq<GuildId>())))).ShouldBe(1);
+        (
+            await database.Rows.Execute(
+                AlertSql.Add(
+                    new PendingWarning(
+                        AlertKey.Of(AlertType.SlowCommand, Some(discriminator), None),
+                        AlertType.SlowCommand,
+                        Some(discriminator),
+                        None,
+                        "seeded",
+                        AlertTestHelpers.Count(1),
+                        lastSeen,
+                        lastSeen,
+                        Seq<GuildId>()
+                    )
+                )
+            )
+        ).ShouldBe(1);
     }
 
-    private async Task<JsonNode> WaitForPostAsync(FakeChannel channel, string? containing = null)
-        => (await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
-                                                                && request.Path == $"channels/{channel.Id}/messages"
-                                                                && (containing is null ||
-                                                                    request.Body?.Contains(containing,
-                                                                        StringComparison.Ordinal) == true))).Json!;
+    private async Task<JsonNode> WaitForPostAsync(FakeChannel channel, string? containing = null) =>
+        (
+            await this._bot.Rest.WaitForRequestAsync(request =>
+                request.Method == HttpMethod.Post
+                && request.Path == $"channels/{channel.Id}/messages"
+                && (
+                    containing is null
+                    || request.Body?.Contains(containing, StringComparison.Ordinal) == true
+                )
+            )
+        ).Json!;
 
     /// <summary>Whether a message containing the text is posted, in the channel or, with none given, in any channel.</summary>
-    private static Func<RecordedRequest, bool> IsPost(FakeChannel? channel, string containing)
-        => request => request.Method == HttpMethod.Post
-                      && (channel is null
-                          ? request.Path.StartsWith("channels/", StringComparison.Ordinal)
-                          : request.Path == $"channels/{channel.Id}/messages")
-                      && request.Body?.Contains(containing, StringComparison.Ordinal) == true;
+    private static Func<RecordedRequest, bool> IsPost(FakeChannel? channel, string containing) =>
+        request =>
+            request.Method == HttpMethod.Post
+            && (
+                channel is null
+                    ? request.Path.StartsWith("channels/", StringComparison.Ordinal)
+                    : request.Path == $"channels/{channel.Id}/messages"
+            )
+            && request.Body?.Contains(containing, StringComparison.Ordinal) == true;
 
-    private async Task<List<AlertSql.Row>> OccurrencesAsync() => [.. await database.Rows.AlertsAsync()];
+    private async Task<List<AlertSql.Row>> OccurrencesAsync() =>
+        [.. await database.Rows.AlertsAsync()];
 }

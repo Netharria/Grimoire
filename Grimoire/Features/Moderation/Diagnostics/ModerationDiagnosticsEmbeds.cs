@@ -23,23 +23,36 @@ public static class ModerationDiagnosticsEmbeds
 {
     /// <summary>A setup problem and its fix, which is always by hand.</summary>
     [Pure]
-    public static (string Problem, string Fix) Describe(GuildFinding finding, TextStyle style) => finding switch
-    {
-        GuildFinding.MuteRoleNotConfigured _ => ("No mute role is set.",
-            $"run {style.Code("/Mutes Create")} to make one, or {style.Code("/Mutes Set")} to choose an existing role."),
-        GuildFinding.MuteRoleMissing _ => ("The mute role no longer exists.",
-            $"run {style.Code("/Mutes Create")} to make a new one, or {style.Code("/Mutes Set")} to choose another role."),
-        GuildFinding.BotMissingManageRoles _ => ("I don't have Manage Roles, so I can't mute, unmute or lock.",
-            "give my role Manage Roles."),
-        GuildFinding.MuteRoleAboveBot _ => ("The mute role is at or above my highest role, so I can't give it.",
-            "in Server Settings > Roles, drag my role above it."),
-        GuildFinding.BotMissingManageChannels _ => ($"I don't have Manage Channels, so {style.Code("/Lock")} refuses.",
-            "give my role Manage Channels."),
-        GuildFinding.BotMissingServerPermissions(var missing) => (MissingProblem(missing, style),
-            $"give my role {(missing.Count == 1 ? "that permission" : "those permissions")} in Server Settings > Roles, "
-            + $"which covers every channel; or give my role {style.Bold("Manage Permissions")} in each of those channels' "
-            + "permissions.")
-    };
+    public static (string Problem, string Fix) Describe(GuildFinding finding, TextStyle style) =>
+        finding switch
+        {
+            GuildFinding.MuteRoleNotConfigured _ => (
+                "No mute role is set.",
+                $"run {style.Code("/Mutes Create")} to make one, or {style.Code("/Mutes Set")} to choose an existing role."
+            ),
+            GuildFinding.MuteRoleMissing _ => (
+                "The mute role no longer exists.",
+                $"run {style.Code("/Mutes Create")} to make a new one, or {style.Code("/Mutes Set")} to choose another role."
+            ),
+            GuildFinding.BotMissingManageRoles _ => (
+                "I don't have Manage Roles, so I can't mute, unmute or lock.",
+                "give my role Manage Roles."
+            ),
+            GuildFinding.MuteRoleAboveBot _ => (
+                "The mute role is at or above my highest role, so I can't give it.",
+                "in Server Settings > Roles, drag my role above it."
+            ),
+            GuildFinding.BotMissingManageChannels _ => (
+                $"I don't have Manage Channels, so {style.Code("/Lock")} refuses.",
+                "give my role Manage Channels."
+            ),
+            GuildFinding.BotMissingServerPermissions(var missing) => (
+                MissingProblem(missing, style),
+                $"give my role {(missing.Count == 1 ? "that permission" : "those permissions")} in Server Settings > Roles, "
+                    + $"which covers every channel; or give my role {style.Bold("Manage Permissions")} in each of those channels' "
+                    + "permissions."
+            ),
+        };
 
     /// <summary>
     ///     "My role is missing **Connect** and **Speak** (4 voice channels) and **Send Text-to-Speech Messages** (30
@@ -50,13 +63,19 @@ public static class ModerationDiagnosticsEmbeds
     [Pure]
     public static string MissingProblem(Seq<MissingPermission> missing, TextStyle style)
     {
-        var parts = toSeq(missing.GroupBy(entry => string.Join(',', entry.Channels.Map(channel => channel.Id.Value)))
-            .Select(group => toSeq(group))
-            .Select(group => $"{And(group.Map(entry => style.Bold(PermissionNames.Of(entry.Permission))))} "
-                             + $"({ChannelCount(group.Head.Map(entry => entry.Channels).IfNone([]))})"));
+        var parts = toSeq(
+            missing
+                .GroupBy(entry => string.Join(',', entry.Channels.Map(channel => channel.Id.Value)))
+                .Select(group => toSeq(group))
+                .Select(group =>
+                    $"{And(group.Map(entry => style.Bold(PermissionNames.Of(entry.Permission))))} "
+                    + $"({ChannelCount(group.Head.Map(entry => entry.Channels).IfNone([]))})"
+                )
+        );
         var them = missing.Count == 1 ? "it" : "them";
         var denied = missing.ForAll(entry =>
-            LockPermissions.SetFor(DiscordChannelType.Category).HasPermission(entry.Permission));
+            LockPermissions.SetFor(DiscordChannelType.Category).HasPermission(entry.Permission)
+        );
         return denied
             ? $"My role is missing {And(parts)}, so I can't deny {them} to muted members or in locked channels there."
             : $"My role is missing {And(parts)}, so mutes and locks can't fully work there.";
@@ -65,8 +84,12 @@ public static class ModerationDiagnosticsEmbeds
     /// <summary>"4 voice channels" when every one is a voice or stage channel, else "30 channels".</summary>
     [Pure]
     public static string ChannelCount(Seq<ChannelSnapshot> channels) =>
-        DiagnosticsEmbeds.Count(channels.Count,
-            channels.ForAll(channel => BotWrites.IsVoice(channel.Type)) ? "voice channel" : "channel");
+        DiagnosticsEmbeds.Count(
+            channels.Count,
+            channels.ForAll(channel => BotWrites.IsVoice(channel.Type))
+                ? "voice channel"
+                : "channel"
+        );
 
     /// <summary>"a", "a and b", "a, b and c".</summary>
     [Pure]
@@ -93,7 +116,12 @@ public static class ModerationDiagnosticsEmbeds
             foreach (var finding in result.Setup)
             {
                 var (problem, fix) = Describe(finding, style);
-                text.Append("- ").Append(problem).Append(' ').Append(style.Italic("By hand:")).Append(' ').Append(fix)
+                text.Append("- ")
+                    .Append(problem)
+                    .Append(' ')
+                    .Append(style.Italic("By hand:"))
+                    .Append(' ')
+                    .Append(fix)
                     .Append('\n');
             }
 
@@ -106,11 +134,16 @@ public static class ModerationDiagnosticsEmbeds
             if (findings.IsEmpty)
                 continue;
 
-            text.Append(style.Bold(
-                    $"{affects} may not work in {DiagnosticsEmbeds.Count(result.ChannelsAffected(affects), "channel")}"))
+            text.Append(
+                    style.Bold(
+                        $"{affects} may not work in {DiagnosticsEmbeds.Count(result.ChannelsAffected(affects), "channel")}"
+                    )
+                )
                 .Append('\n');
             foreach (var kind in Enum.GetValues<FindingKind>())
-                text.Append(KindLine(findings.Filter(finding => finding.Kind == kind), kind, style));
+                text.Append(
+                    KindLine(findings.Filter(finding => finding.Kind == kind), kind, style)
+                );
             text.Append('\n');
         }
 
@@ -125,38 +158,49 @@ public static class ModerationDiagnosticsEmbeds
             return string.Empty;
 
         var channels = findings.Map(finding => finding.Channel.Id).Distinct().Count;
-        var automatic = findings.Filter(finding => finding.Remedy is Remedy.Automatic)
-            .Map(finding => finding.Channel.Id).Distinct().Count;
+        var automatic = findings
+            .Filter(finding => finding.Remedy is Remedy.Automatic)
+            .Map(finding => finding.Channel.Id)
+            .Distinct()
+            .Count;
         var count = DiagnosticsEmbeds.Count(channels, "channel");
-        return automatic == channels
-            ? $"- {count}: {Summary(kind)} {style.Italic("Automatic")}\n"
-            : automatic == 0
-                ? $"- {count}: {Summary(kind)} {style.Italic("By hand")}\n"
-                : $"- {count}, {automatic} automatic: {Summary(kind)}\n";
+        return automatic == channels ? $"- {count}: {Summary(kind)} {style.Italic("Automatic")}\n"
+            : automatic == 0 ? $"- {count}: {Summary(kind)} {style.Italic("By hand")}\n"
+            : $"- {count}, {automatic} automatic: {Summary(kind)}\n";
     }
 
     [Pure]
-    public static string Summary(FindingKind kind) => kind switch
-    {
-        FindingKind.MuteRoleNotDenied => "the mute role doesn't stop muted members there.",
-        FindingKind.RolesLeakWhenMuted => "roles can still post while muted.",
-        FindingKind.MembersLeakWhenMuted => "members' own permissions let them post while muted.",
-        FindingKind.BotCannotLock => "I can't lock them.",
-        FindingKind.BotCannotLockThreads => "I can't lock their threads.",
-        FindingKind.CannotReplyWhenLocked => "I couldn't reply once they're locked.",
-        FindingKind.RolesLeakWhenLocked => "roles can still post once they're locked.",
-        FindingKind.MembersLeakWhenLocked => "members' own permissions let them post once they're locked.",
-        _ => throw new UnreachableException($"Unhandled finding kind {kind}.")
-    };
+    public static string Summary(FindingKind kind) =>
+        kind switch
+        {
+            FindingKind.MuteRoleNotDenied => "the mute role doesn't stop muted members there.",
+            FindingKind.RolesLeakWhenMuted => "roles can still post while muted.",
+            FindingKind.MembersLeakWhenMuted =>
+                "members' own permissions let them post while muted.",
+            FindingKind.BotCannotLock => "I can't lock them.",
+            FindingKind.BotCannotLockThreads => "I can't lock their threads.",
+            FindingKind.CannotReplyWhenLocked => "I couldn't reply once they're locked.",
+            FindingKind.RolesLeakWhenLocked => "roles can still post once they're locked.",
+            FindingKind.MembersLeakWhenLocked =>
+                "members' own permissions let them post once they're locked.",
+            _ => throw new UnreachableException($"Unhandled finding kind {kind}."),
+        };
 
     [Pure]
     private static string Excluded(DiagnosticsResult result, TextStyle style) =>
-        string.Join(" · ", Seq(
-                Listed("Administrator roles (excluded)", result.AdministratorRoles.Map(style.Role)),
-                Listed("Bot roles (excluded)", result.BotRoles.Map(style.Role)),
-                Listed("Ignored roles", result.IgnoredRoles.Map(style.Role)),
-                Listed("Ignored members", result.IgnoredMembers.Map(style.Member)))
-            .Somes());
+        string.Join(
+            " · ",
+            Seq(
+                    Listed(
+                        "Administrator roles (excluded)",
+                        result.AdministratorRoles.Map(style.Role)
+                    ),
+                    Listed("Bot roles (excluded)", result.BotRoles.Map(style.Role)),
+                    Listed("Ignored roles", result.IgnoredRoles.Map(style.Role)),
+                    Listed("Ignored members", result.IgnoredMembers.Map(style.Member))
+                )
+                .Somes()
+        );
 
     [Pure]
     private static Option<string> Listed(string label, Seq<string> names) =>

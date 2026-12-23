@@ -20,8 +20,10 @@ public closed record Provenance
     ///     Reads the stored pair. The copied versions' sentinels become <see cref="Copied" /> here and nowhere else, so
     ///     no other code sees a moderator id of 0 or the year 1.
     /// </summary>
-    public static Provenance FromDatabase(ulong setBy, DateTimeOffset setAt)
-        => setBy == 0 && setAt == DateTimeOffset.MinValue ? new Copied() : new SetBy(new ModeratorId(setBy), setAt);
+    public static Provenance FromDatabase(ulong setBy, DateTimeOffset setAt) =>
+        setBy == 0 && setAt == DateTimeOffset.MinValue
+            ? new Copied()
+            : new SetBy(new ModeratorId(setBy), setAt);
 
     /// <summary>
     ///     A version copied from the earlier settings tables, stored with <c>SetBy</c> 0 and <c>SetAt</c> 0001-01-01:

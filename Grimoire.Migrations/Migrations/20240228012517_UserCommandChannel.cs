@@ -21,19 +21,22 @@ namespace Grimoire.Migrations
                 name: "UserCommandChannelId",
                 table: "Guilds",
                 type: "numeric(20,0)",
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_Guilds_UserCommandChannelId",
                 table: "Guilds",
-                column: "UserCommandChannelId");
+                column: "UserCommandChannelId"
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Guilds_Channels_UserCommandChannelId",
                 table: "Guilds",
                 column: "UserCommandChannelId",
                 principalTable: "Channels",
-                principalColumn: "Id");
+                principalColumn: "Id"
+            );
         }
 
         /// <inheritdoc />
@@ -41,15 +44,12 @@ namespace Grimoire.Migrations
         {
             migrationBuilder.DropForeignKey(
                 name: "FK_Guilds_Channels_UserCommandChannelId",
-                table: "Guilds");
+                table: "Guilds"
+            );
 
-            migrationBuilder.DropIndex(
-                name: "IX_Guilds_UserCommandChannelId",
-                table: "Guilds");
+            migrationBuilder.DropIndex(name: "IX_Guilds_UserCommandChannelId", table: "Guilds");
 
-            migrationBuilder.DropColumn(
-                name: "UserCommandChannelId",
-                table: "Guilds");
+            migrationBuilder.DropColumn(name: "UserCommandChannelId", table: "Guilds");
         }
     }
 }

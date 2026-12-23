@@ -29,24 +29,27 @@ internal sealed class BoundaryProbeCommands(CommandRunner runner)
 
     [Command("probe_public")]
     [Description("Test probe for the command boundary.")]
-    public Task PublicAsync(CommandContext ctx, [Parameter("mode")] [Description("The outcome.")] string mode,
-        [Parameter("count")] [Description("A number, for the option tags.")]
-        long count = 1)
-        => runner.Run(ctx, _ => Validate(mode), Act);
+    public Task PublicAsync(
+        CommandContext ctx,
+        [Parameter("mode")] [Description("The outcome.")] string mode,
+        [Parameter("count")] [Description("A number, for the option tags.")] long count = 1
+    ) => runner.Run(ctx, _ => Validate(mode), Act);
 
     [Command("probe_private")]
     [Description("Test probe for a private command.")]
     [PrivateReply]
-    public Task PrivateAsync(CommandContext ctx, [Parameter("mode")] [Description("The outcome.")] string mode)
-        => runner.Run(ctx, _ => Validate(mode), Act);
+    public Task PrivateAsync(
+        CommandContext ctx,
+        [Parameter("mode")] [Description("The outcome.")] string mode
+    ) => runner.Run(ctx, _ => Validate(mode), Act);
 
     [Command("probe_dm")]
     [Description("Test probe for a command that DMs when run as text.")]
     [PrivateReply(DirectMessageOnText = true)]
-    public Task DirectMessageAsync(CommandContext ctx,
-        [Parameter("mode")] [Description("The outcome.")]
-        string mode)
-        => runner.Run(ctx, _ => Validate(mode), Act);
+    public Task DirectMessageAsync(
+        CommandContext ctx,
+        [Parameter("mode")] [Description("The outcome.")] string mode
+    ) => runner.Run(ctx, _ => Validate(mode), Act);
 
     private static Validation<Error, string> Validate(string mode) =>
         mode == "invalid" ? new Invalid("probe refused") : Success<Error, string>(mode);
@@ -56,22 +59,31 @@ internal sealed class BoundaryProbeCommands(CommandRunner runner)
         {
             "notfound" => Eff<CommandRuntime, Reply>.Fail(new NotFound("probe not found")),
             "unavailable" => Eff<CommandRuntime, Reply>.Fail(
-                Unavailable.From("probe dependency down", new TimeoutException("probe"))),
-            "defect" => Eff<CommandRuntime, Reply>.Lift(() => throw new InvalidOperationException("probe bug")),
-            _ => Eff<CommandRuntime, Reply>.Pure(Reply.Of(GrimoireColor.Purple, Ok))
+                Unavailable.From("probe dependency down", new TimeoutException("probe"))
+            ),
+            "defect" => Eff<CommandRuntime, Reply>.Lift(() =>
+                throw new InvalidOperationException("probe bug")
+            ),
+            _ => Eff<CommandRuntime, Reply>.Pure(Reply.Of(GrimoireColor.Purple, Ok)),
         };
 }
 
 /// <summary>Fails with a defect on the message "probe event defect".</summary>
-internal sealed class BoundaryProbeEventHandler(EventRunner runner) : IEventHandler<MessageCreatedEventArgs>
+internal sealed class BoundaryProbeEventHandler(EventRunner runner)
+    : IEventHandler<MessageCreatedEventArgs>
 {
     public const string Trigger = "probe event defect";
 
-    public Task HandleEventAsync(DiscordClient sender, MessageCreatedEventArgs eventArgs)
-        => eventArgs.Message.Content == Trigger
-            ? runner.Run(nameof(BoundaryProbeEventHandler),
+    public Task HandleEventAsync(DiscordClient sender, MessageCreatedEventArgs eventArgs) =>
+        eventArgs.Message.Content == Trigger
+            ? runner.Run(
+                nameof(BoundaryProbeEventHandler),
                 Optional(eventArgs.Guild).Map(guild => new GuildId(guild.Id)),
-                () => Eff<GrimoireRuntime, Unit>.Lift(() => throw new InvalidOperationException("probe event bug")))
+                () =>
+                    Eff<GrimoireRuntime, Unit>.Lift(() =>
+                        throw new InvalidOperationException("probe event bug")
+                    )
+            )
             : Task.CompletedTask;
 }
 
@@ -105,9 +117,10 @@ internal sealed class RecordingAlerts : IAlertIO
 
     public IReadOnlyList<Alert> Sent => [.. this._sent];
 
-    public IO<Unit> Send(Alert alert) => IO.lift(() =>
-    {
-        this._sent.Enqueue(alert);
-        return unit;
-    });
+    public IO<Unit> Send(Alert alert) =>
+        IO.lift(() =>
+        {
+            this._sent.Enqueue(alert);
+            return unit;
+        });
 }

@@ -20,6 +20,7 @@ public sealed class RewardsTests(SettingsTestsFactory factory) : IAsyncLifetime
     private static readonly RoleId _roleId = new(300UL);
 
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
     /// <summary>
@@ -29,12 +30,27 @@ public sealed class RewardsTests(SettingsTestsFactory factory) : IAsyncLifetime
     [Fact]
     public async Task ConcurrentRemovals_OfTheSameReward_RemoveItOnce()
     {
-        (await LiveSettingsFactory.Create(factory.ConnectionString).Change<LevelRewards, RewardChange>(_guildId,
-            _modId, rewards => rewards.Set(new RewardEntry(_roleId, Level.FromDatabase(5), Option<RewardMessage>.None)))).ShouldBeSaved();
+        (
+            await LiveSettingsFactory
+                .Create(factory.ConnectionString)
+                .Change<LevelRewards, RewardChange>(_guildId, _modId, rewards =>
+                    rewards.Set(
+                        new RewardEntry(_roleId, Level.FromDatabase(5), Option<RewardMessage>.None)
+                    )
+                )
+        ).ShouldBeSaved();
 
-        var results = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ =>
-            LiveSettingsFactory.Create(factory.ConnectionString).Change<LevelRewards, Set<RoleId>>(_guildId, _modId,
-                rewards => rewards.Remove([_roleId]))));
+        var results = await Task.WhenAll(
+            Enumerable
+                .Range(0, 2)
+                .Select(_ =>
+                    LiveSettingsFactory
+                        .Create(factory.ConnectionString)
+                        .Change<LevelRewards, Set<RoleId>>(_guildId, _modId, rewards =>
+                            rewards.Remove([_roleId])
+                        )
+                )
+        );
 
         results.Count(result => result.ShouldSucceed() is Write<Set<RoleId>>.Saved).ShouldBe(1);
         results.Count(result => result.ShouldSucceed() is Write<Set<RoleId>>.Unchanged).ShouldBe(1);

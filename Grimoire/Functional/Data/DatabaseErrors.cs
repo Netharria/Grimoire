@@ -20,7 +20,8 @@ internal static class DatabaseErrors
 {
     public const string UnavailableMessage = "The database is unavailable.";
 
-    private static readonly FrozenDictionary<string, string> _conditionNames = BuildConditionNames();
+    private static readonly FrozenDictionary<string, string> _conditionNames =
+        BuildConditionNames();
 
     /// <summary>
     ///     Cancellation by the run's own token is <c>Errors.Cancelled</c>. An outage is <see cref="Unavailable" />,
@@ -28,8 +29,13 @@ internal static class DatabaseErrors
     ///     <see cref="DatabaseException" /> that says what failed, without row or parameter values.
     /// </summary>
     /// <param name="server">"host:port", for a failure to connect. Never the connection string.</param>
-    public static Error Classify(Exception exception, Sql sql, bool inTransaction, string server,
-        CancellationToken token)
+    public static Error Classify(
+        Exception exception,
+        Sql sql,
+        bool inTransaction,
+        string server,
+        CancellationToken token
+    )
     {
         if (token.IsCancellationRequested)
             return Errors.Cancelled;
@@ -47,58 +53,82 @@ internal static class DatabaseErrors
     ///     <see cref="OperationCanceledException" /> (the run's own token is checked before this).
     ///     serialization_failure and deadlock_detected are outages, not transient. Anything else is not an outage.
     /// </summary>
-    internal static (bool Outage, bool Transient) Kind(Exception exception) => exception switch
-    {
-        PostgresException postgres => postgres.SqlState switch
+    internal static (bool Outage, bool Transient) Kind(Exception exception) =>
+        exception switch
         {
-            var state when state.StartsWith("08", StringComparison.Ordinal)
-                           || state.StartsWith("53", StringComparison.Ordinal) => (true, true),
-            PostgresErrorCodes.AdminShutdown or PostgresErrorCodes.CrashShutdown
-                or PostgresErrorCodes.CannotConnectNow or PostgresErrorCodes.QueryCanceled => (true, true),
-            PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected => (true, false),
-            _ => (false, false)
-        },
-        NpgsqlException { IsTransient: true } => (true, true),
-        TimeoutException or SocketException => (true, true),
-        OperationCanceledException => (true, true),
-        _ => (false, false)
-    };
+            PostgresException postgres => postgres.SqlState switch
+            {
+                var state
+                    when state.StartsWith("08", StringComparison.Ordinal)
+                        || state.StartsWith("53", StringComparison.Ordinal) => (true, true),
+                PostgresErrorCodes.AdminShutdown
+                or PostgresErrorCodes.CrashShutdown
+                or PostgresErrorCodes.CannotConnectNow
+                or PostgresErrorCodes.QueryCanceled => (true, true),
+                PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected => (
+                    true,
+                    false
+                ),
+                _ => (false, false),
+            },
+            NpgsqlException { IsTransient: true } => (true, true),
+            TimeoutException or SocketException => (true, true),
+            OperationCanceledException => (true, true),
+            _ => (false, false),
+        };
 
-    internal static DatabaseException Diagnose(Exception exception, Sql sql, bool inTransaction, string server,
-        bool transient)
+    internal static DatabaseException Diagnose(
+        Exception exception,
+        Sql sql,
+        bool inTransaction,
+        string server,
+        bool transient
+    )
     {
-        var how = (sql.IsRead ? "read, retried while transient" : "write, never retried")
-                  + (inTransaction ? ", in a transaction" : string.Empty);
+        var how =
+            (sql.IsRead ? "read, retried while transient" : "write, never retried")
+            + (inTransaction ? ", in a transaction" : string.Empty);
         var summary = new StringBuilder($"Database statement {sql.Name} failed ({how}):");
         var details = new StringBuilder();
 
         if (exception is PostgresException postgres)
         {
-            summary.Append($"\n  {postgres.SqlState} {ConditionName(postgres.SqlState)}: {postgres.MessageText}")
-                .Append($"\n  Object: schema {Quoted(postgres.SchemaName)}, table {Quoted(postgres.TableName)}, "
+            summary
+                .Append(
+                    $"\n  {postgres.SqlState} {ConditionName(postgres.SqlState)}: {postgres.MessageText}"
+                )
+                .Append(
+                    $"\n  Object: schema {Quoted(postgres.SchemaName)}, table {Quoted(postgres.TableName)}, "
                         + $"column {Quoted(postgres.ColumnName)}, constraint {Quoted(postgres.ConstraintName)}, "
-                        + $"type {Quoted(postgres.DataTypeName)}");
+                        + $"type {Quoted(postgres.DataTypeName)}"
+                );
             details.Append(
                 $"  Hint: {Plain(postgres.Hint)} · Position: {(postgres.Position > 0 ? postgres.Position : "—")}"
-                + $" · Where: {Plain(postgres.Where)} · Routine: {Plain(postgres.Routine)}\n");
+                    + $" · Where: {Plain(postgres.Where)} · Routine: {Plain(postgres.Routine)}\n"
+            );
         }
         else
-            summary.Append($"\n  {exception.GetType().Name} talking to {server}: {Messages(exception)}");
+            summary.Append(
+                $"\n  {exception.GetType().Name} talking to {server}: {Messages(exception)}"
+            );
 
         details.Append(
-            $"  Parameters: {(sql.ParameterNames.IsEmpty ? "—" : string.Join(", ", sql.ParameterNames.Map(name => "@" + name)))}");
+            $"  Parameters: {(sql.ParameterNames.IsEmpty ? "—" : string.Join(", ", sql.ParameterNames.Map(name => "@" + name)))}"
+        );
         var postgresError = exception as PostgresException;
         return new DatabaseException(summary.ToString(), details.ToString(), transient, exception)
         {
             SqlState = postgresError?.SqlState,
             Table = postgresError?.TableName,
-            Constraint = postgresError?.ConstraintName
+            Constraint = postgresError?.ConstraintName,
         };
     }
 
-    private static string Quoted(string? value) => string.IsNullOrEmpty(value) ? "—" : $"\"{value}\"";
+    private static string Quoted(string? value) =>
+        string.IsNullOrEmpty(value) ? "—" : $"\"{value}\"";
 
-    private static string Plain(string? value) => string.IsNullOrEmpty(value) ? "—" : value.ReplaceLineEndings(" | ");
+    private static string Plain(string? value) =>
+        string.IsNullOrEmpty(value) ? "—" : value.ReplaceLineEndings(" | ");
 
     /// <summary>Each distinct message down the inner-exception chain, joined with arrows.</summary>
     private static string Messages(Exception exception)
@@ -115,7 +145,8 @@ internal static class DatabaseErrors
 
     /// <summary>Npgsql's <see cref="PostgresErrorCodes" /> constants, by code. Each code has one name in practice.</summary>
     internal static FrozenDictionary<string, string> BuildConditionNames() =>
-        typeof(PostgresErrorCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
+        typeof(PostgresErrorCodes)
+            .GetFields(BindingFlags.Public | BindingFlags.Static)
             .Where(field => field is { IsLiteral: true, FieldType.Name: nameof(String) })
             .GroupBy(field => (string)field.GetRawConstantValue()!)
             .ToFrozenDictionary(group => group.Key, group => SnakeCase(group.First().Name));

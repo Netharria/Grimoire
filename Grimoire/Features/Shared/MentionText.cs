@@ -24,9 +24,10 @@ public static class MentionText
 
     /// <summary>A moderator's mention, or "System" for the bot's own actions.</summary>
     [Pure]
-    public static string Of(ModerationActor actor) => actor switch
-    {
-        ModerationActor.Moderator moderator => Of(moderator.Id),
-        ModerationActor.System => "System"
-    };
+    public static string Of(ModerationActor actor) =>
+        actor switch
+        {
+            ModerationActor.Moderator moderator => Of(moderator.Id),
+            ModerationActor.System => "System",
+        };
 }

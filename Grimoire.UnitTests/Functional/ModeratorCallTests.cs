@@ -17,12 +17,16 @@ namespace Grimoire.UnitTests.Functional;
 /// <summary>Where every moderator command starts: the call, the acting members, and the bot's rank.</summary>
 public sealed class ModeratorCallTests
 {
-    private static Validation<Error, ModeratorCall> Of(Invocation? invocation = null, MemberSnapshot? invoker = null) =>
-        ModeratorCall.Of(invocation ?? Slash("probe"), Call(invoker));
+    private static Validation<Error, ModeratorCall> Of(
+        Invocation? invocation = null,
+        MemberSnapshot? invoker = null
+    ) => ModeratorCall.Of(invocation ?? Slash("probe"), Call(invoker));
 
     [Fact]
     public void OutsideAGuild_IsRefused() =>
-        Of(Slash("probe") with { Guild = None }).ShouldFail().ShouldBeOfType<Invalid>()
+        Of(Slash("probe") with { Guild = None })
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
             .Message.ShouldBe("This command can only be used in a server.");
 
     [Fact]
@@ -59,6 +63,17 @@ public sealed class ModeratorCallTests
     [InlineData(50, false)]
     [InlineData(51, false)]
     public void TheBot_CanGiveOnlyARoleBelowItsOwn(int position, bool can) =>
-        BotRank.CanGive(Acting(), new RoleSnapshot(new RoleId(400), Guild, "Muted", position, DiscordPermissions.None,
-            false)).ShouldBe(can);
+        BotRank
+            .CanGive(
+                Acting(),
+                new RoleSnapshot(
+                    new RoleId(400),
+                    Guild,
+                    "Muted",
+                    position,
+                    DiscordPermissions.None,
+                    false
+                )
+            )
+            .ShouldBe(can);
 }

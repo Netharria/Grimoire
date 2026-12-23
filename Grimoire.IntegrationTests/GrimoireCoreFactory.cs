@@ -40,11 +40,14 @@ public sealed class GrimoireCoreFactory : IAsyncLifetime
 
         this._dbConnection = new NpgsqlConnection(ConnectionString);
         await this._dbConnection.OpenAsync();
-        this._respawner = await Respawner.CreateAsync(this._dbConnection,
+        this._respawner = await Respawner.CreateAsync(
+            this._dbConnection,
             new RespawnerOptions
             {
-                DbAdapter = DbAdapter.Postgres, TablesToIgnore = [new Table("__EFMigrationsHistory")]
-            });
+                DbAdapter = DbAdapter.Postgres,
+                TablesToIgnore = [new Table("__EFMigrationsHistory")],
+            }
+        );
     }
 
     public async ValueTask DisposeAsync()
@@ -59,27 +62,43 @@ public sealed class GrimoireCoreFactory : IAsyncLifetime
     /// <summary>
     ///     Moves every stored username back by <paramref name="age" />, as if each had been recorded that much earlier.
     /// </summary>
-    public Task AgeUsernamesAsync(TimeSpan age)
-        => Rows.Execute(Sql.Write("Test.AgeUsernames",
-            """UPDATE "UsernameHistory" SET "Timestamp" = "Timestamp" - @Age""", new { Age = age }));
+    public Task AgeUsernamesAsync(TimeSpan age) =>
+        Rows.Execute(
+            Sql.Write(
+                "Test.AgeUsernames",
+                """UPDATE "UsernameHistory" SET "Timestamp" = "Timestamp" - @Age""",
+                new { Age = age }
+            )
+        );
 
     /// <summary>
     ///     Makes <paramref name="tables" /> refuse every insert until the result is disposed. Reads still work; updates
     ///     are refused too.
     /// </summary>
-    public Task<IAsyncDisposable> RefuseSettingsInsertsAsync(params SettingsTable[] tables)
-        => AlterAsync(tables,
-            table => $"""ALTER TABLE {table.Qualified} ADD CONSTRAINT "TestRefusesInserts" CHECK (false) NOT VALID""",
-            table => $"""ALTER TABLE {table.Qualified} DROP CONSTRAINT "TestRefusesInserts" """);
+    public Task<IAsyncDisposable> RefuseSettingsInsertsAsync(params SettingsTable[] tables) =>
+        AlterAsync(
+            tables,
+            table =>
+                $"""ALTER TABLE {table.Qualified} ADD CONSTRAINT "TestRefusesInserts" CHECK (false) NOT VALID""",
+            table => $"""ALTER TABLE {table.Qualified} DROP CONSTRAINT "TestRefusesInserts" """
+        );
 
     /// <summary>Renames <paramref name="tables" />, so every query fails, until the result is disposed.</summary>
-    public Task<IAsyncDisposable> MakeSettingsTablesUnreadableAsync(params SettingsTable[] tables)
-        => AlterAsync(tables,
+    public Task<IAsyncDisposable> MakeSettingsTablesUnreadableAsync(
+        params SettingsTable[] tables
+    ) =>
+        AlterAsync(
+            tables,
             table => $"""ALTER TABLE {table.Qualified} RENAME TO "{table.Name}_Unreadable" """,
-            table => $"""ALTER TABLE "{table.Schema}"."{table.Name}_Unreadable" RENAME TO "{table.Name}" """);
+            table =>
+                $"""ALTER TABLE "{table.Schema}"."{table.Name}_Unreadable" RENAME TO "{table.Name}" """
+        );
 
-    private async Task<IAsyncDisposable> AlterAsync(SettingsTable[] tables, Func<SettingsTable, string> apply,
-        Func<SettingsTable, string> undo)
+    private async Task<IAsyncDisposable> AlterAsync(
+        SettingsTable[] tables,
+        Func<SettingsTable, string> apply,
+        Func<SettingsTable, string> undo
+    )
     {
         foreach (var table in tables)
             await Rows.Execute(Sql.Write("Test.AlterTable", apply(table)));

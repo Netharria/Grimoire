@@ -7,16 +7,16 @@
 
 using DSharpPlus.Commands.ArgumentModifiers;
 using DSharpPlus.Commands.ContextChecks;
+using Grimoire.Features.Shared;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Enums;
-using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
 using LanguageExt.Traits;
-using Grimoire.Features.Shared;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.Warn;
 
@@ -32,15 +32,24 @@ internal sealed class Warn(CommandRunner runner)
     [UsedImplicitly]
     [Command("Warn")]
     [Description("Issue a warning to the user.")]
-    public Task WarnAsync(CommandContext ctx,
-        [Parameter("user")] [Description("The user to warn.")]
-        DiscordUser user,
-        [MinMaxLength(maxLength: 1000)] [RemainingText] [Parameter("reason")] [Description("The reason for the warn.")]
-        string reason)
-        => runner.Run(ctx,
-            (invocation, call) => WarnRequest.Validate(invocation,
-                new WarnInput(call, UserSnapshot.From(user), reason)),
-            WarnUser<CommandRuntime>.Run);
+    public Task WarnAsync(
+        CommandContext ctx,
+        [Parameter("user")] [Description("The user to warn.")] DiscordUser user,
+        [MinMaxLength(maxLength: 1000)]
+        [RemainingText]
+        [Parameter("reason")]
+        [Description("The reason for the warn.")]
+            string reason
+    ) =>
+        runner.Run(
+            ctx,
+            (invocation, call) =>
+                WarnRequest.Validate(
+                    invocation,
+                    new WarnInput(call, UserSnapshot.From(user), reason)
+                ),
+            WarnUser<CommandRuntime>.Run
+        );
 }
 
 /// <summary>The command's arguments, as the shell copied them from DSharpPlus. Unchecked.</summary>
@@ -67,11 +76,13 @@ public sealed record WarnRequest
     ///     blank reason gets both messages. No hierarchy or bot checks.
     /// </summary>
     public static Validation<Error, WarnRequest> Validate(Invocation invocation, WarnInput input) =>
-        (ModeratorCall.Of(invocation, input.Call),
+        (
+            ModeratorCall.Of(invocation, input.Call),
             ModerationChecks.NotSelf(invocation, input.Target.Id, "warn"),
-            ModerationChecks.RequiredReason(input.Reason))
-        .Apply((call, _, reason) => new WarnRequest(call, input.Target, reason))
-        .As();
+            ModerationChecks.RequiredReason(input.Reason)
+        )
+            .Apply((call, _, reason) => new WarnRequest(call, input.Target, reason))
+            .As();
 }
 
 /// <summary>
@@ -79,18 +90,35 @@ public sealed record WarnRequest
 ///     posts to the mod log. The DM goes before the reply, so the reply says how it went.
 /// </summary>
 public static class WarnUser<RT>
-    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>,
-    Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IAlertIO>
+    where RT : Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ILogIO>,
+        Has<Eff<RT>, IAlertIO>
 {
     public static Eff<RT, Reply> Run(WarnRequest request) =>
         from member in Membership(request)
-        from sin in Db<RT>.WriteReturning<SinId>(SinSql.Insert(NewSin.Warn(
-            request.Call.Acting.Actor, request.Target.Id, request.Call.Guild,
-            request.Call.At, request.Reason)))
-        from dm in ModerationDirectMessages<RT>.Send(Action, request.Call.Guild, request.Target, member,
-            WarnUser.DirectMessage(request, sin))
+        from sin in Db<RT>.WriteReturning<SinId>(
+            SinSql.Insert(
+                NewSin.Warn(
+                    request.Call.Acting.Actor,
+                    request.Target.Id,
+                    request.Call.Guild,
+                    request.Call.At,
+                    request.Reason
+                )
+            )
+        )
+        from dm in ModerationDirectMessages<RT>.Send(
+            Action,
+            request.Call.Guild,
+            request.Target,
+            member,
+            WarnUser.DirectMessage(request, sin)
+        )
         from _ in ModerationTelemetry<RT>.Acted(Action, dm)
-        select Reply.Of(WarnUser.Warned(request, sin, dm))
+        select Reply
+            .Of(WarnUser.Warned(request, sin, dm))
             .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
 
     /// <summary>
@@ -114,7 +142,8 @@ public static class WarnUser
             .WithAuthor($"Warning Id {sin}")
             .WithDescription(
                 $"You have been warned in **{request.Call.GuildName}** by {Mention(request.Call.Acting.Moderator)} "
-                + $"for {request.Reason}")
+                    + $"for {request.Reason}"
+            )
             .WithColor(GrimoireColor.Yellow)
             .Build();
 
@@ -123,7 +152,16 @@ public static class WarnUser
     /// <summary>The reply, and the mod log post: the shared action embed, always with a reason.</summary>
     [Pure]
     public static DiscordEmbed Warned(WarnRequest request, SinId sin, DirectMessageOutcome dm) =>
-        ModerationEmbeds.Action("Warn", request.Target.Id, sin, request.Call.Acting.Actor,
-                request.Reason, dm, GrimoireColor.Yellow, request.Call.At)
+        ModerationEmbeds
+            .Action(
+                "Warn",
+                request.Target.Id,
+                sin,
+                request.Call.Acting.Actor,
+                request.Reason,
+                dm,
+                GrimoireColor.Yellow,
+                request.Call.At
+            )
             .Build();
 }

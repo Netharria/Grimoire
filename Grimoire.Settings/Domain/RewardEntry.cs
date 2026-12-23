@@ -10,11 +10,18 @@ using Grimoire.Settings.Domain.Values;
 namespace Grimoire.Settings.Domain;
 
 /// <summary>A role given to members once they reach a level, with an optional message sent to them by DM.</summary>
-public sealed record RewardEntry(RoleId RoleId, Level RewardLevel, Option<RewardMessage> RewardMessage)
+public sealed record RewardEntry(
+    RoleId RoleId,
+    Level RewardLevel,
+    Option<RewardMessage> RewardMessage
+)
 {
     /// <summary>The lowest level a reward can be given at. Every member is at least level 1.</summary>
     public const int MinimumLevel = 1;
 
-    public static Validation<Error, RewardEntry> Create(RoleId roleId, int level, Option<RewardMessage> message)
-        => Level.Create(level).Map(valid => new RewardEntry(roleId, valid, message));
+    public static Validation<Error, RewardEntry> Create(
+        RoleId roleId,
+        int level,
+        Option<RewardMessage> message
+    ) => Level.Create(level).Map(valid => new RewardEntry(roleId, valid, message));
 }

@@ -21,11 +21,23 @@ public static class EditorLauncher
     /// </summary>
     [Pure]
     public static Reply Of(string title, string asked, InteractionId button, string label) =>
-        Reply.Message(new ReplyMessage(string.Empty,
-            Some(Replies.Embed(GrimoireColor.Purple, $"{asked}\n{Note}", title)), [])
-        {
-            Buttons = [new DiscordButtonComponent(DiscordButtonStyle.Primary, button.ToString(), label)]
-        });
+        Reply.Message(
+            new ReplyMessage(
+                string.Empty,
+                Some(Replies.Embed(GrimoireColor.Purple, $"{asked}\n{Note}", title)),
+                []
+            )
+            {
+                Buttons =
+                [
+                    new DiscordButtonComponent(
+                        DiscordButtonStyle.Primary,
+                        button.ToString(),
+                        label
+                    ),
+                ],
+            }
+        );
 
     public const string Note = "-# The editor opens privately for whoever presses the button.";
 }

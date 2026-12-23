@@ -14,16 +14,20 @@ public static class DocumentWrite
     ///     plan. A change that leaves the document equal by <see cref="EqualityComparer{T}.Default" /> plans a
     ///     <see cref="WritePlan{T, R}.Keep" />.
     /// </summary>
-    public static Fin<WritePlan<T, R>> Plan<T, R>(Option<StoredDocument<T>> latest,
-        Func<T, Fin<(T Document, R Result)>> change)
+    public static Fin<WritePlan<T, R>> Plan<T, R>(
+        Option<StoredDocument<T>> latest,
+        Func<T, Fin<(T Document, R Result)>> change
+    )
         where T : class, ISettingsDocument<T>
     {
         var current = latest.Map(stored => stored.Document).IfNone(T.Empty);
         var version = latest.Map(stored => stored.Version).IfNone(0);
-        return change(current).Map<WritePlan<T, R>>(changed =>
-            EqualityComparer<T>.Default.Equals(changed.Document, current)
-                ? new WritePlan<T, R>.Keep(current)
-                : new WritePlan<T, R>.Insert(version + 1, changed.Document, changed.Result));
+        return change(current)
+            .Map<WritePlan<T, R>>(changed =>
+                EqualityComparer<T>.Default.Equals(changed.Document, current)
+                    ? new WritePlan<T, R>.Keep(current)
+                    : new WritePlan<T, R>.Insert(version + 1, changed.Document, changed.Result)
+            );
     }
 }
 

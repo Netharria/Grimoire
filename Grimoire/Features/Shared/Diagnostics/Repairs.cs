@@ -23,22 +23,42 @@ public static class Repairs
     ///     the channel whose overwrites apply: a thread's parent. A channel the layout doesn't hold gets none.
     /// </summary>
     [Pure]
-    public static Seq<Repair> Of(GuildLayout layout, Seq<SettingReference> references,
-        HashMap<ChannelId, ChannelLookup> lookups, Seq<RecordedIssue> stillHolding)
+    public static Seq<Repair> Of(
+        GuildLayout layout,
+        Seq<SettingReference> references,
+        HashMap<ChannelId, ChannelLookup> lookups,
+        Seq<RecordedIssue> stillHolding
+    )
     {
-        var logs = references.Choose(reference => reference is SettingReference.Log log ? Some(log) : None);
+        var logs = references.Choose(reference =>
+            reference is SettingReference.Log log ? Some(log) : None
+        );
         var fromLogs = logs.Bind(log => Log(layout, log, lookups).ToSeq());
-        var fromIssues = stillHolding.Bind(issue => issue.Check switch
-        {
-            IssueCheck.PermissionsIn(var channel, var permissions) =>
-                Lacking(layout, channel, permissions, FixReasons.RefusedPermission).ToSeq(),
-            IssueCheck.CanLock(var channel) => layout.Channel(channel)
-                .Bind(found => IssueChecks.LockLacks(layout, found))
-                .Bind(missing => Lacking(layout, channel, [missing], FixReasons.RefusedPermission))
-                .ToSeq(),
-            IssueCheck.LogPostable or IssueCheck.PermissionInServer or IssueCheck.MuteRoleUsable
-                or IssueCheck.RewardsGiveable or IssueCheck.SetAgain or IssueCheck.None => []
-        });
+        var fromIssues = stillHolding.Bind(issue =>
+            issue.Check switch
+            {
+                IssueCheck.PermissionsIn(var channel, var permissions) => Lacking(
+                        layout,
+                        channel,
+                        permissions,
+                        FixReasons.RefusedPermission
+                    )
+                    .ToSeq(),
+                IssueCheck.CanLock(var channel) => layout
+                    .Channel(channel)
+                    .Bind(found => IssueChecks.LockLacks(layout, found))
+                    .Bind(missing =>
+                        Lacking(layout, channel, [missing], FixReasons.RefusedPermission)
+                    )
+                    .ToSeq(),
+                IssueCheck.LogPostable
+                or IssueCheck.PermissionInServer
+                or IssueCheck.MuteRoleUsable
+                or IssueCheck.RewardsGiveable
+                or IssueCheck.SetAgain
+                or IssueCheck.None => [],
+            }
+        );
         return (fromLogs + fromIssues).Distinct();
     }
 
@@ -47,24 +67,46 @@ public static class Repairs
     public static Seq<ChannelChange> Changes(GuildLayout layout, Seq<Repair> repairs)
     {
         var bot = new OverwriteTarget.Member(layout.Bot.User.Id);
-        return repairs.Map(repair => new ChannelChange(repair.Channel, bot,
-            repair.Needs.Fold(DiscordPermissions.None, (all, bit) => all | new DiscordPermissions(bit)),
-            DiscordPermissions.None, repair.Purpose));
+        return repairs.Map(repair => new ChannelChange(
+            repair.Channel,
+            bot,
+            repair.Needs.Fold(DiscordPermissions.None, (all, bit) =>
+                all | new DiscordPermissions(bit)
+            ),
+            DiscordPermissions.None,
+            repair.Purpose
+        ));
     }
 
     [Pure]
-    private static Option<Repair> Log(GuildLayout layout, SettingReference.Log log,
-        HashMap<ChannelId, ChannelLookup> lookups) =>
-        SettingsDiagnostics.Resolve(layout, log.Channel, lookups)
+    private static Option<Repair> Log(
+        GuildLayout layout,
+        SettingReference.Log log,
+        HashMap<ChannelId, ChannelLookup> lookups
+    ) =>
+        SettingsDiagnostics
+            .Resolve(layout, log.Channel, lookups)
             .Filter(channel => LogChannelRules.HoldsMessages(channel.Type))
-            .Bind(channel => Lacking(layout,
-                LogChannelRules.IsThread(channel.Type) ? channel.Parent.IfNone(channel.Id) : channel.Id,
-                LogChannelRules.Needs(log.Type, channel.Type), FixReasons.LogChannel));
+            .Bind(channel =>
+                Lacking(
+                    layout,
+                    LogChannelRules.IsThread(channel.Type)
+                        ? channel.Parent.IfNone(channel.Id)
+                        : channel.Id,
+                    LogChannelRules.Needs(log.Type, channel.Type),
+                    FixReasons.LogChannel
+                )
+            );
 
     [Pure]
-    private static Option<Repair> Lacking(GuildLayout layout, ChannelId channel, Seq<DiscordPermission> needs,
-        FixReason purpose) =>
-        layout.Channel(channel)
+    private static Option<Repair> Lacking(
+        GuildLayout layout,
+        ChannelId channel,
+        Seq<DiscordPermission> needs,
+        FixReason purpose
+    ) =>
+        layout
+            .Channel(channel)
             .Map(found => EffectivePermissions.OfBot(layout, found))
             .Filter(held => !held.HasPermission(DiscordPermission.Administrator))
             .Map(held => needs.Filter(bit => !held.HasPermission(bit)).Distinct())

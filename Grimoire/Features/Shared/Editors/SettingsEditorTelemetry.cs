@@ -15,17 +15,27 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Shared.Editors;
 
 /// <summary>The settings editors' shared counter.</summary>
-public static class SettingsEditorTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
+public static class SettingsEditorTelemetry<RT>
+    where RT : Has<Eff<RT>, ITelemetryIO>
 {
     /// <summary>
     ///     How many items were picked, on the span, and the choice counted by editor and action when it changed
     ///     anything.
     /// </summary>
     public static Eff<RT, Unit> Changed(string editor, string action, int picked, int changed) =>
-        from _ in Telemetry<RT>.Tag(Tags.Of((SettingsEditorTelemetry.InteractionPicked, (long)picked)))
-        from __ in Effect.When(changed > 0, Telemetry<RT>.Count(Counter.SettingsRuleChanges, Tags.Of(
-            (SettingsEditorTelemetry.SettingsEditor, editor),
-            (SettingsEditorTelemetry.SettingsEditorAction, action))))
+        from _ in Telemetry<RT>.Tag(
+            Tags.Of((SettingsEditorTelemetry.InteractionPicked, (long)picked))
+        )
+        from __ in Effect.When(
+            changed > 0,
+            Telemetry<RT>.Count(
+                Counter.SettingsRuleChanges,
+                Tags.Of(
+                    (SettingsEditorTelemetry.SettingsEditor, editor),
+                    (SettingsEditorTelemetry.SettingsEditorAction, action)
+                )
+            )
+        )
         select unit;
 }
 

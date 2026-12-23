@@ -44,7 +44,8 @@ public sealed record LogEntry(
     string Category,
     string Template,
     Seq<object?> Args,
-    Option<Exception> Exception);
+    Option<Exception> Exception
+);
 
 /// <summary>Raises alerts: warnings are batched, urgent ones queued for the poster. Never fails or waits.</summary>
 public interface IAlertIO
@@ -148,13 +149,30 @@ public interface IDiscordIO
     ///     computed before the call, so a retry sends the same one. <c>NotFound</c> when the channel is gone;
     ///     <c>Forbidden</c> when Discord refuses it.
     /// </summary>
-    IO<Unit> SetOverwrite(GuildId guild, ChannelId channel, OverwriteTarget target, Overwrite overwrite, string reason);
+    IO<Unit> SetOverwrite(
+        GuildId guild,
+        ChannelId channel,
+        OverwriteTarget target,
+        Overwrite overwrite,
+        string reason
+    );
 
     /// <summary>Creates a role, as Discord answered it. Not idempotent: a second call makes a second role.</summary>
-    IO<RoleSnapshot> CreateRole(GuildId guild, string name, DiscordPermissions permissions, string reason);
+    IO<RoleSnapshot> CreateRole(
+        GuildId guild,
+        string name,
+        DiscordPermissions permissions,
+        string reason
+    );
 
     /// <summary>Removes one user's reaction. Idempotent: an already removed reaction counts as removed.</summary>
-    IO<Unit> DeleteReaction(ChannelId channel, MessageId message, ReactionEmoji emoji, UserId user, string reason);
+    IO<Unit> DeleteReaction(
+        ChannelId channel,
+        MessageId message,
+        ReactionEmoji emoji,
+        UserId user,
+        string reason
+    );
 
     /// <summary>Adds the bot's reaction of a standard emoji. Idempotent: reacting twice leaves one reaction.</summary>
     IO<Unit> AddReaction(ChannelId channel, MessageId message, string emoji);
@@ -195,7 +213,11 @@ public interface IDiscordIO
     ///     The newest audit log entry of <paramref name="action" /> from the last 1.5 seconds, when it's about
     ///     <paramref name="target" />; None otherwise.
     /// </summary>
-    IO<Option<AuditLogSnapshot>> FindAuditLogEntry(GuildId guild, AuditLogAction action, UserId target);
+    IO<Option<AuditLogSnapshot>> FindAuditLogEntry(
+        GuildId guild,
+        AuditLogAction action,
+        UserId target
+    );
 
     /// <summary>The newest ten delete entries of <paramref name="kind" />, newest first.</summary>
     IO<Seq<DeleteAuditEntry>> RecentDeletes(GuildId guild, DeleteAuditKind kind);
@@ -287,7 +309,12 @@ public interface ICommandIO
     ///     Edits the deferred response (or posts in the DM), with <paramref name="file" /> if there is one, then sends
     ///     each follow-up the same way, without the file.
     /// </summary>
-    IO<Unit> Reply(Delivery delivery, DiscordEmbed embed, Seq<DiscordEmbed> followUps, Option<ReplyFile> file);
+    IO<Unit> Reply(
+        Delivery delivery,
+        DiscordEmbed embed,
+        Seq<DiscordEmbed> followUps,
+        Option<ReplyFile> file
+    );
 
     /// <summary>As <see cref="Reply" />, with a whole message of the command's own instead of an embed.</summary>
     IO<Unit> ReplyMessage(Delivery delivery, ReplyMessage message);
@@ -322,7 +349,7 @@ public enum Delivery
 {
     Public,
     Ephemeral,
-    DirectMessage
+    DirectMessage,
 }
 
 /// <summary>
@@ -370,7 +397,10 @@ public interface IDatabaseIO
     ///     The body is <c>IO</c>: only SQL and pure code run inside. The session can't start another, so transactions
     ///     don't nest. Never retried.
     /// </summary>
-    IO<A> Transaction<A>(Func<IDatabaseSession, IO<A>> body, IsolationLevel isolation = IsolationLevel.ReadCommitted)
+    IO<A> Transaction<A>(
+        Func<IDatabaseSession, IO<A>> body,
+        IsolationLevel isolation = IsolationLevel.ReadCommitted
+    )
         where A : notnull;
 
     /// <summary>
@@ -397,17 +427,23 @@ public interface IDatabaseSession
 public interface ISettingsIO
 {
     /// <summary>The latest version, or <c>T.Empty</c> when the guild has none. Cached for an hour.</summary>
-    IO<T> Read<T>(GuildId guild) where T : class, ISettingsDocument<T>;
+    IO<T> Read<T>(GuildId guild)
+        where T : class, ISettingsDocument<T>;
 
     /// <summary>
     ///     Applies <paramref name="change" /> to the latest version and stores the result as the next version, by
     ///     <paramref name="by" /> at <paramref name="at" />. Re-reads and re-applies after a lost race, up to three
     ///     times. Leaves the cache holding the latest version on every path that doesn't fail.
     /// </summary>
-    IO<Write<R>> Update<T, R>(GuildId guild, ModeratorId by, DateTimeOffset at,
-        Func<T, Fin<(T Document, R Result)>> change)
+    IO<Write<R>> Update<T, R>(
+        GuildId guild,
+        ModeratorId by,
+        DateTimeOffset at,
+        Func<T, Fin<(T Document, R Result)>> change
+    )
         where T : class, ISettingsDocument<T>;
 
     /// <summary>The newest <paramref name="limit" /> versions, newest first, and how many there are. Not cached.</summary>
-    IO<SettingsHistory<T>> History<T>(GuildId guild, int limit) where T : class, ISettingsDocument<T>;
+    IO<SettingsHistory<T>> History<T>(GuildId guild, int limit)
+        where T : class, ISettingsDocument<T>;
 }

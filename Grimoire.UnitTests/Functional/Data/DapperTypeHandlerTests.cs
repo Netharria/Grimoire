@@ -31,13 +31,16 @@ public sealed class DapperTypeHandlerTests
     public static TheoryData<Type> StoredTypes()
     {
         var domain = typeof(GuildId).Assembly.GetTypes();
-        var ids = domain.Where(type => type is { IsValueType: true, Namespace: "Grimoire.Domain" }
-                                       && type.Name.EndsWith("Id", StringComparison.Ordinal)
-                                       && type.GetProperty("Value")?.PropertyType is { } value
-                                       && (value == typeof(ulong) || value == typeof(long)));
-        var factories = domain.Where(type => type
-            .GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
-            .Any(method => method.Name is "FromDatabase" or "ParseFromDatabase"));
+        var ids = domain.Where(type =>
+            type is { IsValueType: true, Namespace: "Grimoire.Domain" }
+            && type.Name.EndsWith("Id", StringComparison.Ordinal)
+            && type.GetProperty("Value")?.PropertyType is { } value
+            && (value == typeof(ulong) || value == typeof(long))
+        );
+        var factories = domain.Where(type =>
+            type.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
+                .Any(method => method.Name is "FromDatabase" or "ParseFromDatabase")
+        );
         return new TheoryData<Type>(ids.Concat(factories).Distinct().Except(_settingsOnly));
     }
 
@@ -67,8 +70,10 @@ public sealed class DapperTypeHandlerTests
     {
         var parameter = new NpgsqlParameter();
 
-        new DapperTypeHandlers.SnowflakeHandler<GuildId>(id => id.Value, value => new GuildId(value))
-            .SetValue(parameter, new GuildId(Snowflake));
+        new DapperTypeHandlers.SnowflakeHandler<GuildId>(
+            id => id.Value,
+            value => new GuildId(value)
+        ).SetValue(parameter, new GuildId(Snowflake));
 
         parameter.DbType.ShouldBe(DbType.Int64);
         parameter.Value.ShouldBe((long)Snowflake);
@@ -87,7 +92,10 @@ public sealed class DapperTypeHandlerTests
     [Fact]
     public void None_IsATypedNull()
     {
-        var inner = new DapperTypeHandlers.SnowflakeHandler<ChannelId>(id => id.Value, value => new ChannelId(value));
+        var inner = new DapperTypeHandlers.SnowflakeHandler<ChannelId>(
+            id => id.Value,
+            value => new ChannelId(value)
+        );
         var handler = new DapperTypeHandlers.OptionHandler<ChannelId>(inner);
         var parameter = new NpgsqlParameter();
 
@@ -102,8 +110,10 @@ public sealed class DapperTypeHandlerTests
     [Fact]
     public void ATextValue_UsesItsFactory()
     {
-        var handler = new DapperTypeHandlers.TextHandler<ModerationReason>(reason => reason.Value,
-            ModerationReason.FromDatabase);
+        var handler = new DapperTypeHandlers.TextHandler<ModerationReason>(
+            reason => reason.Value,
+            ModerationReason.FromDatabase
+        );
         var parameter = new NpgsqlParameter();
 
         handler.SetValue(parameter, ModerationReason.FromDatabase("spam"));
@@ -118,7 +128,8 @@ public sealed class DapperTypeHandlerTests
     {
         var stored = new DateTime(2026, 11, 15, 12, 0, 0, DateTimeKind.Unspecified);
 
-        new DapperTypeHandlers.DateTimeOffsetHandler().Parse(stored)
+        new DapperTypeHandlers.DateTimeOffsetHandler()
+            .Parse(stored)
             .ShouldBe(new DateTimeOffset(2026, 11, 15, 12, 0, 0, TimeSpan.Zero));
     }
 
@@ -126,15 +137,21 @@ public sealed class DapperTypeHandlerTests
     public void ModerationActor_NullIsTheSystem()
     {
         DatabaseColumns.Actor(null).ShouldBeOfType<ModerationActor.System>();
-        DatabaseColumns.Actor(9).ShouldBeOfType<ModerationActor.Moderator>().Id.ShouldBe(new ModeratorId(9));
+        DatabaseColumns
+            .Actor(9)
+            .ShouldBeOfType<ModerationActor.Moderator>()
+            .Id.ShouldBe(new ModeratorId(9));
         DatabaseColumns.ActorColumn(new ModerationActor.System()).ShouldBeNull();
-        DatabaseColumns.ActorColumn(new ModerationActor.Moderator(new ModeratorId(Snowflake)))
+        DatabaseColumns
+            .ActorColumn(new ModerationActor.Moderator(new ModeratorId(Snowflake)))
             .ShouldBe((long)Snowflake);
     }
 
     [Fact]
     public void IdArrays_AreBigints() =>
-        DatabaseColumns.Ids([new GuildId(1), new GuildId(Snowflake)]).ShouldBe([1L, (long)Snowflake]);
+        DatabaseColumns
+            .Ids([new GuildId(1), new GuildId(Snowflake)])
+            .ShouldBe([1L, (long)Snowflake]);
 
     [Fact]
     public void AJsonbDocument_IsSentAsJsonb_AndReadBack()
@@ -151,13 +168,16 @@ public sealed class DapperTypeHandlerTests
     [Fact]
     public void AJsonbDocument_IgnoresUnknownFields_AndDefaultsMissingOnes() =>
         new DapperTypeHandlers.JsonbHandler<TestDocument>(JsonSerializerOptions.Web)
-            .Parse("""{"version":1,"removedSetting":5}""").Value
-            .ShouldBe(new TestDocument(1));
+            .Parse("""{"version":1,"removedSetting":5}""")
+            .Value.ShouldBe(new TestDocument(1));
 
     [Fact]
     public void AJsonbDocument_ThatDoesNotParse_Throws() =>
         Should.Throw<JsonException>(() =>
-            new DapperTypeHandlers.JsonbHandler<TestDocument>(JsonSerializerOptions.Web).Parse("""{"version":"x"}"""));
+            new DapperTypeHandlers.JsonbHandler<TestDocument>(JsonSerializerOptions.Web).Parse(
+                """{"version":"x"}"""
+            )
+        );
 
     private sealed record TestDocument(int Version, bool Enabled = true, string? LogChannel = null);
 }

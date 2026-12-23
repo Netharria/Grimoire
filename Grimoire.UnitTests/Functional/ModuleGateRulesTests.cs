@@ -18,10 +18,18 @@ public sealed class ModuleGateRulesTests
 {
     private static readonly Type[] _types = typeof(CommandRunner).Assembly.GetTypes();
 
-    private static IEnumerable<MethodInfo> CommandMethods => _types
-        .SelectMany(type => type.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public
-                                            | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
-        .Where(method => method.GetCustomAttribute<CommandAttribute>() is not null);
+    private static IEnumerable<MethodInfo> CommandMethods =>
+        _types
+            .SelectMany(type =>
+                type.GetMethods(
+                    BindingFlags.Instance
+                        | BindingFlags.Static
+                        | BindingFlags.Public
+                        | BindingFlags.NonPublic
+                        | BindingFlags.DeclaredOnly
+                )
+            )
+            .Where(method => method.GetCustomAttribute<CommandAttribute>() is not null);
 
     /// <summary>The method, then each class it is declared in, inner to outer: where a gate can sit.</summary>
     private static IEnumerable<MemberInfo> Scopes(MethodInfo method)
@@ -31,30 +39,48 @@ public sealed class ModuleGateRulesTests
             yield return type;
     }
 
-    private static bool Has<TAttribute>(MethodInfo method) where TAttribute : Attribute
-        => Scopes(method).Any(scope => scope.IsDefined(typeof(TAttribute)));
+    private static bool Has<TAttribute>(MethodInfo method)
+        where TAttribute : Attribute =>
+        Scopes(method).Any(scope => scope.IsDefined(typeof(TAttribute)));
 
     [Fact]
-    public void EveryGatedCommand_IsGuildOnly()
-        => CommandMethods
+    public void EveryGatedCommand_IsGuildOnly() =>
+        CommandMethods
             .Where(Has<ModuleGateAttribute>)
             .Where(method => !Has<RequireGuildAttribute>(method))
             .Select(method => $"{method.DeclaringType?.Name}.{method.Name}")
             .ShouldBeEmpty();
 
     [Fact]
-    public void NothingIsGatedOnGeneral()
-        => _types.SelectMany(type => type.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public
-                                                     | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
-                .Cast<MemberInfo>().Prepend(type))
+    public void NothingIsGatedOnGeneral() =>
+        _types
+            .SelectMany(type =>
+                type.GetMethods(
+                        BindingFlags.Instance
+                            | BindingFlags.Static
+                            | BindingFlags.Public
+                            | BindingFlags.NonPublic
+                            | BindingFlags.DeclaredOnly
+                    )
+                    .Cast<MemberInfo>()
+                    .Prepend(type)
+            )
             .Select(member => member.GetCustomAttribute<ModuleGateAttribute>())
             .OfType<ModuleGateAttribute>()
             .ShouldNotContain(gate => gate.Module == Module.General);
 
     [Fact]
-    public void TheRunnersGate_IsOnlyOnCommandsOrCommandClasses()
-        => _types.SelectMany(type => type.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public
-                                                     | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+    public void TheRunnersGate_IsOnlyOnCommandsOrCommandClasses() =>
+        _types
+            .SelectMany(type =>
+                type.GetMethods(
+                    BindingFlags.Instance
+                        | BindingFlags.Static
+                        | BindingFlags.Public
+                        | BindingFlags.NonPublic
+                        | BindingFlags.DeclaredOnly
+                )
+            )
             .Where(method => method.GetCustomAttribute<ModuleGateAttribute>() is not null)
             .Where(method => method.GetCustomAttribute<CommandAttribute>() is null)
             .Select(method => $"{method.DeclaringType?.Name}.{method.Name}")

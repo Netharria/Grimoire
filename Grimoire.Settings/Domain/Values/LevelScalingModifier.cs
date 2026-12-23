@@ -31,8 +31,8 @@ public readonly record struct LevelScalingModifier
     internal static LevelScalingModifier FromDatabase(int value) => new(value);
 
     /// <summary>A new value, which must be within today's limits.</summary>
-    public static Validation<Error, LevelScalingModifier> Create(int input)
-        => input is >= MinValue and <= MaxValue
+    public static Validation<Error, LevelScalingModifier> Create(int input) =>
+        input is >= MinValue and <= MaxValue
             ? Success<Error, LevelScalingModifier>(new LevelScalingModifier(input))
             : new Invalid("Level scaling modifier must be a value between 1 and 200.");
 }

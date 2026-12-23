@@ -14,14 +14,16 @@ public static class FinShouldExtensions
 {
     extension<T>(Fin<T> fin)
     {
-        public T ShouldSucceed()
-            => fin is Fin<T>.Succ(var value) ? value : throw new ShouldAssertException($"expected success, got {fin}");
+        public T ShouldSucceed() =>
+            fin is Fin<T>.Succ(var value)
+                ? value
+                : throw new ShouldAssertException($"expected success, got {fin}");
 
         /// <summary>
         ///     The failure, for asserting its case and message: <c>ShouldFail().ShouldBeOfType&lt;Invalid&gt;()</c>.
         /// </summary>
-        public Error ShouldFail()
-            => fin is Fin<T>.Fail(var error)
+        public Error ShouldFail() =>
+            fin is Fin<T>.Fail(var error)
                 ? error
                 : throw new ShouldAssertException($"expected a failure, got {fin}");
     }
@@ -42,20 +44,22 @@ public static class FinShouldExtensions
 
     extension<T>(Option<T> option)
     {
-        public T ShouldBeSome()
-            => option.Case is T value ? value : throw new ShouldAssertException("expected Some, got None");
+        public T ShouldBeSome() =>
+            option.Case is T value
+                ? value
+                : throw new ShouldAssertException("expected Some, got None");
     }
 
     extension<T>(Validation<Error, T> validation)
     {
-        public T ShouldSucceed()
-            => validation is Validation<Error, T>.Success(var value)
+        public T ShouldSucceed() =>
+            validation is Validation<Error, T>.Success(var value)
                 ? value
                 : throw new ShouldAssertException($"expected success, got {validation}");
 
         /// <summary>The failure: one case, or a <c>ManyErrors</c> when several checks failed.</summary>
-        public Error ShouldFail()
-            => validation is Validation<Error, T>.Fail(var error)
+        public Error ShouldFail() =>
+            validation is Validation<Error, T>.Fail(var error)
                 ? error
                 : throw new ShouldAssertException($"expected a failure, got {validation}");
     }
@@ -76,7 +80,8 @@ public static class FinShouldExtensions
         public T ShouldBeSaved() => write.ShouldSucceed().ShouldBeOfType<Write<T>.Saved>().Value;
 
         /// <summary>The write found the value already set, so nothing was stored. It carries no wording.</summary>
-        public void ShouldBeUnchanged() => write.ShouldSucceed().ShouldBeOfType<Write<T>.Unchanged>();
+        public void ShouldBeUnchanged() =>
+            write.ShouldSucceed().ShouldBeOfType<Write<T>.Unchanged>();
     }
 
     extension<T>(Task<Fin<Write<T>>> task)

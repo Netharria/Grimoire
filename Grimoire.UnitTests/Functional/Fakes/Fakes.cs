@@ -8,9 +8,9 @@
 using DSharpPlus.Entities;
 using Grimoire.Features.Leveling.Gain;
 using Grimoire.Features.Shared.Alerts;
-using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Features.Shared.Gateway;
 using Grimoire.Features.Shared.GuildIssues;
+using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
@@ -33,6 +33,7 @@ public sealed class FakeClock(DateTimeOffset start) : ITimeIO
 
     public IO<DateTimeOffset> UtcNow => IO.lift(() => this._now.Value);
     public IO<long> Timestamp => IO.lift(() => this._now.Value.UtcTicks);
+
     public IO<TimeSpan> ElapsedSince(long timestamp) => IO.lift(() => Elapsed);
 
     public void Advance(TimeSpan by) => this._now.Swap(now => now + by);
@@ -42,8 +43,9 @@ public sealed class FakeLog : ILogIO
 {
     private readonly Atom<Seq<LogEntry>> _entries = Atom(Seq<LogEntry>());
 
-    private readonly Atom<Seq<(string Template, Option<string> Span)>> _spans =
-        Atom(Seq<(string, Option<string>)>());
+    private readonly Atom<Seq<(string Template, Option<string> Span)>> _spans = Atom(
+        Seq<(string, Option<string>)>()
+    );
 
     public Seq<LogEntry> Entries => this._entries.Value;
 
@@ -53,13 +55,14 @@ public sealed class FakeLog : ILogIO
     /// <summary>The span open now; <see cref="TestEnv" /> points it at its <see cref="FakeTelemetry" />.</summary>
     public Func<Option<string>> CurrentSpan { get; set; } = () => None;
 
-    public IO<Unit> Write(LogEntry entry) => IO.lift(() =>
-    {
-        this._entries.Swap(entries => entries.Add(entry));
-        var span = CurrentSpan();
-        this._spans.Swap(spans => spans.Add((entry.Template, span)));
-        return unit;
-    });
+    public IO<Unit> Write(LogEntry entry) =>
+        IO.lift(() =>
+        {
+            this._entries.Swap(entries => entries.Add(entry));
+            var span = CurrentSpan();
+            this._spans.Swap(spans => spans.Add((entry.Template, span)));
+            return unit;
+        });
 }
 
 /// <summary>The order of calls across fakes, for tests that check one step comes before another.</summary>
@@ -78,12 +81,13 @@ public sealed class FakeAlerts(Journal journal) : IAlertIO
 
     public Seq<Alert> Sent => this._sent.Value;
 
-    public IO<Unit> Send(Alert alert) => IO.lift(() =>
-    {
-        journal.Add($"alert {alert.Type}");
-        this._sent.Swap(sent => sent.Add(alert));
-        return unit;
-    });
+    public IO<Unit> Send(Alert alert) =>
+        IO.lift(() =>
+        {
+            journal.Add($"alert {alert.Type}");
+            this._sent.Swap(sent => sent.Add(alert));
+            return unit;
+        });
 }
 
 /// <summary>The warning batch: what a test puts in is drained; what's restored is kept, in the journal too.</summary>
@@ -117,7 +121,8 @@ public sealed class FakeWarnings(Journal journal) : IWarningsIO
             return unit;
         });
 
-    public void Has(params PendingWarning[] warnings) => this._pending.Swap(pending => pending + toSeq(warnings));
+    public void Has(params PendingWarning[] warnings) =>
+        this._pending.Swap(pending => pending + toSeq(warnings));
 }
 
 /// <summary>A <see cref="TimeProvider" /> that reads the fake clock, for live capabilities that take one.</summary>
@@ -142,19 +147,23 @@ public sealed class FakeGuildLog(Journal journal) : IGuildLogIO
     public Option<Error> GateFails { get; set; }
 
     public IO<bool> IsLogged(GuildId guild, GuildLogType type) =>
-        GateFails.Match(IO.fail<bool>, () => IO.lift(() =>
-        {
-            journal.Add($"guild log gate {type}");
-            return Logged;
-        }));
+        GateFails.Match(IO.fail<bool>, () =>
+            IO.lift(() =>
+            {
+                journal.Add($"guild log gate {type}");
+                return Logged;
+            })
+        );
 
     public IO<Unit> Enqueue(GuildLogMessage message) =>
-        Fails.Match(IO.fail<Unit>, () => IO.lift(() =>
-        {
-            journal.Add("guild log");
-            this._sent.Swap(sent => sent.Add(message));
-            return unit;
-        }));
+        Fails.Match(IO.fail<Unit>, () =>
+            IO.lift(() =>
+            {
+                journal.Add("guild log");
+                this._sent.Swap(sent => sent.Add(message));
+                return unit;
+            })
+        );
 }
 
 /// <summary>Records each guild issue reported, in the shared journal too.</summary>
@@ -168,12 +177,14 @@ public sealed class FakeGuildIssues(Journal journal) : IGuildIssueIO
     public Option<Error> Fails { get; set; }
 
     public IO<Unit> Report(GuildIssue issue) =>
-        Fails.Match(IO.fail<Unit>, () => IO.lift(() =>
-        {
-            journal.Add($"guild issue {issue.Code}");
-            this._reported.Swap(reported => reported.Add(issue));
-            return unit;
-        }));
+        Fails.Match(IO.fail<Unit>, () =>
+            IO.lift(() =>
+            {
+                journal.Add($"guild issue {issue.Code}");
+                this._reported.Swap(reported => reported.Add(issue));
+                return unit;
+            })
+        );
 }
 
 /// <summary>A span the fake recorded: what it was, how it ended, its parent, and its events and late tags.</summary>
@@ -182,7 +193,8 @@ public sealed record RecordedSpan(
     SpanEnd End,
     Option<string> Parent,
     Seq<(string Name, Tags Tags)> Events,
-    Tags Tagged)
+    Tags Tagged
+)
 {
     public string Name => Operation.SpanName;
     public string Outcome => End.Outcome;
@@ -196,8 +208,9 @@ public sealed class FakeTelemetry : ITelemetryIO
 {
     public const string Id = "abc123def0";
 
-    private readonly Atom<Seq<(Counter Counter, long Amount, Tags Tags)>> _added =
-        Atom(Seq<(Counter, long, Tags)>());
+    private readonly Atom<Seq<(Counter Counter, long Amount, Tags Tags)>> _added = Atom(
+        Seq<(Counter, long, Tags)>()
+    );
 
     private readonly Atom<Seq<(Counter Counter, Tags Tags)>> _counts = Atom(Seq<(Counter, Tags)>());
 
@@ -283,7 +296,13 @@ public sealed class FakeTelemetry : ITelemetryIO
         public RecordedSpan Finish(SpanEnd end)
         {
             lock (this._lock)
-                return new RecordedSpan(operation, end, Optional(parent?.Name), this._events, this._tags);
+                return new RecordedSpan(
+                    operation,
+                    end,
+                    Optional(parent?.Name),
+                    this._events,
+                    this._tags
+                );
         }
     }
 }
@@ -293,7 +312,8 @@ public abstract record CommandCall
 {
     public sealed record Deferred(Delivery Delivery) : CommandCall;
 
-    public sealed record Replied(Delivery Delivery, DiscordEmbed Embed, Seq<DiscordEmbed> FollowUps) : CommandCall
+    public sealed record Replied(Delivery Delivery, DiscordEmbed Embed, Seq<DiscordEmbed> FollowUps)
+        : CommandCall
     {
         public Option<ReplyFile> File { get; init; }
     }
@@ -326,19 +346,22 @@ public sealed class FakeCommandIO(Journal journal) : ICommandIO
     public Option<Error> ProgressFails { get; set; }
 
     /// <summary>Every progress edit, in order.</summary>
-    public Seq<DiscordEmbed> ProgressEdits => Calls.Choose(call => call is CommandCall.Progressed(var embed)
-        ? Some(embed)
-        : None);
+    public Seq<DiscordEmbed> ProgressEdits =>
+        Calls.Choose(call => call is CommandCall.Progressed(var embed) ? Some(embed) : None);
 
     public Option<Error> OpenFails { get; set; }
 
     public IO<Option<long>> LastProgress => IO.lift(() => this._lastProgress.Value);
 
-    public IO<Unit> Defer(Delivery delivery) => Record(new CommandCall.Deferred(delivery), DeferFails);
+    public IO<Unit> Defer(Delivery delivery) =>
+        Record(new CommandCall.Deferred(delivery), DeferFails);
 
-    public IO<Unit> Reply(Delivery delivery, DiscordEmbed embed, Seq<DiscordEmbed> followUps,
-        Option<ReplyFile> file) =>
-        Record(new CommandCall.Replied(delivery, embed, followUps) { File = file }, ReplyFails);
+    public IO<Unit> Reply(
+        Delivery delivery,
+        DiscordEmbed embed,
+        Seq<DiscordEmbed> followUps,
+        Option<ReplyFile> file
+    ) => Record(new CommandCall.Replied(delivery, embed, followUps) { File = file }, ReplyFails);
 
     /// <summary>Like the live one: records the time, then the edit, which may fail.</summary>
     public IO<Unit> ReplyMessage(Delivery delivery, ReplyMessage message) =>
@@ -358,11 +381,12 @@ public sealed class FakeCommandIO(Journal journal) : ICommandIO
     /// <summary>A failed call is recorded too, so a test can see it was attempted.</summary>
     private IO<Unit> Record(CommandCall call, Option<Error> fails) =>
         IO.lift(() =>
-        {
-            journal.Add(call.GetType().Name.ToLowerInvariant());
-            this._calls.Swap(calls => calls.Add(call));
-            return unit;
-        }).Bind(_ => fails.Match(IO.fail<Unit>, () => IO.pure(unit)));
+            {
+                journal.Add(call.GetType().Name.ToLowerInvariant());
+                this._calls.Swap(calls => calls.Add(call));
+                return unit;
+            })
+            .Bind(_ => fails.Match(IO.fail<Unit>, () => IO.pure(unit)));
 }
 
 /// <summary>A runtime environment built from fakes, with each fake kept for assertions.</summary>
@@ -433,10 +457,33 @@ public sealed class TestEnv
     /// <summary>The live cooldown map: in memory and deterministic under the fake clock.</summary>
     public LiveXpCooldownIO XpCooldowns { get; } = new();
 
-    public GrimoireEnv Env => new(Clock, Log, Alerts, GuildLog, Telemetry, Database,
-        Discord, GuildIssues, PluralKit, Settings, BanHandoff, ThreadLocks,
-        BotDeletions, SpamTracker, DeleteClaims, Attachments, KnownProfiles, Invites, XpCooldowns,
-        CommandCatalog, CommandDrafts, Warnings, IssueThrottle, GatewayHealth);
+    public GrimoireEnv Env =>
+        new(
+            Clock,
+            Log,
+            Alerts,
+            GuildLog,
+            Telemetry,
+            Database,
+            Discord,
+            GuildIssues,
+            PluralKit,
+            Settings,
+            BanHandoff,
+            ThreadLocks,
+            BotDeletions,
+            SpamTracker,
+            DeleteClaims,
+            Attachments,
+            KnownProfiles,
+            Invites,
+            XpCooldowns,
+            CommandCatalog,
+            CommandDrafts,
+            Warnings,
+            IssueThrottle,
+            GatewayHealth
+        );
 
     public GrimoireRuntime Runtime => new(Env);
     public CommandRuntime CommandRuntime => new(Env, Command);

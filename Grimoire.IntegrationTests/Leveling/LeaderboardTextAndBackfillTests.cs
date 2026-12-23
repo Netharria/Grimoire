@@ -53,7 +53,9 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
 
         var description = await TextReplyAsync(Guild.Moderator, "!leaderboard");
 
-        description.ShouldBe($"**1** {Guild.Admin.Username} **XP:** 20\n**2** {Guild.User1.Username} **XP:** 10");
+        description.ShouldBe(
+            $"**1** {Guild.Admin.Username} **XP:** 20\n**2** {Guild.User1.Username} **XP:** 10"
+        );
     }
 
     [Fact]
@@ -62,7 +64,8 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
         await SeedXpAsync((Guild.Moderator, 10));
 
         (await TextReplyAsync(Guild.Moderator, "!leaderboard me")).ShouldBe(
-            $"**1** {Guild.Moderator.Username} **XP:** 10");
+            $"**1** {Guild.Moderator.Username} **XP:** 10"
+        );
     }
 
     [Fact]
@@ -70,13 +73,20 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
     {
         await SeedXpAsync((Guild.User1, 10));
 
-        (await TextReplyAsync(Guild.Moderator, $"!leaderboard {Guild.User1.Mention}", Guild.User1))
-            .ShouldBe($"**1** {Guild.User1.Username} **XP:** 10");
+        (
+            await TextReplyAsync(
+                Guild.Moderator,
+                $"!leaderboard {Guild.User1.Mention}",
+                Guild.User1
+            )
+        ).ShouldBe($"**1** {Guild.User1.Username} **XP:** 10");
     }
 
     [Fact]
-    public async Task Leaderboard_AsText_WithAnUnreadableWord_SaysHowToUseIt()
-        => (await TextReplyAsync(Guild.Moderator, "!leaderboard top")).ShouldBe(LeaderboardRequest.Unreadable);
+    public async Task Leaderboard_AsText_WithAnUnreadableWord_SaysHowToUseIt() =>
+        (await TextReplyAsync(Guild.Moderator, "!leaderboard top")).ShouldBe(
+            LeaderboardRequest.Unreadable
+        );
 
     /// <summary>A member's text leaderboard outside the user-command channel only reacts 🔒.</summary>
     [Fact]
@@ -84,9 +94,10 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
     {
         var messageId = this._bot.SendMessage(Guild.User1, Guild.General, "!leaderboard");
 
-        await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
-                                                            && request.Path ==
-                                                            $"channels/{Guild.General.Id}/messages/{messageId}/reactions/🔒/@me");
+        await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Put
+            && request.Path == $"channels/{Guild.General.Id}/messages/{messageId}/reactions/🔒/@me"
+        );
     }
 
     [Theory]
@@ -98,8 +109,13 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
     {
         await SeedXpAsync(false, (Guild.User1, 50));
 
-        (await TextReplyAsync(Guild.Moderator, $"!reclaim {Guild.User1.Mention} {word}", Guild.User1))
-            .ShouldBe($"{taken} xp has been taken from {Guild.User1.Mention}.");
+        (
+            await TextReplyAsync(
+                Guild.Moderator,
+                $"!reclaim {Guild.User1.Mention} {word}",
+                Guild.User1
+            )
+        ).ShouldBe($"{taken} xp has been taken from {Guild.User1.Mention}.");
         (await XpOfAsync(Guild.User1)).ShouldBe(left);
     }
 
@@ -110,8 +126,13 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
     {
         await SeedXpAsync(false, (Guild.User1, 50));
 
-        (await TextReplyAsync(Guild.Moderator, $"!reclaim {Guild.User1.Mention} {word}", Guild.User1))
-            .ShouldBe(word == "0" ? ReclaimRequest.AmountMissing : ReclaimRequest.Unreadable);
+        (
+            await TextReplyAsync(
+                Guild.Moderator,
+                $"!reclaim {Guild.User1.Mention} {word}",
+                Guild.User1
+            )
+        ).ShouldBe(word == "0" ? ReclaimRequest.AmountMissing : ReclaimRequest.Unreadable);
         (await XpOfAsync(Guild.User1)).ShouldBe(50);
     }
 
@@ -122,23 +143,37 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
     [Fact]
     public async Task Backfill_NamesRankedUsers_OnceEach()
     {
-        await SeedXpAsync((new FakeUser(Gone, "gone"), 30), (new FakeUser(Deleted, "x"), 20),
-            (new FakeUser(Unknown, "y"), 10));
-        this._bot.Rest.On(HttpMethod.Get, @"^users/\d+$", request => ulong.Parse(request.Path.Split('/')[1]) switch
-        {
-            Gone => UserJson(new FakeUser(Gone, "gone")),
-            Deleted => UserJson(new FakeUser(Deleted, "deleted_user_5a1b")),
-            _ => FakeDiscordRest.Error(HttpStatusCode.NotFound, 10013, "Unknown User")
-        });
+        await SeedXpAsync(
+            (new FakeUser(Gone, "gone"), 30),
+            (new FakeUser(Deleted, "x"), 20),
+            (new FakeUser(Unknown, "y"), 10)
+        );
+        this._bot.Rest.On(HttpMethod.Get, @"^users/\d+$", request =>
+            ulong.Parse(request.Path.Split('/')[1]) switch
+            {
+                Gone => UserJson(new FakeUser(Gone, "gone")),
+                Deleted => UserJson(new FakeUser(Deleted, "deleted_user_5a1b")),
+                _ => FakeDiscordRest.Error(HttpStatusCode.NotFound, 10013, "Unknown User"),
+            }
+        );
 
         await this._bot.RunEffectTickAsync<UsernameBackfill>();
 
-        (await TextReplyAsync(Guild.Moderator, "!leaderboard")).ShouldBe(string.Join('\n',
-            "**1** gone **XP:** 30", "**2** Deleted User **XP:** 20", $"**3** <@{Unknown}> **XP:** 10"));
+        (await TextReplyAsync(Guild.Moderator, "!leaderboard")).ShouldBe(
+            string.Join(
+                '\n',
+                "**1** gone **XP:** 30",
+                "**2** Deleted User **XP:** 20",
+                $"**3** <@{Unknown}> **XP:** 10"
+            )
+        );
         var asked = this._bot.Rest.Requests.Count(request =>
-            request.Path.StartsWith("users/11", StringComparison.Ordinal));
+            request.Path.StartsWith("users/11", StringComparison.Ordinal)
+        );
         await this._bot.RunEffectTickAsync<UsernameBackfill>();
-        this._bot.Rest.Requests.Count(request => request.Path.StartsWith("users/11", StringComparison.Ordinal))
+        this._bot.Rest.Requests.Count(request =>
+                request.Path.StartsWith("users/11", StringComparison.Ordinal)
+            )
             .ShouldBe(asked);
     }
 
@@ -148,24 +183,46 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
     /// </summary>
     [Theory]
     [InlineData("leaderboard", "option:4:False:Top=0,Me=1,User=2|user:6:False:")]
-    [InlineData("reclaim", "user:6:True:|option:4:True:Take all their xp.=0,Take a specific amount.=1|amount:4:False:")]
+    [InlineData(
+        "reclaim",
+        "user:6:True:|option:4:True:Take all their xp.=0,Take a specific amount.=1|amount:4:False:"
+    )]
     [InlineData("award", "user:6:True:|xp:4:True:")]
     [InlineData("level", "user:6:False:")]
-    public void TheSlashOptions_AreUnchanged(string command, string expected)
-        => string.Join('|', this._bot.Rest.RegisteredCommands[command]["options"]!.AsArray().Select(option =>
-                $"{option!["name"]}:{option["type"]}:{option["required"]?.GetValue<bool>() ?? false}:"
-                + string.Join(',', option["choices"]?.AsArray()
-                    .Select(choice => $"{choice!["name"]}={choice["value"]}") ?? [])))
+    public void TheSlashOptions_AreUnchanged(string command, string expected) =>
+        string.Join(
+                '|',
+                this._bot.Rest.RegisteredCommands[command]["options"]!
+                    .AsArray()
+                    .Select(option =>
+                        $"{option!["name"]}:{option["type"]}:{option["required"]?.GetValue<bool>() ?? false}:"
+                        + string.Join(
+                            ',',
+                            option["choices"]
+                                ?.AsArray()
+                                .Select(choice => $"{choice!["name"]}={choice["value"]}")
+                                ?? []
+                        )
+                    )
+            )
             .ShouldBe(expected);
 
     private static HttpResponseMessage UserJson(FakeUser user) =>
         new(HttpStatusCode.OK)
         {
-            Content = new StringContent(user.ToJson().ToJsonString(), Encoding.UTF8, "application/json")
+            Content = new StringContent(
+                user.ToJson().ToJsonString(),
+                Encoding.UTF8,
+                "application/json"
+            ),
         };
 
     /// <summary>Sends a text command in #general and returns the description of the embed the bot posts there.</summary>
-    private async Task<string> TextReplyAsync(FakeUser author, string text, params FakeUser[] mentioned)
+    private async Task<string> TextReplyAsync(
+        FakeUser author,
+        string text,
+        params FakeUser[] mentioned
+    )
     {
         if (mentioned.Length == 0)
             this._bot.SendMessage(author, Guild.General, text);
@@ -173,12 +230,15 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
             this._bot.SendMessageMentioning(author, Guild.General, text, mentioned);
 
         var post = await this._bot.Rest.WaitForRequestAsync(request =>
-            request.Method == HttpMethod.Post && request.Path == $"channels/{Guild.General.Id}/messages"
-                                              && request.Json?["embeds"]?[0]?["description"] is not null);
+            request.Method == HttpMethod.Post
+            && request.Path == $"channels/{Guild.General.Id}/messages"
+            && request.Json?["embeds"]?[0]?["description"] is not null
+        );
         return post.Json!["embeds"]![0]!["description"]!.GetValue<string>();
     }
 
-    private Task SeedXpAsync(params (FakeUser User, int Xp)[] entries) => SeedXpAsync(true, entries);
+    private Task SeedXpAsync(params (FakeUser User, int Xp)[] entries) =>
+        SeedXpAsync(true, entries);
 
     private async Task SeedXpAsync(bool refresh, params (FakeUser User, int Xp)[] entries)
     {
@@ -191,5 +251,6 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
 
     private Task RefreshAsync() => database.Rows.RefreshLeaderboardAsync();
 
-    private async Task<long> XpOfAsync(FakeUser user) => await database.Rows.TotalAsync(GuildId, new UserId(user.Id));
+    private async Task<long> XpOfAsync(FakeUser user) =>
+        await database.Rows.TotalAsync(GuildId, new UserId(user.Id));
 }

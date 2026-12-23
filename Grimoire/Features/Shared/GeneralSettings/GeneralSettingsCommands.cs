@@ -12,8 +12,8 @@ using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
-using JetBrains.Annotations;
 using Grimoire.Settings.Enums;
+using JetBrains.Annotations;
 
 namespace Grimoire.Features.Shared.GeneralSettings;
 
@@ -29,16 +29,25 @@ internal sealed partial class GeneralSettingsCommands(CommandRunner runner)
     public Task SetAsync(
         CommandContext ctx,
         [Parameter("option")]
-        [Description("Select whether to turn log off, use the current channel, or specify a channel.")]
+        [Description(
+            "Select whether to turn log off, use the current channel, or specify a channel."
+        )]
         [SlashChoiceProvider<ChannelPickChoices>]
-        ChannelPick option,
-        [Parameter("channel")] [Description("The channel to send the logs to.")]
-        DiscordChannel? channel = null)
-        => runner.Run(ctx,
-            (invocation, call) => LogChannelRequest.Validate(invocation,
-                new LogChannelInput(call, option, Optional(channel).Map(ChannelSnapshot.From)),
-                GeneralLogs.Moderation),
-            LogChannelSetting<CommandRuntime>.Set<GeneralConfig>);
+            ChannelPick option,
+        [Parameter("channel")]
+        [Description("The channel to send the logs to.")]
+            DiscordChannel? channel = null
+    ) =>
+        runner.Run(
+            ctx,
+            (invocation, call) =>
+                LogChannelRequest.Validate(
+                    invocation,
+                    new LogChannelInput(call, option, Optional(channel).Map(ChannelSnapshot.From)),
+                    GeneralLogs.Moderation
+                ),
+            LogChannelSetting<CommandRuntime>.Set<GeneralConfig>
+        );
 }
 
 file static class GeneralLogs

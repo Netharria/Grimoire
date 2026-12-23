@@ -47,8 +47,13 @@ public static class TextPages
     {
         var pages = new List<string>();
         var page = new StringBuilder();
-        foreach (var line in lines.SelectMany(line =>
-                     line.Length <= maxLength ? [line] : line.Chunk(maxLength).Select(chunk => new string(chunk))))
+        foreach (
+            var line in lines.SelectMany(line =>
+                line.Length <= maxLength
+                    ? [line]
+                    : line.Chunk(maxLength).Select(chunk => new string(chunk))
+            )
+        )
         {
             if (page.Length > 0 && page.Length + 1 + line.Length > maxLength)
             {

@@ -19,8 +19,9 @@ namespace Grimoire.UnitTests.Functional;
 /// <summary>The interaction boundary: gate, permission, call, act, answer, and how each failure ends.</summary>
 public sealed class InteractionBoundaryTests
 {
-    private static readonly Answer _answer =
-        new Answer.Update(new DiscordInteractionResponseBuilder().WithContent("done"));
+    private static readonly Answer _answer = new Answer.Update(
+        new DiscordInteractionResponseBuilder().WithContent("done")
+    );
 
     private readonly TestEnv _env = new();
     private readonly FakeInteractionIO _io;
@@ -39,21 +40,40 @@ public sealed class InteractionBoundaryTests
             {
                 Permissions = permissions,
                 Guild = inGuild ? Some(CallFixture.Guild) : None,
-                CreatedAt = TestEnv.Start
+                CreatedAt = TestEnv.Start,
             },
-            new InteractionId("cc", "probe", "t"), InteractionSource.Component, true, [], [],
-            Some(CallFixture.TheModerator));
+            new InteractionId("cc", "probe", "t"),
+            InteractionSource.Component,
+            true,
+            [],
+            [],
+            Some(CallFixture.TheModerator)
+        );
 
-    private Task<Fin<CommandOutcome>> Run(Func<Interaction, ModeratorCall, Eff<GrimoireRuntime, Answer>> act,
-        DiscordPermissions? permissions = null, bool inGuild = true) =>
-        this._env.Run(InteractionBoundary<GrimoireRuntime>.Run(
-            Pressed(permissions ?? new DiscordPermissions(DiscordPermission.ManageGuild), inGuild), this._io,
-            new InteractionRoute<GrimoireRuntime>("probe", Module.Commands, DiscordPermission.ManageGuild,
-                (interaction, call) =>
-                {
-                    this._called = call;
-                    return act(interaction, call);
-                })));
+    private Task<Fin<CommandOutcome>> Run(
+        Func<Interaction, ModeratorCall, Eff<GrimoireRuntime, Answer>> act,
+        DiscordPermissions? permissions = null,
+        bool inGuild = true
+    ) =>
+        this._env.Run(
+            InteractionBoundary<GrimoireRuntime>.Run(
+                Pressed(
+                    permissions ?? new DiscordPermissions(DiscordPermission.ManageGuild),
+                    inGuild
+                ),
+                this._io,
+                new InteractionRoute<GrimoireRuntime>(
+                    "probe",
+                    Module.Commands,
+                    DiscordPermission.ManageGuild,
+                    (interaction, call) =>
+                    {
+                        this._called = call;
+                        return act(interaction, call);
+                    }
+                )
+            )
+        );
 
     private static Eff<GrimoireRuntime, Answer> Answers(Interaction _, ModeratorCall __) =>
         Eff<GrimoireRuntime, Answer>.Pure(_answer);
@@ -66,22 +86,27 @@ public sealed class InteractionBoundaryTests
         this._called.ShouldBeSome().Acting.Invoker.User.Id.ShouldBe(CallFixture.Moderator);
         this._io.Answers.ShouldBe([_answer]);
         this._io.Refusals.ShouldBeEmpty();
-        this._env.Telemetry.Spans.ShouldContain(span => span.Operation.Kind == OperationKind.Interaction);
+        this._env.Telemetry.Spans.ShouldContain(span =>
+            span.Operation.Kind == OperationKind.Interaction
+        );
     }
 
     [Fact]
-    public async Task Administrator_HoldsEveryPermission()
-        => (await Run(Answers, new DiscordPermissions(DiscordPermission.Administrator))).ShouldSucceed()
+    public async Task Administrator_HoldsEveryPermission() =>
+        (await Run(Answers, new DiscordPermissions(DiscordPermission.Administrator)))
+            .ShouldSucceed()
             .ShouldBe(CommandOutcome.Success);
 
     [Fact]
     public async Task WithoutThePermission_ItIsRefused_BeforeActing()
     {
-        (await Run(Answers, DiscordPermissions.None)).ShouldSucceed().ShouldBe(CommandOutcome.Forbidden);
+        (await Run(Answers, DiscordPermissions.None))
+            .ShouldSucceed()
+            .ShouldBe(CommandOutcome.Forbidden);
 
         this._called.IsNone.ShouldBeTrue();
-        this._io.Refusals.ShouldHaveSingleItem().Description
-            .ShouldBe("You need the Manage Server permission to do this.");
+        this._io.Refusals.ShouldHaveSingleItem()
+            .Description.ShouldBe("You need the Manage Server permission to do this.");
         this._env.Alerts.Sent.ShouldBeEmpty();
     }
 
@@ -93,7 +118,8 @@ public sealed class InteractionBoundaryTests
         (await Run(Answers)).ShouldSucceed().ShouldBe(CommandOutcome.Forbidden);
 
         this._called.IsNone.ShouldBeTrue();
-        this._io.Refusals.ShouldHaveSingleItem().Description.ShouldBe("This module is disabled in this server.");
+        this._io.Refusals.ShouldHaveSingleItem()
+            .Description.ShouldBe("This module is disabled in this server.");
     }
 
     [Fact]
@@ -102,13 +128,15 @@ public sealed class InteractionBoundaryTests
         (await Run(Answers, inGuild: false)).ShouldSucceed().ShouldBe(CommandOutcome.Defect);
 
         this._env.Alerts.Sent.ShouldHaveSingleItem().Severity.ShouldBe(AlertSeverity.Urgent);
-        this._io.Refusals.ShouldHaveSingleItem().Description!.ShouldStartWith("Something went wrong.");
+        this._io.Refusals.ShouldHaveSingleItem()
+            .Description!.ShouldStartWith("Something went wrong.");
     }
 
     [Fact]
     public async Task ARefusalFromTheAct_IsSentInRed_WithoutAnAlert()
     {
-        (await Run((_, _) => Eff<GrimoireRuntime, Answer>.Fail(new Invalid("No.")))).ShouldSucceed()
+        (await Run((_, _) => Eff<GrimoireRuntime, Answer>.Fail(new Invalid("No."))))
+            .ShouldSucceed()
             .ShouldBe(CommandOutcome.Invalid);
 
         this._io.Refusals.ShouldHaveSingleItem().Description.ShouldBe("No.");
@@ -119,7 +147,8 @@ public sealed class InteractionBoundaryTests
     [Fact]
     public async Task AnActThatThrows_IsAlerted_AndAnsweredGenerically()
     {
-        (await Run((_, _) => throw new InvalidOperationException("boom"))).ShouldSucceed()
+        (await Run((_, _) => throw new InvalidOperationException("boom")))
+            .ShouldSucceed()
             .ShouldBe(CommandOutcome.Defect);
 
         this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe(AlertType.UnhandledException);
@@ -134,16 +163,23 @@ public sealed class InteractionBoundaryTests
         (await Run(Answers)).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
         this._env.Journal.Entries.Count(entry => entry == "answer").ShouldBe(1);
-        this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe(AlertType.InteractionAnswerFailure);
+        this._env.Alerts.Sent.ShouldHaveSingleItem()
+            .Type.ShouldBe(AlertType.InteractionAnswerFailure);
     }
 
     [Fact]
     public async Task ALoggedAnswer_IsPostedAfterItIsSent()
     {
-        var log = new GuildLogMessage(CallFixture.Guild, GuildLogType.Moderation, CallFixture.At,
-            new DiscordMessageBuilder().WithContent("saved"));
+        var log = new GuildLogMessage(
+            CallFixture.Guild,
+            GuildLogType.Moderation,
+            CallFixture.At,
+            new DiscordMessageBuilder().WithContent("saved")
+        );
 
-        (await Run((_, _) => Eff<GrimoireRuntime, Answer>.Pure(_answer.Logged(log)))).ShouldSucceed();
+        (
+            await Run((_, _) => Eff<GrimoireRuntime, Answer>.Pure(_answer.Logged(log)))
+        ).ShouldSucceed();
 
         this._env.GuildLog.Sent.ShouldBe([log]);
         var entries = this._env.Journal.Entries.ToList();
@@ -155,7 +191,11 @@ public sealed class InteractionBoundaryTests
     [InlineData(DiscordPermission.ManageGuild, "Manage Server")]
     [InlineData(DiscordPermission.ManageChannels, "Manage Channels")]
     [InlineData(DiscordPermission.Administrator, "Administrator")]
-    public void ARefusal_NamesThePermissionAsDiscordDoes(DiscordPermission permission, string name)
-        => InteractionBoundary<GrimoireRuntime>.MissingPermission(permission).Message
-            .ShouldBe($"You need the {name} permission to do this.");
+    public void ARefusal_NamesThePermissionAsDiscordDoes(
+        DiscordPermission permission,
+        string name
+    ) =>
+        InteractionBoundary<GrimoireRuntime>
+            .MissingPermission(permission)
+            .Message.ShouldBe($"You need the {name} permission to do this.");
 }

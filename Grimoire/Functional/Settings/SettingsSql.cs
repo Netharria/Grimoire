@@ -20,20 +20,32 @@ public static class SettingsSql
 {
     /// <summary>The latest version of one document, or no row.</summary>
     public static Sql LatestDocument(GuildId guild, SettingsDocument document) =>
-        Sql.Read(LatestDocumentName, """
-                                     SELECT "Version", "Value"
-                                     FROM "Settings"."GuildSettings"
-                                     WHERE "GuildId" = @Guild AND "Document" = @Document
-                                     ORDER BY "Version" DESC
-                                     LIMIT 1
-                                     """, new { Guild = guild, Document = document.ToString() });
+        Sql.Read(
+            LatestDocumentName,
+            """
+            SELECT "Version", "Value"
+            FROM "Settings"."GuildSettings"
+            WHERE "GuildId" = @Guild AND "Document" = @Document
+            ORDER BY "Version" DESC
+            LIMIT 1
+            """,
+            new { Guild = guild, Document = document.ToString() }
+        );
 
     /// <summary>Every settings document type: every <c>ISettingsDocument</c> in Grimoire.Settings.</summary>
     internal static readonly Type[] _documentTypes =
     [
-        typeof(ModuleStates), typeof(GeneralConfig), typeof(LevelingConfig), typeof(MessageLogConfig),
-        typeof(ModerationConfig), typeof(UserLogConfig), typeof(LevelRewards), typeof(XpExclusions),
-        typeof(MessageLogOverrides), typeof(SpamFilterOverrides), typeof(DiagnosticsIgnoreList)
+        typeof(ModuleStates),
+        typeof(GeneralConfig),
+        typeof(LevelingConfig),
+        typeof(MessageLogConfig),
+        typeof(ModerationConfig),
+        typeof(UserLogConfig),
+        typeof(LevelRewards),
+        typeof(XpExclusions),
+        typeof(MessageLogOverrides),
+        typeof(SpamFilterOverrides),
+        typeof(DiagnosticsIgnoreList),
     ];
 
     public const string LatestDocumentName = "Settings.LatestDocument";
@@ -45,15 +57,23 @@ public static class SettingsSql
     ///     latest. One row: stored. None: another write got there first, by the version check or, for two inserts
     ///     that both passed it, the primary key.
     /// </summary>
-    public static Sql InsertNextVersion<T>(GuildId guild, SettingsDocument document, int expected, T value,
-        ModeratorId setBy, DateTimeOffset setAt) =>
-        Sql.Write(InsertNextVersionName, """
-                                         INSERT INTO "Settings"."GuildSettings" ("GuildId", "Document", "Version", "Value", "SetBy", "SetAt")
-                                         SELECT @Guild, @Document, @Expected + 1, @Value, @SetBy, @SetAt
-                                         WHERE COALESCE((SELECT max("Version") FROM "Settings"."GuildSettings"
-                                                         WHERE "GuildId" = @Guild AND "Document" = @Document), 0) = @Expected
-                                         ON CONFLICT DO NOTHING
-                                         """,
+    public static Sql InsertNextVersion<T>(
+        GuildId guild,
+        SettingsDocument document,
+        int expected,
+        T value,
+        ModeratorId setBy,
+        DateTimeOffset setAt
+    ) =>
+        Sql.Write(
+            InsertNextVersionName,
+            """
+            INSERT INTO "Settings"."GuildSettings" ("GuildId", "Document", "Version", "Value", "SetBy", "SetAt")
+            SELECT @Guild, @Document, @Expected + 1, @Value, @SetBy, @SetAt
+            WHERE COALESCE((SELECT max("Version") FROM "Settings"."GuildSettings"
+                            WHERE "GuildId" = @Guild AND "Document" = @Document), 0) = @Expected
+            ON CONFLICT DO NOTHING
+            """,
             new
             {
                 Guild = guild,
@@ -61,18 +81,28 @@ public static class SettingsSql
                 Expected = expected,
                 Value = new Jsonb<T>(value),
                 SetBy = setBy,
-                SetAt = setAt
-            });
+                SetAt = setAt,
+            }
+        );
 
     /// <summary>The newest <paramref name="limit" /> versions, newest first. The window count is the total.</summary>
     public static Sql History(GuildId guild, SettingsDocument document, int limit) =>
-        Sql.Read(HistoryName, """
-                              SELECT "Version", "Value", "SetBy", "SetAt", count(*) OVER () AS "Total"
-                              FROM "Settings"."GuildSettings"
-                              WHERE "GuildId" = @Guild AND "Document" = @Document
-                              ORDER BY "Version" DESC
-                              LIMIT @Limit
-                              """, new { Guild = guild, Document = document.ToString(), Limit = limit });
+        Sql.Read(
+            HistoryName,
+            """
+            SELECT "Version", "Value", "SetBy", "SetAt", count(*) OVER () AS "Total"
+            FROM "Settings"."GuildSettings"
+            WHERE "GuildId" = @Guild AND "Document" = @Document
+            ORDER BY "Version" DESC
+            LIMIT @Limit
+            """,
+            new
+            {
+                Guild = guild,
+                Document = document.ToString(),
+                Limit = limit,
+            }
+        );
 
     /// <summary>
     ///     The history and its total. No rows means no versions; otherwise every row carries the same total.
@@ -86,7 +116,9 @@ public static class SettingsSql
     /// </summary>
     public static void RegisterDocuments()
     {
-        var register = typeof(DapperTypeHandlers).GetMethod(nameof(DapperTypeHandlers.RegisterDocument))!;
+        var register = typeof(DapperTypeHandlers).GetMethod(
+            nameof(DapperTypeHandlers.RegisterDocument)
+        )!;
         foreach (var type in _documentTypes)
             register.MakeGenericMethod(type).Invoke(null, [SettingsJson.Options]);
     }
@@ -98,7 +130,13 @@ public static class SettingsSql
     }
 
     /// <summary>A row of <see cref="History" />. <c>SetBy</c> is read as the stored <c>bigint</c>.</summary>
-    public sealed record HistoryRow<T>(int Version, Jsonb<T> Value, long SetBy, DateTimeOffset SetAt, long Total)
+    public sealed record HistoryRow<T>(
+        int Version,
+        Jsonb<T> Value,
+        long SetBy,
+        DateTimeOffset SetAt,
+        long Total
+    )
     {
         public SettingsVersion<T> ToVersion() =>
             new(Version, Value.Value, Provenance.FromDatabase(unchecked((ulong)SetBy), SetAt));

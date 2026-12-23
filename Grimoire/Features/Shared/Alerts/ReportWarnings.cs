@@ -23,8 +23,11 @@ namespace Grimoire.Features.Shared.Alerts;
 ///     the warning channel and prunes old rows, as two items of one worker, the write first. On shutdown the batch is
 ///     written once more.
 /// </summary>
-public sealed partial class WarningReports(GrimoireEnv env, AlertSettings settings, ILogger<WarningReports> logger)
-    : EffectBackgroundService(env, Interval)
+public sealed partial class WarningReports(
+    GrimoireEnv env,
+    AlertSettings settings,
+    ILogger<WarningReports> logger
+) : EffectBackgroundService(env, Interval)
 {
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(30);
 
@@ -32,7 +35,10 @@ public sealed partial class WarningReports(GrimoireEnv env, AlertSettings settin
 
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         from _ in Items.Item("flush", FlushWarnings<GrimoireRuntime>.Run)
-        from __ in Items.Item("report", ReportWarnings<GrimoireRuntime>.Run(settings, this._done).Map(_ => unit))
+        from __ in Items.Item(
+            "report",
+            ReportWarnings<GrimoireRuntime>.Run(settings, this._done).Map(_ => unit)
+        )
         select unit;
 
     public override async Task StopAsync(CancellationToken cancellationToken)
@@ -42,15 +48,25 @@ public sealed partial class WarningReports(GrimoireEnv env, AlertSettings settin
         if (flushed is Fin<Unit>.Fail(var error))
         {
             var lost = await RunAsync(Warnings<GrimoireRuntime>.Drain, CancellationToken.None);
-            LogShutdownFlushFailed(logger, Boundary<GrimoireRuntime>.ExceptionOf(error).OrNull(),
-                lost.Match(warnings => warnings.Count, _ => 0), error.Message);
+            LogShutdownFlushFailed(
+                logger,
+                Boundary<GrimoireRuntime>.ExceptionOf(error).OrNull(),
+                lost.Match(warnings => warnings.Count, _ => 0),
+                error.Message
+            );
         }
     }
 
-    [LoggerMessage(LogLevel.Error,
-        "Could not write the batched warnings at shutdown; {Kinds} kinds of warning lost: {Reason}")]
-    private static partial void LogShutdownFlushFailed(ILogger logger, Exception? exception, int kinds,
-        string reason);
+    [LoggerMessage(
+        LogLevel.Error,
+        "Could not write the batched warnings at shutdown; {Kinds} kinds of warning lost: {Reason}"
+    )]
+    private static partial void LogShutdownFlushFailed(
+        ILogger logger,
+        Exception? exception,
+        int kinds,
+        string reason
+    );
 }
 
 /// <summary>
@@ -58,7 +74,10 @@ public sealed partial class WarningReports(GrimoireEnv env, AlertSettings settin
 ///     the next try and fails the item.
 /// </summary>
 public static class FlushWarnings<RT>
-    where RT : Has<Eff<RT>, IWarningsIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>
+    where RT : Has<Eff<RT>, IWarningsIO>,
+        Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ILogIO>
 {
     public static Eff<RT, Unit> Run =>
         from batch in Warnings<RT>.Drain
@@ -69,12 +88,14 @@ public static class FlushWarnings<RT>
         from result in Boundary<RT>.Attempt(Db<RT>.Transaction(session => AddAll(session, batch)))
         from _ in result.Match(
             _ => Telemetry<RT>.Tag(AlertTelemetry.Flushed(batch.Count)),
-            error => Warnings<RT>.Restore(batch).Bind(_ => Eff<RT, Unit>.Fail(error)))
+            error => Warnings<RT>.Restore(batch).Bind(_ => Eff<RT, Unit>.Fail(error))
+        )
         select unit;
 
     private static IO<Unit> AddAll(IDatabaseSession session, Seq<PendingWarning> batch) =>
         batch.Fold(IO.pure(unit), (written, warning) =>
-            written.Bind(_ => session.Execute(AlertSql.Add(warning)).Map(_ => unit)));
+            written.Bind(_ => session.Execute(AlertSql.Add(warning)).Map(_ => unit))
+        );
 }
 
 /// <summary>
@@ -83,8 +104,11 @@ public static class FlushWarnings<RT>
 ///     rows reported since today's report time.
 /// </summary>
 public static class ReportWarnings<RT>
-    where RT : Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
-    Has<Eff<RT>, IDiscordIO>
+    where RT : Has<Eff<RT>, ITimeIO>,
+        Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ILogIO>,
+        Has<Eff<RT>, IDiscordIO>
 {
     public static Eff<RT, ReportOutcome> Run(AlertSettings settings, Atom<Option<DateOnly>> done) =>
         from now in Clock<RT>.UtcNow
@@ -92,24 +116,36 @@ public static class ReportWarnings<RT>
         from _ in Telemetry<RT>.Tag(AlertTelemetry.Report(outcome))
         select outcome;
 
-    private static Eff<RT, ReportOutcome> IfDue(AlertSettings settings, Atom<Option<DateOnly>> done,
-        DateTimeOffset now) =>
+    private static Eff<RT, ReportOutcome> IfDue(
+        AlertSettings settings,
+        Atom<Option<DateOnly>> done,
+        DateTimeOffset now
+    ) =>
         ReportSchedule.Due(done.Value, now, settings.ReportTime)
             ? Report(settings, done, now)
             : Eff<RT, ReportOutcome>.Pure(ReportOutcome.NotDue);
 
-    private static Eff<RT, ReportOutcome> Report(AlertSettings settings, Atom<Option<DateOnly>> done,
-        DateTimeOffset now) =>
+    private static Eff<RT, ReportOutcome> Report(
+        AlertSettings settings,
+        Atom<Option<DateOnly>> done,
+        DateTimeOffset now
+    ) =>
         from _ in Db<RT>.Execute(AlertSql.Prune(now - AlertSql.Kept))
         from __ in Db<RT>.Execute(GuildIssueSql.Prune(now - GuildIssueSql.Kept))
-        from reported in Db<RT>.QuerySingle<bool>(AlertSql.ReportedSince(
-            ReportSchedule.ReportTimeOn(ReportSchedule.Today(now), settings.ReportTime)))
+        from reported in Db<RT>.QuerySingle<bool>(
+            AlertSql.ReportedSince(
+                ReportSchedule.ReportTimeOn(ReportSchedule.Today(now), settings.ReportTime)
+            )
+        )
         from outcome in UnlessReported(reported, settings, now)
         from ___ in MarkDone(done, ReportSchedule.Today(now))
         select outcome;
 
-    private static Eff<RT, ReportOutcome> UnlessReported(bool reported, AlertSettings settings,
-        DateTimeOffset now) =>
+    private static Eff<RT, ReportOutcome> UnlessReported(
+        bool reported,
+        AlertSettings settings,
+        DateTimeOffset now
+    ) =>
         reported
             ? Eff<RT, ReportOutcome>.Pure(ReportOutcome.DoneBeforeRestart)
             : ToChannel(settings, now);
@@ -117,19 +153,25 @@ public static class ReportWarnings<RT>
     private static Eff<RT, ReportOutcome> ToChannel(AlertSettings settings, DateTimeOffset now) =>
         settings.WarningChannel.Match(
             channel => Post(channel, now),
-            () => Eff<RT, ReportOutcome>.Pure(ReportOutcome.NoChannel));
+            () => Eff<RT, ReportOutcome>.Pure(ReportOutcome.NoChannel)
+        );
 
     private static Eff<RT, ReportOutcome> Post(ChannelId channel, DateTimeOffset now) =>
         from rows in Db<RT>.Query<AlertSql.Row>(AlertSql.Open())
         from outcome in Posted(channel, rows.Map(row => row.ToOccurrence()), now)
         select outcome;
 
-    private static Eff<RT, ReportOutcome> Posted(ChannelId channel, Seq<WarningOccurrence> open,
-        DateTimeOffset now) =>
+    private static Eff<RT, ReportOutcome> Posted(
+        ChannelId channel,
+        Seq<WarningOccurrence> open,
+        DateTimeOffset now
+    ) =>
         open.IsEmpty
             ? Eff<RT, ReportOutcome>.Pure(ReportOutcome.Empty)
             : from _ in Send(channel, AlertMessages.Report(open, ReportSchedule.Today(now)))
-            from __ in Db<RT>.Execute(AlertSql.MarkReported(open.Map(occurrence => occurrence.Id), now))
+            from __ in Db<RT>.Execute(
+                AlertSql.MarkReported(open.Map(occurrence => occurrence.Id), now)
+            )
             select ReportOutcome.Posted;
 
     /// <summary>The post, never retried. A missing channel is logged here; every failure fails the item.</summary>
@@ -137,12 +179,20 @@ public static class ReportWarnings<RT>
         from result in Boundary<RT>.Attempt(Discord<RT>.SendMessage(channel, report))
         from _ in result.Match(
             _ => Effect.Done<RT>(),
-            error => Missing(channel, error).Bind(_ => Eff<RT, Unit>.Fail(error)))
+            error => Missing(channel, error).Bind(_ => Eff<RT, Unit>.Fail(error))
+        )
         select unit;
 
     private static Eff<RT, Unit> Missing(ChannelId channel, Error error) =>
-        Effect.When(error is NotFound,
-            Log<RT>.Warning(Category, None, "Warning channel {Channel} not found; the report waits", channel));
+        Effect.When(
+            error is NotFound,
+            Log<RT>.Warning(
+                Category,
+                None,
+                "Warning channel {Channel} not found; the report waits",
+                channel
+            )
+        );
 
     private const string Category = "Grimoire.Features.Shared.Alerts.ReportWarnings";
 

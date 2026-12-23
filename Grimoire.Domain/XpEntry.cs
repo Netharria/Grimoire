@@ -24,12 +24,15 @@ public readonly record struct Level : IComparable<Level>
     public int CompareTo(Level other) => Value.CompareTo(other.Value);
 
     public static bool operator <(Level left, Level right) => left.Value < right.Value;
+
     public static bool operator >(Level left, Level right) => left.Value > right.Value;
+
     public static bool operator <=(Level left, Level right) => left.Value <= right.Value;
+
     public static bool operator >=(Level left, Level right) => left.Value >= right.Value;
 
-    public static Validation<Error, Level> Create(int value)
-        => value >= One.Value
+    public static Validation<Error, Level> Create(int value) =>
+        value >= One.Value
             ? Success<Error, Level>(new Level(value))
             : new Invalid($"Level must be at least {One.Value}.");
 
@@ -55,8 +58,8 @@ public readonly record struct XpTotal
     public static XpTotal FromSum(long sum) => new(Math.Max(sum, 0));
 
     /// <summary>The total after a gain, at most <see cref="long.MaxValue" />.</summary>
-    public static XpTotal operator +(XpTotal total, PositiveXpAmount gain)
-        => new(total.Value > long.MaxValue - gain.Value ? long.MaxValue : total.Value + gain.Value);
+    public static XpTotal operator +(XpTotal total, PositiveXpAmount gain) =>
+        new(total.Value > long.MaxValue - gain.Value ? long.MaxValue : total.Value + gain.Value);
 
     public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
 }
@@ -78,12 +81,21 @@ public closed record XpEntry
     public DateTimeOffset At { get; }
 
     /// <summary>XP earned by a message.</summary>
-    public sealed record Earned(GuildId Guild, UserId User, DateTimeOffset At, PositiveXpAmount Amount)
-        : XpEntry(Guild, User, At);
+    public sealed record Earned(
+        GuildId Guild,
+        UserId User,
+        DateTimeOffset At,
+        PositiveXpAmount Amount
+    ) : XpEntry(Guild, User, At);
 
     /// <summary>XP a moderator gave.</summary>
-    public sealed record Awarded(GuildId Guild, UserId User, DateTimeOffset At, PositiveXpAmount Amount, ModeratorId By)
-        : XpEntry(Guild, User, At);
+    public sealed record Awarded(
+        GuildId Guild,
+        UserId User,
+        DateTimeOffset At,
+        PositiveXpAmount Amount,
+        ModeratorId By
+    ) : XpEntry(Guild, User, At);
 
     /// <summary>XP taken away. A stored reclaim with no moderator is the system's.</summary>
     public sealed record Reclaimed(
@@ -91,13 +103,22 @@ public closed record XpEntry
         UserId User,
         DateTimeOffset At,
         NegativeXpAmount Amount,
-        ModerationActor By) : XpEntry(Guild, User, At);
+        ModerationActor By
+    ) : XpEntry(Guild, User, At);
 
     /// <summary>XP carried over from Anubis, the previous bot. Never written.</summary>
-    public sealed record Migrated(GuildId Guild, UserId User, DateTimeOffset At, PositiveXpAmount Amount)
-        : XpEntry(Guild, User, At);
+    public sealed record Migrated(
+        GuildId Guild,
+        UserId User,
+        DateTimeOffset At,
+        PositiveXpAmount Amount
+    ) : XpEntry(Guild, User, At);
 
     /// <summary>A member's earned entries older than the compaction cutoff, folded into one.</summary>
-    public sealed record EarnedCompacted(GuildId Guild, UserId User, DateTimeOffset At, PositiveXpAmount Amount)
-        : XpEntry(Guild, User, At);
+    public sealed record EarnedCompacted(
+        GuildId Guild,
+        UserId User,
+        DateTimeOffset At,
+        PositiveXpAmount Amount
+    ) : XpEntry(Guild, User, At);
 }

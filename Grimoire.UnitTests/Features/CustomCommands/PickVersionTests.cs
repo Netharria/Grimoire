@@ -29,11 +29,18 @@ public sealed class PickVersionTests
     public PickVersionTests()
     {
         CallFixture.Seed(this._env.Discord);
-        this._env.Database
-            .Returns(CustomCommandSql.VersionPageName,
-                sql => Versions(ModerationFixture.Value(sql.Parameters!, "UpTo")))
-            .Returns(CustomCommandSql.VersionName, sql => toSeq(Rows().Where(row =>
-                row.CreatedAt == (DateTimeOffset)ModerationFixture.Value(sql.Parameters!, "At")!)));
+        this._env.Database.Returns(CustomCommandSql.VersionPageName, sql =>
+                Versions(ModerationFixture.Value(sql.Parameters!, "UpTo"))
+            )
+            .Returns(CustomCommandSql.VersionName, sql =>
+                toSeq(
+                    Rows()
+                        .Where(row =>
+                            row.CreatedAt
+                            == (DateTimeOffset)ModerationFixture.Value(sql.Parameters!, "At")!
+                        )
+                )
+            );
     }
 
     private static DraftToken First => FakeCommandDrafts.Token(1);
@@ -42,9 +49,7 @@ public sealed class PickVersionTests
         this._env.CommandDrafts.Of(CallFixture.Guild, CallFixture.Moderator, First, CallFixture.At);
 
     private static Seq<CustomCommandSql.CommandRow> Rows() =>
-    [
-        Row(_v3, "three"), Row(_v2, "two"), Row(_v1, "one")
-    ];
+        [Row(_v3, "three"), Row(_v2, "two"), Row(_v1, "one")];
 
     private static CustomCommandSql.CommandRow Row(DateTimeOffset at, string content) =>
         new()
@@ -52,20 +57,38 @@ public sealed class PickVersionTests
             Name = CustomCommandFixture.Name("hello"),
             Content = CustomCommandContent.Create(content, ContentLimit.Plain).ShouldSucceed(),
             ModeratorId = 7,
-            CreatedAt = at
+            CreatedAt = at,
         };
 
     private static Seq<CustomCommandSql.VersionRow> Versions(object? upTo) =>
-        toSeq(Rows().Select((row, index) => new CustomCommandSql.VersionRow(row.CreatedAt, 7, 3 - index, 3, "Mara",
-            "mara"))).Filter(row => upTo is not int most || row.Number <= most);
+        toSeq(
+                Rows()
+                    .Select(
+                        (row, index) =>
+                            new CustomCommandSql.VersionRow(
+                                row.CreatedAt,
+                                7,
+                                3 - index,
+                                3,
+                                "Mara",
+                                "mara"
+                            )
+                    )
+            )
+            .Filter(row => upTo is not int most || row.Number <= most);
 
     private Task<Fin<Opening>> Open() =>
-        this._env.Run(OpenPicker<CommandRuntime>.Run(new HistoryRequest(Call(),
-            CustomCommandFixture.Name("hello"))));
+        this._env.Run(
+            OpenPicker<CommandRuntime>.Run(
+                new HistoryRequest(Call(), CustomCommandFixture.Name("hello"))
+            )
+        );
 
-    private Task<Fin<Answer>> Press(Func<Interaction, ModeratorCall, Eff<GrimoireRuntime, Answer>> route,
-        string action, params string[] values) =>
-        this._env.Run(route(Pressed(action, First, values), Call()));
+    private Task<Fin<Answer>> Press(
+        Func<Interaction, ModeratorCall, Eff<GrimoireRuntime, Answer>> route,
+        string action,
+        params string[] values
+    ) => this._env.Run(route(Pressed(action, First, values), Call()));
 
     private static string Version(DateTimeOffset at) => new CustomCommandVersion(at).Value;
 
@@ -76,20 +99,37 @@ public sealed class PickVersionTests
 
         PreviewText(opening.Content).ShouldBe("three");
         Heading(opening.Content).Split('\n')[0].ShouldBe("**!hello · version 3 of 3**");
-        var afterDivider = opening.Content.Components
-            .SkipWhile(component => component is not DiscordSeparatorComponent { Divider: true }).Skip(1).ToList();
-        afterDivider[0].ShouldBeOfType<DiscordTextDisplayComponent>().Content
-            .ShouldBe("**Who can use it:** Anyone");
-        afterDivider[1].ShouldBeOfType<DiscordTextDisplayComponent>().Content.ShouldBe(VersionPicker.VersionLabel);
-        opening.Content.Components.OfType<DiscordTextDisplayComponent>()
+        var afterDivider = opening
+            .Content.Components.SkipWhile(component =>
+                component is not DiscordSeparatorComponent { Divider: true }
+            )
+            .Skip(1)
+            .ToList();
+        afterDivider[0]
+            .ShouldBeOfType<DiscordTextDisplayComponent>()
+            .Content.ShouldBe("**Who can use it:** Anyone");
+        afterDivider[1]
+            .ShouldBeOfType<DiscordTextDisplayComponent>()
+            .Content.ShouldBe(VersionPicker.VersionLabel);
+        opening
+            .Content.Components.OfType<DiscordTextDisplayComponent>()
             .ShouldNotContain(text => text.Content.StartsWith("Saved", StringComparison.Ordinal));
         var components = opening.Content.Components;
-        components.OfType<DiscordTextDisplayComponent>().Select(text => text.Content)
+        components
+            .OfType<DiscordTextDisplayComponent>()
+            .Select(text => text.Content)
             .ShouldContain(VersionPicker.VersionLabel);
-        components[components.ToList().FindIndex(component => component is DiscordTextDisplayComponent text
-                                                              && text.Content == VersionPicker.VersionLabel) + 1]
-            .ShouldBeOfType<DiscordActionRowComponent>().Components.Single().CustomId
-            .ShouldBe("cc:pick:token001");
+        components[
+            components
+                .ToList()
+                .FindIndex(component =>
+                    component is DiscordTextDisplayComponent text
+                    && text.Content == VersionPicker.VersionLabel
+                ) + 1
+        ]
+            .ShouldBeOfType<DiscordActionRowComponent>()
+            .Components.Single()
+            .CustomId.ShouldBe("cc:pick:token001");
         Session.ShouldBeSome().ShouldBeOfType<EditorSession.Browsing>();
     }
 
@@ -107,7 +147,9 @@ public sealed class PickVersionTests
     {
         await Open();
 
-        var answer = (await Press(PickVersion<GrimoireRuntime>.Pick, EditorIds.Pick, Version(_v1))).ShouldSucceed();
+        var answer = (
+            await Press(PickVersion<GrimoireRuntime>.Pick, EditorIds.Pick, Version(_v1))
+        ).ShouldSucceed();
 
         Update(answer, PreviewText).ShouldBe("one");
         ((EditorSession.Browsing)Session.ShouldBeSome()).Pick.Picked.Number.ShouldBe(1);
@@ -118,7 +160,9 @@ public sealed class PickVersionTests
     {
         await Open();
 
-        var answer = (await Press(PickVersion<GrimoireRuntime>.Pick, EditorIds.Pick, "12345")).ShouldSucceed();
+        var answer = (
+            await Press(PickVersion<GrimoireRuntime>.Pick, EditorIds.Pick, "12345")
+        ).ShouldSucceed();
 
         Update(answer, Status).ShouldBe("Version not found for command `hello`.");
         Session.IsNone.ShouldBeTrue();
@@ -129,7 +173,9 @@ public sealed class PickVersionTests
     {
         await Open();
 
-        var answer = (await Press(PickVersion<GrimoireRuntime>.Restore, EditorIds.Restore)).ShouldSucceed();
+        var answer = (
+            await Press(PickVersion<GrimoireRuntime>.Restore, EditorIds.Restore)
+        ).ShouldSucceed();
 
         Update(answer, Status).ShouldBe(PickVersion<GrimoireRuntime>.AlreadyCurrent);
         this._env.Database.Calls.ShouldNotContain(sql => sql.Name == CustomCommandSql.SaveName);
@@ -138,11 +184,16 @@ public sealed class PickVersionTests
     [Fact]
     public async Task Restore_WritesThePickedVersion_AsTheModerator_BasedOnTheNewestWhenOpened()
     {
-        this._env.Database.Returns(CustomCommandSql.SaveName, new CustomCommandSql.Saving(true, _v3, 0));
+        this._env.Database.Returns(
+            CustomCommandSql.SaveName,
+            new CustomCommandSql.Saving(true, _v3, 0)
+        );
         await Open();
         await Press(PickVersion<GrimoireRuntime>.Pick, EditorIds.Pick, Version(_v1));
 
-        var answer = (await Press(PickVersion<GrimoireRuntime>.Restore, EditorIds.Restore)).ShouldSucceed();
+        var answer = (
+            await Press(PickVersion<GrimoireRuntime>.Restore, EditorIds.Restore)
+        ).ShouldSucceed();
 
         var save = this._env.Database.Calls.Single(sql => sql.Name == CustomCommandSql.SaveName);
         ModerationFixture.Value(save.Parameters!, "BasedOn").ShouldBe(_v3);
@@ -156,13 +207,19 @@ public sealed class PickVersionTests
     [Fact]
     public async Task Restore_RefusedByANewerVersion_OffersRestoreAnyway()
     {
-        this._env.Database.Returns(CustomCommandSql.SaveName, new CustomCommandSql.Saving(false, _v3.AddHours(1), 0));
+        this._env.Database.Returns(
+            CustomCommandSql.SaveName,
+            new CustomCommandSql.Saving(false, _v3.AddHours(1), 0)
+        );
         await Open();
         await Press(PickVersion<GrimoireRuntime>.Pick, EditorIds.Pick, Version(_v1));
 
-        var answer = (await Press(PickVersion<GrimoireRuntime>.Restore, EditorIds.Restore)).ShouldSucceed();
+        var answer = (
+            await Press(PickVersion<GrimoireRuntime>.Restore, EditorIds.Restore)
+        ).ShouldSucceed();
 
-        ComponentIds(answer.ShouldBeOfType<Answer.Update>().Message).ShouldContain("cc:restore_anyway:token001");
+        ComponentIds(answer.ShouldBeOfType<Answer.Update>().Message)
+            .ShouldContain("cc:restore_anyway:token001");
         answer.Log.IsNone.ShouldBeTrue();
     }
 
@@ -171,12 +228,21 @@ public sealed class PickVersionTests
     {
         await Open();
         var pick = ((EditorSession.Browsing)Session.ShouldBeSome()).Pick;
-        this._env.CommandDrafts.Put(new EditorSession.Browsing(pick.WithPage(
-            new VersionPage([pick.Page.Entries[0]], 3), CallFixture.At)), CallFixture.At).Run();
+        this._env.CommandDrafts.Put(
+                new EditorSession.Browsing(
+                    pick.WithPage(new VersionPage([pick.Page.Entries[0]], 3), CallFixture.At)
+                ),
+                CallFixture.At
+            )
+            .Run();
 
-        (await Press(PickVersion<GrimoireRuntime>.Page, EditorIds.Pick, EditorIds.Older)).ShouldSucceed();
+        (
+            await Press(PickVersion<GrimoireRuntime>.Page, EditorIds.Pick, EditorIds.Older)
+        ).ShouldSucceed();
 
-        var load = this._env.Database.Calls.Last(sql => sql.Name == CustomCommandSql.VersionPageName);
+        var load = this._env.Database.Calls.Last(sql =>
+            sql.Name == CustomCommandSql.VersionPageName
+        );
         ModerationFixture.Value(load.Parameters!, "UpTo").ShouldBe(2);
         ((EditorSession.Browsing)Session.ShouldBeSome()).Pick.Page.Entries.Count.ShouldBe(2);
     }
@@ -188,7 +254,9 @@ public sealed class PickVersionTests
         await Open();
         await Press(PickVersion<GrimoireRuntime>.Pick, EditorIds.Pick, Version(_v2));
 
-        var answer = (await Press(PickVersion<GrimoireRuntime>.Edit, EditorIds.EditVersion)).ShouldSucceed();
+        var answer = (
+            await Press(PickVersion<GrimoireRuntime>.Edit, EditorIds.EditVersion)
+        ).ShouldSucceed();
 
         Update(answer, PreviewText).ShouldBe("two");
         var draft = ((EditorSession.Editing)Session.ShouldBeSome()).Draft;
@@ -201,7 +269,9 @@ public sealed class PickVersionTests
     {
         await Open();
 
-        var answer = (await Press(SessionAnswers<GrimoireRuntime>.Cancel, EditorIds.Cancel)).ShouldSucceed();
+        var answer = (
+            await Press(SessionAnswers<GrimoireRuntime>.Cancel, EditorIds.Cancel)
+        ).ShouldSucceed();
 
         Update(answer, Status).ShouldBe("Nothing was restored.");
         Session.IsNone.ShouldBeTrue();

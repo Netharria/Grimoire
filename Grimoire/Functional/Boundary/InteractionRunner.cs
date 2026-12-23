@@ -23,57 +23,104 @@ namespace Grimoire.Functional.Boundary;
 public sealed partial class InteractionRunner(
     GrimoireEnv env,
     IHostApplicationLifetime lifetime,
-    ILogger<InteractionRunner> logger)
+    ILogger<InteractionRunner> logger
+)
 {
     /// <summary>A button press or a menu choice.</summary>
-    public Task Run(ComponentInteractionCreatedEventArgs args,
-        Func<InteractionId, Seq<string>, Option<InteractionRoute<GrimoireRuntime>>> routes) =>
-        Run(args.Interaction, InteractionSource.Component, toSeq(args.Values ?? []), [], routes);
+    public Task Run(
+        ComponentInteractionCreatedEventArgs args,
+        Func<InteractionId, Seq<string>, Option<InteractionRoute<GrimoireRuntime>>> routes
+    ) => Run(args.Interaction, InteractionSource.Component, toSeq(args.Values ?? []), [], routes);
 
     /// <summary>A modal's submit; its text inputs become the interaction's fields.</summary>
-    public Task Run(ModalSubmittedEventArgs args,
-        Func<InteractionId, Seq<string>, Option<InteractionRoute<GrimoireRuntime>>> routes) =>
-        Run(args.Interaction, InteractionSource.Modal, [],
-            toHashMap(args.Values.Values.OfType<TextInputModalSubmission>()
-                .Select(input => (input.CustomId, input.Value ?? string.Empty))),
-            routes);
+    public Task Run(
+        ModalSubmittedEventArgs args,
+        Func<InteractionId, Seq<string>, Option<InteractionRoute<GrimoireRuntime>>> routes
+    ) =>
+        Run(
+            args.Interaction,
+            InteractionSource.Modal,
+            [],
+            toHashMap(
+                args.Values.Values.OfType<TextInputModalSubmission>()
+                    .Select(input => (input.CustomId, input.Value ?? string.Empty))
+            ),
+            routes
+        );
 
-    private Task Run(DiscordInteraction interaction, InteractionSource source, Seq<string> values,
+    private Task Run(
+        DiscordInteraction interaction,
+        InteractionSource source,
+        Seq<string> values,
         HashMap<string, string> fields,
-        Func<InteractionId, Seq<string>, Option<InteractionRoute<GrimoireRuntime>>> routes) =>
-        (from id in InteractionId.Parse(interaction.Data?.CustomId)
+        Func<InteractionId, Seq<string>, Option<InteractionRoute<GrimoireRuntime>>> routes
+    ) =>
+        (
+            from id in InteractionId.Parse(interaction.Data?.CustomId)
             from route in routes(id, values)
-            select (id, route)).Match(
-            found => Execute(new Interaction(InvocationOf(interaction, found.route.Name), found.id, source,
-                interaction.Message is not null, values, fields, MemberOf(interaction))
-            {
-                ResolvedRoles = toSet(interaction.Data?.Resolved?.Roles?.Keys ?? [])
-            }, interaction, found.route),
-            () => Task.CompletedTask);
+            select (id, route)
+        ).Match(
+            found =>
+                Execute(
+                    new Interaction(
+                        InvocationOf(interaction, found.route.Name),
+                        found.id,
+                        source,
+                        interaction.Message is not null,
+                        values,
+                        fields,
+                        MemberOf(interaction)
+                    )
+                    {
+                        ResolvedRoles = toSet(interaction.Data?.Resolved?.Roles?.Keys ?? []),
+                    },
+                    interaction,
+                    found.route
+                ),
+            () => Task.CompletedTask
+        );
 
-    private async Task Execute(Interaction value, DiscordInteraction interaction,
-        InteractionRoute<GrimoireRuntime> route)
+    private async Task Execute(
+        Interaction value,
+        DiscordInteraction interaction,
+        InteractionRoute<GrimoireRuntime> route
+    )
     {
         using var linkedEnvIO = LinkedEnvIO.To(lifetime.ApplicationStopping);
-        var result = await InteractionBoundary<GrimoireRuntime>.Run(value, new LiveInteractionIO(interaction), route)
+        var result = await InteractionBoundary<GrimoireRuntime>
+            .Run(value, new LiveInteractionIO(interaction), route)
             .RunAsync(new GrimoireRuntime(env), linkedEnvIO.Env);
         if (result is Fin<CommandOutcome>.Fail(var error))
-            LogBoundaryFailed(logger, Boundary<GrimoireRuntime>.ExceptionOf(error).OrNull(), route.Name,
-                error.Message);
+            LogBoundaryFailed(
+                logger,
+                Boundary<GrimoireRuntime>.ExceptionOf(error).OrNull(),
+                route.Name,
+                error.Message
+            );
     }
 
     internal static Invocation InvocationOf(DiscordInteraction interaction, string route) =>
-        new($"interaction {route}",
+        new(
+            $"interaction {route}",
             InvocationKind.Slash,
             Optional(interaction.GuildId).Map(id => new GuildId(id)),
             new ChannelId(interaction.ChannelId),
             new UserId(interaction.User.Id),
             (interaction.User as DiscordMember)?.Permissions ?? DiscordPermissions.None,
-            interaction.CreationTimestamp);
+            interaction.CreationTimestamp
+        );
 
     private static Option<MemberSnapshot> MemberOf(DiscordInteraction interaction) =>
         interaction.User is DiscordMember member ? Some(MemberSnapshot.From(member)) : None;
 
-    [LoggerMessage(LogLevel.Error, "The interaction boundary for {Route} failed without reporting: {Reason}")]
-    private static partial void LogBoundaryFailed(ILogger logger, Exception? exception, string route, string reason);
+    [LoggerMessage(
+        LogLevel.Error,
+        "The interaction boundary for {Route} failed without reporting: {Reason}"
+    )]
+    private static partial void LogBoundaryFailed(
+        ILogger logger,
+        Exception? exception,
+        string route,
+        string reason
+    );
 }

@@ -25,21 +25,27 @@ public sealed class ChannelLineTests
     {
         this._env.Discord.Fails("Discord.GetChannel", FakeDiscord.Outage());
 
-        ChannelLine.Text(await this._env.Run(ChannelLine<GrimoireRuntime>.Of(null)).ShouldSucceed()).ShouldBe("Off");
+        ChannelLine
+            .Text(await this._env.Run(ChannelLine<GrimoireRuntime>.Of(null)).ShouldSucceed())
+            .ShouldBe("Off");
     }
 
     [Fact]
     public async Task AChannelDiscordHas_IsItsMention()
     {
-        this._env.Discord.Has(new ChannelSnapshot(_channel, Guild, "logs", DiscordChannelType.Text, None));
+        this._env.Discord.Has(
+            new ChannelSnapshot(_channel, Guild, "logs", DiscordChannelType.Text, None)
+        );
 
-        ChannelLine.Text(await this._env.Run(ChannelLine<GrimoireRuntime>.Of(_channel)).ShouldSucceed())
+        ChannelLine
+            .Text(await this._env.Run(ChannelLine<GrimoireRuntime>.Of(_channel)).ShouldSucceed())
             .ShouldBe("<#70>");
     }
 
     [Fact]
-    public async Task AChannelDiscordDoesNotHave_IsDeleted_WithItsId()
-        => ChannelLine.Text(await this._env.Run(ChannelLine<GrimoireRuntime>.Of(_channel)).ShouldSucceed())
+    public async Task AChannelDiscordDoesNotHave_IsDeleted_WithItsId() =>
+        ChannelLine
+            .Text(await this._env.Run(ChannelLine<GrimoireRuntime>.Of(_channel)).ShouldSucceed())
             .ShouldBe("deleted channel (`70`)");
 
     [Fact]
@@ -47,6 +53,8 @@ public sealed class ChannelLineTests
     {
         this._env.Discord.Fails("Discord.GetChannel", FakeDiscord.Outage());
 
-        (await this._env.Run(ChannelLine<GrimoireRuntime>.Of(_channel))).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await this._env.Run(ChannelLine<GrimoireRuntime>.Of(_channel)))
+            .ShouldFail()
+            .ShouldBeOfType<Unavailable>();
     }
 }

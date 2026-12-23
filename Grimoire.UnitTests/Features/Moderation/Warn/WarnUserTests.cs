@@ -35,8 +35,12 @@ public sealed class WarnUserTests
         this._env.Database.Returns("Sins.Insert", SinNumber);
     }
 
-    private string DmTag => (string)this._env.Telemetry.Counts.ShouldHaveSingleItem().Tags
-        .Find(ModerationTelemetry.ModerationDm).ShouldBeSome();
+    private string DmTag =>
+        (string)
+            this
+                ._env.Telemetry.Counts.ShouldHaveSingleItem()
+                .Tags.Find(ModerationTelemetry.ModerationDm)
+                .ShouldBeSome();
 
     private Task<Fin<Reply>> Warn(UserSnapshot target, string reason = "be nice") =>
         this._env.Run(WarnUser<CommandRuntime>.Run(Request(target, reason)));
@@ -60,8 +64,9 @@ public sealed class WarnUserTests
         Field(reply.Embed, "Notified").ShouldBe("By DM");
         var (user, message) = this._env.Discord.DirectMessages.ShouldHaveSingleItem();
         user.ShouldBe(Target);
-        message.Embeds.ShouldHaveSingleItem().Description
-            .ShouldBe("You have been warned in **Test Server** by <@30> for be nice");
+        message
+            .Embeds.ShouldHaveSingleItem()
+            .Description.ShouldBe("You have been warned in **Test Server** by <@30> for be nice");
         DmTag.ShouldBe("sent");
     }
 
@@ -74,7 +79,8 @@ public sealed class WarnUserTests
 
         var log = reply.Log.ShouldBeSome();
         (log.Guild, log.Type, log.At).ShouldBe((Guild, GuildLogType.Moderation, At));
-        log.Message.Embeds.ShouldHaveSingleItem().Fields!.Select(field => field.Value)
+        log.Message.Embeds.ShouldHaveSingleItem()
+            .Fields!.Select(field => field.Value)
             .ShouldBe(reply.Embed.Fields!.Select(field => field.Value));
     }
 
@@ -125,7 +131,10 @@ public sealed class WarnUserTests
     public async Task ClosedDms_StillWarn_AndSaySo()
     {
         AMember(User(Target));
-        this._env.Discord.Fails("Discord.SendDirectMessage", new Forbidden("Cannot send messages to this user"));
+        this._env.Discord.Fails(
+            "Discord.SendDirectMessage",
+            new Forbidden("Cannot send messages to this user")
+        );
 
         var reply = await Warn(User(Target)).ShouldSucceed();
 
@@ -140,14 +149,18 @@ public sealed class WarnUserTests
     public async Task ADmOutage_StillWarns_WithAWarningLog_AndNoAlert()
     {
         AMember(User(Target));
-        this._env.Discord.Fails("Discord.SendDirectMessage", FakeDiscord.Outage("Discord.SendDirectMessage"));
+        this._env.Discord.Fails(
+            "Discord.SendDirectMessage",
+            FakeDiscord.Outage("Discord.SendDirectMessage")
+        );
 
         var reply = await Warn(User(Target)).ShouldSucceed();
 
         Field(reply.Embed, "Notified").ShouldBe("No: the DM couldn't be sent");
         this._env.Log.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Warning);
         this._env.Alerts.Sent.ShouldBeEmpty();
-        this._env.Journal.Entries.Count(entry => entry == SendDm).ShouldBe(1, "a DM is never retried (Q25)");
+        this._env.Journal.Entries.Count(entry => entry == SendDm)
+            .ShouldBe(1, "a DM is never retried (Q25)");
         DmTag.ShouldBe("failed");
     }
 
@@ -156,15 +169,24 @@ public sealed class WarnUserTests
     public async Task ADmDefect_StillWarns_WithAnErrorLog_AndAWarningAlert()
     {
         AMember(User(Target));
-        this._env.Discord.Fails("Discord.SendDirectMessage", Error.New(new InvalidOperationException("boom")));
+        this._env.Discord.Fails(
+            "Discord.SendDirectMessage",
+            Error.New(new InvalidOperationException("boom"))
+        );
 
         var reply = await Warn(User(Target)).ShouldSucceed();
 
         Field(reply.Embed, "Notified").ShouldBe("No: the DM couldn't be sent");
         this._env.Log.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Error);
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
-        (alert.Type, alert.Severity, alert.Discriminator, alert.Guild)
-            .ShouldBe((AlertType.ModerationDirectMessageFailure, AlertSeverity.Warning, Some("warn"), Some(Guild)));
+        (alert.Type, alert.Severity, alert.Discriminator, alert.Guild).ShouldBe(
+            (
+                AlertType.ModerationDirectMessageFailure,
+                AlertSeverity.Warning,
+                Some("warn"),
+                Some(Guild)
+            )
+        );
         alert.Exception.ShouldBeSome().ShouldBeOfType<InvalidOperationException>();
     }
 
@@ -183,7 +205,10 @@ public sealed class WarnUserTests
     public async Task AnInsertOutage_FailsTheWarn_OnceAndWithoutADm()
     {
         AMember(User(Target));
-        this._env.Database.Fails("Sins.Insert", new Unavailable("The database could not be reached."));
+        this._env.Database.Fails(
+            "Sins.Insert",
+            new Unavailable("The database could not be reached.")
+        );
 
         (await Warn(User(Target)).ShouldFail()).ShouldBeOfType<Unavailable>();
 
@@ -205,8 +230,15 @@ public sealed class WarnUserTests
 
     /// <summary>Runs /Warn through the boundary, with the real Validate and Run.</summary>
     private Task<Fin<CommandOutcome>> RunCommand(Invocation invocation, WarnInput input) =>
-        this._env.Run(CommandBoundary<CommandRuntime>.Run(invocation, Eff<CommandRuntime, Privacy>.Pure(Privacy.Public),
-            call => WarnRequest.Validate(call, input), WarnUser<CommandRuntime>.Run, Module.Moderation));
+        this._env.Run(
+            CommandBoundary<CommandRuntime>.Run(
+                invocation,
+                Eff<CommandRuntime, Privacy>.Pure(Privacy.Public),
+                call => WarnRequest.Validate(call, input),
+                WarnUser<CommandRuntime>.Run,
+                Module.Moderation
+            )
+        );
 
     private WarnUserTests ModerationIs(bool on)
     {
@@ -219,14 +251,22 @@ public sealed class WarnUserTests
     {
         ModerationIs(true).AMember(User(Target));
 
-        (await RunCommand(Slash, Input(User(Target)))).ShouldSucceed().ShouldBe(CommandOutcome.Success);
+        (await RunCommand(Slash, Input(User(Target))))
+            .ShouldSucceed()
+            .ShouldBe(CommandOutcome.Success);
 
         this._env.Command.Calls[0].ShouldBe(new Deferred(Delivery.Public));
         var replied = this._env.Command.Calls[1].ShouldBeOfType<Replied>();
         Field(replied.Embed, "Notified").ShouldBe("By DM");
         this._env.Journal.Entries.ShouldBe([
-            "settings.read Modules", "deferred", GetMember, Insert, SendDm, "replied",
-            "guild log gate Moderation", "guild log"
+            "settings.read Modules",
+            "deferred",
+            GetMember,
+            Insert,
+            SendDm,
+            "replied",
+            "guild log gate Moderation",
+            "guild log",
         ]);
         var root = this._env.Telemetry.Spans.Single(span => span.Operation.IsRoot);
         root.Tagged.Find(ModerationTelemetry.ModerationDm).ShouldBeSome().ShouldBe("sent");
@@ -238,10 +278,14 @@ public sealed class WarnUserTests
     {
         ModerationIs(true);
 
-        (await RunCommand(Slash, Input(User(Target), "  "))).ShouldSucceed().ShouldBe(CommandOutcome.Invalid);
+        (await RunCommand(Slash, Input(User(Target), "  ")))
+            .ShouldSucceed()
+            .ShouldBe(CommandOutcome.Invalid);
 
         var refused = this._env.Command.Calls.ShouldHaveSingleItem().ShouldBeOfType<Refused>();
-        (refused.Delivery, refused.Embed.Description).ShouldBe((Delivery.Ephemeral, "The reason can't be empty."));
+        (refused.Delivery, refused.Embed.Description).ShouldBe(
+            (Delivery.Ephemeral, "The reason can't be empty.")
+        );
         this._env.Journal.Entries.ShouldNotContain(Insert);
     }
 
@@ -249,12 +293,19 @@ public sealed class WarnUserTests
     public async Task AnInsertOutage_GetsTheGenericReply_AndAnUrgentAlert()
     {
         ModerationIs(true).AMember(User(Target));
-        this._env.Database.Fails("Sins.Insert", new Unavailable("The database could not be reached."));
+        this._env.Database.Fails(
+            "Sins.Insert",
+            new Unavailable("The database could not be reached.")
+        );
 
-        (await RunCommand(Slash, Input(User(Target)))).ShouldSucceed().ShouldBe(CommandOutcome.Unavailable);
+        (await RunCommand(Slash, Input(User(Target))))
+            .ShouldSucceed()
+            .ShouldBe(CommandOutcome.Unavailable);
 
         this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe(AlertType.Unavailable);
-        this._env.Command.Calls.Last().ShouldBeOfType<Refused>().Embed.Description!.ShouldContain(FakeTelemetry.Id);
+        this._env.Command.Calls.Last()
+            .ShouldBeOfType<Refused>()
+            .Embed.Description!.ShouldContain(FakeTelemetry.Id);
         this._env.Discord.DirectMessages.ShouldBeEmpty();
     }
 
@@ -264,10 +315,13 @@ public sealed class WarnUserTests
     {
         ModerationIs(false);
 
-        (await RunCommand(Slash, Input(User(Moderator), " "))).ShouldSucceed().ShouldBe(CommandOutcome.Forbidden);
+        (await RunCommand(Slash, Input(User(Moderator), " ")))
+            .ShouldSucceed()
+            .ShouldBe(CommandOutcome.Forbidden);
 
-        this._env.Command.Calls.ShouldHaveSingleItem().ShouldBeOfType<Refused>().Embed.Description
-            .ShouldBe("This module is disabled in this server.");
+        this._env.Command.Calls.ShouldHaveSingleItem()
+            .ShouldBeOfType<Refused>()
+            .Embed.Description.ShouldBe("This module is disabled in this server.");
     }
 
     private static object? Value(object parameters, string name) =>

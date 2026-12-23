@@ -20,12 +20,19 @@ public closed record LevelSettingChange
     public static Validation<Error, LevelSettingChange> Create(LevelSettings setting, int value) =>
         setting switch
         {
-            LevelSettings.XpTimeoutPeriod => XpTimeoutPeriod.Create(value)
+            LevelSettings.XpTimeoutPeriod => XpTimeoutPeriod
+                .Create(value)
                 .Map(LevelSettingChange (x) => new Cooldown(x)),
-            LevelSettings.Base => LevelScalingBase.Create(value).Map(LevelSettingChange (x) => new Base(x)),
-            LevelSettings.Modifier => LevelScalingModifier.Create(value).Map(LevelSettingChange (x) => new Modifier(x)),
-            LevelSettings.Amount => XpGainAmount.Create(value).Map(LevelSettingChange (x) => new Amount(x)),
-            _ => throw new InvariantViolationException($"Unknown level setting {setting}.")
+            LevelSettings.Base => LevelScalingBase
+                .Create(value)
+                .Map(LevelSettingChange (x) => new Base(x)),
+            LevelSettings.Modifier => LevelScalingModifier
+                .Create(value)
+                .Map(LevelSettingChange (x) => new Modifier(x)),
+            LevelSettings.Amount => XpGainAmount
+                .Create(value)
+                .Map(LevelSettingChange (x) => new Amount(x)),
+            _ => throw new InvariantViolationException($"Unknown level setting {setting}."),
         };
 
     /// <summary>The document with this setting changed and every other one as it was.</summary>
@@ -35,24 +42,40 @@ public closed record LevelSettingChange
     /// <summary>The time between two messages that earn XP.</summary>
     public sealed record Cooldown(XpTimeoutPeriod Value) : LevelSettingChange
     {
-        public override LevelingConfig Apply(LevelingConfig config) => config with { XpTimeout = Value };
+        public override LevelingConfig Apply(LevelingConfig config) =>
+            config with
+            {
+                XpTimeout = Value,
+            };
     }
 
     /// <summary>The level curve's linear part.</summary>
     public sealed record Base(LevelScalingBase Value) : LevelSettingChange
     {
-        public override LevelingConfig Apply(LevelingConfig config) => config with { LevelScalingBase = Value };
+        public override LevelingConfig Apply(LevelingConfig config) =>
+            config with
+            {
+                LevelScalingBase = Value,
+            };
     }
 
     /// <summary>The level curve's growing part.</summary>
     public sealed record Modifier(LevelScalingModifier Value) : LevelSettingChange
     {
-        public override LevelingConfig Apply(LevelingConfig config) => config with { LevelScalingModifier = Value };
+        public override LevelingConfig Apply(LevelingConfig config) =>
+            config with
+            {
+                LevelScalingModifier = Value,
+            };
     }
 
     /// <summary>The XP a message earns.</summary>
     public sealed record Amount(XpGainAmount Value) : LevelSettingChange
     {
-        public override LevelingConfig Apply(LevelingConfig config) => config with { XpGainAmount = Value };
+        public override LevelingConfig Apply(LevelingConfig config) =>
+            config with
+            {
+                XpGainAmount = Value,
+            };
     }
 }

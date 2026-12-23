@@ -51,8 +51,13 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
         await SeedXpAsync((Guild.User1, 20));
         this._bot.MemberLeaves(Guild.User1);
 
-        var embed = (await this._bot.RunSlashCommandAndWaitAsync("level", Guild.Admin,
-            SlashOption.User("user", Guild.User1))).Embed!;
+        var embed = (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "level",
+                Guild.Admin,
+                SlashOption.User("user", Guild.User1)
+            )
+        ).Embed!;
 
         embed["title"]!.GetValue<string>().ShouldBe($"Level and EXP for {Guild.User1.Username}");
         Field(embed, "XP").ShouldBe("20");
@@ -87,17 +92,26 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
     [Fact]
     public async Task Leaderboard_Top_WithAUser_IgnoresTheUser()
     {
-        var others = Enumerable.Range(1, 20).Select(i => new FakeUser(1_100_000_000_000_007_000 + (ulong)i, $"u{i}"))
+        var others = Enumerable
+            .Range(1, 20)
+            .Select(i => new FakeUser(1_100_000_000_000_007_000 + (ulong)i, $"u{i}"))
             .ToArray();
-        await SeedXpAsync([.. others.Select((user, i) => (user, 1000 - (i * 10))), (Guild.User1, 1)]);
+        await SeedXpAsync([
+            .. others.Select((user, i) => (user, 1000 - (i * 10))),
+            (Guild.User1, 1),
+        ]);
 
         var reply = await LeaderboardAsync(LeaderboardOption.Top, Guild.User1);
 
         var lines = reply.Description!.Split('\n');
         lines.Length.ShouldBe(15);
         lines[0].ShouldBe($"**1** {others[0].Mention} **XP:** 1000");
-        lines.ShouldNotContain(line => line.Contains(Guild.User1.Username, StringComparison.Ordinal));
-        reply.Embed!["footer"]!["text"]!.GetValue<string>().ShouldBe("Total Users 21 · Ranks updated");
+        lines.ShouldNotContain(line =>
+            line.Contains(Guild.User1.Username, StringComparison.Ordinal)
+        );
+        reply.Embed!["footer"]!["text"]!
+            .GetValue<string>()
+            .ShouldBe("Total Users 21 · Ranks updated");
     }
 
     /// <summary>A member whose XP was all reclaimed leaves the leaderboard.</summary>
@@ -105,8 +119,12 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
     public async Task Leaderboard_LeavesOutAMemberReclaimedToZero()
     {
         await SeedXpAsync((Guild.User1, 10), (Guild.Moderator, 30));
-        await this._bot.RunSlashCommandAndWaitAsync("reclaim", Guild.Moderator,
-            SlashOption.User("user", Guild.User1), SlashOption.Enum("option", XpOption.All));
+        await this._bot.RunSlashCommandAndWaitAsync(
+            "reclaim",
+            Guild.Moderator,
+            SlashOption.User("user", Guild.User1),
+            SlashOption.Enum("option", XpOption.All)
+        );
         await GrimoireTestBot.EventuallyAsync(XpOfUser1Async, xp => xp == 0);
         await RefreshLeaderboardAsync();
 
@@ -115,14 +133,18 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
         reply.Description.ShouldBe($"**1** {Guild.Moderator.Username} **XP:** 30");
     }
 
-    private async Task<long> XpOfUser1Async() => await database.Rows.TotalAsync(GuildId, new UserId(Guild.User1.Id));
+    private async Task<long> XpOfUser1Async() =>
+        await database.Rows.TotalAsync(GuildId, new UserId(Guild.User1.Id));
 
-    private Task<FakeReply> LeaderboardAsync(LeaderboardOption option, FakeUser? user = null)
-        => this._bot.RunSlashCommandAndWaitAsync("leaderboard", Guild.User1,
-        [
-            SlashOption.Enum("option", option),
-            .. user is null ? Array.Empty<SlashOption>() : [SlashOption.User("user", user)]
-        ]);
+    private Task<FakeReply> LeaderboardAsync(LeaderboardOption option, FakeUser? user = null) =>
+        this._bot.RunSlashCommandAndWaitAsync(
+            "leaderboard",
+            Guild.User1,
+            [
+                SlashOption.Enum("option", option),
+                .. user is null ? Array.Empty<SlashOption>() : [SlashOption.User("user", user)],
+            ]
+        );
 
     private async Task SeedXpAsync(params (FakeUser User, int Xp)[] entries)
     {
@@ -134,10 +156,11 @@ public sealed class LevelAndLeaderboardGapTests(GrimoireCoreFactory database) : 
 
     private Task RefreshLeaderboardAsync() => database.Rows.RefreshLeaderboardAsync();
 
-    private async Task AddRewardAsync(ulong roleId, int level)
-        => await this._bot.AddRewardAsync(roleId, level);
+    private async Task AddRewardAsync(ulong roleId, int level) =>
+        await this._bot.AddRewardAsync(roleId, level);
 
-    private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
-            .GetValue<string>();
+    private static string Field(JsonNode embed, string name) =>
+        embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)![
+            "value"
+        ]!.GetValue<string>();
 }

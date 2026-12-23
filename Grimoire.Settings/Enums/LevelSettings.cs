@@ -12,5 +12,5 @@ public enum LevelSettings
     XpTimeoutPeriod,
     Base,
     Modifier,
-    Amount
+    Amount,
 }

@@ -19,7 +19,8 @@ namespace Grimoire.Migrations
         {
             migrationBuilder.DropForeignKey(
                 name: "FK_Reaction_Members_UserId_GuildId",
-                table: "Reaction");
+                table: "Reaction"
+            );
 
             migrationBuilder.AlterColumn<decimal>(
                 name: "ModeratorId",
@@ -27,14 +28,16 @@ namespace Grimoire.Migrations
                 type: "numeric(20,0)",
                 nullable: true,
                 oldClrType: typeof(decimal),
-                oldType: "numeric(20,0)");
+                oldType: "numeric(20,0)"
+            );
 
             migrationBuilder.AddColumn<string>(
                 name: "RewardMessage",
                 table: "Rewards",
                 type: "character varying(4096)",
                 maxLength: 4096,
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.AlterColumn<decimal>(
                 name: "ModeratorId",
@@ -42,7 +45,8 @@ namespace Grimoire.Migrations
                 type: "numeric(20,0)",
                 nullable: true,
                 oldClrType: typeof(decimal),
-                oldType: "numeric(20,0)");
+                oldType: "numeric(20,0)"
+            );
 
             migrationBuilder.AlterColumn<decimal>(
                 name: "ModeratorId",
@@ -50,14 +54,15 @@ namespace Grimoire.Migrations
                 type: "numeric(20,0)",
                 nullable: true,
                 oldClrType: typeof(decimal),
-                oldType: "numeric(20,0)");
+                oldType: "numeric(20,0)"
+            );
 
             migrationBuilder.CreateTable(
                 name: "IgnoredChannels",
                 columns: table => new
                 {
                     ChannelId = table.Column<decimal>(type: "numeric(20,0)", nullable: false),
-                    GuildId = table.Column<decimal>(type: "numeric(20,0)", nullable: false)
+                    GuildId = table.Column<decimal>(type: "numeric(20,0)", nullable: false),
                 },
                 constraints: table =>
                 {
@@ -67,21 +72,24 @@ namespace Grimoire.Migrations
                         column: x => x.ChannelId,
                         principalTable: "Channels",
                         principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ReferentialAction.Cascade
+                    );
                     table.ForeignKey(
                         name: "FK_IgnoredChannels_Guilds_GuildId",
                         column: x => x.GuildId,
                         principalTable: "Guilds",
                         principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
-                });
+                        onDelete: ReferentialAction.Cascade
+                    );
+                }
+            );
 
             migrationBuilder.CreateTable(
                 name: "IgnoredMembers",
                 columns: table => new
                 {
                     UserId = table.Column<decimal>(type: "numeric(20,0)", nullable: false),
-                    GuildId = table.Column<decimal>(type: "numeric(20,0)", nullable: false)
+                    GuildId = table.Column<decimal>(type: "numeric(20,0)", nullable: false),
                 },
                 constraints: table =>
                 {
@@ -91,21 +99,24 @@ namespace Grimoire.Migrations
                         column: x => x.GuildId,
                         principalTable: "Guilds",
                         principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ReferentialAction.Cascade
+                    );
                     table.ForeignKey(
                         name: "FK_IgnoredMembers_Members_UserId_GuildId",
                         columns: x => new { x.UserId, x.GuildId },
                         principalTable: "Members",
                         principalColumns: new[] { "UserId", "GuildId" },
-                        onDelete: ReferentialAction.Cascade);
-                });
+                        onDelete: ReferentialAction.Cascade
+                    );
+                }
+            );
 
             migrationBuilder.CreateTable(
                 name: "IgnoredRoles",
                 columns: table => new
                 {
                     RoleId = table.Column<decimal>(type: "numeric(20,0)", nullable: false),
-                    GuildId = table.Column<decimal>(type: "numeric(20,0)", nullable: false)
+                    GuildId = table.Column<decimal>(type: "numeric(20,0)", nullable: false),
                 },
                 constraints: table =>
                 {
@@ -115,60 +126,71 @@ namespace Grimoire.Migrations
                         column: x => x.GuildId,
                         principalTable: "Guilds",
                         principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ReferentialAction.Cascade
+                    );
                     table.ForeignKey(
                         name: "FK_IgnoredRoles_Roles_RoleId",
                         column: x => x.RoleId,
                         principalTable: "Roles",
                         principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
-                });
+                        onDelete: ReferentialAction.Cascade
+                    );
+                }
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_Guilds_ModChannelLog",
                 table: "Guilds",
-                column: "ModChannelLog");
+                column: "ModChannelLog"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_GuildModerationSettings_MuteRole",
                 table: "GuildModerationSettings",
                 column: "MuteRole",
-                unique: true);
+                unique: true
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_IgnoredChannels_GuildId",
                 table: "IgnoredChannels",
-                column: "GuildId");
+                column: "GuildId"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_IgnoredMembers_GuildId",
                 table: "IgnoredMembers",
-                column: "GuildId");
+                column: "GuildId"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_IgnoredMembers_UserId_GuildId",
                 table: "IgnoredMembers",
                 columns: new[] { "UserId", "GuildId" },
-                unique: true);
+                unique: true
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_IgnoredRoles_GuildId",
                 table: "IgnoredRoles",
-                column: "GuildId");
+                column: "GuildId"
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_GuildModerationSettings_Roles_MuteRole",
                 table: "GuildModerationSettings",
                 column: "MuteRole",
                 principalTable: "Roles",
-                principalColumn: "Id");
+                principalColumn: "Id"
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Guilds_Channels_ModChannelLog",
                 table: "Guilds",
                 column: "ModChannelLog",
                 principalTable: "Channels",
-                principalColumn: "Id");
+                principalColumn: "Id"
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Reaction_Members_UserId_GuildId",
@@ -176,7 +198,8 @@ namespace Grimoire.Migrations
                 columns: new[] { "UserId", "GuildId" },
                 principalTable: "Members",
                 principalColumns: new[] { "UserId", "GuildId" },
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
         }
 
         /// <inheritdoc />
@@ -184,36 +207,33 @@ namespace Grimoire.Migrations
         {
             migrationBuilder.DropForeignKey(
                 name: "FK_GuildModerationSettings_Roles_MuteRole",
-                table: "GuildModerationSettings");
+                table: "GuildModerationSettings"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_Guilds_Channels_ModChannelLog",
-                table: "Guilds");
+                table: "Guilds"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_Reaction_Members_UserId_GuildId",
-                table: "Reaction");
+                table: "Reaction"
+            );
 
-            migrationBuilder.DropTable(
-                name: "IgnoredChannels");
+            migrationBuilder.DropTable(name: "IgnoredChannels");
 
-            migrationBuilder.DropTable(
-                name: "IgnoredMembers");
+            migrationBuilder.DropTable(name: "IgnoredMembers");
 
-            migrationBuilder.DropTable(
-                name: "IgnoredRoles");
+            migrationBuilder.DropTable(name: "IgnoredRoles");
 
-            migrationBuilder.DropIndex(
-                name: "IX_Guilds_ModChannelLog",
-                table: "Guilds");
+            migrationBuilder.DropIndex(name: "IX_Guilds_ModChannelLog", table: "Guilds");
 
             migrationBuilder.DropIndex(
                 name: "IX_GuildModerationSettings_MuteRole",
-                table: "GuildModerationSettings");
+                table: "GuildModerationSettings"
+            );
 
-            migrationBuilder.DropColumn(
-                name: "RewardMessage",
-                table: "Rewards");
+            migrationBuilder.DropColumn(name: "RewardMessage", table: "Rewards");
 
             migrationBuilder.AlterColumn<decimal>(
                 name: "ModeratorId",
@@ -223,7 +243,8 @@ namespace Grimoire.Migrations
                 defaultValue: 0m,
                 oldClrType: typeof(decimal),
                 oldType: "numeric(20,0)",
-                oldNullable: true);
+                oldNullable: true
+            );
 
             migrationBuilder.AlterColumn<decimal>(
                 name: "ModeratorId",
@@ -233,7 +254,8 @@ namespace Grimoire.Migrations
                 defaultValue: 0m,
                 oldClrType: typeof(decimal),
                 oldType: "numeric(20,0)",
-                oldNullable: true);
+                oldNullable: true
+            );
 
             migrationBuilder.AlterColumn<decimal>(
                 name: "ModeratorId",
@@ -243,7 +265,8 @@ namespace Grimoire.Migrations
                 defaultValue: 0m,
                 oldClrType: typeof(decimal),
                 oldType: "numeric(20,0)",
-                oldNullable: true);
+                oldNullable: true
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Reaction_Members_UserId_GuildId",
@@ -251,7 +274,8 @@ namespace Grimoire.Migrations
                 columns: new[] { "UserId", "GuildId" },
                 principalTable: "Members",
                 principalColumns: new[] { "UserId", "GuildId" },
-                onDelete: ReferentialAction.Restrict);
+                onDelete: ReferentialAction.Restrict
+            );
         }
     }
 }

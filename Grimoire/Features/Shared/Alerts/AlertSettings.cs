@@ -20,7 +20,8 @@ public sealed record AlertSettings(
     Option<ChannelId> UrgentChannel,
     Option<ChannelId> WarningChannel,
     TimeOnly ReportTime,
-    Option<string> TraceUrl)
+    Option<string> TraceUrl
+)
 {
     public const string UrgentChannelKey = "channelId";
     public const string WarningChannelKey = "warningChannelId";
@@ -30,28 +31,52 @@ public sealed record AlertSettings(
     public static readonly TimeOnly DefaultReportTime = new(9, 0);
 
     /// <summary>No channels, the report at 09:00, no trace link.</summary>
-    public static AlertSettings Off { get; } = new(Option<ChannelId>.None, Option<ChannelId>.None,
-        DefaultReportTime, Option<string>.None);
+    public static AlertSettings Off { get; } =
+        new(Option<ChannelId>.None, Option<ChannelId>.None, DefaultReportTime, Option<string>.None);
 
     /// <summary>The settings from the four values, and a line for each one that is unset or can't be read.</summary>
     [Pure]
-    public static (AlertSettings Settings, Seq<string> Problems) Parse(string? urgentChannel,
-        string? warningChannel, string? reportTime, string? traceUrl)
+    public static (AlertSettings Settings, Seq<string> Problems) Parse(
+        string? urgentChannel,
+        string? warningChannel,
+        string? reportTime,
+        string? traceUrl
+    )
     {
-        var (urgent, urgentProblem) = Channel(urgentChannel, UrgentChannelKey, "Urgent alerts are off");
-        var (warning, warningProblem) = Channel(warningChannel, WarningChannelKey,
-            "The daily warning report is off");
+        var (urgent, urgentProblem) = Channel(
+            urgentChannel,
+            UrgentChannelKey,
+            "Urgent alerts are off"
+        );
+        var (warning, warningProblem) = Channel(
+            warningChannel,
+            WarningChannelKey,
+            "The daily warning report is off"
+        );
         var (time, timeProblem) = Time(reportTime);
-        return (new AlertSettings(urgent, warning, time,
-                Optional(traceUrl).Filter(url => !string.IsNullOrWhiteSpace(url))),
-            toSeq([urgentProblem, warningProblem, timeProblem]).Somes());
+        return (
+            new AlertSettings(
+                urgent,
+                warning,
+                time,
+                Optional(traceUrl).Filter(url => !string.IsNullOrWhiteSpace(url))
+            ),
+            toSeq([urgentProblem, warningProblem, timeProblem]).Somes()
+        );
     }
 
     /// <summary>Reads the settings and logs a warning for each problem.</summary>
-    public static AlertSettings FromConfiguration(IConfiguration configuration, ILogger<AlertSettings> logger)
+    public static AlertSettings FromConfiguration(
+        IConfiguration configuration,
+        ILogger<AlertSettings> logger
+    )
     {
-        var (settings, problems) = Parse(configuration[UrgentChannelKey], configuration[WarningChannelKey],
-            configuration[ReportTimeKey], configuration[TraceUrlKey]);
+        var (settings, problems) = Parse(
+            configuration[UrgentChannelKey],
+            configuration[WarningChannelKey],
+            configuration[ReportTimeKey],
+            configuration[TraceUrlKey]
+        );
         foreach (var problem in problems)
 #pragma warning disable CA2254
             logger.LogWarning(problem);
@@ -59,13 +84,19 @@ public sealed record AlertSettings(
         return settings;
     }
 
-    private static (Option<ChannelId> Channel, Option<string> Problem) Channel(string? value, string key,
-        string off)
+    private static (Option<ChannelId> Channel, Option<string> Problem) Channel(
+        string? value,
+        string key,
+        string off
+    )
     {
         if (string.IsNullOrWhiteSpace(value))
             return (Option<ChannelId>.None, Some($"{off}: {key} is not set."));
         var channel = ChannelId.TryParse(value);
-        return (channel, channel.IsSome ? Option<string>.None : Some($"{off}: {key} is not a channel id."));
+        return (
+            channel,
+            channel.IsSome ? Option<string>.None : Some($"{off}: {key} is not a channel id.")
+        );
     }
 
     private static (TimeOnly Time, Option<string> Problem) Time(string? value)
@@ -74,7 +105,9 @@ public sealed record AlertSettings(
             return (DefaultReportTime, Option<string>.None);
         return TimeOnly.TryParse(value, CultureInfo.InvariantCulture, out var time)
             ? (time, Option<string>.None)
-            : (DefaultReportTime,
-                Some($"{ReportTimeKey} is not a time; the daily warning report posts at 09:00 UTC."));
+            : (
+                DefaultReportTime,
+                Some($"{ReportTimeKey} is not a time; the daily warning report posts at 09:00 UTC.")
+            );
     }
 }

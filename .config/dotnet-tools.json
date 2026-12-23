@@ -15,6 +15,13 @@
         "dotnet-ef"
       ],
       "rollForward": false
+    },
+    "csharpier": {
+      "version": "1.4.3",
+      "commands": [
+        "csharpier"
+      ],
+      "rollForward": false
     }
   }
 }

@@ -15,8 +15,8 @@ using Grimoire.Functional.Telemetry;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Features.Moderation.Lock.LockFixture;
-using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.CustomCommands;
 
@@ -34,28 +34,46 @@ public sealed class RunTextCommandTests
         this._env.Database.Affects(CustomCommandSql.RecordUseName, 1);
     }
 
-    private Seq<string> Outcomes => this._env.Telemetry.Counts
-        .Filter(count => count.Counter == Counter.CustomCommandUses)
-        .Choose(count => count.Tags.Find(CustomCommandTelemetry.CustomCommandOutcome).Map(value => (string)value!));
+    private Seq<string> Outcomes =>
+        this
+            ._env.Telemetry.Counts.Filter(count => count.Counter == Counter.CustomCommandUses)
+            .Choose(count =>
+                count
+                    .Tags.Find(CustomCommandTelemetry.CustomCommandOutcome)
+                    .Map(value => (string)value!)
+            );
 
     private static MemberSnapshot Poster(params RoleId[] roles) =>
         Member(Target, 5, false, [.. roles.Select(role => (role, 1))]);
 
     private static MessageContext Message(string content, MemberSnapshot member) =>
-        new(Guild, GuildName, TextId, false,
+        new(
+            Guild,
+            GuildName,
+            TextId,
+            false,
             new Dictionary<ChannelId, ChannelId?> { [TextId] = CategoryId, [CategoryId] = null },
-            _message, MessageKind.Regular, new Poster.Member(member, false),
+            _message,
+            MessageKind.Regular,
+            new Poster.Member(member, false),
             new MessageFacts(_message, At, 4, 0, 0, false, 0, 0),
-            new MessageCopy(Target, At, content, None, []));
+            new MessageCopy(Target, At, content, None, [])
+        );
 
-    private static LearnedCommand Command(string name, string content, CommandAccess? access = null) =>
-        CustomCommandFixture.Plain(name, content, access);
+    private static LearnedCommand Command(
+        string name,
+        string content,
+        CommandAccess? access = null
+    ) => CustomCommandFixture.Plain(name, content, access);
 
     private async Task Run(string content, MemberSnapshot? member = null)
     {
         var poster = member ?? Poster();
-        (await this._env.Run(RunTextCommand<GrimoireRuntime>.Run(Message(content, poster), poster, _ => false)))
-            .ShouldSucceed();
+        (
+            await this._env.Run(
+                RunTextCommand<GrimoireRuntime>.Run(Message(content, poster), poster, _ => false)
+            )
+        ).ShouldSucceed();
     }
 
     [Fact]
@@ -84,7 +102,10 @@ public sealed class RunTextCommandTests
     [Fact]
     public async Task ACommandTheMemberMayNotUse_LooksTheSameAsUnknown()
     {
-        this._env.CommandCatalog.Has(Guild, Command("secret", "shh", new CommandAccess([], [_blocked])));
+        this._env.CommandCatalog.Has(
+            Guild,
+            Command("secret", "shh", new CommandAccess([], [_blocked]))
+        );
 
         await Run("!secret", Poster(_blocked));
 
@@ -156,8 +177,9 @@ public sealed class RunTextCommandTests
         this._env.Database.Fails(CustomCommandSql.RecordUseName, new Unavailable("down"));
         var poster = Poster();
 
-        var result = await this._env.Run(RunTextCommand<GrimoireRuntime>.Run(Message("!hello", poster), poster,
-            _ => false));
+        var result = await this._env.Run(
+            RunTextCommand<GrimoireRuntime>.Run(Message("!hello", poster), poster, _ => false)
+        );
 
         result.ShouldFail().ShouldBeOfType<Unavailable>();
         this._env.Discord.Sent.ShouldHaveSingleItem();
@@ -168,8 +190,13 @@ public sealed class RunTextCommandTests
     {
         var poster = Poster();
 
-        (await this._env.Run(RunTextCommand<GrimoireRuntime>.Run(Message("!leaderboard", poster), poster,
-            name => name == "leaderboard"))).ShouldSucceed();
+        (
+            await this._env.Run(
+                RunTextCommand<GrimoireRuntime>.Run(Message("!leaderboard", poster), poster, name =>
+                    name == "leaderboard"
+                )
+            )
+        ).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldBeEmpty();
     }

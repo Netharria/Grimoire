@@ -21,7 +21,8 @@ public sealed record ChannelLock(
     DateTimeOffset EndTime,
     PreviouslyAllowedPermissions PreviouslyAllowed,
     PreviouslyDeniedPermissions PreviouslyDenied,
-    ItemState State)
+    ItemState State
+)
 {
     /// <summary>The outbox's progress on it. None for a lock nothing has had to retry.</summary>
     public OutboxRetry Retry { get; init; } = OutboxRetry.None;
@@ -38,7 +39,8 @@ public readonly record struct PreviouslyDeniedPermissions(long Permissions);
 public sealed record NewChannelLock(
     LockOrder Order,
     PreviouslyAllowedPermissions PreviouslyAllowed,
-    PreviouslyDeniedPermissions PreviouslyDenied);
+    PreviouslyDeniedPermissions PreviouslyDenied
+);
 
 /// <summary>
 ///     What a channel or thread lock is about to be. The set time is held as Postgres stores it, to the microsecond:
@@ -46,8 +48,14 @@ public sealed record NewChannelLock(
 /// </summary>
 public sealed record LockOrder
 {
-    public LockOrder(GuildId guild, ChannelId channel, ModeratorId setBy, DateTimeOffset setAt,
-        ModerationDuration duration, Option<ModerationReason> reason)
+    public LockOrder(
+        GuildId guild,
+        ChannelId channel,
+        ModeratorId setBy,
+        DateTimeOffset setAt,
+        ModerationDuration duration,
+        Option<ModerationReason> reason
+    )
     {
         Guild = guild;
         Channel = channel;

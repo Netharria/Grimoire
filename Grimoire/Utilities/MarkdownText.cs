@@ -37,11 +37,18 @@ public static partial class MarkdownText
     [Pure]
     public static string Table(IEnumerable<string> cells, int columns)
     {
-        var text = new StringBuilder("|").Append(string.Concat(Enumerable.Repeat("   |", columns))).Append('\n')
-            .Append('|').Append(string.Concat(Enumerable.Repeat("---|", columns))).Append('\n');
+        var text = new StringBuilder("|")
+            .Append(string.Concat(Enumerable.Repeat("   |", columns)))
+            .Append('\n')
+            .Append('|')
+            .Append(string.Concat(Enumerable.Repeat("---|", columns)))
+            .Append('\n');
         foreach (var row in cells.Chunk(columns))
             text.Append("| ")
-                .AppendJoin(" | ", row.Concat(Enumerable.Repeat(string.Empty, columns - row.Length)))
+                .AppendJoin(
+                    " | ",
+                    row.Concat(Enumerable.Repeat(string.Empty, columns - row.Length))
+                )
                 .Append(" |\n");
         return text.ToString();
     }

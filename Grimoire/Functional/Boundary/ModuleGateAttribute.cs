@@ -31,8 +31,13 @@ public sealed class ModuleGateAttribute(Module module) : Attribute
             if (current.Attributes.OfType<ModuleGateAttribute>().FirstOrDefault() is { } gate)
                 return gate.Module;
         return Optional(command.Method?.DeclaringType)
-            .Bind(type => Optional(type.GetCustomAttributes(typeof(ModuleGateAttribute), true)
-                .OfType<ModuleGateAttribute>().FirstOrDefault()))
+            .Bind(type =>
+                Optional(
+                    type.GetCustomAttributes(typeof(ModuleGateAttribute), true)
+                        .OfType<ModuleGateAttribute>()
+                        .FirstOrDefault()
+                )
+            )
             .Map(gate => gate.Module);
     }
 }

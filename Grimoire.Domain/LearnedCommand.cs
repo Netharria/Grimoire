@@ -15,7 +15,8 @@ public sealed record LearnedCommand(
     CustomCommandContent Content,
     CommandAccess Access,
     ModerationActor Author,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt
+);
 
 /// <summary>How a custom command is posted.</summary>
 public closed record CommandFormat

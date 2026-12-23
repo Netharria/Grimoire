@@ -35,48 +35,72 @@ public sealed record CommandDraft(
     string Colour,
     CommandAccess Access,
     Option<SaveConflict> Conflict,
-    DateTimeOffset TouchedAt)
+    DateTimeOffset TouchedAt
+)
 {
     /// <summary>What's wrong with the draft, one sentence each; empty when Save may write it.</summary>
     public Seq<string> Problems =>
         Parts.Match(
             Succ: _ => Seq<string>(),
-            Fail: errors => toSeq(errors.AsIterable().Select(error => error.Message).Distinct()));
+            Fail: errors => toSeq(errors.AsIterable().Select(error => error.Message).Distinct())
+        );
 
-    private Validation<Error, (CustomCommandContent Content, CommandFormat Format, CommandAccess Access)> Parts =>
+    private Validation<
+        Error,
+        (CustomCommandContent Content, CommandFormat Format, CommandAccess Access)
+    > Parts =>
         (CustomCommandContent.Create(Text, Limit), ValidFormat, ValidAccess)
-        .Apply((content, format, access) => (content, format, access)).As();
+            .Apply((content, format, access) => (content, format, access))
+            .As();
 
-    private ContentLimit Limit => Format is DraftFormat.Embed ? ContentLimit.Embed : ContentLimit.Plain;
+    private ContentLimit Limit =>
+        Format is DraftFormat.Embed ? ContentLimit.Embed : ContentLimit.Plain;
 
     private Validation<Error, CommandFormat> ValidFormat =>
         (Format, string.IsNullOrWhiteSpace(Colour)) switch
         {
             (DraftFormat.Plain, _) => Success<Error, CommandFormat>(CommandFormat.PlainText),
             (_, true) => Success<Error, CommandFormat>(new CommandFormat.Embed(None)),
-            _ => CustomCommandEmbedColor.Create(Colour).Match(
-                Succ: colour => Success<Error, CommandFormat>(new CommandFormat.Embed(Some(colour))),
-                Fail: _ => Fail<Error, CommandFormat>(new Invalid(BadColour)))
+            _ => CustomCommandEmbedColor
+                .Create(Colour)
+                .Match(
+                    Succ: colour =>
+                        Success<Error, CommandFormat>(new CommandFormat.Embed(Some(colour))),
+                    Fail: _ => Fail<Error, CommandFormat>(new Invalid(BadColour))
+                ),
         };
 
-    public const string BadColour = "An embed colour is a hex colour code: 6 digits from 0–9 and A–F, such as #9B59B6.";
+    public const string BadColour =
+        "An embed colour is a hex colour code: 6 digits from 0–9 and A–F, such as #9B59B6.";
 
     private Validation<Error, CommandAccess> ValidAccess =>
-        toSeq(Access.Allow.Filter(Access.Deny.Contains).AsEnumerable().OrderBy(role => role.Value)) switch
+        toSeq(
+            Access.Allow.Filter(Access.Deny.Contains).AsEnumerable().OrderBy(role => role.Value)
+        ) switch
         {
             { IsEmpty: true } => Success<Error, CommandAccess>(Access),
-            var both => Fail<Error, CommandAccess>(Error.Many(both.Map(role =>
-                (Error)new Invalid($"<@&{role.Value}> can't be both allowed and denied."))))
+            var both => Fail<Error, CommandAccess>(
+                Error.Many(
+                    both.Map(role =>
+                        (Error)new Invalid($"<@&{role.Value}> can't be both allowed and denied.")
+                    )
+                )
+            ),
         };
 
     /// <summary>Whether saving would make a version that differs from <see cref="Current" />.</summary>
     public bool Changed =>
         Current.Match(
-            current => Parts.Match(
-                Succ: parts => parts.Content != current.Content || parts.Format != current.Format
-                                                                || !SameAccess(parts.Access, current.Access),
-                Fail: _ => true),
-            () => true);
+            current =>
+                Parts.Match(
+                    Succ: parts =>
+                        parts.Content != current.Content
+                        || parts.Format != current.Format
+                        || !SameAccess(parts.Access, current.Access),
+                    Fail: _ => true
+                ),
+            () => true
+        );
 
     private static bool SameAccess(CommandAccess left, CommandAccess right) =>
         Same(left.Allow, right.Allow) && Same(left.Deny, right.Deny);
@@ -95,67 +119,154 @@ public sealed record CommandDraft(
     ///     new name. Roles not in <paramref name="roles" /> (deleted ones) are dropped. Pure.
     /// </summary>
     [Pure]
-    public static CommandDraft New(DraftToken token, ModeratorCall call, CustomCommandName name,
-        Option<LearnedCommand> current, Func<RoleId, bool> roles) =>
+    public static CommandDraft New(
+        DraftToken token,
+        ModeratorCall call,
+        CustomCommandName name,
+        Option<LearnedCommand> current,
+        Func<RoleId, bool> roles
+    ) =>
         current.Match(
             command => Of(token, call, name, current, command.CreatedAt, command, roles),
-            () => new CommandDraft(token, call.Guild, call.Acting.Invoker.User.Id, name, None, None, string.Empty,
-                DraftFormat.Plain, string.Empty, CommandAccess.Everyone, None, call.At));
+            () =>
+                new CommandDraft(
+                    token,
+                    call.Guild,
+                    call.Acting.Invoker.User.Id,
+                    name,
+                    None,
+                    None,
+                    string.Empty,
+                    DraftFormat.Plain,
+                    string.Empty,
+                    CommandAccess.Everyone,
+                    None,
+                    call.At
+                )
+        );
 
-    private static CommandDraft Of(DraftToken token, ModeratorCall call, CustomCommandName name,
-        Option<LearnedCommand> current, DateTimeOffset openedAt, LearnedCommand start, Func<RoleId, bool> roles) =>
-        Of(token, call.Guild, call.Acting.Invoker.User.Id, name, current, openedAt, start, roles, call.At);
+    private static CommandDraft Of(
+        DraftToken token,
+        ModeratorCall call,
+        CustomCommandName name,
+        Option<LearnedCommand> current,
+        DateTimeOffset openedAt,
+        LearnedCommand start,
+        Func<RoleId, bool> roles
+    ) =>
+        Of(
+            token,
+            call.Guild,
+            call.Acting.Invoker.User.Id,
+            name,
+            current,
+            openedAt,
+            start,
+            roles,
+            call.At
+        );
 
-    private static CommandDraft Of(DraftToken token, GuildId guild, UserId editor, CustomCommandName name,
-        Option<LearnedCommand> current, DateTimeOffset openedAt, LearnedCommand start, Func<RoleId, bool> roles,
-        DateTimeOffset at) =>
-        new(token, guild, editor, name, openedAt, current, start.Content.Value,
+    private static CommandDraft Of(
+        DraftToken token,
+        GuildId guild,
+        UserId editor,
+        CustomCommandName name,
+        Option<LearnedCommand> current,
+        DateTimeOffset openedAt,
+        LearnedCommand start,
+        Func<RoleId, bool> roles,
+        DateTimeOffset at
+    ) =>
+        new(
+            token,
+            guild,
+            editor,
+            name,
+            openedAt,
+            current,
+            start.Content.Value,
             start.Format is CommandFormat.Embed ? DraftFormat.Embed : DraftFormat.Plain,
             start.Format is CommandFormat.Embed(var colour)
                 ? colour.Match(value => value.Value, () => string.Empty)
                 : string.Empty,
-            new CommandAccess(start.Access.Allow.Filter(roles), start.Access.Deny.Filter(roles)), None, at);
+            new CommandAccess(start.Access.Allow.Filter(roles), start.Access.Deny.Filter(roles)),
+            None,
+            at
+        );
 
     /// <summary>
     ///     A draft that starts as the picked version, compared with <paramref name="current" /> and saved only if
     ///     the version newest when the picker opened still is. Pure.
     /// </summary>
     [Pure]
-    public static CommandDraft From(VersionPick pick, Option<LearnedCommand> current, Func<RoleId, bool> roles,
-        DateTimeOffset at) =>
-        Of(pick.Token, pick.Guild, pick.Editor, pick.Name, current, pick.OpenedAt, pick.Picked.Command, roles, at);
+    public static CommandDraft From(
+        VersionPick pick,
+        Option<LearnedCommand> current,
+        Func<RoleId, bool> roles,
+        DateTimeOffset at
+    ) =>
+        Of(
+            pick.Token,
+            pick.Guild,
+            pick.Editor,
+            pick.Name,
+            current,
+            pick.OpenedAt,
+            pick.Picked.Command,
+            roles,
+            at
+        );
 
     /// <summary>The draft with <paramref name="change" /> made; a change clears a refused Save's offer. Pure.</summary>
     [Pure]
     public CommandDraft Apply(DraftChange change, DateTimeOffset at) =>
-        (change switch
+        (
+            change switch
             {
                 DraftChange.Text(var content) => this with { Text = content },
                 DraftChange.Colour(var colour) => this with { Colour = colour.Trim() },
                 DraftChange.Format(var to) => this with { Format = to },
-                DraftChange.Allow(var roles) => this with { Access = Access with { Allow = toHashSet(roles) } },
-                DraftChange.Deny(var roles) => this with { Access = Access with { Deny = toHashSet(roles) } }
-            }) with
-            {
-                Conflict = None, TouchedAt = at
-            };
+                DraftChange.Allow(var roles) => this with
+                {
+                    Access = Access with { Allow = toHashSet(roles) },
+                },
+                DraftChange.Deny(var roles) => this with
+                {
+                    Access = Access with { Deny = toHashSet(roles) },
+                },
+            }
+        ) with
+        {
+            Conflict = None,
+            TouchedAt = at,
+        };
 
     [Pure]
     public CommandDraft WithConflict(SaveConflict newest, DateTimeOffset at) =>
-        this with { Conflict = newest, TouchedAt = at };
+        this with
+        {
+            Conflict = newest,
+            TouchedAt = at,
+        };
 
     /// <summary>The version Save would write, by <paramref name="call" />'s moderator at its time. Pure.</summary>
     [Pure]
     public Validation<Error, LearnedCommand> Validate(ModeratorCall call) =>
-        Parts.Map(parts => new LearnedCommand(Name, parts.Format, parts.Content, parts.Access, call.Acting.Actor,
-            call.At));
+        Parts.Map(parts => new LearnedCommand(
+            Name,
+            parts.Format,
+            parts.Content,
+            parts.Access,
+            call.Acting.Actor,
+            call.At
+        ));
 }
 
 /// <summary>How a draft is to be posted; the colour stays in the draft while it's plain.</summary>
 public enum DraftFormat
 {
     Plain,
-    Embed
+    Embed,
 }
 
 /// <summary>One change the editor makes to a draft.</summary>
@@ -182,12 +293,15 @@ public sealed record SaveConflict(Option<DateTimeOffset> Newest)
     /// <summary>"Someone else changed !x 2 minutes ago." or "Someone else forgot !x."</summary>
     [Pure]
     public string Sentence(CustomCommandName name) =>
-        Newest.Match(at => $"Someone else changed !{name} <t:{at.ToUnixTimeSeconds()}:R>.",
-            () => $"Someone else forgot !{name}.");
+        Newest.Match(
+            at => $"Someone else changed !{name} <t:{at.ToUnixTimeSeconds()}:R>.",
+            () => $"Someone else forgot !{name}."
+        );
 }
 
 /// <summary>Which of a command's roles still exist in the server.</summary>
-public static class ExistingRoles<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>
+public static class ExistingRoles<RT>
+    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>
 {
     /// <summary>
     ///     A test for "this role is in the server". With no roles to check (<paramref name="access" /> None or empty),
@@ -195,7 +309,11 @@ public static class ExistingRoles<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<E
     /// </summary>
     public static Eff<RT, Func<RoleId, bool>> Of(GuildId guild, Option<CommandAccess> access) =>
         access.Exists(roles => !roles.Allow.IsEmpty || !roles.Deny.IsEmpty)
-            ? Discord<RT>.GetLayout(guild).Map(Func<RoleId, bool> (layout) =>
-                toHashSet(layout.Roles.Map(role => role.Id)).Contains)
+            ? Discord<RT>
+                .GetLayout(guild)
+                .Map(
+                    Func<RoleId, bool> (layout) =>
+                        toHashSet(layout.Roles.Map(role => role.Id)).Contains
+                )
             : Eff<RT, Func<RoleId, bool>>.Pure(_ => true);
 }

@@ -18,8 +18,11 @@ namespace Grimoire.Functional.Telemetry;
 ///     awaits, and gone for the caller once it returns. A root operation starts a trace of its own, whatever is
 ///     current.
 /// </summary>
-internal sealed class LiveTelemetryIO(ActivitySource source, GrimoireMetrics metrics, TimeProvider time)
-    : ITelemetryIO
+internal sealed class LiveTelemetryIO(
+    ActivitySource source,
+    GrimoireMetrics metrics,
+    TimeProvider time
+) : ITelemetryIO
 {
     public IO<string> ErrorId => IO.lift(CurrentErrorId);
 
@@ -35,9 +38,15 @@ internal sealed class LiveTelemetryIO(ActivitySource source, GrimoireMetrics met
                 var started = time.GetTimestamp();
                 if (operation.IsRoot)
                     Activity.Current = null;
-                using var activity = source.StartActivity(operation.SpanName, operation.ActivityKind,
-                    parentContext: default, tags: ToPairs(operation.StartTags),
-                    links: operation.LinkedTo.Map(context => new[] { new ActivityLink(context) }).IfNone([]));
+                using var activity = source.StartActivity(
+                    operation.SpanName,
+                    operation.ActivityKind,
+                    parentContext: default,
+                    tags: ToPairs(operation.StartTags),
+                    links: operation
+                        .LinkedTo.Map(context => new[] { new ActivityLink(context) })
+                        .IfNone([])
+                );
 
                 var result = await body.Try().Run().RunAsync(env);
 
@@ -55,7 +64,9 @@ internal sealed class LiveTelemetryIO(ActivitySource source, GrimoireMetrics met
     public IO<Unit> Event(string name, Tags tags) =>
         IO.lift(() =>
         {
-            Activity.Current?.AddEvent(new ActivityEvent(name, tags: new ActivityTagsCollection(ToPairs(tags))));
+            Activity.Current?.AddEvent(
+                new ActivityEvent(name, tags: new ActivityTagsCollection(ToPairs(tags)))
+            );
             return unit;
         });
 

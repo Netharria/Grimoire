@@ -12,8 +12,8 @@ using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using LanguageExt;
 using LanguageExt.Traits;
-using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 using Unit = LanguageExt.Unit;
+using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Logging.UserLogging;
 
@@ -23,44 +23,56 @@ namespace Grimoire.Features.Logging.UserLogging;
 /// </summary>
 [UsedImplicitly]
 internal sealed class InviteEvents(EventRunner runner)
-    : IEventHandler<GuildAvailableEventArgs>, IEventHandler<GuildCreatedEventArgs>,
-        IEventHandler<GuildDeletedEventArgs>, IEventHandler<InviteCreatedEventArgs>,
+    : IEventHandler<GuildAvailableEventArgs>,
+        IEventHandler<GuildCreatedEventArgs>,
+        IEventHandler<GuildDeletedEventArgs>,
+        IEventHandler<InviteCreatedEventArgs>,
         IEventHandler<InviteDeletedEventArgs>
 {
-    public Task HandleEventAsync(DiscordClient sender, GuildAvailableEventArgs args) => Sync(args.Guild.GetGuildId());
+    public Task HandleEventAsync(DiscordClient sender, GuildAvailableEventArgs args) =>
+        Sync(args.Guild.GetGuildId());
 
     private Task Sync(GuildId guild) =>
-        runner.Run(TrackInvites<GrimoireRuntime>.SyncHandler, guild, () => TrackInvites<GrimoireRuntime>.Guild(guild));
+        runner.Run(TrackInvites<GrimoireRuntime>.SyncHandler, guild, () =>
+            TrackInvites<GrimoireRuntime>.Guild(guild)
+        );
 
     public Task HandleEventAsync(DiscordClient sender, GuildDeletedEventArgs args)
     {
         var guild = args.Guild.GetGuildId();
-        return runner.Run(TrackInvites<GrimoireRuntime>.ForgetHandler, guild,
-            () => InviteTracker<GrimoireRuntime>.Forget(guild));
+        return runner.Run(TrackInvites<GrimoireRuntime>.ForgetHandler, guild, () =>
+            InviteTracker<GrimoireRuntime>.Forget(guild)
+        );
     }
 
     public Task HandleEventAsync(DiscordClient sender, InviteCreatedEventArgs args)
     {
         var guild = args.Guild.GetGuildId();
         var invite = InviteSnapshot.From(args.Invite);
-        return runner.Run(TrackInvites<GrimoireRuntime>.CreatedHandler, guild,
-            () => InviteTracker<GrimoireRuntime>.Created(guild, invite));
+        return runner.Run(TrackInvites<GrimoireRuntime>.CreatedHandler, guild, () =>
+            InviteTracker<GrimoireRuntime>.Created(guild, invite)
+        );
     }
 
     public Task HandleEventAsync(DiscordClient sender, InviteDeletedEventArgs args)
     {
         var guild = args.Guild.GetGuildId();
         var code = InviteCode.FromDiscord(args.Invite.Code);
-        return runner.Run(TrackInvites<GrimoireRuntime>.DeletedHandler, guild,
-            () => TrackInvites<GrimoireRuntime>.Deleted(guild, code));
+        return runner.Run(TrackInvites<GrimoireRuntime>.DeletedHandler, guild, () =>
+            TrackInvites<GrimoireRuntime>.Deleted(guild, code)
+        );
     }
 
-    public Task HandleEventAsync(DiscordClient sender, GuildCreatedEventArgs args) => Sync(args.Guild.GetGuildId());
+    public Task HandleEventAsync(DiscordClient sender, GuildCreatedEventArgs args) =>
+        Sync(args.Guild.GetGuildId());
 }
 
 public static class TrackInvites<RT>
-    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>,
-    Has<Eff<RT>, IInviteTrackerIO>
+    where RT : Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ITimeIO>,
+        Has<Eff<RT>, ILogIO>,
+        Has<Eff<RT>, IInviteTrackerIO>
 {
     public const string SyncHandler = "InviteSync";
     public const string ForgetHandler = "InviteForget";
@@ -79,15 +91,20 @@ public static class TrackInvites<RT>
 
     private static Eff<RT, InviteSyncOutcome> Synced(GuildId guild, Fin<InviteListing> read) =>
         read.Match(
-            listing => Clock<RT>.UtcNow
-                .Bind(at => InviteTracker<RT>.Track(guild, listing, at))
-                .Map(_ => InviteSyncOutcome.Tracked),
-            error => error switch
-            {
-                Forbidden => InviteTracker<RT>.Forget(guild).Map(_ => InviteSyncOutcome.CannotSee),
-                NotFound => Eff<RT, InviteSyncOutcome>.Pure(InviteSyncOutcome.Gone),
-                _ => Eff<RT, InviteSyncOutcome>.Fail(error)
-            });
+            listing =>
+                Clock<RT>
+                    .UtcNow.Bind(at => InviteTracker<RT>.Track(guild, listing, at))
+                    .Map(_ => InviteSyncOutcome.Tracked),
+            error =>
+                error switch
+                {
+                    Forbidden => InviteTracker<RT>
+                        .Forget(guild)
+                        .Map(_ => InviteSyncOutcome.CannotSee),
+                    NotFound => Eff<RT, InviteSyncOutcome>.Pure(InviteSyncOutcome.Gone),
+                    _ => Eff<RT, InviteSyncOutcome>.Fail(error),
+                }
+        );
 
     /// <summary>Marks the invite gone; never reads the audit log.</summary>
     public static Eff<RT, Unit> Deleted(GuildId guild, InviteCode code) =>
@@ -106,5 +123,5 @@ public enum InviteSyncOutcome
     CannotSee,
 
     /// <summary>The bot is no longer in the guild.</summary>
-    Gone
+    Gone,
 }

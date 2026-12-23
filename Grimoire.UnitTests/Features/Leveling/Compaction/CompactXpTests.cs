@@ -25,42 +25,51 @@ public sealed class CompactionCheckTests
     private static readonly XpMember _b = new(new GuildId(1), new UserId(11));
     private static readonly XpMember _c = new(new GuildId(2), new UserId(10));
 
-    private static HashMap<XpMember, long> Totals(params (XpMember Member, long Total)[] totals) => toHashMap(totals);
+    private static HashMap<XpMember, long> Totals(params (XpMember Member, long Total)[] totals) =>
+        toHashMap(totals);
 
     [Fact]
-    public void EqualTotals_Match()
-        => CompactionCheck.Of(Totals((_a, 100), (_b, -5)), Totals((_b, -5), (_a, 100)))
+    public void EqualTotals_Match() =>
+        CompactionCheck
+            .Of(Totals((_a, 100), (_b, -5)), Totals((_b, -5), (_a, 100)))
             .ShouldBe(new CompactionCheck.Matched(2));
 
     [Fact]
-    public void NoMembers_Match() => CompactionCheck.Of(Totals(), Totals()).ShouldBe(new CompactionCheck.Matched(0));
+    public void NoMembers_Match() =>
+        CompactionCheck.Of(Totals(), Totals()).ShouldBe(new CompactionCheck.Matched(0));
 
     [Theory]
     [InlineData(1)]
     [InlineData(-1)]
     [InlineData(1_000_000)]
-    public void OneMemberOff_ByAnyAmount_Mismatches(long by)
-        => CompactionCheck.Of(Totals((_a, 100), (_b, 50)), Totals((_a, 100 + by), (_b, 50)))
+    public void OneMemberOff_ByAnyAmount_Mismatches(long by) =>
+        CompactionCheck
+            .Of(Totals((_a, 100), (_b, 50)), Totals((_a, 100 + by), (_b, 50)))
             .ShouldBe(new CompactionCheck.Mismatched(1, by));
 
     [Fact]
-    public void AMemberMissingAfter_Mismatches_ByTheirWholeTotal()
-        => CompactionCheck.Of(Totals((_a, 100), (_b, 50)), Totals((_a, 100)))
+    public void AMemberMissingAfter_Mismatches_ByTheirWholeTotal() =>
+        CompactionCheck
+            .Of(Totals((_a, 100), (_b, 50)), Totals((_a, 100)))
             .ShouldBe(new CompactionCheck.Mismatched(1, -50));
 
     [Fact]
-    public void AMemberMissingBefore_Mismatches()
-        => CompactionCheck.Of(Totals((_a, 100)), Totals((_a, 100), (_c, 7)))
+    public void AMemberMissingBefore_Mismatches() =>
+        CompactionCheck
+            .Of(Totals((_a, 100)), Totals((_a, 100), (_c, 7)))
             .ShouldBe(new CompactionCheck.Mismatched(1, 7));
 
     /// <summary>A member whose total is 0 on one side and absent on the other still differs.</summary>
     [Fact]
-    public void AZeroTotalOnOneSideOnly_Mismatches()
-        => CompactionCheck.Of(Totals((_a, 0)), Totals()).ShouldBe(new CompactionCheck.Mismatched(1, 0));
+    public void AZeroTotalOnOneSideOnly_Mismatches() =>
+        CompactionCheck
+            .Of(Totals((_a, 0)), Totals())
+            .ShouldBe(new CompactionCheck.Mismatched(1, 0));
 
     [Fact]
-    public void SeveralMembersOff_AreCounted_AndTheirDifferencesSummed()
-        => CompactionCheck.Of(Totals((_a, 100), (_b, 50), (_c, 1)), Totals((_a, 90), (_b, 55), (_c, 1)))
+    public void SeveralMembersOff_AreCounted_AndTheirDifferencesSummed() =>
+        CompactionCheck
+            .Of(Totals((_a, 100), (_b, 50), (_c, 1)), Totals((_a, 90), (_b, 55), (_c, 1)))
             .ShouldBe(new CompactionCheck.Mismatched(2, -5));
 }
 
@@ -78,23 +87,27 @@ public sealed class CompactXpTests
 
     private Seq<string> Statements =>
         this._env.Journal.Entries.Filter(entry =>
-            entry.StartsWith("db ", StringComparison.Ordinal) || entry is "begin" or "commit" or "rollback");
+            entry.StartsWith("db ", StringComparison.Ordinal)
+            || entry is "begin" or "commit" or "rollback"
+        );
 
-    private Option<object> CheckTag => this._env.Telemetry.Spans.Last().Tagged.Find(LevelingTelemetry.XpCompactionCheck);
+    private Option<object> CheckTag =>
+        this._env.Telemetry.Spans.Last().Tagged.Find(LevelingTelemetry.XpCompactionCheck);
 
     /// <summary><paramref name="batches" /> batches of two candidates, then none; every total is 100 unless changed.</summary>
     private void Ledger(int batches, Func<int, long>? totalAfterRead = null)
     {
-        this._env.Database
-            .Returns(XpSql.CompactionCandidatesName, _ => this._batches++ < batches
-                ? Seq(_first, _second)
-                : Seq<XpSql.Candidate>())
+        this._env.Database.Returns(XpSql.CompactionCandidatesName, _ =>
+                this._batches++ < batches ? Seq(_first, _second) : Seq<XpSql.Candidate>()
+            )
             .Returns(XpSql.TotalsName, _ =>
             {
                 var read = ++this._totalsRead;
                 var total = totalAfterRead?.Invoke(read) ?? 100;
-                return Seq(new XpSql.MemberTotal(_first.Guild, _first.User, total),
-                    new XpSql.MemberTotal(_second.Guild, _second.User, 100));
+                return Seq(
+                    new XpSql.MemberTotal(_first.Guild, _first.User, total),
+                    new XpSql.MemberTotal(_second.Guild, _second.User, 100)
+                );
             })
             .Returns(XpSql.FoldName, new XpSql.Folded(2, 9));
     }
@@ -127,7 +140,12 @@ public sealed class CompactXpTests
         this._batches.ShouldBe(3);
         Commits.ShouldBe(3);
         this._env.Telemetry.Added.Filter(added => added.Counter == Counter.XpCompacted)
-            .Map(added => (added.Amount, (string)added.Tags.Find(LevelingTelemetry.XpCompactedKind).IfNone("")))
+            .Map(added =>
+                (
+                    added.Amount,
+                    (string)added.Tags.Find(LevelingTelemetry.XpCompactedKind).IfNone("")
+                )
+            )
             .ShouldBe([(9L, "rows"), (2L, "members"), (9L, "rows"), (2L, "members")]);
     }
 
@@ -138,15 +156,25 @@ public sealed class CompactXpTests
 
         await Batch().ShouldSucceed();
 
-        Statements.Take(6).ShouldBe([
-            "begin", "db " + XpSql.CompactionCandidatesName, "db " + XpSql.TotalsName, "db " + XpSql.FoldName,
-            "db " + XpSql.TotalsName, "commit"
-        ]);
+        Statements
+            .Take(6)
+            .ShouldBe([
+                "begin",
+                "db " + XpSql.CompactionCandidatesName,
+                "db " + XpSql.TotalsName,
+                "db " + XpSql.FoldName,
+                "db " + XpSql.TotalsName,
+                "commit",
+            ]);
     }
 
     private Task<Fin<int>> RunInASpan() =>
-        this._env.Run(Telemetry<GrimoireRuntime>.Span(Operation.Event("probe", None),
-            CompactXp<GrimoireRuntime>.Batch(TestEnv.Start - XpCompaction.Kept)));
+        this._env.Run(
+            Telemetry<GrimoireRuntime>.Span(
+                Operation.Event("probe", None),
+                CompactXp<GrimoireRuntime>.Batch(TestEnv.Start - XpCompaction.Kept)
+            )
+        );
 
     [Fact]
     public async Task ACommittedBatch_TagsTheCheckMatched()
@@ -185,7 +213,8 @@ public sealed class CompactXpTests
 
         await new XpCompaction(this._env.Env).RunTickAsync(CancellationToken.None);
 
-        ModerationFixture.Value(this._env.Database.Calls.Single().Parameters!, "Cutoff")
+        ModerationFixture
+            .Value(this._env.Database.Calls.Single().Parameters!, "Cutoff")
             .ShouldBe(TestEnv.Start.AddDays(-30));
     }
 
@@ -196,7 +225,8 @@ public sealed class CompactXpTests
 
         await Batch().ShouldSucceed();
 
-        ModerationFixture.Value(this._env.Database.Calls.Single().Parameters!, "Cutoff")
+        ModerationFixture
+            .Value(this._env.Database.Calls.Single().Parameters!, "Cutoff")
             .ShouldBe(TestEnv.Start.AddDays(-30));
     }
 
@@ -216,7 +246,8 @@ public sealed class CompactXpTests
         alert.Severity.ShouldBe(AlertSeverity.Urgent);
         alert.Type.ShouldBe(AlertType.CompactionMismatch);
         alert.Message.ShouldBe(
-            "XP compaction changed the totals of 1 member(s) by -1 in all; the batch was rolled back.");
+            "XP compaction changed the totals of 1 member(s) by -1 in all; the batch was rolled back."
+        );
     }
 
     [Fact]
@@ -284,30 +315,38 @@ public sealed class CompactionStateTests
     private static readonly DateTimeOffset _now = new(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan _day = TimeSpan.FromDays(1);
     private static readonly TimeSpan _kept = TimeSpan.FromDays(30);
-    private static readonly CompactionState.Running _run = new(_now.AddDays(-31), _now.AddHours(-3));
+    private static readonly CompactionState.Running _run = new(
+        _now.AddDays(-31),
+        _now.AddHours(-3)
+    );
 
     [Fact]
-    public void NeverRun_StartsARun_AtNowMinusKept()
-        => CompactionState.Initial.Current(_now, _day, _kept)
+    public void NeverRun_StartsARun_AtNowMinusKept() =>
+        CompactionState
+            .Initial.Current(_now, _day, _kept)
             .ShouldBe(Some(new CompactionState.Running(_now - _kept, _now)));
 
     [Fact]
-    public void RunWithinTheDay_StartsNothing()
-        => new CompactionState.Idle(Some(_now.AddHours(-23))).Current(_now, _day, _kept).ShouldBe(None);
+    public void RunWithinTheDay_StartsNothing() =>
+        new CompactionState.Idle(Some(_now.AddHours(-23)))
+            .Current(_now, _day, _kept)
+            .ShouldBe(None);
 
     [Fact]
-    public void RunADayAgo_StartsARun()
-        => new CompactionState.Idle(Some(_now - _day)).Current(_now, _day, _kept).IsSome.ShouldBeTrue();
+    public void RunADayAgo_StartsARun() =>
+        new CompactionState.Idle(Some(_now - _day))
+            .Current(_now, _day, _kept)
+            .IsSome.ShouldBeTrue();
 
     [Fact]
-    public void ARunUnderWay_GoesOn_WithItsOwnCutoff()
-        => _run.Current(_now, _day, _kept).ShouldBe(Some(_run));
+    public void ARunUnderWay_GoesOn_WithItsOwnCutoff() =>
+        _run.Current(_now, _day, _kept).ShouldBe(Some(_run));
 
     [Fact]
-    public void ABatchThatFoldedSomeone_KeepsTheRun()
-        => CompactionState.After(_run, 5).ShouldBe(_run);
+    public void ABatchThatFoldedSomeone_KeepsTheRun() =>
+        CompactionState.After(_run, 5).ShouldBe(_run);
 
     [Fact]
-    public void ABatchThatFoldedNobody_EndsTheRun_AtItsStart()
-        => CompactionState.After(_run, 0).ShouldBe(new CompactionState.Idle(Some(_run.Started)));
+    public void ABatchThatFoldedNobody_EndsTheRun_AtItsStart() =>
+        CompactionState.After(_run, 0).ShouldBe(new CompactionState.Idle(Some(_run.Started)));
 }

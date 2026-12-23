@@ -21,16 +21,21 @@ namespace Grimoire.Features.Shared.Alerts;
 public sealed partial class LiveAlertIO(
     TimeProvider timeProvider,
     ILogger<LiveAlertIO> logger,
-    GrimoireMetrics? metrics = null) : IAlertIO, IWarningsIO
+    GrimoireMetrics? metrics = null
+) : IAlertIO, IWarningsIO
 {
     public const int QueueCapacity = 256;
 
     private readonly Atom<WarningBatch> _batch = Atom(WarningBatch.Empty);
 
-    private readonly Channel<Alert> _urgent = Channel.CreateBounded<Alert>(new BoundedChannelOptions(QueueCapacity)
-    {
-        SingleReader = true, SingleWriter = false, FullMode = BoundedChannelFullMode.Wait
-    });
+    private readonly Channel<Alert> _urgent = Channel.CreateBounded<Alert>(
+        new BoundedChannelOptions(QueueCapacity)
+        {
+            SingleReader = true,
+            SingleWriter = false,
+            FullMode = BoundedChannelFullMode.Wait,
+        }
+    );
 
     /// <summary>The urgent alerts waiting to be posted.</summary>
     internal ChannelReader<Alert> Urgent => this._urgent.Reader;
@@ -45,7 +50,7 @@ public sealed partial class LiveAlertIO(
             {
                 AlertSeverity.Warning => AddWarning(alert),
                 AlertSeverity.Urgent => QueueUrgent(alert),
-                _ => throw new UnreachableException($"Unhandled alert severity {alert.Severity}.")
+                _ => throw new UnreachableException($"Unhandled alert severity {alert.Severity}."),
             };
             metrics?.CountAlert(alert.Severity.ToString(), alert.Type.ToString(), !kept);
             return unit;
@@ -95,8 +100,15 @@ public sealed partial class LiveAlertIO(
         return queued;
     }
 
-    [LoggerMessage(LogLevel.Warning, "Dropped warning {AlertType}: the batch holds {MaxKinds} kinds")]
-    private static partial void LogWarningDropped(ILogger logger, AlertType alertType, int maxKinds);
+    [LoggerMessage(
+        LogLevel.Warning,
+        "Dropped warning {AlertType}: the batch holds {MaxKinds} kinds"
+    )]
+    private static partial void LogWarningDropped(
+        ILogger logger,
+        AlertType alertType,
+        int maxKinds
+    );
 
     [LoggerMessage(LogLevel.Warning, "Dropped urgent alert {AlertType}: the queue is full")]
     private static partial void LogUrgentDropped(ILogger logger, AlertType alertType);

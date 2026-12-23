@@ -23,12 +23,20 @@ public closed record AvatarKey
         return segments switch
         {
             ["avatars", _, var file] => Stem(file).Map(hash => (AvatarKey)new User(hash)),
-            ["guilds", _, "users", _, "avatars", var file] => Stem(file).Map(hash => (AvatarKey)new Guild(hash)),
+            ["guilds", _, "users", _, "avatars", var file] => Stem(file)
+                .Map(hash => (AvatarKey)new Guild(hash)),
             ["embed", "avatars", var file] => Stem(file)
-                .Bind(stem => int.TryParse(stem, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
-                    ? Some((AvatarKey)new Default(number))
-                    : None),
-            _ => None
+                .Bind(stem =>
+                    int.TryParse(
+                        stem,
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out var number
+                    )
+                        ? Some((AvatarKey)new Default(number))
+                        : None
+                ),
+            _ => None,
         };
     }
 
@@ -62,8 +70,8 @@ public readonly record struct AvatarUrl
     internal static AvatarUrl FromDatabase(string value) => new(value);
 
     [Pure]
-    public bool Equals(AvatarUrl other, StringComparison comparison)
-        => string.Equals(Value, other.Value, comparison);
+    public bool Equals(AvatarUrl other, StringComparison comparison) =>
+        string.Equals(Value, other.Value, comparison);
 
     public override string ToString() => Value;
 }

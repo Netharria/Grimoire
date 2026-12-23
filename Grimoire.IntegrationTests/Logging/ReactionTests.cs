@@ -17,7 +17,11 @@ namespace Grimoire.IntegrationTests.Logging;
 public sealed class ReactionTests(GrimoireCoreFactory database) : IAsyncLifetime
 {
     private static readonly FakeEmoji _thumbsUp = new FakeEmoji.Standard("👍");
-    private static readonly FakeEmoji _party = new FakeEmoji.Custom(1_100_000_000_000_000_301, "party", true);
+    private static readonly FakeEmoji _party = new FakeEmoji.Custom(
+        1_100_000_000_000_000_301,
+        "party",
+        true
+    );
 
     private GrimoireTestBot _bot = null!;
 
@@ -41,12 +45,19 @@ public sealed class ReactionTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.AddReaction(Guild.User1, Channel, messageId, _party);
 
-        var reaction = (await WaitForReactionsAsync(messageId, reactions => reactions.Count == 1))
-            .ShouldHaveSingleItem();
+        var reaction = (
+            await WaitForReactionsAsync(messageId, reactions => reactions.Count == 1)
+        ).ShouldHaveSingleItem();
         reaction.User.ShouldBe(new UserId(Guild.User1.Id));
-        reaction.Emoji.ShouldBe(ReactionEmoji.Custom
-            .Create(new EmojiId(1_100_000_000_000_000_301), EmojiName.Create("party").ShouldSucceed(), true)
-            .ShouldSucceed());
+        reaction.Emoji.ShouldBe(
+            ReactionEmoji
+                .Custom.Create(
+                    new EmojiId(1_100_000_000_000_000_301),
+                    EmojiName.Create("party").ShouldSucceed(),
+                    true
+                )
+                .ShouldSucceed()
+        );
         reaction.ReactedAt.ShouldBeGreaterThanOrEqualTo(before);
         reaction.State.ShouldBeOfType<ReactionState.Present>();
 
@@ -62,15 +73,19 @@ public sealed class ReactionTests(GrimoireCoreFactory database) : IAsyncLifetime
         await WaitForReactionsAsync(messageId, reactions => reactions.Count == 1);
 
         this._bot.RemoveReaction(Guild.User1, Channel, messageId, _thumbsUp);
-        var removed = (await WaitForReactionsAsync(messageId,
-                reactions => reactions.ForAll(r => r.State is ReactionState.Removed)))
-            .ShouldHaveSingleItem();
+        var removed = (
+            await WaitForReactionsAsync(messageId, reactions =>
+                reactions.ForAll(r => r.State is ReactionState.Removed)
+            )
+        ).ShouldHaveSingleItem();
         removed.State.ShouldBeOfType<ReactionState.Removed>();
 
         this._bot.AddReaction(Guild.User1, Channel, messageId, _thumbsUp);
-        var revived = (await WaitForReactionsAsync(messageId,
-                reactions => reactions.ForAll(r => r.State is ReactionState.Present)))
-            .ShouldHaveSingleItem();
+        var revived = (
+            await WaitForReactionsAsync(messageId, reactions =>
+                reactions.ForAll(r => r.State is ReactionState.Present)
+            )
+        ).ShouldHaveSingleItem();
         revived.State.ShouldBeOfType<ReactionState.Present>();
         revived.ReactedAt.ShouldBeGreaterThan(removed.ReactedAt);
     }
@@ -86,12 +101,16 @@ public sealed class ReactionTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.RemoveEmoji(Channel, messageId, _thumbsUp);
 
-        var reactions = await WaitForReactionsAsync(messageId,
-            current => current.Count(reaction => reaction.State is ReactionState.Removed) == 2);
-        reactions.Where(reaction => reaction.State is ReactionState.Removed)
+        var reactions = await WaitForReactionsAsync(messageId, current =>
+            current.Count(reaction => reaction.State is ReactionState.Removed) == 2
+        );
+        reactions
+            .Where(reaction => reaction.State is ReactionState.Removed)
             .Select(reaction => reaction.Emoji.ToString())
             .ShouldAllBe(emoji => emoji == "👍");
-        reactions.Single(reaction => reaction.State is ReactionState.Present).Emoji.ToString()
+        reactions
+            .Single(reaction => reaction.State is ReactionState.Present)
+            .Emoji.ToString()
             .ShouldBe("<a:party:1100000000000000301>");
     }
 
@@ -101,12 +120,15 @@ public sealed class ReactionTests(GrimoireCoreFactory database) : IAsyncLifetime
         var messageId = await SendLoggedMessageAsync();
         this._bot.AddReaction(Guild.User1, Channel, messageId, _thumbsUp);
         this._bot.AddReaction(Guild.Moderator, Channel, messageId, _party);
-        (await WaitForReactionsAsync(messageId, reactions => reactions.Count == 2)).Count.ShouldBe(2);
+        (await WaitForReactionsAsync(messageId, reactions => reactions.Count == 2)).Count.ShouldBe(
+            2
+        );
 
         this._bot.RemoveAllReactions(Channel, messageId);
 
-        var reactions =
-            await WaitForReactionsAsync(messageId, current => current.ForAll(r => r.State is ReactionState.Removed));
+        var reactions = await WaitForReactionsAsync(messageId, current =>
+            current.ForAll(r => r.State is ReactionState.Removed)
+        );
         reactions.Count.ShouldBe(2);
         reactions.ShouldAllBe(reaction => reaction.State is ReactionState.Removed);
     }
@@ -118,7 +140,9 @@ public sealed class ReactionTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.AddReaction(Guild.User1, Channel, unloggedMessageId, _thumbsUp);
 
-        (await this._bot.AfterSettlingAsync(() => ReactionsAsync(unloggedMessageId))).ShouldBeEmpty();
+        (
+            await this._bot.AfterSettlingAsync(() => ReactionsAsync(unloggedMessageId))
+        ).ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -141,12 +165,20 @@ public sealed class ReactionTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task PurgingOldMessages_DeletesTheirReactions_RemovedOrNot()
     {
-        foreach (var (id, createdAt) in new[]
-                 {
-                     (1UL, DateTimeOffset.UtcNow.AddDays(-40)), (2UL, DateTimeOffset.UtcNow)
-                 })
-            await database.Rows.SaveMessageAsync(id, new GuildId(Guild.Id), new ChannelId(Channel.Id),
-                new UserId(Guild.User1.Id), createdAt);
+        foreach (
+            var (id, createdAt) in new[]
+            {
+                (1UL, DateTimeOffset.UtcNow.AddDays(-40)),
+                (2UL, DateTimeOffset.UtcNow),
+            }
+        )
+            await database.Rows.SaveMessageAsync(
+                id,
+                new GuildId(Guild.Id),
+                new ChannelId(Channel.Id),
+                new UserId(Guild.User1.Id),
+                createdAt
+            );
         await SeedReactionAsync(1, "👍", null);
         await SeedReactionAsync(1, "🎉", DateTimeOffset.UtcNow.AddDays(-39));
         await SeedReactionAsync(2, "👍", null);
@@ -168,10 +200,14 @@ public sealed class ReactionTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.RemoveReaction(Guild.User1, Channel, messageId, _thumbsUp);
 
         var embed = await this._bot.WaitForModLogEmbedAsync(embed =>
-            embed["author"]?["name"]?.GetValue<string>().EndsWith($"Reaction removed in #{Channel.Name}") == true);
+            embed["author"]
+                ?["name"]?.GetValue<string>()
+                .EndsWith($"Reaction removed in #{Channel.Name}") == true
+        );
         var description = embed["description"]!.GetValue<string>();
         description.ShouldStartWith(
-            $"Reaction by {Guild.User1.Mention}: 👍 on a message by {Guild.Moderator.Mention}, removed ");
+            $"Reaction by {Guild.User1.Mention}: 👍 on a message by {Guild.Moderator.Mention}, removed "
+        );
         description.ShouldContain(" after it was added.");
         embed["fields"]![0]!["value"]!.GetValue<string>().ShouldBe("```\nreact to this\n```");
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -189,9 +225,13 @@ public sealed class ReactionTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.DeleteMessage(messageId, Channel);
 
         var embed = await this._bot.WaitForModLogEmbedAsync(embed =>
-            embed["author"]?["name"]?.GetValue<string>() == $"Message deleted in #{Channel.Name}");
-        embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == "Reactions")!["value"]!
-            .GetValue<string>().ShouldBe($"👍 1: {Guild.User1.Mention}");
+            embed["author"]?["name"]?.GetValue<string>() == $"Message deleted in #{Channel.Name}"
+        );
+        embed["fields"]!
+            .AsArray()
+            .Single(field => field!["name"]!.GetValue<string>() == "Reactions")!["value"]!
+            .GetValue<string>()
+            .ShouldBe($"👍 1: {Guild.User1.Mention}");
     }
 
     /// <summary>Bots' reactions aren't recorded, so their removals are never logged.</summary>
@@ -205,29 +245,47 @@ public sealed class ReactionTests(GrimoireCoreFactory database) : IAsyncLifetime
         (await this._bot.AfterSettlingAsync(() => ReactionsAsync(messageId))).ShouldBeEmpty();
     }
 
-    private async Task SetLogAsync(GuildLogType type)
-        => await this._bot.SetLogChannelAsync(type, Guild.ModLog);
+    private async Task SetLogAsync(GuildLogType type) =>
+        await this._bot.SetLogChannelAsync(type, Guild.ModLog);
 
     private async Task<ulong> SendLoggedMessageAsync()
     {
         var messageId = this._bot.SendMessage(Guild.Moderator, Channel, "react to this");
-        var logged =
-            await GrimoireTestBot.EventuallyAsync(() => database.Rows.IsSavedAsync(messageId), isLogged => isLogged);
+        var logged = await GrimoireTestBot.EventuallyAsync(
+            () => database.Rows.IsSavedAsync(messageId),
+            isLogged => isLogged
+        );
         logged.ShouldBeTrue("the message log should save the message before anyone reacts to it");
         return messageId;
     }
 
-    private Task<Seq<StoredReaction>> WaitForReactionsAsync(ulong messageId, Func<Seq<StoredReaction>, bool> isDone)
-        => GrimoireTestBot.EventuallyAsync(() => ReactionsAsync(messageId), isDone);
+    private Task<Seq<StoredReaction>> WaitForReactionsAsync(
+        ulong messageId,
+        Func<Seq<StoredReaction>, bool> isDone
+    ) => GrimoireTestBot.EventuallyAsync(() => ReactionsAsync(messageId), isDone);
 
-    private Task<Seq<StoredReaction>> ReactionsAsync(ulong messageId) => database.Rows.ReactionsAsync(messageId);
+    private Task<Seq<StoredReaction>> ReactionsAsync(ulong messageId) =>
+        database.Rows.ReactionsAsync(messageId);
 
     private async Task SeedReactionAsync(ulong messageId, string emoji, DateTimeOffset? removedAt)
     {
-        var key = new ReactionKey(new GuildId(Guild.Id), new ChannelId(Channel.Id), new MessageId(messageId),
-            new UserId(Guild.User1.Id), ReactionEmoji.Standard.Create(emoji).ShouldSucceed());
-        (await database.Rows.Execute(MessageLogSql.AddReaction(key, DateTimeOffset.UtcNow.AddDays(-39)))).ShouldBe(1);
+        var key = new ReactionKey(
+            new GuildId(Guild.Id),
+            new ChannelId(Channel.Id),
+            new MessageId(messageId),
+            new UserId(Guild.User1.Id),
+            ReactionEmoji.Standard.Create(emoji).ShouldSucceed()
+        );
+        (
+            await database.Rows.Execute(
+                MessageLogSql.AddReaction(key, DateTimeOffset.UtcNow.AddDays(-39))
+            )
+        ).ShouldBe(1);
         if (removedAt is { } at)
-            (await database.Rows.Execute(MessageLogSql.ClearReactions(key.Message, key.Emoji, at))).ShouldBe(1);
+            (
+                await database.Rows.Execute(
+                    MessageLogSql.ClearReactions(key.Message, key.Emoji, at)
+                )
+            ).ShouldBe(1);
     }
 }

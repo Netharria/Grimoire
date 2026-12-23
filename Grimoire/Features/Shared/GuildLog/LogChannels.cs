@@ -20,18 +20,24 @@ public static class LogChannels<RT>
 {
     /// <summary>The log's channel when its module is on and a channel is set; otherwise None.</summary>
     public static Eff<RT, Option<ChannelId>> Of(GuildId guild, GuildLogType type) =>
-        Settings<RT>.IsEnabled(guild, type.GetLogTypeModule())
-            .Bind(enabled => enabled ? ChannelIn(guild, type) : Eff<RT, Option<ChannelId>>.Pure(None));
+        Settings<RT>
+            .IsEnabled(guild, type.GetLogTypeModule())
+            .Bind(enabled =>
+                enabled ? ChannelIn(guild, type) : Eff<RT, Option<ChannelId>>.Pure(None)
+            );
 
     private static Eff<RT, Option<ChannelId>> ChannelIn(GuildId guild, GuildLogType type) =>
         LogChannelDocument.Read(type, new SettingsReader(guild));
 
-    private readonly struct SettingsReader(GuildId guild) : ILogChannelReader<Eff<RT, Option<ChannelId>>>
+    private readonly struct SettingsReader(GuildId guild)
+        : ILogChannelReader<Eff<RT, Option<ChannelId>>>
     {
-        public Eff<RT, Option<ChannelId>> Read<T>(GuildLogType type) where T : class, ILogChannelDocument<T> =>
+        public Eff<RT, Option<ChannelId>> Read<T>(GuildLogType type)
+            where T : class, ILogChannelDocument<T> =>
             Settings<RT>.Read<T>(guild).Map(document => Optional(document.LogChannel(type)));
 
-        public Eff<RT, Option<ChannelId>> Fail(Error error) => Eff<RT, Option<ChannelId>>.Fail(error);
+        public Eff<RT, Option<ChannelId>> Fail(Error error) =>
+            Eff<RT, Option<ChannelId>>.Fail(error);
     }
 }
 
@@ -48,15 +54,21 @@ public static class LogChannelDocument
             SettingsDocument.MessageLog => reader.Read<MessageLogConfig>(type),
             SettingsDocument.Moderation => reader.Read<ModerationConfig>(type),
             SettingsDocument.UserLog => reader.Read<UserLogConfig>(type),
-            var document => reader.Fail(Error.New(
-                new InvariantViolationException($"The {type} log has no channel in the {document} document.")))
+            var document => reader.Fail(
+                Error.New(
+                    new InvariantViolationException(
+                        $"The {type} log has no channel in the {document} document."
+                    )
+                )
+            ),
         };
 }
 
 /// <summary>Reads a log's channel from one settings document type, in some effect.</summary>
 public interface ILogChannelReader<out R>
 {
-    R Read<T>(GuildLogType type) where T : class, ILogChannelDocument<T>;
+    R Read<T>(GuildLogType type)
+        where T : class, ILogChannelDocument<T>;
 
     R Fail(Error error);
 }

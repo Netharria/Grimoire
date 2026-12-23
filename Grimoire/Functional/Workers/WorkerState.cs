@@ -27,7 +27,8 @@ public sealed record WorkerState(int ConsecutiveFailures, RunStats Stats, Backof
     /// </summary>
     [Pure]
     public static AlertSeverity SeverityFor(int consecutiveFailures, CommandOutcome outcome) =>
-        consecutiveFailures >= UrgentAfterConsecutiveFailures && outcome is not CommandOutcome.NotFound
+        consecutiveFailures >= UrgentAfterConsecutiveFailures
+        && outcome is not CommandOutcome.NotFound
             ? AlertSeverity.Urgent
             : AlertSeverity.Warning;
 
@@ -40,7 +41,8 @@ public sealed record RunStats(
     long Failures,
     TimeSpan Total,
     TimeSpan Max,
-    Option<DateTimeOffset> NextSummary)
+    Option<DateTimeOffset> NextSummary
+)
 {
     public static readonly TimeSpan SummaryInterval = TimeSpan.FromMinutes(5);
 
@@ -51,7 +53,11 @@ public sealed record RunStats(
     ///     the five-minute clock.
     /// </summary>
     [Pure]
-    public (RunStats Stats, Option<RunSummary> Summary) Record(TimeSpan elapsed, bool failed, DateTimeOffset now)
+    public (RunStats Stats, Option<RunSummary> Summary) Record(
+        TimeSpan elapsed,
+        bool failed,
+        DateTimeOffset now
+    )
     {
         var counted = this with
         {
@@ -59,15 +65,29 @@ public sealed record RunStats(
             Failures = Failures + (failed ? 1 : 0),
             Total = Total + elapsed,
             Max = elapsed > Max ? elapsed : Max,
-            NextSummary = NextSummary.IfNone(now + SummaryInterval)
+            NextSummary = NextSummary.IfNone(now + SummaryInterval),
         };
 
         return NextSummary.Match(
-            due => now >= due
-                ? (Empty with { NextSummary = now + SummaryInterval },
-                    Some(new RunSummary(counted.Runs, counted.Failures, counted.Total / counted.Runs, counted.Max)))
-                : (counted, Option<RunSummary>.None),
-            () => (counted, Option<RunSummary>.None));
+            due =>
+                now >= due
+                    ? (
+                        Empty with
+                        {
+                            NextSummary = now + SummaryInterval,
+                        },
+                        Some(
+                            new RunSummary(
+                                counted.Runs,
+                                counted.Failures,
+                                counted.Total / counted.Runs,
+                                counted.Max
+                            )
+                        )
+                    )
+                    : (counted, Option<RunSummary>.None),
+            () => (counted, Option<RunSummary>.None)
+        );
     }
 }
 
@@ -92,13 +112,14 @@ public sealed record Backoffs(HashMap<string, ItemBackoff> Entries)
     public Backoffs Failed(string key, DateTimeOffset now)
     {
         var failures = Entries.Find(key).Match(entry => entry.Failures + 1, () => 1);
-        var delay = TimeSpan.FromTicks(Math.Min(
-            FirstDelay.Ticks * (1L << Math.Min(failures - 1, 20)),
-            MaxDelay.Ticks));
+        var delay = TimeSpan.FromTicks(
+            Math.Min(FirstDelay.Ticks * (1L << Math.Min(failures - 1, 20)), MaxDelay.Ticks)
+        );
 
-        var kept = Entries.Count >= PruneThreshold
-            ? Entries.Filter(entry => entry.NextAttempt >= now - MaxDelay)
-            : Entries;
+        var kept =
+            Entries.Count >= PruneThreshold
+                ? Entries.Filter(entry => entry.NextAttempt >= now - MaxDelay)
+                : Entries;
         return new Backoffs(kept.AddOrUpdate(key, new ItemBackoff(failures, now + delay)));
     }
 

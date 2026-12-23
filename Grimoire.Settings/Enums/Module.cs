@@ -15,5 +15,5 @@ public enum Module
     MessageLog,
     Commands,
     General,
-    AntiSpam
+    AntiSpam,
 }

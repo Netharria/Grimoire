@@ -21,16 +21,34 @@ namespace Grimoire.Functional.Boundary;
 ///     effect never fails with a Grimoire case, so nothing reaches DSharpPlus's <c>IClientErrorHandler</c>.
 /// </summary>
 public static class EventBoundary<RT>
-    where RT : Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IAlertIO>, Has<Eff<RT>, IGuildIssueIO>, Has<Eff<RT>, ITelemetryIO>
+    where RT : Has<Eff<RT>, ILogIO>,
+        Has<Eff<RT>, IAlertIO>,
+        Has<Eff<RT>, IGuildIssueIO>,
+        Has<Eff<RT>, ITelemetryIO>
 {
     /// <summary>The handler's effect inside its root span; a failure is reported inside it too.</summary>
-    public static Eff<RT, CommandOutcome> Run(string handler, Option<GuildId> guild, Eff<RT, Unit> effect) =>
-        Telemetry<RT>.Root(Operation.Event(handler, guild),
-            Boundary<RT>.Attempt(effect).Bind(result => result.Match(
-                _ => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success),
-                error => Failed(handler, guild, error))));
+    public static Eff<RT, CommandOutcome> Run(
+        string handler,
+        Option<GuildId> guild,
+        Eff<RT, Unit> effect
+    ) =>
+        Telemetry<RT>.Root(
+            Operation.Event(handler, guild),
+            Boundary<RT>
+                .Attempt(effect)
+                .Bind(result =>
+                    result.Match(
+                        _ => Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success),
+                        error => Failed(handler, guild, error)
+                    )
+                )
+        );
 
-    private static Eff<RT, CommandOutcome> Failed(string handler, Option<GuildId> guild, Error error) =>
+    private static Eff<RT, CommandOutcome> Failed(
+        string handler,
+        Option<GuildId> guild,
+        Error error
+    ) =>
         from shuttingDown in Boundary<RT>.ShuttingDown
         let outcome = Outcome.Classify(error, shuttingDown)
         from _ in LogOrReport(handler, guild, error, outcome)
@@ -38,45 +56,76 @@ public static class EventBoundary<RT>
         select outcome;
 
     /// <summary>A missing thing or a shutdown is only logged; anything else is reported, by how bad it is.</summary>
-    private static Eff<RT, Unit> LogOrReport(string handler, Option<GuildId> guild, Error error,
-        CommandOutcome outcome) =>
+    private static Eff<RT, Unit> LogOrReport(
+        string handler,
+        Option<GuildId> guild,
+        Error error,
+        CommandOutcome outcome
+    ) =>
         outcome switch
         {
-            CommandOutcome.NotFound => Log<RT>.Debug(Category,
+            CommandOutcome.NotFound => Log<RT>.Debug(
+                Category,
                 "Event handler {HandlerName} found nothing to act on in guild {GuildId}: {Reason}",
-                handler, GuildOf(guild), error.Messages),
-            CommandOutcome.Cancelled => Log<RT>.Information(Category,
-                "Event handler {HandlerName} was cancelled by shutdown", handler),
-            CommandOutcome.Invalid or CommandOutcome.Forbidden => Report(handler, guild, error, outcome,
-                LogLevel.Warning, AlertSeverity.Warning),
-            _ => Report(handler, guild, error, outcome, LogLevel.Error, AlertSeverity.Urgent)
+                handler,
+                GuildOf(guild),
+                error.Messages
+            ),
+            CommandOutcome.Cancelled => Log<RT>.Information(
+                Category,
+                "Event handler {HandlerName} was cancelled by shutdown",
+                handler
+            ),
+            CommandOutcome.Invalid or CommandOutcome.Forbidden => Report(
+                handler,
+                guild,
+                error,
+                outcome,
+                LogLevel.Warning,
+                AlertSeverity.Warning
+            ),
+            _ => Report(handler, guild, error, outcome, LogLevel.Error, AlertSeverity.Urgent),
         };
 
     private const string Category = "Grimoire.Events";
 
     private static ulong? GuildOf(Option<GuildId> guild) => guild.Map(id => id.Value).ToNullable();
 
-    private static Eff<RT, Unit> Report(string handler, Option<GuildId> guild, Error error, CommandOutcome outcome,
-        LogLevel level, AlertSeverity severity) =>
+    private static Eff<RT, Unit> Report(
+        string handler,
+        Option<GuildId> guild,
+        Error error,
+        CommandOutcome outcome,
+        LogLevel level,
+        AlertSeverity severity
+    ) =>
         from errorId in Telemetry<RT>.ErrorId
-        from _ in Log<RT>.Write(new LogEntry(level, Category,
-            "Event handler {HandlerName} failed ({Outcome}) in guild {GuildId}: {Reason}",
-            [handler, outcome, GuildOf(guild), error.Messages], Boundary<RT>.ExceptionOf(error)))
-        from __ in Alerts<RT>.Send(new Alert
-        {
-            Severity = severity,
-            Type = outcome switch
+        from _ in Log<RT>.Write(
+            new LogEntry(
+                level,
+                Category,
+                "Event handler {HandlerName} failed ({Outcome}) in guild {GuildId}: {Reason}",
+                [handler, outcome, GuildOf(guild), error.Messages],
+                Boundary<RT>.ExceptionOf(error)
+            )
+        )
+        from __ in Alerts<RT>.Send(
+            new Alert
             {
-                CommandOutcome.Defect => AlertType.UnhandledException,
-                CommandOutcome.Unavailable => AlertType.Unavailable,
-                _ => AlertType.EventHandlerFailure
-            },
-            Discriminator = handler,
-            Message = $"{handler} failed ({outcome}) [Id `{errorId}`]: {error.Messages}",
-            Exception = Boundary<RT>.ExceptionOf(error),
-            Guild = guild,
-            TraceId = errorId
-        })
+                Severity = severity,
+                Type = outcome switch
+                {
+                    CommandOutcome.Defect => AlertType.UnhandledException,
+                    CommandOutcome.Unavailable => AlertType.Unavailable,
+                    _ => AlertType.EventHandlerFailure,
+                },
+                Discriminator = handler,
+                Message = $"{handler} failed ({outcome}) [Id `{errorId}`]: {error.Messages}",
+                Exception = Boundary<RT>.ExceptionOf(error),
+                Guild = guild,
+                TraceId = errorId,
+            }
+        )
         select unit;
 
     /// <summary>
@@ -84,36 +133,69 @@ public static class EventBoundary<RT>
     ///     <c>handler.step</c>, and the span's outcome is the worst of them; a failure of the whole effect is reported as
     ///     <see cref="Run" /> reports it.
     /// </summary>
-    public static Eff<RT, CommandOutcome> RunSteps(string handler, Option<GuildId> guild,
-        Eff<RT, Seq<StepFailure>> steps) =>
-        Telemetry<RT>.Root(Operation.Event(handler, guild),
-            Boundary<RT>.Attempt(steps).Bind(result => result.Match(
-                failures => StepsFailed(handler, guild, failures),
-                error => Failed(handler, guild, error))));
+    public static Eff<RT, CommandOutcome> RunSteps(
+        string handler,
+        Option<GuildId> guild,
+        Eff<RT, Seq<StepFailure>> steps
+    ) =>
+        Telemetry<RT>.Root(
+            Operation.Event(handler, guild),
+            Boundary<RT>
+                .Attempt(steps)
+                .Bind(result =>
+                    result.Match(
+                        failures => StepsFailed(handler, guild, failures),
+                        error => Failed(handler, guild, error)
+                    )
+                )
+        );
 
-    private static Eff<RT, CommandOutcome> StepsFailed(string handler, Option<GuildId> guild,
-        Seq<StepFailure> failures) =>
+    private static Eff<RT, CommandOutcome> StepsFailed(
+        string handler,
+        Option<GuildId> guild,
+        Seq<StepFailure> failures
+    ) =>
         failures.IsEmpty
             ? Eff<RT, CommandOutcome>.Pure(CommandOutcome.Success)
             : from shuttingDown in Boundary<RT>.ShuttingDown
             from _ in ReportSteps(handler, guild, failures, shuttingDown)
-            select Outcome.Classify(Error.Many(failures.Map(failure => failure.Error)), shuttingDown);
+            select Outcome.Classify(
+                Error.Many(failures.Map(failure => failure.Error)),
+                shuttingDown
+            );
 
-    private static Eff<RT, Unit> ReportSteps(string handler, Option<GuildId> guild, Seq<StepFailure> failures,
-        bool shuttingDown) =>
-        failures.Fold(Eff<RT, Unit>.Pure(unit),
-            (reported, failure) => reported.Bind(_ => StepFailed(handler, guild, failure, shuttingDown)));
+    private static Eff<RT, Unit> ReportSteps(
+        string handler,
+        Option<GuildId> guild,
+        Seq<StepFailure> failures,
+        bool shuttingDown
+    ) =>
+        failures.Fold(Eff<RT, Unit>.Pure(unit), (reported, failure) =>
+            reported.Bind(_ => StepFailed(handler, guild, failure, shuttingDown))
+        );
 
-    private static Eff<RT, Unit> StepFailed(string handler, Option<GuildId> guild, StepFailure failure,
-        bool shuttingDown) =>
+    private static Eff<RT, Unit> StepFailed(
+        string handler,
+        Option<GuildId> guild,
+        StepFailure failure,
+        bool shuttingDown
+    ) =>
         from outcome in Eff<RT, CommandOutcome>.Pure(Outcome.Classify(failure.Error, shuttingDown))
-        from _ in Telemetry<RT>.Event(TelemetryNames.StepFailedEvent, Tags.Of(
-            (TelemetryNames.Step, failure.Step),
-            (TelemetryNames.Outcome, outcome.ToString())))
-        from __ in Telemetry<RT>.Count(Counter.StepFailures, Tags.Of(
-            (TelemetryNames.Handler, handler),
-            (TelemetryNames.Step, failure.Step),
-            (TelemetryNames.Outcome, outcome.ToString())))
+        from _ in Telemetry<RT>.Event(
+            TelemetryNames.StepFailedEvent,
+            Tags.Of(
+                (TelemetryNames.Step, failure.Step),
+                (TelemetryNames.Outcome, outcome.ToString())
+            )
+        )
+        from __ in Telemetry<RT>.Count(
+            Counter.StepFailures,
+            Tags.Of(
+                (TelemetryNames.Handler, handler),
+                (TelemetryNames.Step, failure.Step),
+                (TelemetryNames.Outcome, outcome.ToString())
+            )
+        )
         from ___ in LogOrReport($"{handler}.{failure.Step}", guild, failure.Error, outcome)
         from ____ in BotRefusals<RT>.Report(failure.Error, Category)
         select unit;

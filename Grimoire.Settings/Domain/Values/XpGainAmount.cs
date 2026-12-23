@@ -31,8 +31,8 @@ public readonly record struct XpGainAmount
     internal static XpGainAmount FromDatabase(int value) => new(value);
 
     /// <summary>A new value, which must be within today's limits.</summary>
-    public static Validation<Error, XpGainAmount> Create(int input)
-        => input is >= MinValue and <= MaxValue
+    public static Validation<Error, XpGainAmount> Create(int input) =>
+        input is >= MinValue and <= MaxValue
             ? Success<Error, XpGainAmount>(new XpGainAmount(input))
             : new Invalid("Xp gain amount must be a value between 1 and 100.");
 }

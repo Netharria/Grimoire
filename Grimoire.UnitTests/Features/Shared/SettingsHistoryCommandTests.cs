@@ -18,29 +18,40 @@ namespace Grimoire.UnitTests.Features.Shared;
 
 public sealed class SettingsHistoryCommandTests
 {
-    private static Invocation Slash { get; } = new("settings history", InvocationKind.Slash, Guild,
-        new ChannelId(20), new UserId(30), DiscordPermissions.None, TestEnv.Start);
+    private static Invocation Slash { get; } =
+        new(
+            "settings history",
+            InvocationKind.Slash,
+            Guild,
+            new ChannelId(20),
+            new UserId(30),
+            DiscordPermissions.None,
+            TestEnv.Start
+        );
 
-    public static TheoryData<SettingsHistoryChoice, string> Choices => new()
-    {
-        { SettingsHistoryChoice.Modules, "settings.history Modules" },
-        { SettingsHistoryChoice.General, "settings.history General" },
-        { SettingsHistoryChoice.Leveling, "settings.history Leveling" },
-        { SettingsHistoryChoice.Rewards, "settings.history Rewards" },
-        { SettingsHistoryChoice.XpIgnores, "settings.history XpExclusions" },
-        { SettingsHistoryChoice.MessageLog, "settings.history MessageLog" },
-        { SettingsHistoryChoice.MessageLogOverrides, "settings.history MessageLogOverrides" },
-        { SettingsHistoryChoice.Moderation, "settings.history Moderation" },
-        { SettingsHistoryChoice.SpamFilterOverrides, "settings.history SpamFilterOverrides" },
-        { SettingsHistoryChoice.DiagnosticsIgnores, "settings.history DiagnosticsIgnores" },
-        { SettingsHistoryChoice.UserLog, "settings.history UserLog" }
-    };
+    public static TheoryData<SettingsHistoryChoice, string> Choices =>
+        new()
+        {
+            { SettingsHistoryChoice.Modules, "settings.history Modules" },
+            { SettingsHistoryChoice.General, "settings.history General" },
+            { SettingsHistoryChoice.Leveling, "settings.history Leveling" },
+            { SettingsHistoryChoice.Rewards, "settings.history Rewards" },
+            { SettingsHistoryChoice.XpIgnores, "settings.history XpExclusions" },
+            { SettingsHistoryChoice.MessageLog, "settings.history MessageLog" },
+            { SettingsHistoryChoice.MessageLogOverrides, "settings.history MessageLogOverrides" },
+            { SettingsHistoryChoice.Moderation, "settings.history Moderation" },
+            { SettingsHistoryChoice.SpamFilterOverrides, "settings.history SpamFilterOverrides" },
+            { SettingsHistoryChoice.DiagnosticsIgnores, "settings.history DiagnosticsIgnores" },
+            { SettingsHistoryChoice.UserLog, "settings.history UserLog" },
+        };
 
-    private static Validation<Error, SettingsHistoryRequest> Validate(SettingsHistoryChoice choice,
-        Invocation? invocation = null) =>
-        SettingsHistoryRequest.Validate(invocation ?? Slash, Call(), choice);
+    private static Validation<Error, SettingsHistoryRequest> Validate(
+        SettingsHistoryChoice choice,
+        Invocation? invocation = null
+    ) => SettingsHistoryRequest.Validate(invocation ?? Slash, Call(), choice);
 
-    private static SettingsHistoryRequest Request(SettingsHistoryChoice choice) => Validate(choice).ShouldSucceed();
+    private static SettingsHistoryRequest Request(SettingsHistoryChoice choice) =>
+        Validate(choice).ShouldSucceed();
 
     [Fact]
     public void AChoice_InAGuild_IsValid()
@@ -51,19 +62,25 @@ public sealed class SettingsHistoryCommandTests
     }
 
     [Fact]
-    public void OutsideAGuild_IsRefused()
-        => Validate(SettingsHistoryChoice.Rewards, Slash with { Guild = None }).ShouldFail().ShouldBeOfType<Invalid>()
+    public void OutsideAGuild_IsRefused() =>
+        Validate(SettingsHistoryChoice.Rewards, Slash with { Guild = None })
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
             .Message.ShouldBe(ModeratorCall.NotInAGuild);
 
     [Fact]
-    public void AnUnknownChoice_IsRefused()
-        => Validate((SettingsHistoryChoice)99).ShouldFail().ShouldBeOfType<Invalid>()
+    public void AnUnknownChoice_IsRefused() =>
+        Validate((SettingsHistoryChoice)99)
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
             .Message.ShouldBe("Choose one of the listed settings.");
 
     /// <summary>Both failures are reported, not only the guild's.</summary>
     [Fact]
-    public void AnUnknownChoice_OutsideAGuild_GetsBothMessages()
-        => Validate((SettingsHistoryChoice)99, Slash with { Guild = None }).ShouldFail().AsIterable()
+    public void AnUnknownChoice_OutsideAGuild_GetsBothMessages() =>
+        Validate((SettingsHistoryChoice)99, Slash with { Guild = None })
+            .ShouldFail()
+            .AsIterable()
             .Select(error => error.Message)
             .ShouldBe([ModeratorCall.NotInAGuild, "Choose one of the listed settings."]);
 
@@ -73,8 +90,7 @@ public sealed class SettingsHistoryCommandTests
     {
         var env = new TestEnv();
 
-        await env.Run(ShowSettingsHistory.Run<CommandRuntime>(
-            Request(choice)));
+        await env.Run(ShowSettingsHistory.Run<CommandRuntime>(Request(choice)));
 
         env.Journal.Entries.ShouldBe([read]);
     }
@@ -86,8 +102,11 @@ public sealed class SettingsHistoryCommandTests
         for (var i = 0; i < 12; i++)
             env.Settings.Has(Guild, new ModuleStates { Leveling = i % 2 == 0 });
 
-        var reply = (await env.Run(ShowSettingsHistory.Run<CommandRuntime>(
-            Request(SettingsHistoryChoice.Modules)))).ShouldSucceed();
+        var reply = (
+            await env.Run(
+                ShowSettingsHistory.Run<CommandRuntime>(Request(SettingsHistoryChoice.Modules))
+            )
+        ).ShouldSucceed();
 
         reply.Embed.Author!.Name.ShouldBe("Module settings: 12 versions");
         reply.Embed.Description!.ShouldContain("**v3**");

@@ -55,8 +55,14 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
         (await WaitForEarnedAsync(Guild.User1, 1)).ShouldHaveSingleItem().Xp.ShouldBe(5);
 
         var leveling = await SettingsRows.LatestParsed<LevelingConfig>(database.Rows, GuildId);
-        await SettingsRows.AddNextVersion(database.Rows, GuildId,
-            leveling with { XpGainAmount = XpGainAmount.FromDatabase(40) });
+        await SettingsRows.AddNextVersion(
+            database.Rows,
+            GuildId,
+            leveling with
+            {
+                XpGainAmount = XpGainAmount.FromDatabase(40),
+            }
+        );
 
         this._bot.SendMessage(Guild.Moderator, Guild.General, "still cached");
         (await WaitForEarnedAsync(Guild.Moderator, 1)).ShouldHaveSingleItem().Xp.ShouldBe(5);
@@ -73,9 +79,15 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
         this._bot.SendMessage(Guild.User1, Guild.General, "warm the cache");
         await WaitForEarnedAsync(Guild.User1, 1);
 
-        await this._bot.RunSlashCommandAndWaitAsync("level_settings", Guild.Admin,
-            SlashOption.Subcommand("set", SlashOption.Enum("setting", Option.Amount),
-                SlashOption.Integer("value", 33)));
+        await this._bot.RunSlashCommandAndWaitAsync(
+            "level_settings",
+            Guild.Admin,
+            SlashOption.Subcommand(
+                "set",
+                SlashOption.Enum("setting", Option.Amount),
+                SlashOption.Integer("value", 33)
+            )
+        );
         this._bot.SendMessage(Guild.Moderator, Guild.General, "straight after");
 
         (await WaitForEarnedAsync(Guild.Moderator, 1)).ShouldHaveSingleItem().Xp.ShouldBe(33);
@@ -88,15 +100,23 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
         this._bot.SendMessage(Guild.Moderator, Guild.General, "warm the cache");
         await WaitForEarnedAsync(Guild.Moderator, 1);
 
-        await this._bot.RunSlashCommandAndWaitAsync("rewards", Guild.Admin,
-            SlashOption.Subcommand("add", SlashOption.Role("role", Guild.KickerRoleId),
-                SlashOption.Integer("level", 1)));
+        await this._bot.RunSlashCommandAndWaitAsync(
+            "rewards",
+            Guild.Admin,
+            SlashOption.Subcommand(
+                "add",
+                SlashOption.Role("role", Guild.KickerRoleId),
+                SlashOption.Integer("level", 1)
+            )
+        );
         await this._bot.IgnoreForXpAsync(Guild.Admin, [Guild.User1]);
         this._bot.SendMessage(Guild.User1, Guild.General, "ignored now");
         this._bot.SendMessage(Guild.Admin, Guild.General, "rewarded now");
 
-        await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(Guild.GetMember(Guild.Admin).RoleIds),
-            roles => roles.Contains(Guild.KickerRoleId));
+        await GrimoireTestBot.EventuallyAsync(
+            () => Task.FromResult(Guild.GetMember(Guild.Admin).RoleIds),
+            roles => roles.Contains(Guild.KickerRoleId)
+        );
         Guild.GetMember(Guild.Admin).RoleIds.ShouldContain(Guild.KickerRoleId);
         (await this._bot.AfterSettlingAsync(() => EarnedAsync(Guild.User1))).ShouldBeEmpty();
         Guild.GetMember(Guild.User1).RoleIds.ShouldNotContain(Guild.KickerRoleId);
@@ -121,11 +141,9 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
         (await this._bot.AfterSettlingAsync(() => EarnedAsync(Guild.User1))).Count.ShouldBe(1);
     }
 
-    private Task<List<LevelingRows.StoredXp>> WaitForEarnedAsync(FakeUser user, int count)
-        => GrimoireTestBot.EventuallyAsync(() => EarnedAsync(user), earned => earned.Count >= count);
+    private Task<List<LevelingRows.StoredXp>> WaitForEarnedAsync(FakeUser user, int count) =>
+        GrimoireTestBot.EventuallyAsync(() => EarnedAsync(user), earned => earned.Count >= count);
 
     private async Task<List<LevelingRows.StoredXp>> EarnedAsync(FakeUser user) =>
-    [
-        .. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpSql.Types.Earned)
-    ];
+        [.. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpSql.Types.Earned)];
 }

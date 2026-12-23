@@ -38,20 +38,27 @@ public sealed class StartupOrderTests
 
     private static List<Type?> HostedServiceOrder(out bool startsConcurrently)
     {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["token"] = "fake.discord.token",
-            ["ConnectionStrings:Grimoire"] = "Host=localhost;Database=unused",
-            ["pluralkitApiEndpoint"] = "http://pluralkit.fake.invalid/",
-            ["pluralkitUserAgent"] = "Grimoire.Tests"
-        }).Build();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    ["token"] = "fake.discord.token",
+                    ["ConnectionStrings:Grimoire"] = "Host=localhost;Database=unused",
+                    ["pluralkitApiEndpoint"] = "http://pluralkit.fake.invalid/",
+                    ["pluralkitUserAgent"] = "Grimoire.Tests",
+                }
+            )
+            .Build();
         var services = new ServiceCollection().AddGrimoire(configuration);
         using var provider = services.BuildServiceProvider();
-        startsConcurrently = provider.GetRequiredService<IOptions<HostOptions>>().Value.ServicesStartConcurrently;
+        startsConcurrently = provider
+            .GetRequiredService<IOptions<HostOptions>>()
+            .Value.ServicesStartConcurrently;
         return
         [
-            .. services.Where(descriptor => descriptor.ServiceType == typeof(IHostedService))
-                .Select(descriptor => descriptor.ImplementationType)
+            .. services
+                .Where(descriptor => descriptor.ServiceType == typeof(IHostedService))
+                .Select(descriptor => descriptor.ImplementationType),
         ];
     }
 }

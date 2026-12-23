@@ -47,7 +47,8 @@ public interface IAttachmentIO
     IO<Seq<AttachmentDownload>> Download(Seq<string> urls);
 }
 
-public static class Attachments<RT> where RT : Has<Eff<RT>, IAttachmentIO>
+public static class Attachments<RT>
+    where RT : Has<Eff<RT>, IAttachmentIO>
 {
     public static Eff<RT, Seq<AttachmentDownload>> Download(Seq<string> urls) =>
         urls.IsEmpty
@@ -64,8 +65,11 @@ public sealed partial class LiveAttachmentIO : IAttachmentIO
     private readonly IReadOnlyList<string> _imageExtensions;
     private readonly ILogger<LiveAttachmentIO> _logger;
 
-    public LiveAttachmentIO(IHttpClientFactory httpClientFactory, IConfiguration configuration,
-        ILogger<LiveAttachmentIO> logger)
+    public LiveAttachmentIO(
+        IHttpClientFactory httpClientFactory,
+        IConfiguration configuration,
+        ILogger<LiveAttachmentIO> logger
+    )
     {
         this._httpClient = httpClientFactory.CreateClient("Default");
         var extensions = configuration.GetValue<string>("validImageExtensions");
@@ -76,13 +80,21 @@ public sealed partial class LiveAttachmentIO : IAttachmentIO
     }
 
     public IO<Seq<AttachmentDownload>> Download(Seq<string> urls) =>
-        IO.liftAsync(async env => toSeq(await Task.WhenAll(urls
-            .Filter(url => !string.IsNullOrWhiteSpace(url))
-            .Map(AttachmentRef.Parse)
-            .Map(file => Fetch(file, env.Token)))));
+        IO.liftAsync(async env =>
+            toSeq(
+                await Task.WhenAll(
+                    urls.Filter(url => !string.IsNullOrWhiteSpace(url))
+                        .Map(AttachmentRef.Parse)
+                        .Map(file => Fetch(file, env.Token))
+                )
+            )
+        );
 
     private Task<AttachmentDownload> Fetch(AttachmentRef file, CancellationToken token) =>
-        this._imageExtensions.Contains(Path.GetExtension(file.Name), StringComparer.OrdinalIgnoreCase)
+        this._imageExtensions.Contains(
+            Path.GetExtension(file.Name),
+            StringComparer.OrdinalIgnoreCase
+        )
             ? DownloadImage(file, token)
             : Task.FromResult<AttachmentDownload>(new AttachmentDownload.NotAnImage(file.Name));
 
@@ -90,13 +102,20 @@ public sealed partial class LiveAttachmentIO : IAttachmentIO
     ///     The whole image, read into memory now, while its signed URL is fresh. A file over <see cref="MaxFileSize" />
     ///     counts as failed; the read stops one buffer past the limit.
     /// </summary>
-    private async Task<AttachmentDownload> DownloadImage(AttachmentRef file, CancellationToken token)
+    private async Task<AttachmentDownload> DownloadImage(
+        AttachmentRef file,
+        CancellationToken token
+    )
     {
         if (file.Uri is not { } uri)
             return new AttachmentDownload.Failed(file.Name);
         try
         {
-            using var response = await this._httpClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, token);
+            using var response = await this._httpClient.GetAsync(
+                uri,
+                HttpCompletionOption.ResponseHeadersRead,
+                token
+            );
             response.EnsureSuccessStatusCode();
             if (response.Content.Headers.ContentLength > MaxFileSize)
                 return new AttachmentDownload.Failed(file.Name);
@@ -105,7 +124,9 @@ public sealed partial class LiveAttachmentIO : IAttachmentIO
             using var content = new MemoryStream();
             var buffer = new byte[81920];
             int read;
-            while (content.Length <= MaxFileSize && (read = await body.ReadAsync(buffer, token)) > 0)
+            while (
+                content.Length <= MaxFileSize && (read = await body.ReadAsync(buffer, token)) > 0
+            )
                 content.Write(buffer, 0, read);
             return content.Length > MaxFileSize
                 ? new AttachmentDownload.Failed(file.Name)
@@ -119,15 +140,20 @@ public sealed partial class LiveAttachmentIO : IAttachmentIO
     }
 
     [LoggerMessage(LogLevel.Warning, "Could not download the image {FileName} from {Host}")]
-    static partial void LogDownloadFailed(ILogger logger, Exception ex, string host, string fileName);
+    static partial void LogDownloadFailed(
+        ILogger logger,
+        Exception ex,
+        string host,
+        string fileName
+    );
 }
 
 /// <summary>A stored attachment's name and where to fetch it.</summary>
 internal sealed record AttachmentRef(string Name, Uri? Uri)
 {
     /// <summary>Parses a stored attachment. The name comes from the URL's path, without its query string.</summary>
-    public static AttachmentRef Parse(string stored)
-        => Uri.TryCreate(stored, UriKind.Absolute, out var uri)
+    public static AttachmentRef Parse(string stored) =>
+        Uri.TryCreate(stored, UriKind.Absolute, out var uri)
             ? new AttachmentRef(Uri.UnescapeDataString(Path.GetFileName(uri.AbsolutePath)), uri)
             : new AttachmentRef(stored, null);
 }

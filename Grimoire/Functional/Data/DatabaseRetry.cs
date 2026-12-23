@@ -14,10 +14,12 @@ public static class DatabaseRetry
 {
     /// <summary>Three retries, about 100, 200 and 400 ms with jitter: under a second in all.</summary>
     public static Schedule Reads =>
-        (Schedule.exponential(new LanguageExt.Duration(100)) & Schedule.recurs(3)) | Schedule.jitter(0.1);
+        (Schedule.exponential(new LanguageExt.Duration(100)) & Schedule.recurs(3))
+        | Schedule.jitter(0.1);
 
     /// <summary>Only an <see cref="Unavailable" /> whose cause Npgsql or Postgres marks transient. Pure.</summary>
     public static bool IsTransient(Error error) =>
         error is Unavailable unavailable
-        && unavailable.Inner.Bind(inner => inner.Exception).Case is DatabaseException { IsTransient: true };
+        && unavailable.Inner.Bind(inner => inner.Exception).Case
+            is DatabaseException { IsTransient: true };
 }

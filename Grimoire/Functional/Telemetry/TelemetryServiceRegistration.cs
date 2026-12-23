@@ -36,26 +36,43 @@ internal static class TelemetryServiceRegistration
     ///     Adds the OTLP log sink when export is on. The endpoint, headers and protocol come from the same
     ///     <c>OTEL_EXPORTER_OTLP_*</c> variables the trace and metric exporters read.
     /// </summary>
-    public static LoggerConfiguration WithTelemetry(this LoggerConfiguration logger, IConfiguration configuration) =>
+    public static LoggerConfiguration WithTelemetry(
+        this LoggerConfiguration logger,
+        IConfiguration configuration
+    ) =>
         Endpoint(configuration).IsNone
             ? logger
             : logger.WriteTo.OpenTelemetry(options =>
             {
                 options.Protocol = OtlpProtocol.HttpProtobuf;
-                options.ResourceAttributes = new Dictionary<string, object> { ["service.name"] = ServiceName };
+                options.ResourceAttributes = new Dictionary<string, object>
+                {
+                    ["service.name"] = ServiceName,
+                };
                 options.BatchingOptions.QueueLimit = LogQueue;
                 options.OnBeginSuppressInstrumentation = SuppressInstrumentationScope.Begin;
             });
 
     /// <summary>The endpoint, when export is on. Read from the configuration, which includes the environment.</summary>
     public static Option<string> Endpoint(IConfiguration configuration) =>
-        Optional(configuration[EndpointVariable]).Filter(value => !string.IsNullOrWhiteSpace(value));
+        Optional(configuration[EndpointVariable])
+            .Filter(value => !string.IsNullOrWhiteSpace(value));
 
     /// <summary>The sources whose spans are recorded: ours, and the libraries' that nest under them.</summary>
-    internal static readonly string[] _sources = [TelemetryNames.Source, "Npgsql", RedactingProcessor.HttpSource];
+    internal static readonly string[] _sources =
+    [
+        TelemetryNames.Source,
+        "Npgsql",
+        RedactingProcessor.HttpSource,
+    ];
 
     internal static readonly string[] _meters =
-        [TelemetryNames.Source, "Npgsql", "System.Net.Http", "System.Runtime"];
+    [
+        TelemetryNames.Source,
+        "Npgsql",
+        "System.Net.Http",
+        "System.Runtime",
+    ];
 
     public const string EndpointVariable = "OTEL_EXPORTER_OTLP_ENDPOINT";
     public const string ServiceName = "grimoire";
@@ -65,25 +82,39 @@ internal static class TelemetryServiceRegistration
         public IServiceCollection AddTelemetry(IConfiguration configuration)
         {
             var exporting = Endpoint(configuration).IsSome;
-            var version = Assembly.GetEntryAssembly()?
-                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
+            var version = Assembly
+                .GetEntryAssembly()
+                ?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+                ?.InformationalVersion
+                ?? "unknown";
 
-            services.AddSingleton(_ => new ActivitySource(TelemetryNames.Source, version))
+            services
+                .AddSingleton(_ => new ActivitySource(TelemetryNames.Source, version))
                 .AddSingleton(_ => new GrimoireMetrics())
                 .AddHostedService<TelemetryGauges>();
             if (exporting)
                 services.AddHostedService<ExportHealth>();
 
-            services.AddOpenTelemetry()
-                .ConfigureResource(resource => resource
-                    .AddService(ServiceName, serviceVersion: version, autoGenerateServiceInstanceId: true)
-                    .AddAttributes([
-                        new KeyValuePair<string, object>("deployment.environment.name",
-                            configuration["DOTNET_ENVIRONMENT"] ?? Environments.Production)
-                    ]))
+            services
+                .AddOpenTelemetry()
+                .ConfigureResource(resource =>
+                    resource
+                        .AddService(
+                            ServiceName,
+                            serviceVersion: version,
+                            autoGenerateServiceInstanceId: true
+                        )
+                        .AddAttributes([
+                            new KeyValuePair<string, object>(
+                                "deployment.environment.name",
+                                configuration["DOTNET_ENVIRONMENT"] ?? Environments.Production
+                            ),
+                        ])
+                )
                 .WithTracing(tracing =>
                 {
-                    tracing.SetSampler(new GrimoireSampler())
+                    tracing
+                        .SetSampler(new GrimoireSampler())
                         .AddSource(_sources)
                         .AddProcessor(new RedactingProcessor());
                     if (exporting)
@@ -91,14 +122,17 @@ internal static class TelemetryServiceRegistration
                 })
                 .WithMetrics(metrics =>
                 {
-                    metrics.AddMeter(_meters)
-                        .AddFusionCacheInstrumentation();
+                    metrics.AddMeter(_meters).AddFusionCacheInstrumentation();
                     if (exporting)
-                        metrics.AddOtlpExporter((exporter, reader) =>
-                        {
-                            Configure(exporter);
-                            reader.PeriodicExportingMetricReaderOptions.ExportIntervalMilliseconds = 30_000;
-                        });
+                        metrics.AddOtlpExporter(
+                            (exporter, reader) =>
+                            {
+                                Configure(exporter);
+                                reader
+                                    .PeriodicExportingMetricReaderOptions
+                                    .ExportIntervalMilliseconds = 30_000;
+                            }
+                        );
                 });
             return services;
         }

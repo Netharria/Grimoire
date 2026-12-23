@@ -15,21 +15,31 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Moderation;
 
 /// <summary>The telemetry every moderation action adds. Both tags are bounded.</summary>
-public static class ModerationTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
+public static class ModerationTelemetry<RT>
+    where RT : Has<Eff<RT>, ITelemetryIO>
 {
     /// <summary>Tags the command's root span and counts the action, with what happened to its DM.</summary>
     public static Eff<RT, Unit> Acted(string action, DirectMessageOutcome dm)
     {
-        var tags = Tags.Of((ModerationTelemetry.ModerationAction, action),
-            (ModerationTelemetry.ModerationDm, ModerationTags.Of(dm)));
-        return Telemetry<RT>.Tag(tags).Bind(_ => Telemetry<RT>.Count(Counter.ModerationActions, tags));
+        var tags = Tags.Of(
+            (ModerationTelemetry.ModerationAction, action),
+            (ModerationTelemetry.ModerationDm, ModerationTags.Of(dm))
+        );
+        return Telemetry<RT>
+            .Tag(tags)
+            .Bind(_ => Telemetry<RT>.Count(Counter.ModerationActions, tags));
     }
 
     /// <summary>An action that sends no DM, such as an unban: the <c>dm</c> tag is <c>none</c>.</summary>
     public static Eff<RT, Unit> Acted(string action)
     {
-        var tags = Tags.Of((ModerationTelemetry.ModerationAction, action), (ModerationTelemetry.ModerationDm, "none"));
-        return Telemetry<RT>.Tag(tags).Bind(_ => Telemetry<RT>.Count(Counter.ModerationActions, tags));
+        var tags = Tags.Of(
+            (ModerationTelemetry.ModerationAction, action),
+            (ModerationTelemetry.ModerationDm, "none")
+        );
+        return Telemetry<RT>
+            .Tag(tags)
+            .Bind(_ => Telemetry<RT>.Count(Counter.ModerationActions, tags));
     }
 }
 
@@ -37,14 +47,15 @@ file static class ModerationTags
 {
     /// <summary>The <c>grimoire.moderation.dm</c> value. Pure.</summary>
     [Pure]
-    public static string Of(DirectMessageOutcome dm) => dm switch
-    {
-        DirectMessageOutcome.Sent => "sent",
-        DirectMessageOutcome.NotInServer => "not_in_server",
-        DirectMessageOutcome.Bot => "bot",
-        DirectMessageOutcome.Refused => "refused",
-        DirectMessageOutcome.Failed => "failed"
-    };
+    public static string Of(DirectMessageOutcome dm) =>
+        dm switch
+        {
+            DirectMessageOutcome.Sent => "sent",
+            DirectMessageOutcome.NotInServer => "not_in_server",
+            DirectMessageOutcome.Bot => "bot",
+            DirectMessageOutcome.Refused => "refused",
+            DirectMessageOutcome.Failed => "failed",
+        };
 }
 
 public static class ModerationTelemetry

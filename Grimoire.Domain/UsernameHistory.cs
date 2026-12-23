@@ -23,7 +23,8 @@ public readonly record struct Username
 
     /// <summary>Whether <paramref name="username" /> is the username Discord gives a deleted account.</summary>
     [Pure]
-    public static bool IsDeleted(string username) => username.StartsWith(DeletedPrefix, StringComparison.Ordinal);
+    public static bool IsDeleted(string username) =>
+        username.StartsWith(DeletedPrefix, StringComparison.Ordinal);
 
     /// <summary>The prefix Discord gives a deleted account's username.</summary>
     public const string DeletedPrefix = "deleted_user_";
@@ -35,8 +36,8 @@ public readonly record struct Username
     internal static Username FromDatabase(string value) => new(value);
 
     [Pure]
-    public bool Equals(Username other, StringComparison comparison)
-        => string.Equals(Value, other.Value, comparison);
+    public bool Equals(Username other, StringComparison comparison) =>
+        string.Equals(Value, other.Value, comparison);
 
     public override string ToString() => Value;
 }

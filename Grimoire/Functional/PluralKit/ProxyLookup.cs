@@ -35,5 +35,6 @@ public static class PluralKitWindow
     public static readonly TimeSpan Age = TimeSpan.FromSeconds(60);
 
     /// <summary>True up to and including <see cref="Age" />, and for a creation time ahead of the clock.</summary>
-    public static bool ShouldAsk(DateTimeOffset createdAt, DateTimeOffset now) => now - createdAt <= Age;
+    public static bool ShouldAsk(DateTimeOffset createdAt, DateTimeOffset now) =>
+        now - createdAt <= Age;
 }

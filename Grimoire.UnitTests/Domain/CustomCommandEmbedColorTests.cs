@@ -13,37 +13,37 @@ public sealed class CustomCommandEmbedColorTests
     public void Create_Null_IsInvalidWithCorrectMessage()
     {
         var result = CustomCommandEmbedColor.Create(null);
-        result.ShouldFail()
-            .ShouldBeOfType<Invalid>().Message.ShouldBe("A value for command embed color must be provided.");
+        result
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("A value for command embed color must be provided.");
     }
 
     [Fact]
-    public void Create_Empty_IsInvalid()
-        => CustomCommandEmbedColor.Create(string.Empty)
-            .ShouldFail().ShouldBeOfType<Invalid>();
+    public void Create_Empty_IsInvalid() =>
+        CustomCommandEmbedColor.Create(string.Empty).ShouldFail().ShouldBeOfType<Invalid>();
 
     [Fact]
-    public void Create_WhitespaceOnly_IsInvalid()
-        => CustomCommandEmbedColor.Create("   ")
-            .ShouldFail().ShouldBeOfType<Invalid>();
+    public void Create_WhitespaceOnly_IsInvalid() =>
+        CustomCommandEmbedColor.Create("   ").ShouldFail().ShouldBeOfType<Invalid>();
 
     [Fact]
     public void Create_NonHexCharacters_IsInvalidWithCorrectMessage()
     {
         var result = CustomCommandEmbedColor.Create("GGGGGG");
-        result.ShouldFail()
-            .ShouldBeOfType<Invalid>().Message.ShouldBe("A command embed color must be a 6 character hex color code.");
+        result
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("A command embed color must be a 6 character hex color code.");
     }
 
     [Fact]
-    public void Create_FiveHexChars_IsInvalid()
-        => CustomCommandEmbedColor.Create("abc12")
-            .ShouldFail().ShouldBeOfType<Invalid>();
+    public void Create_FiveHexChars_IsInvalid() =>
+        CustomCommandEmbedColor.Create("abc12").ShouldFail().ShouldBeOfType<Invalid>();
 
     [Fact]
-    public void Create_SevenHexChars_IsInvalid()
-        => CustomCommandEmbedColor.Create("abc1234")
-            .ShouldFail().ShouldBeOfType<Invalid>();
+    public void Create_SevenHexChars_IsInvalid() =>
+        CustomCommandEmbedColor.Create("abc1234").ShouldFail().ShouldBeOfType<Invalid>();
 
     [Fact]
     public void Create_LowercaseHex_SucceedsNormalizedToUppercase()

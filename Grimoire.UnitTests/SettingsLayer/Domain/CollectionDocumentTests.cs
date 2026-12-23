@@ -16,31 +16,44 @@ public sealed class CollectionDocumentTests
 {
     private static readonly ulong _largest = long.MaxValue;
 
-    private static LevelRewards Rewards()
-        => LevelRewards.Empty
-            .Set(new RewardEntry(new RoleId(2), Level.FromDatabase(5), RewardMessage.FromDatabase("Well done")))
-            .Document
-            .Set(new RewardEntry(new RoleId(1), Level.FromDatabase(3), None)).Document;
+    private static LevelRewards Rewards() =>
+        LevelRewards
+            .Empty.Set(
+                new RewardEntry(
+                    new RoleId(2),
+                    Level.FromDatabase(5),
+                    RewardMessage.FromDatabase("Well done")
+                )
+            )
+            .Document.Set(new RewardEntry(new RoleId(1), Level.FromDatabase(3), None))
+            .Document;
 
-    private static XpExclusions Exclusions()
-        => XpExclusions.Empty.Add([
-            new XpTarget.Role(new RoleId(30)), new XpTarget.Channel(new ChannelId(10)),
-            new XpTarget.Member(new UserId(20)), new XpTarget.Role(new RoleId(3))
-        ]).Document;
+    private static XpExclusions Exclusions() =>
+        XpExclusions
+            .Empty.Add([
+                new XpTarget.Role(new RoleId(30)),
+                new XpTarget.Channel(new ChannelId(10)),
+                new XpTarget.Member(new UserId(20)),
+                new XpTarget.Role(new RoleId(3)),
+            ])
+            .Document;
 
-    private static DiagnosticsIgnoreList Ignores()
-        => DiagnosticsIgnoreList.Empty.Add([
-            new DiagnosticsTarget.Member(new UserId(7)), new DiagnosticsTarget.Role(new RoleId(8))
-        ]).Document;
+    private static DiagnosticsIgnoreList Ignores() =>
+        DiagnosticsIgnoreList
+            .Empty.Add([
+                new DiagnosticsTarget.Member(new UserId(7)),
+                new DiagnosticsTarget.Role(new RoleId(8)),
+            ])
+            .Document;
 
-    private static MessageLogOverrides LogOverrides()
-        => MessageLogOverrides.Empty
-            .With(new ChannelId(2), ChannelRule.Never)
+    private static MessageLogOverrides LogOverrides() =>
+        MessageLogOverrides
+            .Empty.With(new ChannelId(2), ChannelRule.Never)
             .With(new ChannelId(1), ChannelRule.Always);
 
-    private static SpamFilterOverrides SpamOverrides()
-        => SpamFilterOverrides.Empty
-            .With(new ChannelId(2), ChannelRule.Never)
+    private static SpamFilterOverrides SpamOverrides() =>
+        SpamFilterOverrides
+            .Empty.With(new ChannelId(2), ChannelRule.Never)
             .With(new ChannelId(1), ChannelRule.Always);
 
     [Fact]
@@ -66,9 +79,14 @@ public sealed class CollectionDocumentTests
     [Fact]
     public void ARewardMessage_ThatIsNullOrMissing_ReadsAsNone()
     {
-        var expected = new LevelRewards { Roles = Map((new RoleId(1), new Reward(Level.FromDatabase(3)))) };
+        var expected = new LevelRewards
+        {
+            Roles = Map((new RoleId(1), new Reward(Level.FromDatabase(3)))),
+        };
 
-        SettingsJson.Parse<LevelRewards>("""{"Roles":{"1":{"Level":3,"Message":null}}}""").ShouldBe(expected);
+        SettingsJson
+            .Parse<LevelRewards>("""{"Roles":{"1":{"Level":3,"Message":null}}}""")
+            .ShouldBe(expected);
         SettingsJson.Parse<LevelRewards>("""{"Roles":{"1":{"Level":3}}}""").ShouldBe(expected);
     }
 
@@ -79,8 +97,11 @@ public sealed class CollectionDocumentTests
         SettingsJson.Serialize(LevelRewards.Empty).ShouldBe("{}");
         SettingsJson.Serialize(XpExclusions.Empty).ShouldBe("{}");
         SettingsJson.Serialize(MessageLogOverrides.Empty).ShouldBe("{}");
-        SettingsJson.Serialize(Rewards().Remove([new RoleId(1), new RoleId(2)]).Document).ShouldBe("{}");
-        SettingsJson.Serialize(XpExclusions.Empty.Add([new XpTarget.Member(new UserId(1))]).Document)
+        SettingsJson
+            .Serialize(Rewards().Remove([new RoleId(1), new RoleId(2)]).Document)
+            .ShouldBe("{}");
+        SettingsJson
+            .Serialize(XpExclusions.Empty.Add([new XpTarget.Member(new UserId(1))]).Document)
             .ShouldBe("""{"Members":["1"]}""");
     }
 
@@ -90,34 +111,52 @@ public sealed class CollectionDocumentTests
     [Fact]
     public void TheJson_HasTheShapeTheCopyWrites()
     {
-        SettingsJson.Serialize(Rewards())
+        SettingsJson
+            .Serialize(Rewards())
             .ShouldBe("""{"Roles":{"1":{"Level":3},"2":{"Level":5,"Message":"Well done"}}}""");
-        SettingsJson.Serialize(Exclusions())
+        SettingsJson
+            .Serialize(Exclusions())
             .ShouldBe("""{"Channels":{"10":"Never"},"Members":["20"],"Roles":["3","30"]}""");
         SettingsJson.Serialize(Ignores()).ShouldBe("""{"Roles":["8"],"Members":["7"]}""");
-        SettingsJson.Serialize(LogOverrides()).ShouldBe("""{"Channels":{"1":"Always","2":"Never"}}""");
-        SettingsJson.Serialize(SpamOverrides()).ShouldBe("""{"Channels":{"1":"Always","2":"Never"}}""");
+        SettingsJson
+            .Serialize(LogOverrides())
+            .ShouldBe("""{"Channels":{"1":"Always","2":"Never"}}""");
+        SettingsJson
+            .Serialize(SpamOverrides())
+            .ShouldBe("""{"Channels":{"1":"Always","2":"Never"}}""");
     }
 
     /// <summary>Ids sort by number, not as text: "3" before "30", and "9" before "10".</summary>
     [Fact]
-    public void Ids_AreSortedByNumber()
-        => SettingsJson.Serialize(XpExclusions.Empty.Add([
-                new XpTarget.Channel(new ChannelId(10)), new XpTarget.Channel(new ChannelId(9))
-            ]).Document)
+    public void Ids_AreSortedByNumber() =>
+        SettingsJson
+            .Serialize(
+                XpExclusions
+                    .Empty.Add([
+                        new XpTarget.Channel(new ChannelId(10)),
+                        new XpTarget.Channel(new ChannelId(9)),
+                    ])
+                    .Document
+            )
             .ShouldBe("""{"Channels":{"9":"Never","10":"Never"}}""");
 
     [Fact]
     public void ASnowflakeKeyAndElement_AreStringsAndExact()
     {
-        var rewards = LevelRewards.Empty.Set(new RewardEntry(new RoleId(_largest), Level.FromDatabase(1), None))
+        var rewards = LevelRewards
+            .Empty.Set(new RewardEntry(new RoleId(_largest), Level.FromDatabase(1), None))
             .Document;
-        var exclusions = XpExclusions.Empty.Add([new XpTarget.Member(new UserId(_largest))]).Document;
+        var exclusions = XpExclusions
+            .Empty.Add([new XpTarget.Member(new UserId(_largest))])
+            .Document;
 
-        SettingsJson.Serialize(rewards).ShouldBe("""{"Roles":{"9223372036854775807":{"Level":1}}}""");
+        SettingsJson
+            .Serialize(rewards)
+            .ShouldBe("""{"Roles":{"9223372036854775807":{"Level":1}}}""");
         SettingsJson.Parse<LevelRewards>(SettingsJson.Serialize(rewards)).ShouldBe(rewards);
-        SettingsJson.Parse<XpExclusions>(SettingsJson.Serialize(exclusions)).Members
-            .ShouldBe(toSet([new UserId(_largest)]));
+        SettingsJson
+            .Parse<XpExclusions>(SettingsJson.Serialize(exclusions))
+            .Members.ShouldBe(toSet([new UserId(_largest)]));
     }
 
     /// <summary>
@@ -126,16 +165,23 @@ public sealed class CollectionDocumentTests
     [Fact]
     public void TheSameContent_InAnotherOrder_IsEqualAndWritesTheSameJson()
     {
-        var other = XpExclusions.Empty.Add([
-            new XpTarget.Role(new RoleId(3)), new XpTarget.Member(new UserId(20)),
-            new XpTarget.Channel(new ChannelId(10)), new XpTarget.Role(new RoleId(30))
-        ]).Document;
+        var other = XpExclusions
+            .Empty.Add([
+                new XpTarget.Role(new RoleId(3)),
+                new XpTarget.Member(new UserId(20)),
+                new XpTarget.Channel(new ChannelId(10)),
+                new XpTarget.Role(new RoleId(30)),
+            ])
+            .Document;
 
         other.ShouldBe(Exclusions());
         SettingsJson.Serialize(other).ShouldBe(SettingsJson.Serialize(Exclusions()));
-        LogOverrides().ShouldBe(MessageLogOverrides.Empty
-            .With(new ChannelId(1), ChannelRule.Always)
-            .With(new ChannelId(2), ChannelRule.Never));
+        LogOverrides()
+            .ShouldBe(
+                MessageLogOverrides
+                    .Empty.With(new ChannelId(1), ChannelRule.Always)
+                    .With(new ChannelId(2), ChannelRule.Never)
+            );
     }
 
     /// <summary>A collection emptied by removals equals one that never had anything.</summary>
@@ -144,35 +190,52 @@ public sealed class CollectionDocumentTests
     {
         Rewards().Remove([new RoleId(1), new RoleId(2)]).Document.ShouldBe(LevelRewards.Empty);
         Exclusions().Remove(Exclusions().Targets).Document.ShouldBe(XpExclusions.Empty);
-        LogOverrides().With(new ChannelId(1), None).With(new ChannelId(2), None).ShouldBe(MessageLogOverrides.Empty);
+        LogOverrides()
+            .With(new ChannelId(1), None)
+            .With(new ChannelId(2), None)
+            .ShouldBe(MessageLogOverrides.Empty);
     }
 
     [Fact]
     public void ADocumentThatDoesNotParse_Fails()
     {
-        Should.Throw<JsonException>(() => SettingsJson.Parse<XpExclusions>("""{"Channels":"not an array"}"""));
-        Should.Throw<JsonException>(() => SettingsJson.Parse<LevelRewards>("""{"Roles":["not an object"]}"""));
         Should.Throw<JsonException>(() =>
-            SettingsJson.Parse<MessageLogOverrides>("""{"Channels":{"1":"Inherit"}}"""));
+            SettingsJson.Parse<XpExclusions>("""{"Channels":"not an array"}""")
+        );
+        Should.Throw<JsonException>(() =>
+            SettingsJson.Parse<LevelRewards>("""{"Roles":["not an object"]}""")
+        );
+        Should.Throw<JsonException>(() =>
+            SettingsJson.Parse<MessageLogOverrides>("""{"Channels":{"1":"Inherit"}}""")
+        );
     }
 
     /// <summary>A stored null where an entry or a collection belongs is corrupt data, never read as empty.</summary>
     [Fact]
     public void ANullEntryOrCollection_Fails_WithWhatWasWrong()
     {
-        Should.Throw<JsonException>(() => SettingsJson.Parse<LevelRewards>("""{"Roles":{"1":null}}"""))
+        Should
+            .Throw<JsonException>(() =>
+                SettingsJson.Parse<LevelRewards>("""{"Roles":{"1":null}}""")
+            )
             .Message.ShouldBe("A map holds a null value.");
-        Should.Throw<JsonException>(() => SettingsJson.Parse<XpExclusions>("""{"Members":null}"""))
+        Should
+            .Throw<JsonException>(() => SettingsJson.Parse<XpExclusions>("""{"Members":null}"""))
             .Message.ShouldBe("A set is null.");
-        Should.Throw<JsonException>(() => SettingsJson.Parse<MessageLogOverrides>("""{"Channels":[]}"""))
+        Should
+            .Throw<JsonException>(() =>
+                SettingsJson.Parse<MessageLogOverrides>("""{"Channels":[]}""")
+            )
             .Message.ShouldBe("Expected an object for a map, found StartArray.");
     }
 
     [Fact]
-    public void AnUnknownField_IsIgnored()
-        => SettingsJson.Parse<XpExclusions>("""{"Members":["1"],"Categories":["2"]}""")
+    public void AnUnknownField_IsIgnored() =>
+        SettingsJson
+            .Parse<XpExclusions>("""{"Members":["1"],"Categories":["2"]}""")
             .ShouldBe(XpExclusions.Empty.Add([new XpTarget.Member(new UserId(1))]).Document);
 
-    private static void RoundTrip<T>(T document) where T : class, ISettingsDocument<T>
-        => SettingsJson.Parse<T>(SettingsJson.Serialize(document)).ShouldBe(document);
+    private static void RoundTrip<T>(T document)
+        where T : class, ISettingsDocument<T> =>
+        SettingsJson.Parse<T>(SettingsJson.Serialize(document)).ShouldBe(document);
 }

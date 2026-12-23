@@ -22,20 +22,30 @@ internal sealed class CommandNameChoices(GrimoireEnv env) : IAutoCompleteProvide
 {
     public const int Count = 5;
 
-    public async ValueTask<IEnumerable<DiscordAutoCompleteChoice>> AutoCompleteAsync(AutoCompleteContext context)
+    public async ValueTask<IEnumerable<DiscordAutoCompleteChoice>> AutoCompleteAsync(
+        AutoCompleteContext context
+    )
     {
         if (context is not { Guild: { } guild, Member: { } member })
             return [];
         using var envIO = EnvIO.New();
-        var catalog = await CommandCatalog<GrimoireRuntime>.Of(guild.GetGuildId())
+        var catalog = await CommandCatalog<GrimoireRuntime>
+            .Of(guild.GetGuildId())
             .RunAsync(new GrimoireRuntime(env), envIO);
-        var viewer = new CommandViewer(MemberSnapshot.From(member).Roles,
+        var viewer = new CommandViewer(
+            MemberSnapshot.From(member).Roles,
             member.Permissions.HasPermission(DiscordPermission.ManageGuild)
-            || member.Permissions.HasPermission(DiscordPermission.Administrator));
+                || member.Permissions.HasPermission(DiscordPermission.Administrator)
+        );
         return catalog.Match(
-            read => Rank(read.Commands.Values.Filter(viewer.Sees).ToSeq(), context.UserInput ?? string.Empty)
-                .Map(Choice),
-            _ => []);
+            read =>
+                Rank(
+                        read.Commands.Values.Filter(viewer.Sees).ToSeq(),
+                        context.UserInput ?? string.Empty
+                    )
+                    .Map(Choice),
+            _ => []
+        );
     }
 
     /// <summary>
@@ -45,21 +55,37 @@ internal sealed class CommandNameChoices(GrimoireEnv env) : IAutoCompleteProvide
     [Pure]
     public static Seq<LearnedCommand> Rank(Seq<LearnedCommand> commands, string input)
     {
-        var word = input.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.ToLowerInvariant()
-                   ?? string.Empty;
-        return toSeq(commands.AsEnumerable()
-            .OrderBy(command => Closeness(command.Name.Value, word))
-            .ThenBy(command => command.Name.Value, StringComparer.Ordinal)
-            .Take(Count));
+        var word = input
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault()
+            ?.ToLowerInvariant()
+            ?? string.Empty;
+        return toSeq(
+            commands
+                .AsEnumerable()
+                .OrderBy(command => Closeness(command.Name.Value, word))
+                .ThenBy(command => command.Name.Value, StringComparer.Ordinal)
+                .Take(Count)
+        );
     }
 
     /// <summary>The choice: the name, with the placeholders it takes.</summary>
     [Pure]
     public static DiscordAutoCompleteChoice Choice(LearnedCommand command) =>
-        new(command.Name.Value
-            + (command.Content.Value.Contains("%mention", StringComparison.OrdinalIgnoreCase) ? " <Mention>" : "")
-            + (command.Content.Value.Contains("%message", StringComparison.OrdinalIgnoreCase) ? " <Message>" : ""),
-            command.Name.Value);
+        new(
+            command.Name.Value
+                + (
+                    command.Content.Value.Contains("%mention", StringComparison.OrdinalIgnoreCase)
+                        ? " <Mention>"
+                        : ""
+                )
+                + (
+                    command.Content.Value.Contains("%message", StringComparison.OrdinalIgnoreCase)
+                        ? " <Message>"
+                        : ""
+                ),
+            command.Name.Value
+        );
 
     private static (int Rank, int Distance) Closeness(string name, string word) =>
         word.Length == 0 ? (0, 0)
@@ -75,8 +101,10 @@ internal sealed class CommandNameChoices(GrimoireEnv env) : IAutoCompleteProvide
             var current = new int[b.Length + 1];
             current[0] = i;
             for (var j = 1; j <= b.Length; j++)
-                current[j] = Math.Min(Math.Min(current[j - 1] + 1, previous[j] + 1),
-                    previous[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+                current[j] = Math.Min(
+                    Math.Min(current[j - 1] + 1, previous[j] + 1),
+                    previous[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1)
+                );
             previous = current;
         }
 

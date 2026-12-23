@@ -23,9 +23,24 @@ public sealed class DiscordEffectTests
 
     private readonly TestEnv _env = new();
 
-    private static MemberSnapshot Member { get; } = new(_guild,
-        new UserSnapshot(_user, Username.FromDiscord("someone"), None, "https://cdn.test/a.png", false),
-        None, "https://cdn.test/a.png", [], 0, DiscordPermissions.None, DateTimeOffset.UnixEpoch, None);
+    private static MemberSnapshot Member { get; } =
+        new(
+            _guild,
+            new UserSnapshot(
+                _user,
+                Username.FromDiscord("someone"),
+                None,
+                "https://cdn.test/a.png",
+                false
+            ),
+            None,
+            "https://cdn.test/a.png",
+            [],
+            0,
+            DiscordPermissions.None,
+            DateTimeOffset.UnixEpoch,
+            None
+        );
 
     private int Calls(string operation) =>
         this._env.Journal.Entries.Count(entry => entry == $"discord {operation}");
@@ -35,7 +50,9 @@ public sealed class DiscordEffectTests
     {
         this._env.Discord.Has(Member).Fails("Discord.GetMember", FakeDiscord.Outage(), 2);
 
-        (await this._env.Run(Discord<GrimoireRuntime>.GetMember(_guild, _user))).ShouldSucceed().ShouldBe(Member);
+        (await this._env.Run(Discord<GrimoireRuntime>.GetMember(_guild, _user)))
+            .ShouldSucceed()
+            .ShouldBe(Member);
 
         Calls("Discord.GetMember").ShouldBe(3);
     }
@@ -45,7 +62,8 @@ public sealed class DiscordEffectTests
     {
         this._env.Discord.Has(Member).Fails("Discord.GetMember", FakeDiscord.Outage());
 
-        (await this._env.Run(Discord<GrimoireRuntime>.GetMember(_guild, _user))).ShouldFail()
+        (await this._env.Run(Discord<GrimoireRuntime>.GetMember(_guild, _user)))
+            .ShouldFail()
             .ShouldBeOfType<Unavailable>();
 
         Calls("Discord.GetMember").ShouldBe(4);
@@ -54,8 +72,10 @@ public sealed class DiscordEffectTests
     [Fact]
     public async Task AMissingMember_IsNotFound_AndNotRetried()
     {
-        (await this._env.Run(Discord<GrimoireRuntime>.GetMember(_guild, _user))).ShouldFail()
-            .ShouldBeOfType<NotFound>().Message.ShouldBe("That member no longer exists.");
+        (await this._env.Run(Discord<GrimoireRuntime>.GetMember(_guild, _user)))
+            .ShouldFail()
+            .ShouldBeOfType<NotFound>()
+            .Message.ShouldBe("That member no longer exists.");
 
         Calls("Discord.GetMember").ShouldBe(1);
     }
@@ -63,9 +83,11 @@ public sealed class DiscordEffectTests
     [Fact]
     public async Task ARefusal_IsNotRetried()
     {
-        this._env.Discord.Has(Member).Fails("Discord.GetMember", FakeDiscord.MissingPermission(_guild, "View Channel"));
+        this._env.Discord.Has(Member)
+            .Fails("Discord.GetMember", FakeDiscord.MissingPermission(_guild, "View Channel"));
 
-        (await this._env.Run(Discord<GrimoireRuntime>.GetMember(_guild, _user))).ShouldFail()
+        (await this._env.Run(Discord<GrimoireRuntime>.GetMember(_guild, _user)))
+            .ShouldFail()
             .ShouldBeOfType<Forbidden>();
 
         Calls("Discord.GetMember").ShouldBe(1);
@@ -86,8 +108,13 @@ public sealed class DiscordEffectTests
     {
         this._env.Discord.Fails("Discord.SendMessage", FakeDiscord.Outage(), 1);
 
-        (await this._env.Run(Discord<GrimoireRuntime>.SendMessage(_channel, new DiscordMessageBuilder())))
-            .ShouldFail().ShouldBeOfType<Unavailable>();
+        (
+            await this._env.Run(
+                Discord<GrimoireRuntime>.SendMessage(_channel, new DiscordMessageBuilder())
+            )
+        )
+            .ShouldFail()
+            .ShouldBeOfType<Unavailable>();
 
         Calls("Discord.SendMessage").ShouldBe(1);
         this._env.Discord.Sent.ShouldBeEmpty();
@@ -98,7 +125,9 @@ public sealed class DiscordEffectTests
     {
         this._env.Discord.Fails("Discord.SendDirectMessage", FakeDiscord.Outage(), 1);
 
-        await this._env.Run(Discord<GrimoireRuntime>.SendDirectMessage(_user, new DiscordMessageBuilder()));
+        await this._env.Run(
+            Discord<GrimoireRuntime>.SendDirectMessage(_user, new DiscordMessageBuilder())
+        );
 
         Calls("Discord.SendDirectMessage").ShouldBe(1);
     }
@@ -108,8 +137,11 @@ public sealed class DiscordEffectTests
     {
         this._env.Discord.Fails("Discord.DeleteMessage", FakeDiscord.Outage(), 1);
 
-        (await this._env.Run(Discord<GrimoireRuntime>.DeleteMessage(_channel, new MessageId(40), "spam")))
-            .ShouldSucceed();
+        (
+            await this._env.Run(
+                Discord<GrimoireRuntime>.DeleteMessage(_channel, new MessageId(40), "spam")
+            )
+        ).ShouldSucceed();
 
         Calls("Discord.DeleteMessage").ShouldBe(2);
         this._env.Discord.Deleted.ShouldBe([(_channel, new MessageId(40))]);
@@ -120,7 +152,9 @@ public sealed class DiscordEffectTests
     {
         var message = new DiscordMessageBuilder().WithContent("hello");
 
-        (await this._env.Run(Discord<GrimoireRuntime>.SendMessage(_channel, message))).ShouldSucceed();
+        (
+            await this._env.Run(Discord<GrimoireRuntime>.SendMessage(_channel, message))
+        ).ShouldSucceed();
 
         this._env.Discord.Sent.ShouldBe([(_channel, message)]);
     }
@@ -129,25 +163,40 @@ public sealed class DiscordEffectTests
 public sealed class SnapshotTests
 {
     private static UserSnapshot User(Option<string> globalName) =>
-        new(new UserId(1), Username.FromDiscord("user_name"), globalName, "https://cdn.test/user.png", false);
+        new(
+            new UserId(1),
+            Username.FromDiscord("user_name"),
+            globalName,
+            "https://cdn.test/user.png",
+            false
+        );
 
     private static MemberSnapshot Member(Option<string> nickname, Option<string> globalName) =>
-        new(new GuildId(1), User(globalName), nickname, "https://cdn.test/guild.png", [], 0,
-            DiscordPermissions.None, DateTimeOffset.UnixEpoch, None);
+        new(
+            new GuildId(1),
+            User(globalName),
+            nickname,
+            "https://cdn.test/guild.png",
+            [],
+            0,
+            DiscordPermissions.None,
+            DateTimeOffset.UnixEpoch,
+            None
+        );
 
     [Fact]
-    public void TheDisplayName_IsTheNickname_First()
-        => Member(Some("Nick"), Some("Global")).DisplayName.ShouldBe("Nick");
+    public void TheDisplayName_IsTheNickname_First() =>
+        Member(Some("Nick"), Some("Global")).DisplayName.ShouldBe("Nick");
 
     [Fact]
-    public void TheDisplayName_FallsBackToTheGlobalName()
-        => Member(None, Some("Global")).DisplayName.ShouldBe("Global");
+    public void TheDisplayName_FallsBackToTheGlobalName() =>
+        Member(None, Some("Global")).DisplayName.ShouldBe("Global");
 
     [Fact]
-    public void TheDisplayName_FallsBackToTheUsername()
-        => Member(None, None).DisplayName.ShouldBe("user_name");
+    public void TheDisplayName_FallsBackToTheUsername() =>
+        Member(None, None).DisplayName.ShouldBe("user_name");
 
     [Fact]
-    public void AnEmptyNickname_CountsAsNone()
-        => Member(Some(""), None).DisplayName.ShouldBe("user_name");
+    public void AnEmptyNickname_CountsAsNone() =>
+        Member(Some(""), None).DisplayName.ShouldBe("user_name");
 }

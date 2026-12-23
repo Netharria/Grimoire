@@ -20,16 +20,18 @@ public static class GuildIssueTelemetry
     public static string Code(string code) => code.Split(':', 2)[0];
 
     [Pure]
-    public static string Label(IssuePost post) => post switch
-    {
-        IssuePost.Posted => "posted",
-        IssuePost.Held => "held",
-        IssuePost.NoLog => "no_log",
-        IssuePost.NotFound => "not_found",
-        IssuePost.Refused => "refused",
-        _ => "failed"
-    };
+    public static string Label(IssuePost post) =>
+        post switch
+        {
+            IssuePost.Posted => "posted",
+            IssuePost.Held => "held",
+            IssuePost.NoLog => "no_log",
+            IssuePost.NotFound => "not_found",
+            IssuePost.Refused => "refused",
+            _ => "failed",
+        };
 
     [Pure]
-    public static Tags Post(IssuePost post) => Tags.Of((GuildIssueTelemetry.IssuePostTag, Label(post)));
+    public static Tags Post(IssuePost post) =>
+        Tags.Of((GuildIssueTelemetry.IssuePostTag, Label(post)));
 }

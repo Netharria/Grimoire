@@ -18,10 +18,8 @@ public readonly record struct RewardMessage
 
     internal static RewardMessage FromDatabase(string value) => new(value);
 
-    public static Validation<Error, Option<RewardMessage>> CreateIfNotNull(string? input)
-        => input is null
-            ? Option<RewardMessage>.None
-            : Create(input).Map(Optional);
+    public static Validation<Error, Option<RewardMessage>> CreateIfNotNull(string? input) =>
+        input is null ? Option<RewardMessage>.None : Create(input).Map(Optional);
 
     public static Validation<Error, RewardMessage> Create(string? input)
     {

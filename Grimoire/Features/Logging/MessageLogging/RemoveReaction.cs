@@ -22,13 +22,19 @@ using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 namespace Grimoire.Features.Logging.MessageLogging;
 
 [UsedImplicitly]
-internal sealed class ReactionRemoveEvents(EventRunner runner) : IEventHandler<MessageReactionRemovedEventArgs>
+internal sealed class ReactionRemoveEvents(EventRunner runner)
+    : IEventHandler<MessageReactionRemovedEventArgs>
 {
     public Task HandleEventAsync(DiscordClient sender, MessageReactionRemovedEventArgs args) =>
-        RemovedReaction.From(args, sender.CurrentUser.Id).Match(
-            removed => runner.Run(RemoveReaction<GrimoireRuntime>.Handler, removed.Key.Guild,
-                () => RemoveReaction<GrimoireRuntime>.Run(removed)),
-            () => Task.CompletedTask);
+        RemovedReaction
+            .From(args, sender.CurrentUser.Id)
+            .Match(
+                removed =>
+                    runner.Run(RemoveReaction<GrimoireRuntime>.Handler, removed.Key.Guild, () =>
+                        RemoveReaction<GrimoireRuntime>.Run(removed)
+                    ),
+                () => Task.CompletedTask
+            );
 }
 
 /// <summary>One member's reaction taken off a message, copied from the event.</summary>
@@ -39,15 +45,28 @@ public sealed record RemovedReaction(ReactionKey Key, string ChannelName)
     public static Option<RemovedReaction> From(MessageReactionRemovedEventArgs args, ulong botId) =>
         args.Guild is null || args.User.Id == botId
             ? None
-            : args.Emoji.ToReactionEmoji().ToOption().Map(emoji => new RemovedReaction(
-                new ReactionKey(args.Guild.GetGuildId(), args.Channel.GetChannelId(), args.Message.GetMessageId(),
-                    args.User.GetUserId(), emoji),
-                args.Channel.Name));
+            : args
+                .Emoji.ToReactionEmoji()
+                .ToOption()
+                .Map(emoji => new RemovedReaction(
+                    new ReactionKey(
+                        args.Guild.GetGuildId(),
+                        args.Channel.GetChannelId(),
+                        args.Message.GetMessageId(),
+                        args.User.GetUserId(),
+                        emoji
+                    ),
+                    args.Channel.Name
+                ));
 }
 
 public static class RemoveReaction<RT>
-    where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>,
-    Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IGuildLogIO>, Has<Eff<RT>, IBotDeletionIO>
+    where RT : Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ITimeIO>,
+        Has<Eff<RT>, IGuildLogIO>,
+        Has<Eff<RT>, IBotDeletionIO>
 {
     public const string Handler = "MessageReactionRemoved";
 
@@ -56,43 +75,75 @@ public static class RemoveReaction<RT>
     ///     window and the bot didn't remove it.
     /// </summary>
     public static Eff<RT, Unit> Run(RemovedReaction removed) =>
-        Settings<RT>.IsEnabled(removed.Key.Guild, Module.MessageLog)
+        Settings<RT>
+            .IsEnabled(removed.Key.Guild, Module.MessageLog)
             .Bind(enabled => enabled ? Record(removed) : Effect.Done<RT>());
 
     private static Eff<RT, Unit> Record(RemovedReaction removed) =>
         from byBot in BotDeletions<RT>.TakeReaction(removed.Key)
         from now in Clock<RT>.UtcNow
         from reactedAt in Db<RT>.WriteReturning<Option<DateTimeOffset>>(
-            MessageLogSql.RemoveReaction(removed.Key, now))
+            MessageLogSql.RemoveReaction(removed.Key, now)
+        )
         from _ in Decide(removed, byBot, reactedAt, now)
         select unit;
 
-    private static Eff<RT, Unit> Decide(RemovedReaction removed, bool byBot, Option<DateTimeOffset> reactedAt,
-        DateTimeOffset now) =>
+    private static Eff<RT, Unit> Decide(
+        RemovedReaction removed,
+        bool byBot,
+        Option<DateTimeOffset> reactedAt,
+        DateTimeOffset now
+    ) =>
         reactedAt.Match(
-            at => byBot
-                ? MessageLogTelemetry<RT>.Reaction(ReactionOutcome.BotRemoved)
-                : Windowed(removed, at, now),
-            () => MessageLogTelemetry<RT>.Reaction(ReactionOutcome.NotFound));
+            at =>
+                byBot
+                    ? MessageLogTelemetry<RT>.Reaction(ReactionOutcome.BotRemoved)
+                    : Windowed(removed, at, now),
+            () => MessageLogTelemetry<RT>.Reaction(ReactionOutcome.NotFound)
+        );
 
-    private static Eff<RT, Unit> Windowed(RemovedReaction removed, DateTimeOffset reactedAt, DateTimeOffset now) =>
-        Settings<RT>.Read<MessageLogConfig>(removed.Key.Guild).Bind(config =>
-            QuickRemoval.Of(reactedAt, now, config.Window) is QuickRemoval.Quick(var up)
-                ? Posted(removed, up, now)
-                : MessageLogTelemetry<RT>.Reaction(ReactionOutcome.Kept));
+    private static Eff<RT, Unit> Windowed(
+        RemovedReaction removed,
+        DateTimeOffset reactedAt,
+        DateTimeOffset now
+    ) =>
+        Settings<RT>
+            .Read<MessageLogConfig>(removed.Key.Guild)
+            .Bind(config =>
+                QuickRemoval.Of(reactedAt, now, config.Window) is QuickRemoval.Quick(var up)
+                    ? Posted(removed, up, now)
+                    : MessageLogTelemetry<RT>.Reaction(ReactionOutcome.Kept)
+            );
 
     private static Eff<RT, Unit> Posted(RemovedReaction removed, TimeSpan up, DateTimeOffset now) =>
         from _ in MessageLogTelemetry<RT>.Reaction(ReactionOutcome.Quick)
         from __ in MessageLogTelemetry<RT>.QuickRemoval()
-        from ___ in GuildLogs<RT>.Post(removed.Key.Guild, GuildLogType.ReactionRemoved, Build(removed, up, now))
+        from ___ in GuildLogs<RT>.Post(
+            removed.Key.Guild,
+            GuildLogType.ReactionRemoved,
+            Build(removed, up, now)
+        )
         select unit;
 
-    private static Eff<RT, GuildLogMessage> Build(RemovedReaction removed, TimeSpan up, DateTimeOffset now) =>
+    private static Eff<RT, GuildLogMessage> Build(
+        RemovedReaction removed,
+        TimeSpan up,
+        DateTimeOffset now
+    ) =>
         from stored in Db<RT>.QueryOptional<MessageLogSql.StoredRow>(
-            MessageLogSql.ForEdit(removed.Key.Guild, removed.Key.Message))
-        from reactor in Db<RT>.QuerySingle<StoredReactor>(MessageLogSql.Reactor(removed.Key.Guild, removed.Key.User))
-        select GuildLogMessage.Embed(removed.Key.Guild, GuildLogType.ReactionRemoved, now,
-            RemoveReaction.QuickRemoval(removed, up, stored.Map(row => row.ToStored()), reactor, now).Build());
+            MessageLogSql.ForEdit(removed.Key.Guild, removed.Key.Message)
+        )
+        from reactor in Db<RT>.QuerySingle<StoredReactor>(
+            MessageLogSql.Reactor(removed.Key.Guild, removed.Key.User)
+        )
+        select GuildLogMessage.Embed(
+            removed.Key.Guild,
+            GuildLogType.ReactionRemoved,
+            now,
+            RemoveReaction
+                .QuickRemoval(removed, up, stored.Map(row => row.ToStored()), reactor, now)
+                .Build()
+        );
 }
 
 /// <summary>Whether a removal came soon enough after its add to be posted.</summary>
@@ -100,7 +151,11 @@ public closed record QuickRemoval
 {
     /// <summary>Quick when it was up no longer than the window. Pure.</summary>
     [Pure]
-    public static QuickRemoval Of(DateTimeOffset reactedAt, DateTimeOffset removedAt, QuickRemovalWindow window) =>
+    public static QuickRemoval Of(
+        DateTimeOffset reactedAt,
+        DateTimeOffset removedAt,
+        QuickRemovalWindow window
+    ) =>
         removedAt - reactedAt is var up && up <= window.Value
             ? new Quick(up < TimeSpan.Zero ? TimeSpan.Zero : up)
             : new Kept();
@@ -128,30 +183,44 @@ public static class RemoveReaction
 
     /// <summary>The reaction removal log's embed.</summary>
     [Pure]
-    public static DiscordEmbedBuilder QuickRemoval(RemovedReaction removed, TimeSpan up, Option<StoredMessage> stored,
-        StoredReactor reactor, DateTimeOffset at)
+    public static DiscordEmbedBuilder QuickRemoval(
+        RemovedReaction removed,
+        TimeSpan up,
+        Option<StoredMessage> stored,
+        StoredReactor reactor,
+        DateTimeOffset at
+    )
     {
         var key = removed.Key;
         var title = $"Reaction removed in #{removed.ChannelName}";
-        var on = stored.Match(message => $"a message by {MentionText.Of(message.ShownAuthor)}",
-            () => "a message no longer in the log");
+        var on = stored.Match(
+            message => $"a message by {MentionText.Of(message.ShownAuthor)}",
+            () => "a message no longer in the log"
+        );
         var author = reactor.Username.Match(name => $"{name.Value} — {title}", () => title);
-        var embed = reactor.Avatar.Match(
+        var embed = reactor
+            .Avatar.Match(
                 avatar => new DiscordEmbedBuilder().WithAuthor(author, null, avatar.Value),
-                () => new DiscordEmbedBuilder().WithAuthor(author))
+                () => new DiscordEmbedBuilder().WithAuthor(author)
+            )
             .WithDescription(
                 $"Reaction by {MentionText.Of(key.User)}: {key.Emoji.Display} on {on}, "
-                + $"removed {MessageLogEmbeds.UpTime(up)} after it was added.\n"
-                + $"**[Jump to message]({MessageLogEmbeds.JumpLink(key.Guild, key.Channel, key.Message)})**")
+                    + $"removed {MessageLogEmbeds.UpTime(up)} after it was added.\n"
+                    + $"**[Jump to message]({MessageLogEmbeds.JumpLink(key.Guild, key.Channel, key.Message)})**"
+            )
             .WithFooter($"User ID: {key.User}")
             .WithTimestamp(at)
             .WithColor(GrimoireColor.Orange);
-        stored.IfSome(message => embed.AddField("Message", message.State is MessageState.Live(var text)
-                                                           && text.Map(found => found.Value).Filter(found =>
-                                                                   !string.IsNullOrWhiteSpace(found)) is
-                                                               { IsSome: true } shown
-            ? MarkdownText.Fence(Preview(shown.IfNone(string.Empty))).TrimEnd('\n')
-            : MessageLogEmbeds.NoText));
+        stored.IfSome(message =>
+            embed.AddField(
+                "Message",
+                message.State is MessageState.Live(var text)
+                && text.Map(found => found.Value).Filter(found => !string.IsNullOrWhiteSpace(found))
+                    is { IsSome: true } shown
+                    ? MarkdownText.Fence(Preview(shown.IfNone(string.Empty))).TrimEnd('\n')
+                    : MessageLogEmbeds.NoText
+            )
+        );
         return embed;
     }
 }

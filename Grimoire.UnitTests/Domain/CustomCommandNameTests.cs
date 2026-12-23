@@ -15,44 +15,48 @@ public sealed class CustomCommandNameTests
     public void Create_Null_IsInvalidWithCorrectMessage()
     {
         var result = CustomCommandName.Create(null);
-        result.ShouldFail()
-            .ShouldBeOfType<Invalid>().Message.ShouldBe("A value for command name must be provided.");
+        result
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("A value for command name must be provided.");
     }
 
     [Fact]
-    public void Create_Empty_IsInvalid()
-        => CustomCommandName.Create(string.Empty)
-            .ShouldFail().ShouldBeOfType<Invalid>();
+    public void Create_Empty_IsInvalid() =>
+        CustomCommandName.Create(string.Empty).ShouldFail().ShouldBeOfType<Invalid>();
 
     [Fact]
-    public void Create_WhitespaceOnly_IsInvalid()
-        => CustomCommandName.Create("   ")
-            .ShouldFail().ShouldBeOfType<Invalid>();
+    public void Create_WhitespaceOnly_IsInvalid() =>
+        CustomCommandName.Create("   ").ShouldFail().ShouldBeOfType<Invalid>();
 
     [Fact]
     public void Create_ContainsInternalSpace_IsInvalidWithCorrectMessage()
     {
         var result = CustomCommandName.Create("hello world");
-        result.ShouldFail()
-            .ShouldBeOfType<Invalid>().Message.ShouldBe("A command name cannot contain spaces.");
+        result
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("A command name cannot contain spaces.");
     }
 
     [Fact]
-    public void Create_LeadingAndTrailingSpacesAroundSpacedName_IsInvalidAfterTrim()
-        => CustomCommandName.Create("  a b  ")
-            .ShouldFail().ShouldBeOfType<Invalid>();
+    public void Create_LeadingAndTrailingSpacesAroundSpacedName_IsInvalidAfterTrim() =>
+        CustomCommandName.Create("  a b  ").ShouldFail().ShouldBeOfType<Invalid>();
 
     [Fact]
-    public void Create_ExactlyMaxLength_IsValid()
-        => CustomCommandName.Create(new string('x', 24))
+    public void Create_ExactlyMaxLength_IsValid() =>
+        CustomCommandName
+            .Create(new string('x', 24))
             .ShouldBeOfType<Validation<Error, CustomCommandName>.Success>();
 
     [Fact]
     public void Create_OneOverMaxLength_IsInvalidWithCorrectMessage()
     {
         var result = CustomCommandName.Create(new string('x', 25));
-        result.ShouldFail()
-            .ShouldBeOfType<Invalid>().Message.ShouldBe("A command name cannot be more than 24 characters in length.");
+        result
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("A command name cannot be more than 24 characters in length.");
     }
 
     [Fact]
@@ -71,10 +75,12 @@ public sealed class CustomCommandNameTests
     }
 
     [Fact]
-    public void Create_SingleCharacter_IsValid()
-        => CustomCommandName.Create("a").ShouldBeOfType<Validation<Error, CustomCommandName>.Success>();
+    public void Create_SingleCharacter_IsValid() =>
+        CustomCommandName
+            .Create("a")
+            .ShouldBeOfType<Validation<Error, CustomCommandName>.Success>();
 
     [Fact]
-    public void Create_MixedCase_IsLowercased()
-        => CustomCommandName.Create("  HeLLo  ").ShouldSucceed().Value.ShouldBe("hello");
+    public void Create_MixedCase_IsLowercased() =>
+        CustomCommandName.Create("  HeLLo  ").ShouldSucceed().Value.ShouldBe("hello");
 }

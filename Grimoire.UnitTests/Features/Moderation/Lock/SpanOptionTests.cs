@@ -26,27 +26,33 @@ public sealed class SpanOptionTests
     [Fact]
     public void ALockLead_IsItsLength_AndItsTextChannel() =>
         new LockLead(Some(TextId), new DurationText("10m")).SpanTags.ShouldBe([
-            new OptionTag("seconds", 600.0), new OptionTag("channel", CommandOptions.Id(TextId.Value))
+            new OptionTag("seconds", 600.0),
+            new OptionTag("channel", CommandOptions.Id(TextId.Value)),
         ]);
 
     [Fact]
     public void ALockLeadWithoutAChannel_IsOnlyItsLength() =>
-        new LockLead(None, new DurationText("10m")).SpanTags.ShouldBe([new OptionTag("seconds", 600.0)]);
+        new LockLead(None, new DurationText("10m")).SpanTags.ShouldBe([
+            new OptionTag("seconds", 600.0),
+        ]);
 
     [Fact]
     public void APickedChannel_IsItsId() =>
-        new ChannelArgument(Some(Text), None, None).SpanTags
-            .ShouldBe([OptionTag.Of(CommandOptions.Id(TextId.Value))]);
+        new ChannelArgument(Some(Text), None, None).SpanTags.ShouldBe([
+            OptionTag.Of(CommandOptions.Id(TextId.Value)),
+        ]);
 
     [Fact]
     public void ANamedChannel_IsItsId() =>
-        new LeadingChannel(new ChannelArgument(None, Some(VoiceId), None)).SpanTags
-            .ShouldBe([OptionTag.Of(CommandOptions.Id(VoiceId.Value))]);
+        new LeadingChannel(new ChannelArgument(None, Some(VoiceId), None)).SpanTags.ShouldBe([
+            OptionTag.Of(CommandOptions.Id(VoiceId.Value)),
+        ]);
 
     [Fact]
     public void TheRestOfATextCommand_IsText_NeverTheReason() =>
-        new TrailingChannel(new ChannelArgument(None, None, Some("raid in progress"))).SpanTags
-            .ShouldBe([OptionTag.Of("text")]);
+        new TrailingChannel(
+            new ChannelArgument(None, None, Some("raid in progress"))
+        ).SpanTags.ShouldBe([OptionTag.Of("text")]);
 
     [Fact]
     public void NothingGiven_IsNoTag() => default(ChannelArgument).SpanTags.ShouldBeEmpty();

@@ -21,13 +21,15 @@ namespace Grimoire.Features.Moderation;
 
 /// <summary>The shell: a server the bot joins, handed to the runner.</summary>
 [UsedImplicitly]
-internal sealed class StrandedItemsRejoinHandler(EventRunner runner) : IEventHandler<GuildCreatedEventArgs>
+internal sealed class StrandedItemsRejoinHandler(EventRunner runner)
+    : IEventHandler<GuildCreatedEventArgs>
 {
     public Task HandleEventAsync(DiscordClient sender, GuildCreatedEventArgs args)
     {
         var guild = args.Guild.GetGuildId();
-        return runner.Run(StrandedItemsRejoin<GrimoireRuntime>.Handler, guild,
-            () => StrandedItemsRejoin<GrimoireRuntime>.Run(guild));
+        return runner.Run(StrandedItemsRejoin<GrimoireRuntime>.Handler, guild, () =>
+            StrandedItemsRejoin<GrimoireRuntime>.Run(guild)
+        );
     }
 }
 
@@ -36,8 +38,10 @@ internal sealed class StrandedItemsRejoinHandler(EventRunner runner) : IEventHan
 ///     moderators get one setup problem listing them, to undo with <c>/Unmute</c> and <c>/Unlock</c>.
 /// </summary>
 public static class StrandedItemsRejoin<RT>
-    where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>,
-    Has<Eff<RT>, IGuildIssueIO>
+    where RT : Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ITimeIO>,
+        Has<Eff<RT>, IGuildIssueIO>
 {
     public const string Handler = "StrandedItemsRejoin";
 
@@ -46,10 +50,21 @@ public static class StrandedItemsRejoin<RT>
 
     public static Eff<RT, Unit> Run(GuildId guild) =>
         from now in Clock<RT>.UtcNow
-        from mutes in Db<RT>.Query<MuteSql.StrandedMuteRecord>(MuteSql.BotRemovedSince(guild, now - Window))
-        from locks in Db<RT>.Query<LockSql.StrandedLockRecord>(LockSql.ChannelsBotRemovedSince(guild, now - Window))
-        from _ in Effect.Unless(mutes.IsEmpty && locks.IsEmpty, GuildIssues<RT>.Report(
-            GuildIssueCatalog.ItemsEndedWhileAway(guild, mutes.Map(mute => mute.User).Distinct(),
-                locks.Map(locked => locked.Channel).Distinct())))
+        from mutes in Db<RT>.Query<MuteSql.StrandedMuteRecord>(
+            MuteSql.BotRemovedSince(guild, now - Window)
+        )
+        from locks in Db<RT>.Query<LockSql.StrandedLockRecord>(
+            LockSql.ChannelsBotRemovedSince(guild, now - Window)
+        )
+        from _ in Effect.Unless(
+            mutes.IsEmpty && locks.IsEmpty,
+            GuildIssues<RT>.Report(
+                GuildIssueCatalog.ItemsEndedWhileAway(
+                    guild,
+                    mutes.Map(mute => mute.User).Distinct(),
+                    locks.Map(locked => locked.Channel).Distinct()
+                )
+            )
+        )
         select unit;
 }

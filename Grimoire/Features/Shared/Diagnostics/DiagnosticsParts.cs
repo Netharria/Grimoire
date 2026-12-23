@@ -15,7 +15,10 @@ namespace Grimoire.Features.Shared.Diagnostics;
 
 /// <summary>The modules' scans as an effect, with the command's progress between batches.</summary>
 public static class DiagnosticsScan<RT>
-    where RT : Has<Eff<RT>, ICommandIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, ITelemetryIO>
+    where RT : Has<Eff<RT>, ICommandIO>,
+        Has<Eff<RT>, ITimeIO>,
+        Has<Eff<RT>, ILogIO>,
+        Has<Eff<RT>, ITelemetryIO>
 {
     /// <summary>The channels scanned between two counted updates.</summary>
     public const int BatchSize = 100;
@@ -25,21 +28,36 @@ public static class DiagnosticsScan<RT>
     ///     update between batches when there's more than one.
     /// </summary>
     /// <param name="title">The progress title: the command's whose step this is.</param>
-    public static Eff<RT, Seq<PartFindings>> Run(GuildLayout layout, Seq<ModuleRules> modules, string title)
+    public static Eff<RT, Seq<PartFindings>> Run(
+        GuildLayout layout,
+        Seq<ModuleRules> modules,
+        string title
+    )
     {
         var total = layout.Channels.Count;
         return toSeq(layout.Channels.Chunk(BatchSize))
-            .Fold(Eff<RT, (Seq<ModuleScan> Scans, int Done)>.Pure((modules.Map(module => module.Scan(layout)), 0)),
-                (sofar, batch) => sofar.Bind(state => Batch(state, toSeq(batch), total, title)))
+            .Fold(
+                Eff<RT, (Seq<ModuleScan> Scans, int Done)>.Pure(
+                    (modules.Map(module => module.Scan(layout)), 0)
+                ),
+                (sofar, batch) => sofar.Bind(state => Batch(state, toSeq(batch), total, title))
+            )
             .Map(state => state.Scans.Map(scan => scan.Found()));
     }
 
-    private static Eff<RT, (Seq<ModuleScan> Scans, int Done)> Batch((Seq<ModuleScan> Scans, int Done) state,
-        Seq<ChannelLayout> batch, int total, string title)
+    private static Eff<RT, (Seq<ModuleScan> Scans, int Done)> Batch(
+        (Seq<ModuleScan> Scans, int Done) state,
+        Seq<ChannelLayout> batch,
+        int total,
+        string title
+    )
     {
         var done = state.Done + batch.Count;
-        return Effect.When(!state.Scans.IsEmpty && total > BatchSize && done < total,
-                Command<RT>.Progress(title, DiagnosticsParts.Checked(done, total), done, total))
+        return Effect
+            .When(
+                !state.Scans.IsEmpty && total > BatchSize && done < total,
+                Command<RT>.Progress(title, DiagnosticsParts.Checked(done, total), done, total)
+            )
             .Map(_ => (state.Scans.Map(scan => scan.Add(batch)), done));
     }
 }

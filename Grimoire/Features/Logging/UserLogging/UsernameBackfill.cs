@@ -20,18 +20,23 @@ namespace Grimoire.Features.Logging.UserLogging;
 ///     Records a username for each user ranked on a leaderboard who has none, asking Discord once per user. Once per
 ///     start, a page of users each tick until a page comes back short; a failed page is tried again on the next tick.
 /// </summary>
-internal sealed class UsernameBackfill(GrimoireEnv env) : EffectBackgroundService(env, TimeSpan.FromMinutes(1))
+internal sealed class UsernameBackfill(GrimoireEnv env)
+    : EffectBackgroundService(env, TimeSpan.FromMinutes(1))
 {
     private readonly Atom<Option<UserId>> _cursor = Atom(Some(new UserId(0)));
 
     /// <summary>One page per tick, from where the last tick stopped; nothing once a page comes back short.</summary>
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         this._cursor.Value.Match(
-            after => Items.Item("usernames",
-                from next in BackfillUsernames<GrimoireRuntime>.Page(after)
-                from _ in Moved(next)
-                select unit),
-            () => Effect.Done<GrimoireRuntime>());
+            after =>
+                Items.Item(
+                    "usernames",
+                    from next in BackfillUsernames<GrimoireRuntime>.Page(after)
+                    from _ in Moved(next)
+                    select unit
+                ),
+            () => Effect.Done<GrimoireRuntime>()
+        );
 
     private Eff<GrimoireRuntime, Unit> Moved(Option<UserId> next) =>
         Eff<GrimoireRuntime, Unit>.Lift(() =>
@@ -46,7 +51,10 @@ internal sealed class UsernameBackfill(GrimoireEnv env) : EffectBackgroundServic
 ///     Discord doesn't know is skipped; any other failure fails the page, which the next tick starts again.
 /// </summary>
 public static class BackfillUsernames<RT>
-    where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
+    where RT : Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ITimeIO>
 {
     /// <summary>The page of users after <paramref name="after" />; the cursor for the next page, or None after the last.</summary>
     public static Eff<RT, Option<UserId>> Page(UserId after) =>
@@ -70,7 +78,8 @@ public static class BackfillUsernames<RT>
         from rows in Db<RT>.Transaction(session =>
             from _ in session.Execute(UserLogSql.Lock(user.Id))
             from rows in session.Execute(UserLogSql.RecordUsername(user.Id, user.Username, at))
-            select rows)
+            select rows
+        )
         select BackfillUsernames.Outcome(user.Username, rows);
 }
 
@@ -102,5 +111,5 @@ public enum BackfillOutcome
     Unchanged,
 
     /// <summary>Discord doesn't know the id; asked again on the next start.</summary>
-    Unknown
+    Unknown,
 }

@@ -14,9 +14,15 @@ namespace Grimoire.Features.Shared.Compaction;
 ///     A fold whose totals didn't match: its transaction was rolled back. <paramref name="what" /> names the log and
 ///     <paramref name="keys" /> what its keys are, such as "member".
 /// </summary>
-public sealed class CompactionMismatchException(string what, string keys, CompactionCheck.Mismatched check)
-    : Exception($"{what} compaction changed the totals of {check.Keys} {keys}(s) by {check.Difference} in all; "
-                + "the batch was rolled back.")
+public sealed class CompactionMismatchException(
+    string what,
+    string keys,
+    CompactionCheck.Mismatched check
+)
+    : Exception(
+        $"{what} compaction changed the totals of {check.Keys} {keys}(s) by {check.Difference} in all; "
+            + "the batch was rolled back."
+    )
 {
     public CompactionCheck.Mismatched Check { get; } = check;
 }
@@ -34,7 +40,10 @@ public closed record CompactionCheck
 
         return differing.IsEmpty
             ? new Matched(before.Count)
-            : new Mismatched(differing.Count, differing.Fold(0L, (sum, difference) => sum + difference));
+            : new Mismatched(
+                differing.Count,
+                differing.Fold(0L, (sum, difference) => sum + difference)
+            );
     }
 
     public sealed record Matched(int Keys) : CompactionCheck;
@@ -54,12 +63,16 @@ public closed record CompactionState
     ///     <paramref name="kept" /> before <paramref name="now" />; None when nothing is due. Pure.
     /// </summary>
     [Pure]
-    public Option<Running> Current(DateTimeOffset now, TimeSpan every, TimeSpan kept) => this switch
-    {
-        Running running => running,
-        Idle idle when IntervalSchedule.IsDue(idle.LastRun, now, every) => new Running(now - kept, now),
-        Idle => None
-    };
+    public Option<Running> Current(DateTimeOffset now, TimeSpan every, TimeSpan kept) =>
+        this switch
+        {
+            Running running => running,
+            Idle idle when IntervalSchedule.IsDue(idle.LastRun, now, every) => new Running(
+                now - kept,
+                now
+            ),
+            Idle => None,
+        };
 
     /// <summary>After one batch of <paramref name="run" />: still running while it folded anything, else idle. Pure.</summary>
     [Pure]

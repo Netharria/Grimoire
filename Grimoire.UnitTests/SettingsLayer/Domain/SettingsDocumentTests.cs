@@ -20,35 +20,49 @@ public sealed class SettingsDocumentTests
     public void EachDocument_RoundTripsThroughItsJson()
     {
         RoundTrip(new ModuleStates { Leveling = true, AntiSpam = true });
-        RoundTrip(new GeneralConfig { ModerationLogChannel = new ChannelId(1), UserCommandChannel = new ChannelId(2) });
-        RoundTrip(new LevelingConfig
-        {
-            XpGainAmount = XpGainAmount.FromDatabase(10),
-            LevelScalingBase = LevelScalingBase.FromDatabase(20),
-            LevelScalingModifier = LevelScalingModifier.FromDatabase(30),
-            XpTimeout = XpTimeoutPeriod.FromDatabase(600),
-            LogChannel = new ChannelId(3)
-        });
-        RoundTrip(new MessageLogConfig
-        {
-            DeleteLogChannel = new ChannelId(4),
-            BulkDeleteLogChannel = new ChannelId(5),
-            EditLogChannel = new ChannelId(6)
-        });
-        RoundTrip(new ModerationConfig
-        {
-            PublicModerationLogChannel = new ChannelId(7),
-            AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(30)),
-            MuteRole = new RoleId(8)
-        });
-        RoundTrip(new UserLogConfig
-        {
-            JoinLogChannel = new ChannelId(9),
-            LeaveLogChannel = new ChannelId(10),
-            UsernameLogChannel = new ChannelId(11),
-            NicknameLogChannel = new ChannelId(12),
-            AvatarLogChannel = new ChannelId(13)
-        });
+        RoundTrip(
+            new GeneralConfig
+            {
+                ModerationLogChannel = new ChannelId(1),
+                UserCommandChannel = new ChannelId(2),
+            }
+        );
+        RoundTrip(
+            new LevelingConfig
+            {
+                XpGainAmount = XpGainAmount.FromDatabase(10),
+                LevelScalingBase = LevelScalingBase.FromDatabase(20),
+                LevelScalingModifier = LevelScalingModifier.FromDatabase(30),
+                XpTimeout = XpTimeoutPeriod.FromDatabase(600),
+                LogChannel = new ChannelId(3),
+            }
+        );
+        RoundTrip(
+            new MessageLogConfig
+            {
+                DeleteLogChannel = new ChannelId(4),
+                BulkDeleteLogChannel = new ChannelId(5),
+                EditLogChannel = new ChannelId(6),
+            }
+        );
+        RoundTrip(
+            new ModerationConfig
+            {
+                PublicModerationLogChannel = new ChannelId(7),
+                AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(30)),
+                MuteRole = new RoleId(8),
+            }
+        );
+        RoundTrip(
+            new UserLogConfig
+            {
+                JoinLogChannel = new ChannelId(9),
+                LeaveLogChannel = new ChannelId(10),
+                UsernameLogChannel = new ChannelId(11),
+                NicknameLogChannel = new ChannelId(12),
+                AvatarLogChannel = new ChannelId(13),
+            }
+        );
     }
 
     [Fact]
@@ -63,13 +77,16 @@ public sealed class SettingsDocumentTests
     public void TheDefaults_AreLeftOut()
     {
         SettingsJson.Serialize(ModuleStates.Empty).ShouldBe("{}");
-        SettingsJson.Serialize(new ModuleStates { Leveling = true }).ShouldBe("""{"Leveling":true}""");
+        SettingsJson
+            .Serialize(new ModuleStates { Leveling = true })
+            .ShouldBe("""{"Leveling":true}""");
         SettingsJson.Serialize(LevelingConfig.Empty).ShouldBe("{}");
     }
 
     [Fact]
-    public void AnUnknownField_IsIgnored()
-        => SettingsJson.Parse<ModuleStates>("""{"Leveling":true,"SomethingNew":42}""")
+    public void AnUnknownField_IsIgnored() =>
+        SettingsJson
+            .Parse<ModuleStates>("""{"Leveling":true,"SomethingNew":42}""")
             .ShouldBe(new ModuleStates { Leveling = true });
 
     /// <summary>Ids are written as strings, exact at 2^63 - 1.</summary>
@@ -85,20 +102,36 @@ public sealed class SettingsDocumentTests
     [Fact]
     public void Durations_AreWholeSeconds()
     {
-        SettingsJson.Serialize(new ModerationConfig { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(1)) })
+        SettingsJson
+            .Serialize(
+                new ModerationConfig
+                {
+                    AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(1)),
+                }
+            )
             .ShouldBe("""{"AutoPardonAfterSeconds":86400}""");
-        SettingsJson.Serialize(new LevelingConfig { XpTimeout = XpTimeoutPeriod.FromDatabase(180) })
+        SettingsJson
+            .Serialize(new LevelingConfig { XpTimeout = XpTimeoutPeriod.FromDatabase(180) })
             .ShouldBe("""{"XpTimeoutSeconds":180}""");
-        SettingsJson.Serialize(new MessageLogConfig { QuickRemoval = QuickRemovalWindow.Create(45).ShouldSucceed() })
+        SettingsJson
+            .Serialize(
+                new MessageLogConfig
+                {
+                    QuickRemoval = QuickRemovalWindow.Create(45).ShouldSucceed(),
+                }
+            )
             .ShouldBe("""{"QuickRemovalSeconds":45}""");
-        SettingsJson.Parse<MessageLogConfig>("""{"QuickRemovalSeconds":45}""").Window.Value
-            .ShouldBe(TimeSpan.FromSeconds(45));
+        SettingsJson
+            .Parse<MessageLogConfig>("""{"QuickRemovalSeconds":45}""")
+            .Window.Value.ShouldBe(TimeSpan.FromSeconds(45));
     }
 
     /// <summary>A corrupt document throws; it is never read as defaults.</summary>
     [Fact]
-    public void ADocumentThatDoesNotParse_Throws()
-        => Should.Throw<JsonException>(() => SettingsJson.Parse<ModuleStates>("""{"Leveling":"yes"}"""));
+    public void ADocumentThatDoesNotParse_Throws() =>
+        Should.Throw<JsonException>(() =>
+            SettingsJson.Parse<ModuleStates>("""{"Leveling":"yes"}""")
+        );
 
     [Fact]
     public void ModuleStates_TurnsEachModuleOnAndOff()
@@ -109,19 +142,21 @@ public sealed class SettingsDocumentTests
 
             ModuleStates.Empty.IsEnabled(module.Module).ShouldBeFalse();
             on.IsEnabled(module.Module).ShouldBeTrue();
-            Enum.GetValues<Module>().Where(other => other != module.Module && other != Module.General)
+            Enum.GetValues<Module>()
+                .Where(other => other != module.Module && other != Module.General)
                 .ShouldAllBe(other => !on.IsEnabled(other));
             on.With(module, false).ShouldBe(ModuleStates.Empty);
         }
     }
 
     [Fact]
-    public void ModuleStates_GeneralIsAlwaysOn()
-        => ModuleStates.Empty.IsEnabled(Module.General).ShouldBeTrue();
+    public void ModuleStates_GeneralIsAlwaysOn() =>
+        ModuleStates.Empty.IsEnabled(Module.General).ShouldBeTrue();
 
     [Fact]
-    public void EveryModuleButGeneral_CanBeToggled()
-        => Enum.GetValues<ToggleableModule>().Select(module => module.Module)
+    public void EveryModuleButGeneral_CanBeToggled() =>
+        Enum.GetValues<ToggleableModule>()
+            .Select(module => module.Module)
             .ShouldBe(Enum.GetValues<Module>().Where(module => module != Module.General), true);
 
     [Fact]
@@ -137,7 +172,9 @@ public sealed class SettingsDocumentTests
                 SettingsDocument.MessageLog => Check<MessageLogConfig>(type, channel),
                 SettingsDocument.Moderation => Check<ModerationConfig>(type, channel),
                 SettingsDocument.UserLog => Check<UserLogConfig>(type, channel),
-                var other => throw new InvalidOperationException($"No document {other} holds log channels.")
+                var other => throw new InvalidOperationException(
+                    $"No document {other} holds log channels."
+                ),
             };
             stored.ShouldBe(channel, type.ToString());
         }
@@ -146,16 +183,22 @@ public sealed class SettingsDocumentTests
     [Fact]
     public void EachLogType_HasItsOwnField()
     {
-        var userLog = Enum.GetValues<GuildLogType>().Where(type => type.Document() == SettingsDocument.UserLog)
+        var userLog = Enum.GetValues<GuildLogType>()
+            .Where(type => type.Document() == SettingsDocument.UserLog)
             .Aggregate(UserLogConfig.Empty, (document, type) =>
-                document.WithLogChannel(type, new ChannelId((ulong)type + 1)));
-        var messageLog = Enum.GetValues<GuildLogType>().Where(type => type.Document() == SettingsDocument.MessageLog)
+                document.WithLogChannel(type, new ChannelId((ulong)type + 1))
+            );
+        var messageLog = Enum.GetValues<GuildLogType>()
+            .Where(type => type.Document() == SettingsDocument.MessageLog)
             .Aggregate(MessageLogConfig.Empty, (document, type) =>
-                document.WithLogChannel(type, new ChannelId((ulong)type + 1)));
+                document.WithLogChannel(type, new ChannelId((ulong)type + 1))
+            );
 
-        Enum.GetValues<GuildLogType>().Where(type => type.Document() == SettingsDocument.UserLog)
+        Enum.GetValues<GuildLogType>()
+            .Where(type => type.Document() == SettingsDocument.UserLog)
             .ShouldAllBe(type => userLog.LogChannel(type) == new ChannelId((ulong)type + 1));
-        Enum.GetValues<GuildLogType>().Where(type => type.Document() == SettingsDocument.MessageLog)
+        Enum.GetValues<GuildLogType>()
+            .Where(type => type.Document() == SettingsDocument.MessageLog)
             .ShouldAllBe(type => messageLog.LogChannel(type) == new ChannelId((ulong)type + 1));
     }
 
@@ -171,24 +214,29 @@ public sealed class SettingsDocumentTests
             Refuses<UserLogConfig>(type);
         }
 
-        Should.Throw<InvariantViolationException>(() => GeneralConfig.Empty.LogChannel(GuildLogType.UserJoined))
+        Should
+            .Throw<InvariantViolationException>(() =>
+                GeneralConfig.Empty.LogChannel(GuildLogType.UserJoined)
+            )
             .Message.ShouldBe("The General document holds no channel for the UserJoined log.");
     }
 
     /// <summary>A snowflake written as a number still reads.</summary>
     [Fact]
-    public void ASnowflakeWrittenAsANumber_StillReads()
-        => SettingsJson.Parse<GeneralConfig>("""{"UserCommandChannel":123}""").UserCommandChannel
-            .ShouldBe(new ChannelId(123));
+    public void ASnowflakeWrittenAsANumber_StillReads() =>
+        SettingsJson
+            .Parse<GeneralConfig>("""{"UserCommandChannel":123}""")
+            .UserCommandChannel.ShouldBe(new ChannelId(123));
 
     [Fact]
-    public void ANullDocument_IsABug()
-        => Should.Throw<InvariantViolationException>(() => SettingsJson.Parse<ModuleStates>("null"))
+    public void ANullDocument_IsABug() =>
+        Should
+            .Throw<InvariantViolationException>(() => SettingsJson.Parse<ModuleStates>("null"))
             .Message.ShouldBe("A stored Modules settings document is null.");
 
     [Fact]
-    public void ANullChannel_TurnsTheLogOff()
-        => new MessageLogConfig { EditLogChannel = new ChannelId(5) }
+    public void ANullChannel_TurnsTheLogOff() =>
+        new MessageLogConfig { EditLogChannel = new ChannelId(5) }
             .WithLogChannel(GuildLogType.MessageEdited, null)
             .ShouldBe(MessageLogConfig.Empty);
 
@@ -211,7 +259,7 @@ public sealed class SettingsDocumentTests
             XpGainAmount = XpGainAmount.FromDatabase(11),
             LevelScalingBase = LevelScalingBase.FromDatabase(22),
             LevelScalingModifier = LevelScalingModifier.FromDatabase(33),
-            XpTimeout = XpTimeoutPeriod.FromDatabase(444)
+            XpTimeout = XpTimeoutPeriod.FromDatabase(444),
         }.Resolve();
 
         resolved.Amount.Value.ShouldBe(11);
@@ -222,23 +270,32 @@ public sealed class SettingsDocumentTests
 
     /// <summary>A stored value outside the current limits keeps the guild's curve.</summary>
     [Fact]
-    public void LevelingConfig_Resolve_KeepsAStoredValueOutsideTodaysLimits()
-        => new LevelingConfig { LevelScalingBase = LevelScalingBase.FromDatabase(1000) }.Resolve()
+    public void LevelingConfig_Resolve_KeepsAStoredValueOutsideTodaysLimits() =>
+        new LevelingConfig { LevelScalingBase = LevelScalingBase.FromDatabase(1000) }
+            .Resolve()
             .Base.Value.ShouldBe(1000);
 
-    private static void Refuses<T>(GuildLogType type) where T : class, ILogChannelDocument<T>
+    private static void Refuses<T>(GuildLogType type)
+        where T : class, ILogChannelDocument<T>
     {
         if (type.Document() == T.Kind)
             return;
-        Should.Throw<InvariantViolationException>(() => T.Empty.LogChannel(type), $"{T.Kind} reading {type}");
-        Should.Throw<InvariantViolationException>(() => T.Empty.WithLogChannel(type, new ChannelId(1)),
-            $"{T.Kind} writing {type}");
+        Should.Throw<InvariantViolationException>(
+            () => T.Empty.LogChannel(type),
+            $"{T.Kind} reading {type}"
+        );
+        Should.Throw<InvariantViolationException>(
+            () => T.Empty.WithLogChannel(type, new ChannelId(1)),
+            $"{T.Kind} writing {type}"
+        );
     }
 
-    private static void RoundTrip<T>(T document) where T : class, ISettingsDocument<T>
-        => SettingsJson.Parse<T>(SettingsJson.Serialize(document)).ShouldBe(document);
+    private static void RoundTrip<T>(T document)
+        where T : class, ISettingsDocument<T> =>
+        SettingsJson.Parse<T>(SettingsJson.Serialize(document)).ShouldBe(document);
 
-    private static ChannelId? Check<T>(GuildLogType type, ChannelId channel) where T : class, ILogChannelDocument<T>
+    private static ChannelId? Check<T>(GuildLogType type, ChannelId channel)
+        where T : class, ILogChannelDocument<T>
     {
         var document = T.Empty.WithLogChannel(type, channel);
         return SettingsJson.Parse<T>(SettingsJson.Serialize(document)).LogChannel(type);

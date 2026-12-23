@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -10,19 +9,18 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="NSubstitute" Version="6.2.0"/>
+    <PackageReference Include="NSubstitute" Version="6.2.0" />
     <PackageReference Include="NSubstitute.Analyzers.CSharp" Version="1.0.17">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Shouldly" Version="4.3.0"/>
-    <PackageReference Include="xunit.v3" Version="4.0.4"/>
+    <PackageReference Include="Shouldly" Version="4.3.0" />
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Grimoire\Grimoire.csproj"/>
-    <ProjectReference Include="..\Grimoire.Domain\Grimoire.Domain.csproj"/>
-    <ProjectReference Include="..\Grimoire.Settings\Grimoire.Settings.csproj"/>
+    <ProjectReference Include="..\Grimoire\Grimoire.csproj" />
+    <ProjectReference Include="..\Grimoire.Domain\Grimoire.Domain.csproj" />
+    <ProjectReference Include="..\Grimoire.Settings\Grimoire.Settings.csproj" />
   </ItemGroup>
-
 </Project>

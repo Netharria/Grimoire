@@ -20,53 +20,91 @@ namespace Grimoire.Features.Moderation;
 ///     processors and the spam filter.
 /// </summary>
 public static class ModerationDirectMessages<RT>
-    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IAlertIO>
+    where RT : Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ILogIO>,
+        Has<Eff<RT>, IAlertIO>
 {
     /// <summary>
     ///     DMs <paramref name="target" /> when they're a member and not a bot. Never retried, and never fails, except
     ///     when the bot is shutting down: every other failure becomes a case, logged by how serious it is.
     /// </summary>
     /// <param name="action">The action's name, lower case ("warn"), for the log line and the alert.</param>
-    public static Eff<RT, DirectMessageOutcome> Send(string action, GuildId guild, UserSnapshot target,
-        Option<MemberSnapshot> member, DiscordEmbed embed) =>
-        target.IsBot
-            ? Eff<RT, DirectMessageOutcome>.Pure(new DirectMessageOutcome.Bot())
-            : member.IsNone
-                ? Eff<RT, DirectMessageOutcome>.Pure(new DirectMessageOutcome.NotInServer())
-                : Boundary<RT>
-                    .Attempt(Discord<RT>.SendDirectMessage(target.Id, new DiscordMessageBuilder().AddEmbed(embed)))
-                    .Bind(sent => sent.Match(
-                        _ => Eff<RT, DirectMessageOutcome>.Pure(new DirectMessageOutcome.Sent()),
-                        error => NotSent(action, guild, error)));
+    public static Eff<RT, DirectMessageOutcome> Send(
+        string action,
+        GuildId guild,
+        UserSnapshot target,
+        Option<MemberSnapshot> member,
+        DiscordEmbed embed
+    ) =>
+        target.IsBot ? Eff<RT, DirectMessageOutcome>.Pure(new DirectMessageOutcome.Bot())
+        : member.IsNone ? Eff<RT, DirectMessageOutcome>.Pure(new DirectMessageOutcome.NotInServer())
+        : Boundary<RT>
+            .Attempt(
+                Discord<RT>.SendDirectMessage(
+                    target.Id,
+                    new DiscordMessageBuilder().AddEmbed(embed)
+                )
+            )
+            .Bind(sent =>
+                sent.Match(
+                    _ => Eff<RT, DirectMessageOutcome>.Pure(new DirectMessageOutcome.Sent()),
+                    error => NotSent(action, guild, error)
+                )
+            );
 
-    private static Eff<RT, DirectMessageOutcome> NotSent(string action, GuildId guild, Error error) =>
-        Boundary<RT>.ShuttingDown.Bind(shuttingDown => Outcome.Classify(error, shuttingDown) switch
-        {
-            CommandOutcome.Cancelled => Eff<RT, DirectMessageOutcome>.Fail(error),
-            CommandOutcome.Forbidden =>
-                Log<RT>.Debug(Category, "Could not DM the {Action} details in guild {GuildId}: {Reason}", action,
-                        guild.Value, error.Message)
+    private static Eff<RT, DirectMessageOutcome> NotSent(
+        string action,
+        GuildId guild,
+        Error error
+    ) =>
+        Boundary<RT>.ShuttingDown.Bind(shuttingDown =>
+            Outcome.Classify(error, shuttingDown) switch
+            {
+                CommandOutcome.Cancelled => Eff<RT, DirectMessageOutcome>.Fail(error),
+                CommandOutcome.Forbidden => Log<RT>
+                    .Debug(
+                        Category,
+                        "Could not DM the {Action} details in guild {GuildId}: {Reason}",
+                        action,
+                        guild.Value,
+                        error.Message
+                    )
                     .Map(_ => (DirectMessageOutcome)new DirectMessageOutcome.Refused()),
-            CommandOutcome.Defect =>
-                from _ in Log<RT>.Error(Category, Boundary<RT>.ExceptionOf(error),
-                    "Could not DM the {Action} details in guild {GuildId} ({Outcome}): {Reason}", action, guild.Value,
-                    CommandOutcome.Defect, error.Message)
-                from __ in Alerts<RT>.Send(new Alert
-                {
-                    Severity = AlertSeverity.Warning,
-                    Type = AlertType.ModerationDirectMessageFailure,
-                    Discriminator = action,
-                    Message = $"Could not DM the {action} details: {error.Message}",
-                    Exception = Boundary<RT>.ExceptionOf(error),
-                    Guild = guild
-                })
+                CommandOutcome.Defect => from _ in Log<RT>.Error(
+                    Category,
+                    Boundary<RT>.ExceptionOf(error),
+                    "Could not DM the {Action} details in guild {GuildId} ({Outcome}): {Reason}",
+                    action,
+                    guild.Value,
+                    CommandOutcome.Defect,
+                    error.Message
+                )
+                from __ in Alerts<RT>.Send(
+                    new Alert
+                    {
+                        Severity = AlertSeverity.Warning,
+                        Type = AlertType.ModerationDirectMessageFailure,
+                        Discriminator = action,
+                        Message = $"Could not DM the {action} details: {error.Message}",
+                        Exception = Boundary<RT>.ExceptionOf(error),
+                        Guild = guild,
+                    }
+                )
                 select (DirectMessageOutcome)new DirectMessageOutcome.Failed(),
-            var outcome =>
-                Log<RT>.Warning(Category, Boundary<RT>.ExceptionOf(error),
-                        "Could not DM the {Action} details in guild {GuildId} ({Outcome}): {Reason}", action,
-                        guild.Value, outcome, error.Message)
-                    .Map(_ => (DirectMessageOutcome)new DirectMessageOutcome.Failed())
-        });
+                var outcome => Log<RT>
+                    .Warning(
+                        Category,
+                        Boundary<RT>.ExceptionOf(error),
+                        "Could not DM the {Action} details in guild {GuildId} ({Outcome}): {Reason}",
+                        action,
+                        guild.Value,
+                        outcome,
+                        error.Message
+                    )
+                    .Map(_ => (DirectMessageOutcome)new DirectMessageOutcome.Failed()),
+            }
+        );
 
     private const string Category = "Grimoire.Moderation";
 }

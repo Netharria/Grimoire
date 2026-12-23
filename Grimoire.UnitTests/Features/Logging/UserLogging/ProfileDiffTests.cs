@@ -24,49 +24,74 @@ public sealed class ProfileDiffTests
 
     [Fact]
     public void ARoleChange_ChangesNothing_EvenWithMainsSmallerAvatarUrl() =>
-        Update(Stored(avatarUrl: "https://cdn.discordapp.com/avatars/40/abc.png?size=128"), Profile()).ShouldBeEmpty();
+        Update(
+                Stored(avatarUrl: "https://cdn.discordapp.com/avatars/40/abc.png?size=128"),
+                Profile()
+            )
+            .ShouldBeEmpty();
 
     [Fact]
     public void ANewUsername_IsLogged() =>
-        Update(Stored(), Profile("user2", "user2")).ShouldBe([
-            new ProfileChange.UsernameChanged(Username.FromDiscord("user1"), Username.FromDiscord("user2")),
-            new ProfileChange.DisplayNameChanged(DisplayName.FromDiscord("user1"), DisplayName.FromDiscord("user2"))
-        ]);
+        Update(Stored(), Profile("user2", "user2"))
+            .ShouldBe([
+                new ProfileChange.UsernameChanged(
+                    Username.FromDiscord("user1"),
+                    Username.FromDiscord("user2")
+                ),
+                new ProfileChange.DisplayNameChanged(
+                    DisplayName.FromDiscord("user1"),
+                    DisplayName.FromDiscord("user2")
+                ),
+            ]);
 
     [Fact]
     public void ACaseOnlyChange_Counts() =>
-        Update(Stored(displayName: Name("bob")), Profile(displayName: "Bob", hasNickname: true)).ShouldBe([
-            new ProfileChange.DisplayNameChanged(DisplayName.FromDiscord("bob"), DisplayName.FromDiscord("Bob"))
-        ]);
+        Update(Stored(displayName: Name("bob")), Profile(displayName: "Bob", hasNickname: true))
+            .ShouldBe([
+                new ProfileChange.DisplayNameChanged(
+                    DisplayName.FromDiscord("bob"),
+                    DisplayName.FromDiscord("Bob")
+                ),
+            ]);
 
     [Fact]
     public void AGlobalNameChange_WithoutANickname_IsADisplayNameChange() =>
-        Update(Stored(displayName: Name("Old Global")), Profile(displayName: "New Global")).ShouldBe([
-            new ProfileChange.DisplayNameChanged(DisplayName.FromDiscord("Old Global"),
-                DisplayName.FromDiscord("New Global"))
-        ]);
+        Update(Stored(displayName: Name("Old Global")), Profile(displayName: "New Global"))
+            .ShouldBe([
+                new ProfileChange.DisplayNameChanged(
+                    DisplayName.FromDiscord("Old Global"),
+                    DisplayName.FromDiscord("New Global")
+                ),
+            ]);
 
     [Fact]
     public void ANewAvatar_IsLogged() =>
-        Update(Stored(), Profile(avatar: "new")).ShouldBe([
-            new ProfileChange.AvatarChanged(AvatarUrl.FromDiscord(UserAvatar("abc")),
-                AvatarUrl.FromDiscord(UserAvatar("new")))
-        ]);
+        Update(Stored(), Profile(avatar: "new"))
+            .ShouldBe([
+                new ProfileChange.AvatarChanged(
+                    AvatarUrl.FromDiscord(UserAvatar("abc")),
+                    AvatarUrl.FromDiscord(UserAvatar("new"))
+                ),
+            ]);
 
     [Fact]
     public void LeavingAServerAvatar_IsLogged()
     {
-        var serverAvatar = "https://cdn.discordapp.com/guilds/10/users/40/avatars/abc.png?size=1024";
+        var serverAvatar =
+            "https://cdn.discordapp.com/guilds/10/users/40/avatars/abc.png?size=1024";
 
-        Update(Stored(avatarUrl: serverAvatar), Profile()).Single().ShouldBeOfType<ProfileChange.AvatarChanged>();
+        Update(Stored(avatarUrl: serverAvatar), Profile())
+            .Single()
+            .ShouldBeOfType<ProfileChange.AvatarChanged>();
     }
 
     [Fact]
     public void NoStoredRows_AreRecordedQuietly() =>
         Update(Stored(null, new StoredDisplayName.Missing()) with { Avatar = None }, Profile())
             .ShouldBe([
-                new ProfileChange.Silent(ProfileField.Username), new ProfileChange.Silent(ProfileField.DisplayName),
-                new ProfileChange.Silent(ProfileField.Avatar)
+                new ProfileChange.Silent(ProfileField.Username),
+                new ProfileChange.Silent(ProfileField.DisplayName),
+                new ProfileChange.Silent(ProfileField.Avatar),
             ]);
 
     [Fact]
@@ -76,9 +101,13 @@ public sealed class ProfileDiffTests
 
     [Fact]
     public void ALegacyNoNicknameRow_WithANicknameNow_IsLoggedFromNone() =>
-        Update(Stored(displayName: new StoredDisplayName.LegacyNoNickname()),
-                Profile(displayName: "nick", hasNickname: true))
-            .ShouldBe([new ProfileChange.DisplayNameChanged(None, DisplayName.FromDiscord("nick"))]);
+        Update(
+                Stored(displayName: new StoredDisplayName.LegacyNoNickname()),
+                Profile(displayName: "nick", hasNickname: true)
+            )
+            .ShouldBe([
+                new ProfileChange.DisplayNameChanged(None, DisplayName.FromDiscord("nick")),
+            ]);
 
     [Fact]
     public void AStoredAvatarWithNoKey_IsReplacedQuietly() =>
@@ -87,11 +116,14 @@ public sealed class ProfileDiffTests
 
     [Fact]
     public void Sync_RecordsEveryChangeQuietly() =>
-        Sync(Stored(displayName: new StoredDisplayName.LegacyNoNickname()),
-                Profile("user2", "nick", true, "new"))
+        Sync(
+                Stored(displayName: new StoredDisplayName.LegacyNoNickname()),
+                Profile("user2", "nick", true, "new")
+            )
             .ShouldBe([
-                new ProfileChange.Silent(ProfileField.Username), new ProfileChange.Silent(ProfileField.DisplayName),
-                new ProfileChange.Silent(ProfileField.Avatar)
+                new ProfileChange.Silent(ProfileField.Username),
+                new ProfileChange.Silent(ProfileField.DisplayName),
+                new ProfileChange.Silent(ProfileField.Avatar),
             ]);
 
     [Fact]
@@ -103,11 +135,15 @@ public sealed class ProfileDiffTests
     [InlineData("https://cdn.discordapp.com/avatars/40/other.png?size=1024", false)]
     [InlineData("https://example.com/abc.png", false)]
     public void SameAvatar_ComparesKeys(string stored, bool same) =>
-        ProfileDiff.SameAvatar(AvatarUrl.FromDiscord(stored), AvatarUrl.FromDiscord(UserAvatar("abc"))).ShouldBe(same);
+        ProfileDiff
+            .SameAvatar(AvatarUrl.FromDiscord(stored), AvatarUrl.FromDiscord(UserAvatar("abc")))
+            .ShouldBe(same);
 
     [Fact]
     public void SameAvatar_WithoutKeys_ComparesText() =>
-        ProfileDiff.SameAvatar(AvatarUrl.FromDiscord("x"), AvatarUrl.FromDiscord("x")).ShouldBeTrue();
+        ProfileDiff
+            .SameAvatar(AvatarUrl.FromDiscord("x"), AvatarUrl.FromDiscord("x"))
+            .ShouldBeTrue();
 
     [Fact]
     public void StoredProfileOf_HoldsTheMembersValues() =>

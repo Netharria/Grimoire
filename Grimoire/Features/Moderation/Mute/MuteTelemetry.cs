@@ -14,19 +14,26 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Mute;
 
-public static class MuteTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
+public static class MuteTelemetry<RT>
+    where RT : Has<Eff<RT>, ITelemetryIO>
 {
     /// <summary>Tags the root span with how the role went, and counts an activation.</summary>
     public static Eff<RT, Unit> Applied(MuteApplication application, string via) =>
-        from _ in Telemetry<RT>.Tag(Tags.Of((MuteTelemetry.MuteApplicationTag, MuteTelemetry.Of(application))))
-        from __ in Effect.When(application is MuteApplication.Applied { Activated: true },
-            Transition("activated", via))
+        from _ in Telemetry<RT>.Tag(
+            Tags.Of((MuteTelemetry.MuteApplicationTag, MuteTelemetry.Of(application)))
+        )
+        from __ in Effect.When(
+            application is MuteApplication.Applied { Activated: true },
+            Transition("activated", via)
+        )
         select unit;
 
     /// <summary>A mute changing state: <c>activated</c>, <c>expired</c>, <c>gave_up</c> or <c>removed</c>.</summary>
     public static Eff<RT, Unit> Transition(string transition, string via) =>
-        Telemetry<RT>.Count(Counter.MuteTransitions,
-            Tags.Of((MuteTelemetry.MuteTransition, transition), (MuteTelemetry.MuteVia, via)));
+        Telemetry<RT>.Count(
+            Counter.MuteTransitions,
+            Tags.Of((MuteTelemetry.MuteTransition, transition), (MuteTelemetry.MuteVia, via))
+        );
 
     /// <summary>A role given back to someone who left during their mute.</summary>
     public static Eff<RT, Unit> Restored(string via) =>
@@ -52,10 +59,11 @@ public static class MuteTelemetry
     public const string ViaLeftServer = "left_server";
 
     [Pure]
-    public static string Of(MuteApplication application) => application switch
-    {
-        MuteApplication.Applied => "applied",
-        MuteApplication.AwaitingRejoin => "awaiting_rejoin",
-        MuteApplication.Queued => "queued"
-    };
+    public static string Of(MuteApplication application) =>
+        application switch
+        {
+            MuteApplication.Applied => "applied",
+            MuteApplication.AwaitingRejoin => "awaiting_rejoin",
+            MuteApplication.Queued => "queued",
+        };
 }

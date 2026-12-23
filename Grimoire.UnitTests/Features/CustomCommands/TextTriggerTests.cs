@@ -17,7 +17,8 @@ public sealed class TextTriggerTests
     private static readonly RoleId _role = new(50UL);
     private static readonly MessageMentions _mentions = new([_user], [_role]);
 
-    private static bool BuiltIn(string name) => name.Equals("leaderboard", StringComparison.OrdinalIgnoreCase);
+    private static bool BuiltIn(string name) =>
+        name.Equals("leaderboard", StringComparison.OrdinalIgnoreCase);
 
     [Theory]
     [InlineData("hello")]
@@ -26,11 +27,13 @@ public sealed class TextTriggerTests
     [InlineData("! hello")]
     [InlineData("!Leaderboard")]
     [InlineData("!this-name-is-far-too-long-to-be-one")]
-    public void Parse_NotACommand_IsNone(string content) => TextTrigger.Parse(content, BuiltIn).IsNone.ShouldBeTrue();
+    public void Parse_NotACommand_IsNone(string content) =>
+        TextTrigger.Parse(content, BuiltIn).IsNone.ShouldBeTrue();
 
     [Fact]
     public void Parse_LowercasesTheName_AndKeepsTheRest() =>
-        TextTrigger.Parse("!Hug   hello  there", BuiltIn)
+        TextTrigger
+            .Parse("!Hug   hello  there", BuiltIn)
             .ShouldBe(Some(new TextUse(Name("hug"), "hello  there")));
 
     [Fact]
@@ -45,21 +48,27 @@ public sealed class TextTriggerTests
     [InlineData("<@40> hi")]
     [InlineData("<@!40> hi")]
     public void Arguments_AUserMention_BothForms(string rest) =>
-        TextTrigger.Arguments(Plain("hug", "%Mention %Message"), rest, _mentions)
-            .ShouldBe(new CommandArguments(Some<MentionTarget>(new MentionTarget.User(_user)), "hi"));
+        TextTrigger
+            .Arguments(Plain("hug", "%Mention %Message"), rest, _mentions)
+            .ShouldBe(
+                new CommandArguments(Some<MentionTarget>(new MentionTarget.User(_user)), "hi")
+            );
 
     [Fact]
     public void Arguments_ARoleMention() =>
-        TextTrigger.Arguments(Plain("hug", "%Mention"), "<@&50>", _mentions)
+        TextTrigger
+            .Arguments(Plain("hug", "%Mention"), "<@&50>", _mentions)
             .ShouldBe(new CommandArguments(Some<MentionTarget>(new MentionTarget.Role(_role)), ""));
 
     [Fact]
     public void Arguments_AMentionTheMessageDidNotResolve_IsPartOfTheMessage() =>
-        TextTrigger.Arguments(Plain("hug", "%Mention %Message"), "<@99> hi", _mentions)
+        TextTrigger
+            .Arguments(Plain("hug", "%Mention %Message"), "<@99> hi", _mentions)
             .ShouldBe(new CommandArguments(None, "<@99> hi"));
 
     [Fact]
     public void Arguments_WithoutTheMentionPlaceholder_TheWholeRestIsTheMessage() =>
-        TextTrigger.Arguments(Plain("say", "%Message"), "<@40>  hi", _mentions)
+        TextTrigger
+            .Arguments(Plain("say", "%Message"), "<@40>  hi", _mentions)
             .ShouldBe(new CommandArguments(None, "<@40>  hi"));
 }

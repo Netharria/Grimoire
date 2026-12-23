@@ -29,8 +29,10 @@ public static class SpamRules
     /// </summary>
     [Pure]
     public static bool CanMute(MemberSnapshot bot, RoleSnapshot role) =>
-        (bot.Permissions.HasPermission(DiscordPermission.ManageRoles)
-         || bot.Permissions.HasPermission(DiscordPermission.Administrator))
+        (
+            bot.Permissions.HasPermission(DiscordPermission.ManageRoles)
+            || bot.Permissions.HasPermission(DiscordPermission.Administrator)
+        )
         && role.Position < bot.TopRolePosition;
 }
 
@@ -58,11 +60,14 @@ public static class SpamEscalation
         {
             <= 0 => Trusted(DurationType.Minutes, 1),
             > 10 => Cap,
-            _ => Trusted(DurationType.Minutes, 1 << counted)
+            _ => Trusted(DurationType.Minutes, 1 << counted),
         };
 
     private static ModerationDuration Trusted(DurationType unit, int amount) =>
-        ModerationDuration.From(unit, amount).Match(
-            Succ: duration => duration,
-            Fail: _ => throw new UnreachableException($"{amount} {unit} is a valid duration."));
+        ModerationDuration
+            .From(unit, amount)
+            .Match(
+                Succ: duration => duration,
+                Fail: _ => throw new UnreachableException($"{amount} {unit} is a valid duration.")
+            );
 }

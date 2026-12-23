@@ -17,11 +17,24 @@ public sealed class SpamScoreTests
 {
     private static readonly DateTimeOffset _start = new(2026, 11, 25, 12, 0, 0, TimeSpan.Zero);
 
-    private static MessageFacts Message(long id, double secondsIn = 0, string content = "hi", bool attachments = false,
-        int embeds = 0, int mentions = 0) =>
-        new(new MessageId((ulong)id), _start.AddSeconds(secondsIn), content.Length,
-            content.GetHashCode(StringComparison.Ordinal), content.Count(character => character == '\n'), attachments,
-            embeds, mentions);
+    private static MessageFacts Message(
+        long id,
+        double secondsIn = 0,
+        string content = "hi",
+        bool attachments = false,
+        int embeds = 0,
+        int mentions = 0
+    ) =>
+        new(
+            new MessageId((ulong)id),
+            _start.AddSeconds(secondsIn),
+            content.Length,
+            content.GetHashCode(StringComparison.Ordinal),
+            content.Count(character => character == '\n'),
+            attachments,
+            embeds,
+            mentions
+        );
 
     /// <summary>Scores the messages in order from no state, returning each verdict.</summary>
     private static Seq<SpamVerdict> Score(params MessageFacts[] messages)
@@ -55,7 +68,11 @@ public sealed class SpamScoreTests
         var (afterAMinute, _) = SpamScore.Next(afterTwo, Message(3, 62, ""));
 
         afterTwo.Points.ShouldBe(10 - 4 + 10, 1e-9);
-        afterAMinute.Points.ShouldBe(10, 1e-9, "the 16 points decayed to 0, not below, before this message's 10");
+        afterAMinute.Points.ShouldBe(
+            10,
+            1e-9,
+            "the 16 points decayed to 0, not below, before this message's 10"
+        );
     }
 
     [Fact]
@@ -79,15 +96,23 @@ public sealed class SpamScoreTests
 
     /// <summary>Attachments count once, however many, since Discord shows them as one gallery.</summary>
     [Fact]
-    public void Attachments_CountOnce()
-        => SpamScore.PointsOf(Message(1, content: "", attachments: true)).ShouldBe(10 + SpamScore.AttachmentPoints);
+    public void Attachments_CountOnce() =>
+        SpamScore
+            .PointsOf(Message(1, content: "", attachments: true))
+            .ShouldBe(10 + SpamScore.AttachmentPoints);
 
     [Fact]
-    public void Embeds_LineBreaks_AndMentions_EachAdd()
-        => SpamScore.PointsOf(Message(1, content: "a\nb", embeds: 2, mentions: 3))
-            .ShouldBe(10 + (2 * SpamScore.EmbedPoints) + (3 * SpamScore.PointsPerCharacter) +
-                      SpamScore.PointsPerLineBreak
-                      + (3 * SpamScore.PointsPerMention), 1e-9);
+    public void Embeds_LineBreaks_AndMentions_EachAdd() =>
+        SpamScore
+            .PointsOf(Message(1, content: "a\nb", embeds: 2, mentions: 3))
+            .ShouldBe(
+                10
+                    + (2 * SpamScore.EmbedPoints)
+                    + (3 * SpamScore.PointsPerCharacter)
+                    + SpamScore.PointsPerLineBreak
+                    + (3 * SpamScore.PointsPerMention),
+                1e-9
+            );
 
     [Fact]
     public void TheSameContent_Again_AddsTheDuplicatesTen()
@@ -96,8 +121,14 @@ public sealed class SpamScoreTests
         var (second, _) = SpamScore.Next(first, Message(2, content: "buy now"));
         var (other, _) = SpamScore.Next(first, Message(3, content: "something else"));
 
-        (second.Points - first.Points).ShouldBe(SpamScore.PointsOf(Message(2, content: "buy now")) + 10, 1e-9);
-        (other.Points - first.Points).ShouldBe(SpamScore.PointsOf(Message(3, content: "something else")), 1e-9);
+        (second.Points - first.Points).ShouldBe(
+            SpamScore.PointsOf(Message(2, content: "buy now")) + 10,
+            1e-9
+        );
+        (other.Points - first.Points).ShouldBe(
+            SpamScore.PointsOf(Message(3, content: "something else")),
+            1e-9
+        );
     }
 
     [Fact]
@@ -111,8 +142,8 @@ public sealed class SpamScoreTests
 
     /// <summary>Two ordinary messages are nowhere near.</summary>
     [Fact]
-    public void OrdinaryMessages_AreClean()
-        => Score(Message(1, content: "hello"), Message(2, 5, "how is everyone"))
+    public void OrdinaryMessages_AreClean() =>
+        Score(Message(1, content: "hello"), Message(2, 5, "how is everyone"))
             .ShouldAllBe(verdict => verdict is SpamVerdict.Clean);
 
     /// <summary>6 × 10 = 60 isn't over the threshold; the seventh is.</summary>
@@ -127,10 +158,14 @@ public sealed class SpamScoreTests
 
     /// <summary>Three messages that each mention six members are about 25 points each.</summary>
     [Fact]
-    public void MessagesFullOfMentions_AreSpamOnTheThird()
-        => Score(Message(1, content: "a", mentions: 6), Message(2, content: "b", mentions: 6),
-                Message(3, content: "c", mentions: 6))
-            .Map(verdict => verdict is SpamVerdict.Spam).ShouldBe([false, false, true]);
+    public void MessagesFullOfMentions_AreSpamOnTheThird() =>
+        Score(
+                Message(1, content: "a", mentions: 6),
+                Message(2, content: "b", mentions: 6),
+                Message(3, content: "c", mentions: 6)
+            )
+            .Map(verdict => verdict is SpamVerdict.Spam)
+            .ShouldBe([false, false, true]);
 
     /// <summary>A 40-line message repeated at once trips on the second copy.</summary>
     [Fact]
@@ -139,7 +174,8 @@ public sealed class SpamScoreTests
         var long40 = string.Join('\n', Enumerable.Repeat("line of text", 40));
 
         Score(Message(1, content: long40), Message(2, content: long40))
-            .Map(verdict => verdict is SpamVerdict.Spam).ShouldBe([false, true]);
+            .Map(verdict => verdict is SpamVerdict.Spam)
+            .ShouldBe([false, true]);
     }
 
     /// <summary>A verdict resets the points, so the rest of the burst isn't spam again at once.</summary>
@@ -148,15 +184,18 @@ public sealed class SpamScoreTests
     {
         var verdicts = Score([.. Enumerable.Range(1, 9).Select(id => Message(id, content: ""))]);
 
-        verdicts.Map(verdict => verdict is SpamVerdict.Spam)
+        verdicts
+            .Map(verdict => verdict is SpamVerdict.Spam)
             .ShouldBe([false, false, false, false, false, false, true, false, false]);
     }
 
     [Fact]
     public void ExactlySixty_IsClean()
     {
-        var (state, verdict) = SpamScore.Next(Some(new SpamState(50, new MessageId(1), 0, _start)),
-            Message(2, content: ""));
+        var (state, verdict) = SpamScore.Next(
+            Some(new SpamState(50, new MessageId(1), 0, _start)),
+            Message(2, content: "")
+        );
 
         (state.Points, verdict).ShouldBe((60.0, (SpamVerdict)new SpamVerdict.Clean()));
     }

@@ -20,10 +20,12 @@ namespace Grimoire.Functional.Telemetry;
 ///     and so App Platform's runtime logs, always has it, even while the export itself is what's failing.
 /// </summary>
 internal sealed partial class ExportHealth(ILogger<ExportHealth> logger, TimeProvider time)
-    : EventListener, IHostedService
+    : EventListener,
+        IHostedService
 {
     private static readonly TimeSpan _every = TimeSpan.FromMinutes(1);
-    private readonly ConcurrentDictionary<(string Source, int Id), DateTimeOffset> _lastWritten = [];
+    private readonly ConcurrentDictionary<(string Source, int Id), DateTimeOffset> _lastWritten =
+    [];
 
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -50,12 +52,17 @@ internal sealed partial class ExportHealth(ILogger<ExportHealth> logger, TimePro
             return;
         this._lastWritten[key] = now;
 
-        var message = eventData.Message is { Length: > 0 } template && eventData.Payload is { Count: > 0 } payload
-            ? string.Format(CultureInfo.InvariantCulture, template, [.. payload])
-            : eventData.Message ?? eventData.EventName ?? "an SDK warning";
+        var message =
+            eventData.Message is { Length: > 0 } template
+            && eventData.Payload is { Count: > 0 } payload
+                ? string.Format(CultureInfo.InvariantCulture, template, [.. payload])
+                : eventData.Message ?? eventData.EventName ?? "an SDK warning";
         LogExportProblem(logger, eventData.EventSource.Name, message);
     }
 
-    [LoggerMessage(LogLevel.Warning, "Telemetry export problem ({Source}, at most once a minute): {Problem}")]
+    [LoggerMessage(
+        LogLevel.Warning,
+        "Telemetry export problem ({Source}, at most once a minute): {Problem}"
+    )]
     private static partial void LogExportProblem(ILogger logger, string source, string problem);
 }

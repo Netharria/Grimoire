@@ -24,7 +24,8 @@ public sealed class CommandOptionsTests
     public void Null_IsNoTag() => Tags(null).ShouldBeEmpty();
 
     [Fact]
-    public void AnEnum_IsItsName() => Tags(Module.Moderation).ShouldBe([OptionTag.Of("Moderation")]);
+    public void AnEnum_IsItsName() =>
+        Tags(Module.Moderation).ShouldBe([OptionTag.Of("Moderation")]);
 
     [Fact]
     public void ABool_IsItself() => Tags(true).ShouldBe([OptionTag.Of(true)]);
@@ -37,7 +38,8 @@ public sealed class CommandOptionsTests
 
     [Fact]
     public void AnUnsignedLong_IsText_SoItNeverOverflows() =>
-        Tags(ulong.MaxValue).ShouldBe([OptionTag.Of(ulong.MaxValue.ToString(CultureInfo.InvariantCulture))]);
+        Tags(ulong.MaxValue)
+            .ShouldBe([OptionTag.Of(ulong.MaxValue.ToString(CultureInfo.InvariantCulture))]);
 
     [Fact]
     public void ADouble_IsItself() => Tags(1.5).ShouldBe([OptionTag.Of(1.5)]);
@@ -68,7 +70,8 @@ public sealed class CommandOptionsTests
 
     [Fact]
     public void ACollection_IsItsCount_NeverItsItems() =>
-        Tags(new object[] { new UserId(1), new ChannelId(2), "text" }).ShouldBe([new OptionTag("count", 3L)]);
+        Tags(new object[] { new UserId(1), new ChannelId(2), "text" })
+            .ShouldBe([new OptionTag("count", 3L)]);
 
     [Fact]
     public void AnUnknownType_IsNoTag() => Tags(new Unknown("secret")).ShouldBeEmpty();
@@ -81,14 +84,17 @@ public sealed class CommandOptionsTests
     public void Tags_AreNamedUnderTheOptionPrefix()
     {
         var options = CommandOptions.Of([
-            ("show", SinQueryType.Mod), ("length", TimeSpan.FromSeconds(5)),
-            ("reason", "text")
+            ("show", SinQueryType.Mod),
+            ("length", TimeSpan.FromSeconds(5)),
+            ("reason", "text"),
         ]);
 
-        CommandOptions.Tags(options).Items.ShouldBe([
-            ("grimoire.command.option.show", "Mod"),
-            ("grimoire.command.option.length.seconds", 5.0)
-        ]);
+        CommandOptions
+            .Tags(options)
+            .Items.ShouldBe([
+                ("grimoire.command.option.show", "Mod"),
+                ("grimoire.command.option.length.seconds", 5.0),
+            ]);
     }
 
     [Fact]
@@ -105,9 +111,14 @@ public sealed class CommandOptionsTests
     [Fact]
     public void TheCommandsRootSpan_StartsWithItsOptionTags()
     {
-        var invocation = Invocations.Slash with { Options = CommandOptions.Of([("sin_id", new SinId(9))]) };
+        var invocation = Invocations.Slash with
+        {
+            Options = CommandOptions.Of([("sin_id", new SinId(9))]),
+        };
 
-        Operation.Command(invocation, TimeSpan.Zero).StartTags.Find("grimoire.command.option.sin_id")
+        Operation
+            .Command(invocation, TimeSpan.Zero)
+            .StartTags.Find("grimoire.command.option.sin_id")
             .ShouldBe(Some((object)9L));
     }
 

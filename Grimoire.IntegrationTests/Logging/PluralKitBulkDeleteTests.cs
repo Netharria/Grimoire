@@ -31,8 +31,11 @@ public sealed class PluralKitBulkDeleteTests(GrimoireCoreFactory database) : IAs
         this._bot = await GrimoireTestBot.StartAsync(database, configureHost: builder =>
         {
             builder.Configuration.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["pluralkitToken"] = "fake-token" });
-            builder.Services.AddHttpClient("Pluralkit").ConfigurePrimaryHttpMessageHandler(() => this._pluralKit);
+                new Dictionary<string, string?> { ["pluralkitToken"] = "fake-token" }
+            );
+            builder
+                .Services.AddHttpClient("Pluralkit")
+                .ConfigurePrimaryHttpMessageHandler(() => this._pluralKit);
         });
         await this._bot.ConfigureModerationAsync();
         await this._bot.ConfigureMessageLogAsync();
@@ -51,16 +54,18 @@ public sealed class PluralKitBulkDeleteTests(GrimoireCoreFactory database) : IAs
 
         this._bot.BulkDeleteMessages(Channel, [.. proxies]);
 
-        var post = await this._bot.Rest.WaitForRequestAsync(request => this._bot.IsModLogPost(request)
-                                                                       && request.Json?["embeds"]?[0]?["title"]
-                                                                           ?.GetValue<string>() ==
-                                                                       "Bulk message delete");
-        post.Json!["embeds"]![0]!["description"]!.GetValue<string>()
+        var post = await this._bot.Rest.WaitForRequestAsync(request =>
+            this._bot.IsModLogPost(request)
+            && request.Json?["embeds"]?[0]?["title"]?.GetValue<string>() == "Bulk message delete"
+        );
+        post.Json!["embeds"]![0]!["description"]!
+            .GetValue<string>()
             .ShouldStartWith("**Messages deleted:** 3 · **Saved in the log:** 3\n");
         var dump = post.Files.ShouldHaveSingleItem().Value;
         foreach (var proxy in proxies)
             dump.ShouldContain(
-                $"**user1** (`{Guild.User1.Id}`) via PluralKit (system `abcde`, member `fghij`) · message `{proxy}`\n");
+                $"**user1** (`{Guild.User1.Id}`) via PluralKit (system `abcde`, member `fghij`) · message `{proxy}`\n"
+            );
         dump.ShouldNotContain(this._webhook.Id.ToString());
     }
 
@@ -71,10 +76,13 @@ public sealed class PluralKitBulkDeleteTests(GrimoireCoreFactory database) : IAs
         var proxy = await SendLoggedAsync(this._webhook, content);
         this._pluralKit.AddProxy(original, proxy, Guild.User1, Guild, "abcde", "fghij");
         this._bot.DeleteMessage(original, Channel);
-        (await GrimoireTestBot.EventuallyAsync(
-                async () => (await database.Rows.LinksAsync()).Exists(link => link.Proxy == (long)proxy),
-                linked => linked))
-            .ShouldBeTrue("the proxy should be linked to its original");
+        (
+            await GrimoireTestBot.EventuallyAsync(
+                async () =>
+                    (await database.Rows.LinksAsync()).Exists(link => link.Proxy == (long)proxy),
+                linked => linked
+            )
+        ).ShouldBeTrue("the proxy should be linked to its original");
         await this._bot.SettleAsync();
         return proxy;
     }
@@ -82,8 +90,12 @@ public sealed class PluralKitBulkDeleteTests(GrimoireCoreFactory database) : IAs
     private async Task<ulong> SendLoggedAsync(FakeUser author, string content)
     {
         var messageId = this._bot.SendMessage(author, Channel, content);
-        (await GrimoireTestBot.EventuallyAsync(() => database.Rows.IsSavedAsync(messageId), saved => saved))
-            .ShouldBeTrue();
+        (
+            await GrimoireTestBot.EventuallyAsync(
+                () => database.Rows.IsSavedAsync(messageId),
+                saved => saved
+            )
+        ).ShouldBeTrue();
         return messageId;
     }
 }

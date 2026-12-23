@@ -10,7 +10,8 @@ namespace Grimoire.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AlterDatabase()
+            migrationBuilder
+                .AlterDatabase()
                 .OldAnnotation("Npgsql:PostgresExtension:fuzzystrmatch", ",,");
 
             migrationBuilder.AddColumn<int>(
@@ -18,7 +19,8 @@ namespace Grimoire.Migrations
                 table: "CustomCommandUsages",
                 type: "integer",
                 nullable: false,
-                defaultValue: 1);
+                defaultValue: 1
+            );
 
             migrationBuilder.AlterColumn<string>(
                 name: "Content",
@@ -28,12 +30,14 @@ namespace Grimoire.Migrations
                 nullable: false,
                 oldClrType: typeof(string),
                 oldType: "character varying(2000)",
-                oldMaxLength: 2000);
+                oldMaxLength: 2000
+            );
 
             migrationBuilder.AddCheckConstraint(
                 name: "CK_CustomCommandUsages_Uses",
                 table: "CustomCommandUsages",
-                sql: "\"Uses\" > 0");
+                sql: "\"Uses\" > 0"
+            );
 
             migrationBuilder.Sql(LowercaseNames);
             migrationBuilder.Sql("DROP EXTENSION IF EXISTS fuzzystrmatch;");
@@ -44,13 +48,13 @@ namespace Grimoire.Migrations
         {
             migrationBuilder.DropCheckConstraint(
                 name: "CK_CustomCommandUsages_Uses",
-                table: "CustomCommandUsages");
+                table: "CustomCommandUsages"
+            );
 
-            migrationBuilder.DropColumn(
-                name: "Uses",
-                table: "CustomCommandUsages");
+            migrationBuilder.DropColumn(name: "Uses", table: "CustomCommandUsages");
 
-            migrationBuilder.AlterDatabase()
+            migrationBuilder
+                .AlterDatabase()
                 .Annotation("Npgsql:PostgresExtension:fuzzystrmatch", ",,");
             migrationBuilder.Sql("CREATE EXTENSION IF NOT EXISTS fuzzystrmatch;");
 
@@ -62,7 +66,8 @@ namespace Grimoire.Migrations
                 nullable: false,
                 oldClrType: typeof(string),
                 oldType: "character varying(4000)",
-                oldMaxLength: 4000);
+                oldMaxLength: 4000
+            );
         }
 
         /// <summary>

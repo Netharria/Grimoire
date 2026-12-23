@@ -16,15 +16,15 @@ namespace Grimoire.Migrations.Conventions;
 internal sealed class ModerationActorConverter()
     : ValueConverter<ModerationActor, long?>(actor => ToColumn(actor), value => FromColumn(value))
 {
-    internal static long? ToColumn(ModerationActor actor)
-        => actor switch
+    internal static long? ToColumn(ModerationActor actor) =>
+        actor switch
         {
             ModerationActor.Moderator moderator => unchecked((long)moderator.Id.Value),
-            ModerationActor.System => null
+            ModerationActor.System => null,
         };
 
-    internal static ModerationActor FromColumn(long? value)
-        => value is { } id
+    internal static ModerationActor FromColumn(long? value) =>
+        value is { } id
             ? new ModerationActor.Moderator(new ModeratorId(unchecked((ulong)id)))
             : new ModerationActor.System();
 }

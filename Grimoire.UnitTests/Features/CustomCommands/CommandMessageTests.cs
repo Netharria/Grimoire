@@ -16,12 +16,15 @@ public sealed class CommandMessageTests
     private static readonly UserId _user = new(40UL);
     private static readonly RoleId _role = new(50UL);
 
-    private static BuiltMessage Build(LearnedCommand command, Option<MentionTarget> mention = default,
-        string message = "") =>
-        CommandMessage.Build(command, new CommandArguments(mention, message), Guild);
+    private static BuiltMessage Build(
+        LearnedCommand command,
+        Option<MentionTarget> mention = default,
+        string message = ""
+    ) => CommandMessage.Build(command, new CommandArguments(mention, message), Guild);
 
     [Fact]
-    public void Truncate_ShortText_Unchanged() => CommandMessage.Truncate("hello", 2000).ShouldBe("hello");
+    public void Truncate_ShortText_Unchanged() =>
+        CommandMessage.Truncate("hello", 2000).ShouldBe("hello");
 
     [Fact]
     public void Truncate_ExactLength_Unchanged()
@@ -40,7 +43,8 @@ public sealed class CommandMessageTests
 
     [Fact]
     public void Truncate_NeverSplitsASurrogatePair() =>
-        CommandMessage.Truncate(new string('a', 98) + "\U0001F600" + new string('b', 10), 100)
+        CommandMessage
+            .Truncate(new string('a', 98) + "\U0001F600" + new string('b', 10), 100)
             .ShouldBe(new string('a', 98) + "…");
 
     [Fact]
@@ -49,14 +53,22 @@ public sealed class CommandMessageTests
 
     [Fact]
     public void Placeholders_IgnoreCase_AndAreFilled() =>
-        Build(Plain("hug", "%mention gets a hug: %MESSAGE"), Some<MentionTarget>(new MentionTarget.User(_user)),
-                "there")
-            .ShouldBe(new BuiltMessage.Text("<@40> gets a hug: there",
-                Some<MentionTarget>(new MentionTarget.User(_user))));
+        Build(
+                Plain("hug", "%mention gets a hug: %MESSAGE"),
+                Some<MentionTarget>(new MentionTarget.User(_user)),
+                "there"
+            )
+            .ShouldBe(
+                new BuiltMessage.Text(
+                    "<@40> gets a hug: there",
+                    Some<MentionTarget>(new MentionTarget.User(_user))
+                )
+            );
 
     [Fact]
     public void NoMentionGiven_FillsNothing() =>
-        Build(Plain("hug", "ping %Mention please")).ShouldBe(new BuiltMessage.Text("ping  please", None));
+        Build(Plain("hug", "ping %Mention please"))
+            .ShouldBe(new BuiltMessage.Text("ping  please", None));
 
     [Fact]
     public void AMentionWithoutThePlaceholder_NeverPings() =>
@@ -66,11 +78,16 @@ public sealed class CommandMessageTests
     [Fact]
     public void ARole_IsMentionedAndPings() =>
         Build(Plain("hi", "%Mention"), Some<MentionTarget>(new MentionTarget.Role(_role)))
-            .ShouldBe(new BuiltMessage.Text("<@&50>", Some<MentionTarget>(new MentionTarget.Role(_role))));
+            .ShouldBe(
+                new BuiltMessage.Text("<@&50>", Some<MentionTarget>(new MentionTarget.Role(_role)))
+            );
 
     [Fact]
     public void TheEveryoneRole_IsWrittenApart_AndNeverPings() =>
-        Build(Plain("hi", "hey %Mention"), Some<MentionTarget>(new MentionTarget.Role(new RoleId(Guild.Value))))
+        Build(
+                Plain("hi", "hey %Mention"),
+                Some<MentionTarget>(new MentionTarget.Role(new RoleId(Guild.Value)))
+            )
             .ShouldBe(new BuiltMessage.Text("hey @ everyone", None));
 
     [Fact]
@@ -85,12 +102,14 @@ public sealed class CommandMessageTests
     [Fact]
     public void APlainMessage_IsCutAt2000() =>
         Build(Plain("x", "%Message"), message: new string('a', 3000))
-            .ShouldBeOfType<BuiltMessage.Text>().Content.Length.ShouldBe(CommandMessage.MaxMessageLength);
+            .ShouldBeOfType<BuiltMessage.Text>()
+            .Content.Length.ShouldBe(CommandMessage.MaxMessageLength);
 
     [Fact]
     public void AnEmbed_IsCutAt4096() =>
         Build(Embedded("x", "%Message"), message: new string('a', 5000))
-            .ShouldBeOfType<BuiltMessage.Embed>().Description.Length.ShouldBe(CommandMessage.MaxEmbedDescriptionLength);
+            .ShouldBeOfType<BuiltMessage.Embed>()
+            .Description.Length.ShouldBe(CommandMessage.MaxEmbedDescriptionLength);
 
     [Fact]
     public void AnEmbed_KeepsItsColour()
@@ -104,8 +123,9 @@ public sealed class CommandMessageTests
     [Fact]
     public void ToReply_AText_HasTheContentAndOnePing()
     {
-        var reply = CommandMessage.ToReply(new BuiltMessage.Text("hi",
-            Some<MentionTarget>(new MentionTarget.User(_user))));
+        var reply = CommandMessage.ToReply(
+            new BuiltMessage.Text("hi", Some<MentionTarget>(new MentionTarget.User(_user)))
+        );
 
         reply.Content.ShouldBe("hi");
         reply.Embed.IsNone.ShouldBeTrue();

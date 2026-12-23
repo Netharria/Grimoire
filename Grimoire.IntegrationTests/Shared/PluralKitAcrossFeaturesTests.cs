@@ -5,10 +5,10 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Leveling;
-using Grimoire.Features.Logging.MessageLogging;
 using System.Net;
 using System.Text.Json.Nodes;
+using Grimoire.Features.Leveling;
+using Grimoire.Features.Logging.MessageLogging;
 using Grimoire.IntegrationTests.CustomCommands;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.IntegrationTests.Leveling;
@@ -41,10 +41,12 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     private ModeratorId Owner => new(Guild.Owner.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private Func<RecordedRequest, bool> IsDeleteLog
-        => request => this._bot.IsModLogPost(request)
-                      && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
-                          .StartsWith("Message deleted", StringComparison.Ordinal) == true;
+    private Func<RecordedRequest, bool> IsDeleteLog =>
+        request =>
+            this._bot.IsModLogPost(request)
+            && request
+                .Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
+                .StartsWith("Message deleted", StringComparison.Ordinal) == true;
 
     public async ValueTask InitializeAsync()
     {
@@ -61,7 +63,9 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         this._bot = await GrimoireTestBot.StartAsync(database, configureHost: builder =>
         {
             builder.Configuration.AddInMemoryCollection(configuration);
-            builder.Services.AddHttpClient("Pluralkit").ConfigurePrimaryHttpMessageHandler(() => this._pluralKit);
+            builder
+                .Services.AddHttpClient("Pluralkit")
+                .ConfigurePrimaryHttpMessageHandler(() => this._pluralKit);
         });
         await this._bot.ConfigureModerationAsync();
         await this._bot.ConfigureMessageLogAsync();
@@ -75,19 +79,27 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     [Fact]
     public async Task WithoutAnApiEndpoint_AQuickDelete_IsStillLogged()
     {
-        await StartAsync(new Dictionary<string, string?>
-        {
-            ["pluralkitToken"] = "fake-token", ["pluralkitApiEndpoint"] = ""
-        });
+        await StartAsync(
+            new Dictionary<string, string?>
+            {
+                ["pluralkitToken"] = "fake-token",
+                ["pluralkitApiEndpoint"] = "",
+            }
+        );
         var messageId = await SendLoggedAsync(Pk, "plain");
 
         this._bot.DeleteMessage(messageId, Channel);
 
-        (await this._bot.Rest.ReceivesRequestWithinAsync(IsDeleteLog, TimeSpan.FromSeconds(5))).ShouldBeTrue();
+        (
+            await this._bot.Rest.ReceivesRequestWithinAsync(IsDeleteLog, TimeSpan.FromSeconds(5))
+        ).ShouldBeTrue();
         (await database.Rows.AnyHistoryAsync(MessageHistoryKind.Deleted)).ShouldBeTrue();
         this._bot.Logs.Errors.ShouldBeEmpty();
         this._bot.Logs.Events.ShouldContain(logEvent =>
-            logEvent.RenderMessage(null).Contains("pluralkitApiEndpoint is missing", StringComparison.Ordinal));
+            logEvent
+                .RenderMessage(null)
+                .Contains("pluralkitApiEndpoint is missing", StringComparison.Ordinal)
+        );
         this._pluralKit.Lookups.ShouldBeEmpty();
     }
 
@@ -104,7 +116,8 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         this._bot.DeleteMessage(proxy, Channel);
 
         var embed = await this._bot.WaitForModLogEmbedAsync(e =>
-            e["author"]?["name"]?.GetValue<string>() == $"Message deleted in #{Channel.Name}");
+            e["author"]?["name"]?.GetValue<string>() == $"Message deleted in #{Channel.Name}"
+        );
         Field(embed, "Original Author").ShouldBe(Pk.Mention);
         Field(embed, "System Id").ShouldBe("abcde");
         Field(embed, "Member Id").ShouldBe("fghij");
@@ -127,7 +140,9 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         foreach (var (original, _) in pairs)
             this._bot.DeleteMessage(original, Channel);
 
-        (await GrimoireTestBot.EventuallyAsync(LinkCountAsync, count => count >= pairs.Count)).ShouldBe(pairs.Count);
+        (
+            await GrimoireTestBot.EventuallyAsync(LinkCountAsync, count => count >= pairs.Count)
+        ).ShouldBe(pairs.Count);
         (await this._bot.SentAfterSettlingAsync(IsDeleteLog)).ShouldBeFalse();
     }
 
@@ -136,7 +151,8 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     public async Task InANeverLoggedChannel_NothingIsSaved_AndPluralKitIsNotAsked()
     {
         await this._bot.UpdateSettingAsync<MessageLogOverrides>(overrides =>
-            overrides.With(new ChannelId(Channel.Id), ChannelRule.Never));
+            overrides.With(new ChannelId(Channel.Id), ChannelRule.Never)
+        );
         var original = this._bot.SendMessage(Pk, Channel, "a:hello");
         var proxy = this._bot.SendMessage(this._webhook, Channel, "hello");
         this._pluralKit.AddProxy(original, proxy, Pk, Guild, "abcde", "fghij");
@@ -178,8 +194,10 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
 
         await ProxyAsync("level me");
 
-        await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                       == $"{Pk.Mention} has earned <@&{Guild.KickerRoleId}>");
+        await this._bot.WaitForLevelLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>()
+            == $"{Pk.Mention} has earned <@&{Guild.KickerRoleId}>"
+        );
         Guild.GetMember(Pk).RoleIds.ShouldContain(Guild.KickerRoleId);
         (await this._bot.AfterSettlingAsync(() => XpAsync(this._webhook))).ShouldBeEmpty();
     }
@@ -195,8 +213,9 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         var muteRoleId = this._bot.Rest.CreateRole("Muted");
         await this._bot.SetMuteRoleAsync(muteRoleId);
         var proxies = new List<ulong>();
-        this._bot.Rest.On(HttpMethod.Delete, @"channels/\d+/messages/\d+",
-            _ => FakeDiscordRest.Error(HttpStatusCode.NotFound, 10008, "Unknown Message"));
+        this._bot.Rest.On(HttpMethod.Delete, @"channels/\d+/messages/\d+", _ =>
+            FakeDiscordRest.Error(HttpStatusCode.NotFound, 10008, "Unknown Message")
+        );
 
         for (var i = 0; i < 6; i++)
         {
@@ -207,16 +226,23 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
             await Task.Delay(TimeSpan.FromMilliseconds(30), Token);
         }
 
-        await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
-                                                            && request.Path.EndsWith(
-                                                                $"/members/{Pk.Id}/roles/{muteRoleId}",
-                                                                StringComparison.Ordinal));
-        await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Mute");
+        await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Put
+            && request.Path.EndsWith(
+                $"/members/{Pk.Id}/roles/{muteRoleId}",
+                StringComparison.Ordinal
+            )
+        );
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["author"]?["name"]?.GetValue<string>() == "Mute"
+        );
         await this._bot.SettleAsync();
         (await database.Rows.SinsAsync()).ShouldHaveSingleItem().UserId.ShouldBe(new UserId(Pk.Id));
         this._bot.Rest.Requests.Where(request => request.Method == HttpMethod.Delete)
             .Select(request => request.Path)
-            .ShouldNotContain(path => proxies.Any(proxy => path == $"channels/{Channel.Id}/messages/{proxy}"));
+            .ShouldNotContain(path =>
+                proxies.Any(proxy => path == $"channels/{Channel.Id}/messages/{proxy}")
+            );
     }
 
     /// <summary>
@@ -238,7 +264,8 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
             await this._bot.Rest.WaitForRequestAsync(IsPostInChannel);
         await this._bot.SettleAsync();
         this._bot.Rest.Requests.Count(IsPostInChannel).ShouldBe(expectedPosts);
-        (await database.Rows.UsesAsync()).Select(use => use.User)
+        (await database.Rows.UsesAsync())
+            .Select(use => use.User)
             .ShouldBe(Enumerable.Repeat(Pk.Id, expectedPosts));
     }
 
@@ -252,10 +279,12 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         var original = this._bot.SendMessage(Pk, thread, "a:can I still post?");
         this._bot.SendMessage(this._webhook, thread, "can I still post?");
 
-        (await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
-                                                             && request.Path ==
-                                                             $"channels/{thread.Id}/messages/{original}"))
-            .AuditLogReason.ShouldBe("Thread is locked.");
+        (
+            await this._bot.Rest.WaitForRequestAsync(request =>
+                request.Method == HttpMethod.Delete
+                && request.Path == $"channels/{thread.Id}/messages/{original}"
+            )
+        ).AuditLogReason.ShouldBe("Thread is locked.");
     }
 
     /// <summary>
@@ -270,22 +299,38 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         this._bot.SendMessage(Pk, thread, "a:can I still post?");
         var proxy = this._bot.SendMessage(this._webhook, thread, "can I still post?");
 
-        (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Delete
-                                                           && request.Path == $"channels/{thread.Id}/messages/{proxy}"))
-            .ShouldBeTrue();
+        (
+            await this._bot.SentAfterSettlingAsync(request =>
+                request.Method == HttpMethod.Delete
+                && request.Path == $"channels/{thread.Id}/messages/{proxy}"
+            )
+        ).ShouldBeTrue();
     }
 
     /// <summary><c>/Purge User</c> on <c>pk</c> leaves the proxies, whose author is the webhook.</summary>
     [Fact]
     public async Task PurgeUser_OnTheMember_LeavesTheProxies()
     {
-        var ids = this._bot.Rest.SeedHistory(Channel, [
-            .. Enumerable.Range(0, 6)
-                .Select(i => (i % 2 == 0 ? Pk : this._webhook, DateTimeOffset.UtcNow.AddMinutes(-60 + i)))
-        ]);
+        var ids = this._bot.Rest.SeedHistory(
+            Channel,
+            [
+                .. Enumerable
+                    .Range(0, 6)
+                    .Select(i =>
+                        (i % 2 == 0 ? Pk : this._webhook, DateTimeOffset.UtcNow.AddMinutes(-60 + i))
+                    ),
+            ]
+        );
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("purge", Guild.Moderator,
-            SlashOption.Subcommand("user", SlashOption.User("user", Pk), SlashOption.Integer("count", 10)));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "purge",
+            Guild.Moderator,
+            SlashOption.Subcommand(
+                "user",
+                SlashOption.User("user", Pk),
+                SlashOption.Integer("count", 10)
+            )
+        );
 
         reply.Description.ShouldBe("Purged 3 messages.");
         this._bot.Rest.HistoryIds(Channel).ShouldBe([ids[1], ids[3], ids[5]]);
@@ -300,15 +345,16 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         return (original, proxy);
     }
 
-    private async Task<ulong> SendLoggedAsync(FakeUser author, string content)
-        => await WaitUntilSavedAsync(this._bot.SendMessage(author, Channel, content));
+    private async Task<ulong> SendLoggedAsync(FakeUser author, string content) =>
+        await WaitUntilSavedAsync(this._bot.SendMessage(author, Channel, content));
 
     /// <summary>A proxy posted at <paramref name="at" />, so its snowflake dates it then, saved by the message log.</summary>
     private async Task<ulong> SendOldProxyAsync(string content, DateTimeOffset at)
     {
         const long discordEpochMilliseconds = 1_420_070_400_000;
         var messageId = (ulong)(at.ToUnixTimeMilliseconds() - discordEpochMilliseconds) << 22;
-        this._bot.Gateway.Dispatch("MESSAGE_CREATE",
+        this._bot.Gateway.Dispatch(
+            "MESSAGE_CREATE",
             new JsonObject
             {
                 ["id"] = messageId.ToString(),
@@ -328,32 +374,39 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
                 ["components"] = new JsonArray(),
                 ["pinned"] = false,
                 ["type"] = 0,
-                ["flags"] = 0
-            });
+                ["flags"] = 0,
+            }
+        );
         return await WaitUntilSavedAsync(messageId);
     }
 
     private async Task<ulong> WaitUntilSavedAsync(ulong messageId)
     {
-        (await GrimoireTestBot.EventuallyAsync(async () =>
-        {
-            return await database.Rows.IsSavedAsync(messageId);
-        }, saved => saved)).ShouldBeTrue();
+        (
+            await GrimoireTestBot.EventuallyAsync(
+                async () =>
+                {
+                    return await database.Rows.IsSavedAsync(messageId);
+                },
+                saved => saved
+            )
+        ).ShouldBeTrue();
         return messageId;
     }
 
     private async Task<int> LinkCountAsync() => (await database.Rows.LinksAsync()).Count;
 
-    private Task<List<LevelingRows.StoredXp>> WaitForXpAsync(FakeUser user, int count)
-        => GrimoireTestBot.EventuallyAsync(() => XpAsync(user), earned => earned.Count >= count);
+    private Task<List<LevelingRows.StoredXp>> WaitForXpAsync(FakeUser user, int count) =>
+        GrimoireTestBot.EventuallyAsync(() => XpAsync(user), earned => earned.Count >= count);
 
-    private async Task<List<LevelingRows.StoredXp>> XpAsync(FakeUser user)
-        => [.. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpSql.Types.Earned)];
+    private async Task<List<LevelingRows.StoredXp>> XpAsync(FakeUser user) =>
+        [.. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpSql.Types.Earned)];
 
-    private bool IsPostInChannel(RecordedRequest request)
-        => request.Method == HttpMethod.Post && request.Path == $"channels/{Channel.Id}/messages";
+    private bool IsPostInChannel(RecordedRequest request) =>
+        request.Method == HttpMethod.Post && request.Path == $"channels/{Channel.Id}/messages";
 
-    private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
-            .GetValue<string>();
+    private static string Field(JsonNode embed, string name) =>
+        embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)![
+            "value"
+        ]!.GetValue<string>();
 }

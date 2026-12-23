@@ -36,9 +36,10 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
     [Fact]
-    public async Task History_OfAnUnknownCommand_SaysSo()
-        => (await CommandsAsync("history", SlashOption.String("name", "nope"))).Description
-            .ShouldBe("No command named `nope` exists.");
+    public async Task History_OfAnUnknownCommand_SaysSo() =>
+        (await CommandsAsync("history", SlashOption.String("name", "nope"))).Description.ShouldBe(
+            "No command named `nope` exists."
+        );
 
     [Fact]
     public async Task Forget_DeletesEveryVersionAndItsUsage()
@@ -48,16 +49,20 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         await SeedUsageAsync("hello", (Guild.User1, 0));
 
         (await CommandsAsync("forget", SlashOption.String("name", "hello"))).Description.ShouldBe(
-            "Removed command hello");
+            "Removed command hello"
+        );
 
         (await VersionsAsync("hello")).ShouldBeEmpty();
-        (await database.Rows.CountAsync(CustomCommandRows.CommandTable.CustomCommandUsages)).ShouldBe(0);
+        (
+            await database.Rows.CountAsync(CustomCommandRows.CommandTable.CustomCommandUsages)
+        ).ShouldBe(0);
     }
 
     [Fact]
-    public async Task Forget_AnUnknownCommand_SaysItWasAlreadyForgotten()
-        => (await CommandsAsync("forget", SlashOption.String("name", "nope"))).Description
-            .ShouldBe("Command `nope` was already forgotten.");
+    public async Task Forget_AnUnknownCommand_SaysItWasAlreadyForgotten() =>
+        (await CommandsAsync("forget", SlashOption.String("name", "nope"))).Description.ShouldBe(
+            "Command `nope` was already forgotten."
+        );
 
     [Fact]
     public async Task Forget_IsLoggedWithTheBotsMention()
@@ -66,9 +71,10 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
 
         await CommandsAsync("forget", SlashOption.String("name", "hello"));
 
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                     ==
-                                                     $"{Guild.Admin.Mention} asked {Guild.Bot.Mention} to forget command `hello`.");
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>()
+            == $"{Guild.Admin.Mention} asked {Guild.Bot.Mention} to forget command `hello`."
+        );
     }
 
     [Fact]
@@ -76,18 +82,38 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
     {
         await LearnAsync("hello", "hi");
         await LearnAsync("popular", "hey");
-        await SeedUsageAsync("hello", (Guild.User1, 0), (Guild.User1, 1), (Guild.User1, 40), (Guild.Moderator, 400));
-        await SeedUsageAsync("popular", (Guild.User1, 0), (Guild.User1, 0), (Guild.User1, 0), (Guild.User1, 0),
-            (Guild.User1, 0));
+        await SeedUsageAsync(
+            "hello",
+            (Guild.User1, 0),
+            (Guild.User1, 1),
+            (Guild.User1, 40),
+            (Guild.Moderator, 400)
+        );
+        await SeedUsageAsync(
+            "popular",
+            (Guild.User1, 0),
+            (Guild.User1, 0),
+            (Guild.User1, 0),
+            (Guild.User1, 0),
+            (Guild.User1, 0)
+        );
 
-        var embed = (await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.User1,
-            SlashOption.Subcommand("stats", SlashOption.String("name", "hello")))).Embed!;
+        var embed = (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "commands",
+                Guild.User1,
+                SlashOption.Subcommand("stats", SlashOption.String("name", "hello"))
+            )
+        ).Embed!;
 
         embed["author"]!["name"]!.GetValue<string>().ShouldBe("Stats for !hello");
-        (Field(embed, "Total Uses"), Field(embed, "Last 30 Days"), Field(embed, "Last Year")).ShouldBe(("4", "2", "3"));
+        (
+            Field(embed, "Total Uses"),
+            Field(embed, "Last 30 Days"),
+            Field(embed, "Last Year")
+        ).ShouldBe(("4", "2", "3"));
         Field(embed, "Last Used").ShouldStartWith("<t:");
-        Field(embed, "Top Users")
-            .ShouldBe("**1.** user1 — 3 uses\n**2.** mod — 1 uses");
+        Field(embed, "Top Users").ShouldBe("**1.** user1 — 3 uses\n**2.** mod — 1 uses");
         Field(embed, "Popularity").ShouldBe("#2 of 2 commands");
     }
 
@@ -119,14 +145,21 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
 
         var forA = await CommandsAsync("leaderboard", SlashOption.String("name", "a"));
         forA.Description.ShouldBe("**1.** user1 — 2 uses\n**2.** mod — 1 uses");
-        forA.Embed!["footer"]!["text"]!.GetValue<string>().ShouldBe("3 total uses · #1 of 2 commands");
-        (await CommandsAsync("leaderboard", SlashOption.String("name", "b"))).Embed!["footer"]!["text"]!
-            .GetValue<string>().ShouldBe("1 total uses · #2 of 2 commands");
+        forA.Embed!["footer"]!["text"]!
+            .GetValue<string>()
+            .ShouldBe("3 total uses · #1 of 2 commands");
+        (await CommandsAsync("leaderboard", SlashOption.String("name", "b"))).Embed!["footer"]![
+            "text"
+        ]!
+            .GetValue<string>()
+            .ShouldBe("1 total uses · #2 of 2 commands");
     }
 
     [Fact]
-    public async Task Leaderboard_WithNoUsage_SaysSo()
-        => (await CommandsAsync("leaderboard")).Description.ShouldBe("No commands have been used yet.");
+    public async Task Leaderboard_WithNoUsage_SaysSo() =>
+        (await CommandsAsync("leaderboard")).Description.ShouldBe(
+            "No commands have been used yet."
+        );
 
     [Theory]
     [InlineData("permission")]
@@ -136,11 +169,17 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         if (missing == "module")
             await this._bot.SetModuleAsync(Module.Commands, false);
 
-        (await this._bot.RunSlashCommandAndWaitAsync("commands", missing == "module" ? Guild.Admin : Guild.Moderator,
-                SlashOption.Subcommand("learn", SlashOption.String("name", "hello"))))
-            .Description.ShouldBe(missing == "module"
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "commands",
+                missing == "module" ? Guild.Admin : Guild.Moderator,
+                SlashOption.Subcommand("learn", SlashOption.String("name", "hello"))
+            )
+        ).Description.ShouldBe(
+            missing == "module"
                 ? "This module is disabled in this server."
-                : "You do not have the required permissions to use this command.");
+                : "You do not have the required permissions to use this command."
+        );
         (await VersionsAsync("hello")).ShouldBeEmpty();
     }
 
@@ -148,11 +187,17 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
     [Fact]
     public async Task Learn_WithABadName_SaysWhatIsWrong()
     {
-        var interaction = this._bot.RunSlashCommand("commands", Guild.Admin,
-            SlashOption.Subcommand("learn", SlashOption.String("name", "two words")));
+        var interaction = this._bot.RunSlashCommand(
+            "commands",
+            Guild.Admin,
+            SlashOption.Subcommand("learn", SlashOption.String("name", "two words"))
+        );
 
-        (await this._bot.Rest.WaitForRequestAsync(interaction.IsCallback)).Json!["data"]!["embeds"]![0]!["description"]!
-            .GetValue<string>().ShouldBe("A command name cannot contain spaces.");
+        (await this._bot.Rest.WaitForRequestAsync(interaction.IsCallback)).Json!["data"]![
+            "embeds"
+        ]![0]!["description"]!
+            .GetValue<string>()
+            .ShouldBe("A command name cannot contain spaces.");
         this._bot.ModalOf(interaction).ShouldBeNull();
         (await database.Rows.CountAsync(CustomCommandRows.CommandTable.CustomCommands)).ShouldBe(0);
     }
@@ -161,24 +206,32 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
     [Fact]
     public void Learn_RegistersTheNameLength()
     {
-        var name = this._bot.Rest.RegisteredCommands["commands"]["options"]!.AsArray()
-            .Single(option => option!["name"]!.GetValue<string>() == "learn")!["options"]!.AsArray()
+        var name = this._bot.Rest.RegisteredCommands["commands"]["options"]!
+            .AsArray()
+            .Single(option => option!["name"]!.GetValue<string>() == "learn")!["options"]!
+            .AsArray()
             .Single(option => option!["name"]!.GetValue<string>() == "name")!;
 
-        (name["min_length"]!.GetValue<int>(), name["max_length"]!.GetValue<int>()).ShouldBe((1, 24));
+        (name["min_length"]!.GetValue<int>(), name["max_length"]!.GetValue<int>()).ShouldBe(
+            (1, 24)
+        );
     }
 
     /// <summary>Learn takes only the name: the text, format and roles are set in the editor.</summary>
     [Fact]
-    public void Learn_RegistersOnlyTheName()
-        => this._bot.Rest.RegisteredCommands["commands"]["options"]!.AsArray()
-            .Single(option => option!["name"]!.GetValue<string>() == "learn")!["options"]!.AsArray()
-            .Select(option => option!["name"]!.GetValue<string>()).ShouldBe(["name"]);
+    public void Learn_RegistersOnlyTheName() =>
+        this._bot.Rest.RegisteredCommands["commands"]["options"]!
+            .AsArray()
+            .Single(option => option!["name"]!.GetValue<string>() == "learn")!["options"]!
+            .AsArray()
+            .Select(option => option!["name"]!.GetValue<string>())
+            .ShouldBe(["name"]);
 
     /// <summary>Revert is gone: History's picker restores a version.</summary>
     [Fact]
-    public void Revert_IsNotRegistered()
-        => this._bot.Rest.RegisteredCommands["commands"]["options"]!.AsArray()
+    public void Revert_IsNotRegistered() =>
+        this._bot.Rest.RegisteredCommands["commands"]["options"]!
+            .AsArray()
             .Select(option => option!["name"]!.GetValue<string>())
             .ShouldBe(["learn", "forget", "history", "stats", "leaderboard"], true);
 
@@ -195,49 +248,68 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
 
     /// <summary>Stats for a name that was never created say so, as History does.</summary>
     [Fact]
-    public async Task Stats_ForAnUnknownCommand_SaysSo()
-        => (await CommandsAsync("stats", SlashOption.String("name", "nope"))).Description
-            .ShouldBe("No command named `nope` exists.");
+    public async Task Stats_ForAnUnknownCommand_SaysSo() =>
+        (await CommandsAsync("stats", SlashOption.String("name", "nope"))).Description.ShouldBe(
+            "No command named `nope` exists."
+        );
 
     /// <summary>The leaderboard of a name that was never created says it doesn't exist, not "not used yet".</summary>
     [Fact]
-    public async Task Leaderboard_ForAnUnknownCommand_SaysItDoesNotExist()
-        => (await CommandsAsync("leaderboard", SlashOption.String("name", "nope"))).Description
-            .ShouldBe("No command named `nope` exists.");
+    public async Task Leaderboard_ForAnUnknownCommand_SaysItDoesNotExist() =>
+        (
+            await CommandsAsync("leaderboard", SlashOption.String("name", "nope"))
+        ).Description.ShouldBe("No command named `nope` exists.");
 
     /// <summary>The footers count everything, not only the fifteen rows shown.</summary>
     [Fact]
     public async Task Leaderboard_Footers_CountPastTheFifteenShown()
     {
-        var users = Enumerable.Range(0, 20).Select(i => new FakeUser(1_100_000_000_000_011_000 + (ulong)i, $"u{i}"))
+        var users = Enumerable
+            .Range(0, 20)
+            .Select(i => new FakeUser(1_100_000_000_000_011_000 + (ulong)i, $"u{i}"))
             .ToArray();
         await LearnAsync("hello", "hi");
         await SeedUsageAsync("hello", [.. users.Select(user => (user, 1))]);
         foreach (var i in Enumerable.Range(0, 20))
             await SeedUsageAsync($"cmd{i}", (Guild.User1, 1));
 
-        (await CommandsAsync("leaderboard")).Embed!["footer"]!["text"]!.GetValue<string>()
+        (await CommandsAsync("leaderboard")).Embed!["footer"]!["text"]!
+            .GetValue<string>()
             .ShouldBe("21 commands, 40 uses");
-        (await CommandsAsync("leaderboard", SlashOption.String("name", "hello"))).Embed!["footer"]!["text"]!
-            .GetValue<string>().ShouldBe("20 total uses · #1 of 21 commands");
+        (await CommandsAsync("leaderboard", SlashOption.String("name", "hello"))).Embed!["footer"]![
+            "text"
+        ]!
+            .GetValue<string>()
+            .ShouldBe("20 total uses · #1 of 21 commands");
     }
 
-    private Task<FakeReply> CommandsAsync(string subcommand, params SlashOption[] options)
-        => this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin, SlashOption.Subcommand(subcommand, options));
+    private Task<FakeReply> CommandsAsync(string subcommand, params SlashOption[] options) =>
+        this._bot.RunSlashCommandAndWaitAsync(
+            "commands",
+            Guild.Admin,
+            SlashOption.Subcommand(subcommand, options)
+        );
 
-    private Task LearnAsync(string name, string content) => this._bot.LearnCommandAsync(name, content);
+    private Task LearnAsync(string name, string content) =>
+        this._bot.LearnCommandAsync(name, content);
 
-    private Task<Seq<LearnedCommand>> VersionsAsync(string name) => database.Rows.VersionsAsync(GuildId, name);
+    private Task<Seq<LearnedCommand>> VersionsAsync(string name) =>
+        database.Rows.VersionsAsync(GuildId, name);
 
     private async Task SeedUsageAsync(string name, params (FakeUser User, int DaysAgo)[] uses)
     {
         var now = DateTimeOffset.UtcNow;
         foreach (var (use, index) in uses.Select((use, index) => (use, index)))
-            await database.Rows.RecordUseAsync(GuildId, name, use.User.Id,
-                now.AddDays(-use.DaysAgo).AddSeconds(-1).AddMilliseconds(-index));
+            await database.Rows.RecordUseAsync(
+                GuildId,
+                name,
+                use.User.Id,
+                now.AddDays(-use.DaysAgo).AddSeconds(-1).AddMilliseconds(-index)
+            );
     }
 
-    private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
-            .GetValue<string>();
+    private static string Field(JsonNode embed, string name) =>
+        embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)![
+            "value"
+        ]!.GetValue<string>();
 }

@@ -30,25 +30,48 @@ public sealed class EditorRouteTests
     private static DraftToken First => FakeCommandDrafts.Token(1);
 
     private Task<Fin<Opening>> Open(string name = "hello") =>
-        this._env.Run(OpenEditor<CommandRuntime>.Run(
-            LearnRequest.Validate(CallFixture.Slash("Commands Learn"),
-                new LearnInput(CallFixture.Call(), name, false)).ShouldSucceed()));
+        this._env.Run(
+            OpenEditor<CommandRuntime>.Run(
+                LearnRequest
+                    .Validate(
+                        CallFixture.Slash("Commands Learn"),
+                        new LearnInput(CallFixture.Call(), name, false)
+                    )
+                    .ShouldSucceed()
+            )
+        );
 
-    private Task<Fin<Answer>> Press(Func<Interaction, ModeratorCall, Eff<GrimoireRuntime, Answer>> route,
-        Interaction interaction, TimeSpan? after = null) =>
-        this._env.Run(route(interaction, Call(after)));
+    private Task<Fin<Answer>> Press(
+        Func<Interaction, ModeratorCall, Eff<GrimoireRuntime, Answer>> route,
+        Interaction interaction,
+        TimeSpan? after = null
+    ) => this._env.Run(route(interaction, Call(after)));
 
     private Option<CommandDraft> Kept(DraftToken? token = null) =>
-        this._env.CommandDrafts.Of(CallFixture.Guild, CallFixture.Moderator, token ?? First, CallFixture.At)
+        this
+            ._env.CommandDrafts.Of(
+                CallFixture.Guild,
+                CallFixture.Moderator,
+                token ?? First,
+                CallFixture.At
+            )
             .Bind(session => session is EditorSession.Editing(var draft) ? Some(draft) : None);
 
     private void SaveReturns(DateTimeOffset? newest, bool saved = true) =>
-        this._env.Database.Returns(CustomCommandSql.SaveName, new CustomCommandSql.Saving(saved, newest, 0));
+        this._env.Database.Returns(
+            CustomCommandSql.SaveName,
+            new CustomCommandSql.Saving(saved, newest, 0)
+        );
 
     [Fact]
-    public void Learn_ABuiltInName_IsRefused()
-        => LearnRequest.Validate(CallFixture.Slash("Commands Learn"), new LearnInput(CallFixture.Call(), "ban", true))
-            .ShouldFail().ShouldBeOfType<Invalid>();
+    public void Learn_ABuiltInName_IsRefused() =>
+        LearnRequest
+            .Validate(
+                CallFixture.Slash("Commands Learn"),
+                new LearnInput(CallFixture.Call(), "ban", true)
+            )
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>();
 
     [Fact]
     public async Task Learn_ANewName_OpensTheModal_AndKeepsABlankDraft()
@@ -75,9 +98,19 @@ public sealed class EditorRouteTests
     public async Task Learn_DropsRolesTheServerNoLongerHas()
     {
         this._env.Discord.Has(
-            new RoleSnapshot(Members, CallFixture.Guild, "Members", 1, DiscordPermissions.None, false));
-        this._env.CommandCatalog.Has(CallFixture.Guild,
-            Command("hello", "Hi", access: new CommandAccess([Members], [Muted])));
+            new RoleSnapshot(
+                Members,
+                CallFixture.Guild,
+                "Members",
+                1,
+                DiscordPermissions.None,
+                false
+            )
+        );
+        this._env.CommandCatalog.Has(
+            CallFixture.Guild,
+            Command("hello", "Hi", access: new CommandAccess([Members], [Muted]))
+        );
 
         await Open();
 
@@ -100,7 +133,8 @@ public sealed class EditorRouteTests
         this._env.CommandCatalog.Has(CallFixture.Guild, Command("hello", "Hi there"));
         await Open();
 
-        var modal = (await Press(EditDraft<GrimoireRuntime>.Edit, Pressed(EditorIds.Edit, First))).ShouldSucceed()
+        var modal = (await Press(EditDraft<GrimoireRuntime>.Edit, Pressed(EditorIds.Edit, First)))
+            .ShouldSucceed()
             .ShouldBeOfType<Answer.Modal>();
 
         modal.Form.Title.ShouldBe("Edit !hello");
@@ -111,8 +145,9 @@ public sealed class EditorRouteTests
     {
         await Open();
 
-        var answer = (await Press(EditDraft<GrimoireRuntime>.Submit, Submitted(First, "Hello %Mention")))
-            .ShouldSucceed();
+        var answer = (
+            await Press(EditDraft<GrimoireRuntime>.Submit, Submitted(First, "Hello %Mention"))
+        ).ShouldSucceed();
 
         Update(answer, PreviewText).ShouldBe($"Hello <@{CallFixture.Moderator.Value}>");
         Kept().ShouldBeSome().Text.ShouldBe("Hello %Mention");
@@ -122,16 +157,24 @@ public sealed class EditorRouteTests
     public async Task Colour_OpensTheColourModal_FilledWithTheDraftsColour()
     {
         await Open();
-        await Press(EditDraft<GrimoireRuntime>.Format, Pressed(EditorIds.Format, First, EditorIds.Embed));
+        await Press(
+            EditDraft<GrimoireRuntime>.Format,
+            Pressed(EditorIds.Format, First, EditorIds.Embed)
+        );
         await Press(EditDraft<GrimoireRuntime>.ColourSubmit, ColourSubmitted(First, "123456"));
 
-        var answer = (await Press(EditDraft<GrimoireRuntime>.Colour, Pressed(EditorIds.Colour, First)))
-            .ShouldSucceed();
+        var answer = (
+            await Press(EditDraft<GrimoireRuntime>.Colour, Pressed(EditorIds.Colour, First))
+        ).ShouldSucceed();
 
         var modal = answer.ShouldBeOfType<Answer.Modal>().Form;
         modal.CustomId.ShouldBe("cc:colour_submit:token001");
-        modal.Components.OfType<DiscordLabelComponent>().Select(label => label.Component)
-            .OfType<DiscordTextInputComponent>().Single().Value.ShouldBe("123456");
+        modal
+            .Components.OfType<DiscordLabelComponent>()
+            .Select(label => label.Component)
+            .OfType<DiscordTextInputComponent>()
+            .Single()
+            .Value.ShouldBe("123456");
     }
 
     [Fact]
@@ -139,14 +182,22 @@ public sealed class EditorRouteTests
     {
         await Open();
         await Press(EditDraft<GrimoireRuntime>.Submit, Submitted(First, "Hi"));
-        await Press(EditDraft<GrimoireRuntime>.Format, Pressed(EditorIds.Format, First, EditorIds.Embed));
+        await Press(
+            EditDraft<GrimoireRuntime>.Format,
+            Pressed(EditorIds.Format, First, EditorIds.Embed)
+        );
 
-        var answer = (await Press(EditDraft<GrimoireRuntime>.ColourSubmit, ColourSubmitted(First, " #12ab34 ")))
-            .ShouldSucceed();
+        var answer = (
+            await Press(
+                EditDraft<GrimoireRuntime>.ColourSubmit,
+                ColourSubmitted(First, " #12ab34 ")
+            )
+        ).ShouldSucceed();
 
         Kept().ShouldBeSome().Colour.ShouldBe("#12ab34");
-        Update(answer, Preview).ShouldBeOfType<DiscordContainerComponent>().Color
-            .ShouldBe(new DiscordColor(0x12AB34));
+        Update(answer, Preview)
+            .ShouldBeOfType<DiscordContainerComponent>()
+            .Color.ShouldBe(new DiscordColor(0x12AB34));
     }
 
     [Fact]
@@ -154,8 +205,13 @@ public sealed class EditorRouteTests
     {
         await Open();
 
-        var answer = (await Press(EditDraft<GrimoireRuntime>.ColourSubmit, ColourSubmitted(First, "123456"),
-            TimeSpan.FromMinutes(31))).ShouldSucceed();
+        var answer = (
+            await Press(
+                EditDraft<GrimoireRuntime>.ColourSubmit,
+                ColourSubmitted(First, "123456"),
+                TimeSpan.FromMinutes(31)
+            )
+        ).ShouldSucceed();
 
         Update(answer, Status).ShouldBe(EditDraft<GrimoireRuntime>.Expired);
     }
@@ -165,8 +221,13 @@ public sealed class EditorRouteTests
     {
         await Open();
 
-        var answer = (await Press(EditDraft<GrimoireRuntime>.Submit, Submitted(First, "my long text"),
-            TimeSpan.FromMinutes(31))).ShouldSucceed();
+        var answer = (
+            await Press(
+                EditDraft<GrimoireRuntime>.Submit,
+                Submitted(First, "my long text"),
+                TimeSpan.FromMinutes(31)
+            )
+        ).ShouldSucceed();
 
         var text = Update(answer, Status);
         text.ShouldStartWith(EditDraft<GrimoireRuntime>.Expired);
@@ -180,7 +241,7 @@ public sealed class EditorRouteTests
         await Open();
         var other = Pressed(EditorIds.Format, First, EditorIds.Embed) with
         {
-            Invocation = CallFixture.Slash("interaction format") with { User = new UserId(77) }
+            Invocation = CallFixture.Slash("interaction format") with { User = new UserId(77) },
         };
 
         var answer = (await Press(EditDraft<GrimoireRuntime>.Format, other)).ShouldSucceed();
@@ -195,8 +256,12 @@ public sealed class EditorRouteTests
         await Open();
         await Press(EditDraft<GrimoireRuntime>.Submit, Submitted(First, "Hi"));
 
-        var answer = (await Press(EditDraft<GrimoireRuntime>.Format, Pressed(EditorIds.Format, First,
-            EditorIds.Embed))).ShouldSucceed();
+        var answer = (
+            await Press(
+                EditDraft<GrimoireRuntime>.Format,
+                Pressed(EditorIds.Format, First, EditorIds.Embed)
+            )
+        ).ShouldSucceed();
 
         Update(answer, Preview).ShouldBeOfType<DiscordContainerComponent>();
         Kept().ShouldBeSome().Format.ShouldBe(DraftFormat.Embed);
@@ -207,7 +272,10 @@ public sealed class EditorRouteTests
     {
         await Open();
 
-        await Press(EditDraft<GrimoireRuntime>.Allow, Pressed(EditorIds.Allow, First, "500", "nope"));
+        await Press(
+            EditDraft<GrimoireRuntime>.Allow,
+            Pressed(EditorIds.Allow, First, "500", "nope")
+        );
         await Press(EditDraft<GrimoireRuntime>.Deny, Pressed(EditorIds.Deny, First, "501"));
 
         Kept().ShouldBeSome().Access.ShouldBe(new CommandAccess([Members], [Muted]));
@@ -222,7 +290,9 @@ public sealed class EditorRouteTests
         await Open();
         await Press(EditDraft<GrimoireRuntime>.Submit, Submitted(First, "Hello"));
 
-        var answer = (await Press(SaveDraft<GrimoireRuntime>.Save, Pressed(EditorIds.Save, First))).ShouldSucceed();
+        var answer = (
+            await Press(SaveDraft<GrimoireRuntime>.Save, Pressed(EditorIds.Save, First))
+        ).ShouldSucceed();
 
         var save = this._env.Database.Calls.Single(sql => sql.Name == CustomCommandSql.SaveName);
         ModerationFixture.Value(save.Parameters!, "BasedOn").ShouldBe(current.CreatedAt);
@@ -238,7 +308,9 @@ public sealed class EditorRouteTests
         this._env.CommandCatalog.Has(CallFixture.Guild, Command("hello", "Hi"));
         await Open();
 
-        var answer = (await Press(SaveDraft<GrimoireRuntime>.Save, Pressed(EditorIds.Save, First))).ShouldSucceed();
+        var answer = (
+            await Press(SaveDraft<GrimoireRuntime>.Save, Pressed(EditorIds.Save, First))
+        ).ShouldSucceed();
 
         Update(answer, Status).ShouldBe(SaveDraft<GrimoireRuntime>.NothingToSave);
         this._env.Database.Calls.ShouldBeEmpty();
@@ -250,12 +322,18 @@ public sealed class EditorRouteTests
     {
         await Open();
         await Press(EditDraft<GrimoireRuntime>.Submit, Submitted(First, "Hi"));
-        await Press(EditDraft<GrimoireRuntime>.Format, Pressed(EditorIds.Format, First, EditorIds.Embed));
+        await Press(
+            EditDraft<GrimoireRuntime>.Format,
+            Pressed(EditorIds.Format, First, EditorIds.Embed)
+        );
         await Press(EditDraft<GrimoireRuntime>.ColourSubmit, ColourSubmitted(First, "red"));
 
-        var answer = (await Press(SaveDraft<GrimoireRuntime>.Save, Pressed(EditorIds.Save, First))).ShouldSucceed();
+        var answer = (
+            await Press(SaveDraft<GrimoireRuntime>.Save, Pressed(EditorIds.Save, First))
+        ).ShouldSucceed();
 
-        Status(answer.ShouldBeOfType<Answer.Update>().Message).ShouldContain(CommandDraft.BadColour);
+        Status(answer.ShouldBeOfType<Answer.Update>().Message)
+            .ShouldContain(CommandDraft.BadColour);
         this._env.Database.Calls.ShouldBeEmpty();
     }
 
@@ -266,9 +344,12 @@ public sealed class EditorRouteTests
         await Press(EditDraft<GrimoireRuntime>.Submit, Submitted(First, "Hello"));
         SaveReturns(CustomCommandFixture.Created, false);
 
-        var answer = (await Press(SaveDraft<GrimoireRuntime>.Save, Pressed(EditorIds.Save, First))).ShouldSucceed();
+        var answer = (
+            await Press(SaveDraft<GrimoireRuntime>.Save, Pressed(EditorIds.Save, First))
+        ).ShouldSucceed();
 
-        ComponentIds(answer.ShouldBeOfType<Answer.Update>().Message).ShouldContain("cc:save_anyway:token001");
+        ComponentIds(answer.ShouldBeOfType<Answer.Update>().Message)
+            .ShouldContain("cc:save_anyway:token001");
         answer.Log.IsNone.ShouldBeTrue();
         Kept().ShouldBeSome().Conflict.IsSome.ShouldBeTrue();
         this._env.Journal.Entries.ShouldNotContain("catalog Forget");
@@ -281,7 +362,9 @@ public sealed class EditorRouteTests
         await Press(EditDraft<GrimoireRuntime>.Submit, Submitted(First, "Hello"));
         SaveReturns(CustomCommandFixture.Created);
 
-        (await Press(SaveDraft<GrimoireRuntime>.SaveAnyway, Pressed(EditorIds.SaveAnyway, First))).ShouldSucceed();
+        (
+            await Press(SaveDraft<GrimoireRuntime>.SaveAnyway, Pressed(EditorIds.SaveAnyway, First))
+        ).ShouldSucceed();
 
         var save = this._env.Database.Calls.Single(sql => sql.Name == CustomCommandSql.SaveName);
         ModerationFixture.Value(save.Parameters!, "Any").ShouldBe(true);
@@ -292,8 +375,9 @@ public sealed class EditorRouteTests
     {
         await Open();
 
-        var answer = (await Press(SessionAnswers<GrimoireRuntime>.Cancel, Pressed(EditorIds.Cancel, First)))
-            .ShouldSucceed();
+        var answer = (
+            await Press(SessionAnswers<GrimoireRuntime>.Cancel, Pressed(EditorIds.Cancel, First))
+        ).ShouldSucceed();
 
         Update(answer, Status).ShouldBe("Nothing was saved.");
         Kept().IsNone.ShouldBeTrue();

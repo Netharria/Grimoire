@@ -22,7 +22,8 @@ public sealed record DiagnosticsResult(
     Seq<RoleSnapshot> IgnoredRoles,
     Seq<UserId> IgnoredMembers,
     Seq<GuildFinding> Setup,
-    Seq<ChannelFinding> Channels)
+    Seq<ChannelFinding> Channels
+)
 {
     /// <summary>Nothing checked: Moderation is off.</summary>
     public static DiagnosticsResult Empty { get; } = new([], [], [], [], [], []);
@@ -38,22 +39,27 @@ public sealed record DiagnosticsResult(
     /// <summary>The distinct channels where <paramref name="affects" /> may not work.</summary>
     [Pure]
     public int ChannelsAffected(Affects affects) =>
-        Channels.Filter(finding => finding.Affects == affects).Map(finding => finding.Channel.Id).Distinct().Count;
+        Channels
+            .Filter(finding => finding.Affects == affects)
+            .Map(finding => finding.Channel.Id)
+            .Distinct()
+            .Count;
 }
 
 /// <summary>A server-wide setup problem.</summary>
 public closed record GuildFinding
 {
     /// <summary>The problem's kind, as the counter names it.</summary>
-    public SetupKind Kind => this switch
-    {
-        MuteRoleNotConfigured => SetupKind.MuteRoleNotConfigured,
-        MuteRoleMissing => SetupKind.MuteRoleMissing,
-        BotMissingManageRoles => SetupKind.BotMissingManageRoles,
-        MuteRoleAboveBot => SetupKind.MuteRoleAboveBot,
-        BotMissingManageChannels => SetupKind.BotMissingManageChannels,
-        BotMissingServerPermissions => SetupKind.BotMissingServerPermissions
-    };
+    public SetupKind Kind =>
+        this switch
+        {
+            MuteRoleNotConfigured => SetupKind.MuteRoleNotConfigured,
+            MuteRoleMissing => SetupKind.MuteRoleMissing,
+            BotMissingManageRoles => SetupKind.BotMissingManageRoles,
+            MuteRoleAboveBot => SetupKind.MuteRoleAboveBot,
+            BotMissingManageChannels => SetupKind.BotMissingManageChannels,
+            BotMissingServerPermissions => SetupKind.BotMissingServerPermissions,
+        };
 
     public sealed record MuteRoleNotConfigured : GuildFinding;
 
@@ -80,7 +86,7 @@ public enum SetupKind
     BotMissingManageRoles,
     MuteRoleAboveBot,
     BotMissingManageChannels,
-    BotMissingServerPermissions
+    BotMissingServerPermissions,
 }
 
 /// <summary>A server permission the bot lacks, and the channels where mutes or locks fall short for want of it.</summary>
@@ -101,41 +107,59 @@ public closed record ChannelFinding
     public Remedy Remedy { get; }
 
     /// <summary>The finding's kind, as the counter and the summary name it.</summary>
-    public FindingKind Kind => this switch
-    {
-        MuteRoleNotDenied => FindingKind.MuteRoleNotDenied,
-        RolesLeak { Affects: Affects.Mutes } => FindingKind.RolesLeakWhenMuted,
-        RolesLeak => FindingKind.RolesLeakWhenLocked,
-        MembersLeak { Affects: Affects.Mutes } => FindingKind.MembersLeakWhenMuted,
-        MembersLeak => FindingKind.MembersLeakWhenLocked,
-        BotCannotLock => FindingKind.BotCannotLock,
-        BotCannotLockThreads => FindingKind.BotCannotLockThreads,
-        CannotReplyWhenLocked => FindingKind.CannotReplyWhenLocked
-    };
+    public FindingKind Kind =>
+        this switch
+        {
+            MuteRoleNotDenied => FindingKind.MuteRoleNotDenied,
+            RolesLeak { Affects: Affects.Mutes } => FindingKind.RolesLeakWhenMuted,
+            RolesLeak => FindingKind.RolesLeakWhenLocked,
+            MembersLeak { Affects: Affects.Mutes } => FindingKind.MembersLeakWhenMuted,
+            MembersLeak => FindingKind.MembersLeakWhenLocked,
+            BotCannotLock => FindingKind.BotCannotLock,
+            BotCannotLockThreads => FindingKind.BotCannotLockThreads,
+            CannotReplyWhenLocked => FindingKind.CannotReplyWhenLocked,
+        };
 
     /// <summary>A member holding only the mute role can still post or speak in the channel.</summary>
     public sealed record MuteRoleNotDenied(ChannelSnapshot Channel, Remedy Remedy)
         : ChannelFinding(Channel, Affects.Mutes, Remedy);
 
     /// <summary>Members with these roles can still post or speak, while muted or once the channel is locked.</summary>
-    public sealed record RolesLeak(ChannelSnapshot Channel, Affects Affects, Seq<RoleSnapshot> Roles, Remedy Remedy)
-        : ChannelFinding(Channel, Affects, Remedy);
+    public sealed record RolesLeak(
+        ChannelSnapshot Channel,
+        Affects Affects,
+        Seq<RoleSnapshot> Roles,
+        Remedy Remedy
+    ) : ChannelFinding(Channel, Affects, Remedy);
 
     /// <summary>These members' own overwrites let them post or speak, while muted or once the channel is locked.</summary>
-    public sealed record MembersLeak(ChannelSnapshot Channel, Affects Affects, Seq<UserId> Members, Remedy Remedy)
-        : ChannelFinding(Channel, Affects, Remedy);
+    public sealed record MembersLeak(
+        ChannelSnapshot Channel,
+        Affects Affects,
+        Seq<UserId> Members,
+        Remedy Remedy
+    ) : ChannelFinding(Channel, Affects, Remedy);
 
     /// <summary><c>/Lock</c> would refuse the channel: the bot lacks <paramref name="Missing" /> there.</summary>
-    public sealed record BotCannotLock(ChannelSnapshot Channel, DiscordPermission Missing, Remedy Remedy)
-        : ChannelFinding(Channel, Affects.Locks, Remedy);
+    public sealed record BotCannotLock(
+        ChannelSnapshot Channel,
+        DiscordPermission Missing,
+        Remedy Remedy
+    ) : ChannelFinding(Channel, Affects.Locks, Remedy);
 
     /// <summary><c>/Lock</c> would refuse the channel's threads: the bot lacks <paramref name="Missing" /> there.</summary>
-    public sealed record BotCannotLockThreads(ChannelSnapshot Channel, DiscordPermission Missing, Remedy Remedy)
-        : ChannelFinding(Channel, Affects.Locks, Remedy);
+    public sealed record BotCannotLockThreads(
+        ChannelSnapshot Channel,
+        DiscordPermission Missing,
+        Remedy Remedy
+    ) : ChannelFinding(Channel, Affects.Locks, Remedy);
 
     /// <summary>Once the channel is locked, the bot would lack <paramref name="Missing" /> there, so it couldn't reply.</summary>
-    public sealed record CannotReplyWhenLocked(ChannelSnapshot Channel, DiscordPermission Missing, Remedy Remedy)
-        : ChannelFinding(Channel, Affects.Locks, Remedy);
+    public sealed record CannotReplyWhenLocked(
+        ChannelSnapshot Channel,
+        DiscordPermission Missing,
+        Remedy Remedy
+    ) : ChannelFinding(Channel, Affects.Locks, Remedy);
 }
 
 /// <summary>A kind of channel finding, in the order the summary lists them: mutes, then locks.</summary>
@@ -148,12 +172,12 @@ public enum FindingKind
     BotCannotLockThreads,
     CannotReplyWhenLocked,
     RolesLeakWhenLocked,
-    MembersLeakWhenLocked
+    MembersLeakWhenLocked,
 }
 
 /// <summary>Which moderation action a channel finding stops working.</summary>
 public enum Affects
 {
     Mutes,
-    Locks
+    Locks,
 }

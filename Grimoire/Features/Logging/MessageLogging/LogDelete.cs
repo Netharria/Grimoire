@@ -21,13 +21,19 @@ using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 namespace Grimoire.Features.Logging.MessageLogging;
 
 [UsedImplicitly]
-internal sealed class MessageDeleteEvents(EventRunner runner) : IEventHandler<MessageDeletedEventArgs>
+internal sealed class MessageDeleteEvents(EventRunner runner)
+    : IEventHandler<MessageDeletedEventArgs>
 {
     public Task HandleEventAsync(DiscordClient sender, MessageDeletedEventArgs args) =>
-        DeletedMessage.From(args, sender.CurrentUser.Id).Match(
-            deleted => runner.Run(LogDelete<GrimoireRuntime>.Handler, deleted.Guild,
-                () => LogDelete<GrimoireRuntime>.Run(deleted)),
-            () => Task.CompletedTask);
+        DeletedMessage
+            .From(args, sender.CurrentUser.Id)
+            .Match(
+                deleted =>
+                    runner.Run(LogDelete<GrimoireRuntime>.Handler, deleted.Guild, () =>
+                        LogDelete<GrimoireRuntime>.Run(deleted)
+                    ),
+                () => Task.CompletedTask
+            );
 }
 
 /// <summary>A delete, copied from the event.</summary>
@@ -40,14 +46,22 @@ public sealed record DeletedMessage(
     MessageId Message,
     DateTimeOffset CreatedAt,
     Option<CachedAuthor> CachedAuthor,
-    UserId Bot)
+    UserId Bot
+)
 {
     /// <summary>None for a DM, or the bot's own message when the cache knows its author.</summary>
     public static Option<DeletedMessage> From(MessageDeletedEventArgs args, ulong botId) =>
         args.Guild is null || args.Message.Author?.Id == botId
             ? None
-            : new DeletedMessage(args.Guild.GetGuildId(), args.Channel.GetChannelId(), args.Channel.Name,
-                args.Message.GetMessageId(), args.Message.CreationTimestamp, Cached(args.Message), new UserId(botId));
+            : new DeletedMessage(
+                args.Guild.GetGuildId(),
+                args.Channel.GetChannelId(),
+                args.Channel.Name,
+                args.Message.GetMessageId(),
+                args.Message.CreationTimestamp,
+                Cached(args.Message),
+                new UserId(botId)
+            );
 
     private static Option<CachedAuthor> Cached(DiscordMessage message) =>
         message.WebhookId is not null ? new CachedAuthor.Webhook()
@@ -68,63 +82,119 @@ public closed record CachedAuthor
 }
 
 public static class LogDelete<RT>
-    where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>,
-    Has<Eff<RT>, IGuildLogIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, ITimeIO>,
-    Has<Eff<RT>, IGuildIssueIO>, Has<Eff<RT>, IDeleteClaimIO>, Has<Eff<RT>, IBotDeletionIO>,
-    Has<Eff<RT>, IPluralKitIO>, Has<Eff<RT>, IAlertIO>, Has<Eff<RT>, IAttachmentIO>
+    where RT : Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, IGuildLogIO>,
+        Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, ILogIO>,
+        Has<Eff<RT>, ITimeIO>,
+        Has<Eff<RT>, IGuildIssueIO>,
+        Has<Eff<RT>, IDeleteClaimIO>,
+        Has<Eff<RT>, IBotDeletionIO>,
+        Has<Eff<RT>, IPluralKitIO>,
+        Has<Eff<RT>, IAlertIO>,
+        Has<Eff<RT>, IAttachmentIO>
 {
     public const string Handler = "MessageDeleted";
 
     public static Eff<RT, Unit> Run(DeletedMessage deleted) =>
-        Settings<RT>.IsEnabled(deleted.Guild, Module.MessageLog)
+        Settings<RT>
+            .IsEnabled(deleted.Guild, Module.MessageLog)
             .Bind(enabled => enabled ? Read(deleted) : Effect.Done<RT>());
 
     private static Eff<RT, Unit> Read(DeletedMessage deleted) =>
-        Db<RT>.QueryOptional<MessageLogSql.StoredRow>(MessageLogSql.ForDelete(deleted.Guild, deleted.Message))
-            .Bind(row => row.Match(
-                found => Decide(deleted, found.ToStored()),
-                () => Unsaved(deleted)));
+        Db<RT>
+            .QueryOptional<MessageLogSql.StoredRow>(
+                MessageLogSql.ForDelete(deleted.Guild, deleted.Message)
+            )
+            .Bind(row =>
+                row.Match(found => Decide(deleted, found.ToStored()), () => Unsaved(deleted))
+            );
 
     private static Eff<RT, Unit> Decide(DeletedMessage deleted, StoredMessage stored) =>
         DeleteDecision.ShouldLog(stored, deleted.Bot)
-            ? BotDeletions<RT>.Take(deleted.Message).Bind(reason => reason.Match(
-                why => Record(deleted, stored, new Deleter.Bot(why)),
-                () => Lookup(deleted, stored)))
+            ? BotDeletions<RT>
+                .Take(deleted.Message)
+                .Bind(reason =>
+                    reason.Match(
+                        why => Record(deleted, stored, new Deleter.Bot(why)),
+                        () => Lookup(deleted, stored)
+                    )
+                )
             : MessageLogTelemetry<RT>.Logged(MessageLogged.AlreadyDeleted);
 
-    private static Eff<RT, Unit> Record(DeletedMessage deleted, StoredMessage stored, Deleter deleter) =>
+    private static Eff<RT, Unit> Record(
+        DeletedMessage deleted,
+        StoredMessage stored,
+        Deleter deleter
+    ) =>
         from now in Clock<RT>.UtcNow
-        from recorded in Db<RT>.Execute(MessageLogSql.RecordDelete(deleted.Message, ModeratorOf(deleter, deleted.Bot),
-            now))
-        from _ in MessageLogTelemetry<RT>.Logged(recorded > 0 ? MessageLogged.Recorded : MessageLogged.AlreadyDeleted)
+        from recorded in Db<RT>.Execute(
+            MessageLogSql.RecordDelete(deleted.Message, ModeratorOf(deleter, deleted.Bot), now)
+        )
+        from _ in MessageLogTelemetry<RT>.Logged(
+            recorded > 0 ? MessageLogged.Recorded : MessageLogged.AlreadyDeleted
+        )
         from __ in MessageLogTelemetry<RT>.Deleter(deleter)
-        from ___ in Effect.When(recorded > 0,
-            GuildLogs<RT>.Post(deleted.Guild, GuildLogType.MessageDeleted, Build(deleted, stored, deleter, now)))
+        from ___ in Effect.When(
+            recorded > 0,
+            GuildLogs<RT>.Post(
+                deleted.Guild,
+                GuildLogType.MessageDeleted,
+                Build(deleted, stored, deleter, now)
+            )
+        )
         select unit;
 
-    private static Eff<RT, GuildLogMessage> Build(DeletedMessage deleted, StoredMessage stored, Deleter deleter,
-        DateTimeOffset at) =>
+    private static Eff<RT, GuildLogMessage> Build(
+        DeletedMessage deleted,
+        StoredMessage stored,
+        Deleter deleter,
+        DateTimeOffset at
+    ) =>
         from files in Attachments<RT>.Download(stored.Attachments)
-        from rows in Db<RT>.Query<MessageLogSql.StoredReactionRow>(MessageLogSql.ReactionsOf([deleted.Message]))
+        from rows in Db<RT>.Query<MessageLogSql.StoredReactionRow>(
+            MessageLogSql.ReactionsOf([deleted.Message])
+        )
         let reactions = ReactionLines.Of(rows.Map(row => row.ToStored()))
         from _ in MessageLogTelemetry<RT>.Reactions(rows.Count)
-        select GuildLogMessage.Of(deleted.Guild, GuildLogType.MessageDeleted, at,
+        select GuildLogMessage.Of(
+            deleted.Guild,
+            GuildLogType.MessageDeleted,
+            at,
             AttachmentEmbeds.Build(
-                MessageLogEmbeds.Deleted(stored, deleted, deleter, deleted.Bot, at, reactions,
-                    LogDelete.ListedLength(files)),
-                stored.Author, files));
+                MessageLogEmbeds.Deleted(
+                    stored,
+                    deleted,
+                    deleter,
+                    deleted.Bot,
+                    at,
+                    reactions,
+                    LogDelete.ListedLength(files)
+                ),
+                stored.Author,
+                files
+            )
+        );
 
     private static Eff<RT, Unit> Lookup(DeletedMessage deleted, StoredMessage stored) =>
-        Asked(deleted, stored).Bind(lookup => lookup switch
-        {
-            ProxyLookup.ReplacedByProxy(var link) =>
-                Db<RT>.Execute(MessageLogSql.LinkProxy(link))
-                    .Bind(_ => MessageLogTelemetry<RT>.Logged(MessageLogged.LinkedProxy)),
-            ProxyLookup.ReplacedByProxyOfDeletedMember => MessageLogTelemetry<RT>.Logged(MessageLogged.LinkedProxy),
-            ProxyLookup.NotAsked or ProxyLookup.NotProxied or ProxyLookup.IsTheProxy =>
-                DeleteAttribution<RT>.Claim(deleted.Guild, deleted.Channel, stored.Author)
-                    .Bind(deleter => Record(deleted, stored, deleter))
-        });
+        Asked(deleted, stored)
+            .Bind(lookup =>
+                lookup switch
+                {
+                    ProxyLookup.ReplacedByProxy(var link) => Db<RT>
+                        .Execute(MessageLogSql.LinkProxy(link))
+                        .Bind(_ => MessageLogTelemetry<RT>.Logged(MessageLogged.LinkedProxy)),
+                    ProxyLookup.ReplacedByProxyOfDeletedMember => MessageLogTelemetry<RT>.Logged(
+                        MessageLogged.LinkedProxy
+                    ),
+                    ProxyLookup.NotAsked or ProxyLookup.NotProxied or ProxyLookup.IsTheProxy =>
+                        DeleteAttribution<RT>
+                            .Claim(deleted.Guild, deleted.Channel, stored.Author)
+                            .Bind(deleter => Record(deleted, stored, deleter)),
+                }
+            );
 
     private static Eff<RT, ProxyLookup> Asked(DeletedMessage deleted, StoredMessage stored) =>
         ProxyCheck.ShouldAsk(stored, deleted)
@@ -132,19 +202,27 @@ public static class LogDelete<RT>
             : Eff<RT, ProxyLookup>.Pure(new ProxyLookup.NotAsked());
 
     /// <summary>The bot's deletes are recorded with the bot as the moderator.</summary>
-    private static Option<ModeratorId> ModeratorOf(Deleter deleter, UserId bot) => deleter switch
-    {
-        Deleter.Bot => new ModeratorId(bot.Value),
-        Deleter.Moderator(var id, _) => new ModeratorId(id.Value),
-        Deleter.Unknown => None
-    };
+    private static Option<ModeratorId> ModeratorOf(Deleter deleter, UserId bot) =>
+        deleter switch
+        {
+            Deleter.Bot => new ModeratorId(bot.Value),
+            Deleter.Moderator(var id, _) => new ModeratorId(id.Value),
+            Deleter.Unknown => None,
+        };
 
     /// <summary>A delete of a message never saved uses up its audit unit, unless the cache knew a bot wrote it.</summary>
     private static Eff<RT, Unit> Unsaved(DeletedMessage deleted) =>
         from _ in MessageLogTelemetry<RT>.Logged(MessageLogged.Unsaved)
-        from __ in Effect.Unless(deleted.CachedAuthor.Exists(author => author is CachedAuthor.Bot),
-            DeleteAttribution<RT>.AbsorbUnsaved(deleted.Guild, deleted.Channel,
-                deleted.CachedAuthor.Bind(author => author is CachedAuthor.Person(var id) ? Some(id) : None)))
+        from __ in Effect.Unless(
+            deleted.CachedAuthor.Exists(author => author is CachedAuthor.Bot),
+            DeleteAttribution<RT>.AbsorbUnsaved(
+                deleted.Guild,
+                deleted.Channel,
+                deleted.CachedAuthor.Bind(author =>
+                    author is CachedAuthor.Person(var id) ? Some(id) : None
+                )
+            )
+        )
         select unit;
 }
 

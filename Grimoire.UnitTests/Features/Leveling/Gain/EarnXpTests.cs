@@ -28,10 +28,14 @@ public sealed class EarnXpTests
     private readonly TestEnv _env = Seeded(new TestEnv());
 
     private Seq<string> Outcomes =>
-        this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.XpGains)
-            .Choose(count => count.Tags.Find(LevelingTelemetry.XpOutcomeTag).Map(value => (string)value));
+        this
+            ._env.Telemetry.Counts.Filter(count => count.Counter == Counter.XpGains)
+            .Choose(count =>
+                count.Tags.Find(LevelingTelemetry.XpOutcomeTag).Map(value => (string)value)
+            );
 
-    public static TheoryData<string> ExcludedTargets => ["channel", "thread's parent", "member", "role"];
+    public static TheoryData<string> ExcludedTargets =>
+        ["channel", "thread's parent", "member", "role"];
 
     private Task<Fin<Unit>> Run(MemberSnapshot? poster = null, ChannelId? channel = null) =>
         this._env.Run(EarnXp<GrimoireRuntime>.Run(Message(poster, channel), poster ?? TheEarner));
@@ -40,7 +44,8 @@ public sealed class EarnXpTests
         this._env.Database.Returns(XpSql.EarnName, new XpSql.Earning(before, earned));
 
     private Seq<string> Posts(GuildLogType type) =>
-        this._env.GuildLog.Sent.Filter(post => post.Type == type)
+        this
+            ._env.GuildLog.Sent.Filter(post => post.Type == type)
             .Map(post => post.Message.Embeds.Single().Description ?? "");
 
     private void Excluding(XpTarget target) =>
@@ -51,15 +56,18 @@ public sealed class EarnXpTests
     public async Task AnExcludedMessage_ClaimsNothing_AndTouchesNoDatabase(string excluded)
     {
         var withRole = TheEarner with { Roles = [Bronze] };
-        Excluding(excluded switch
-        {
-            "channel" => new XpTarget.Channel(General),
-            "thread's parent" => new XpTarget.Channel(General),
-            "member" => new XpTarget.Member(Earner),
-            _ => new XpTarget.Role(Bronze)
-        });
+        Excluding(
+            excluded switch
+            {
+                "channel" => new XpTarget.Channel(General),
+                "thread's parent" => new XpTarget.Channel(General),
+                "member" => new XpTarget.Member(Earner),
+                _ => new XpTarget.Role(Bronze),
+            }
+        );
 
-        await Run(withRole, excluded == "thread's parent" ? ThreadChannel : General).ShouldSucceed();
+        await Run(withRole, excluded == "thread's parent" ? ThreadChannel : General)
+            .ShouldSucceed();
 
         this._env.Database.Calls.ShouldBeEmpty();
         this._env.XpCooldowns.Cooling.ShouldBe(0);
@@ -81,12 +89,14 @@ public sealed class EarnXpTests
     [Fact]
     public async Task AMessage_EarnsTheGuildsAmount_AtTheClocksTime_GuardedByTheTimeout()
     {
-        this._env.Settings.Has(Guild,
+        this._env.Settings.Has(
+            Guild,
             LevelingConfig.Empty with
             {
                 XpGainAmount = XpGainAmount.Create(20).ShouldSucceed(),
-                XpTimeout = XpTimeoutPeriod.Create(10).ShouldSucceed()
-            });
+                XpTimeout = XpTimeoutPeriod.Create(10).ShouldSucceed(),
+            }
+        );
         TotalBefore(0);
 
         await Run().ShouldSucceed();
@@ -155,8 +165,13 @@ public sealed class EarnXpTests
     [Fact]
     public async Task JumpingSeveralLevels_PostsOnce_ForTheTopLevel()
     {
-        this._env.Settings.Has(Guild,
-            LevelingConfig.Empty with { XpGainAmount = XpGainAmount.Create(100).ShouldSucceed() });
+        this._env.Settings.Has(
+            Guild,
+            LevelingConfig.Empty with
+            {
+                XpGainAmount = XpGainAmount.Create(100).ShouldSucceed(),
+            }
+        );
         TotalBefore(0);
 
         await Run().ShouldSucceed();
@@ -197,7 +212,8 @@ public sealed class EarnXpTests
 
         await Run().ShouldSucceed();
 
-        this._env.GuildLog.Sent.Map(post => post.Type).ShouldBe([GuildLogType.Leveling, GuildLogType.LevelRewards]);
+        this._env.GuildLog.Sent.Map(post => post.Type)
+            .ShouldBe([GuildLogType.Leveling, GuildLogType.LevelRewards]);
     }
 
     [Fact]
@@ -225,8 +241,16 @@ public sealed class EarnXpTests
     [Theory]
     [InlineData(0, 15, true)]
     [InlineData(15, 22, false)]
-    public void TheOutcome_IsALevelUp_OnlyWhenALevelIsReached(long before, long after, bool levelUp)
-        => EarnXp.Outcome(new LevelCurve(LevelScalingBase.Default, LevelScalingModifier.Default),
-                XpTotal.FromSum(before), XpTotal.FromSum(after))
+    public void TheOutcome_IsALevelUp_OnlyWhenALevelIsReached(
+        long before,
+        long after,
+        bool levelUp
+    ) =>
+        EarnXp
+            .Outcome(
+                new LevelCurve(LevelScalingBase.Default, LevelScalingModifier.Default),
+                XpTotal.FromSum(before),
+                XpTotal.FromSum(after)
+            )
             .ShouldBe(levelUp ? XpOutcome.LevelUp : XpOutcome.Earned);
 }

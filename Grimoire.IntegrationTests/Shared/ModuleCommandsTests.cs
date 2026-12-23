@@ -24,8 +24,8 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     private FakeGuild Guild => this._bot.Guild;
 
     /// <summary>Module names as strings, for the theory data.</summary>
-    public static TheoryData<string> EveryModule
-        => ["Leveling", "UserLog", "Moderation", "MessageLog", "Commands", "AntiSpam"];
+    public static TheoryData<string> EveryModule =>
+        ["Leveling", "UserLog", "Moderation", "MessageLog", "Commands", "AntiSpam"];
 
     public async ValueTask InitializeAsync()
     {
@@ -40,7 +40,11 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     [Fact]
     public async Task View_ListsEachToggleableModuleWithItsState()
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("modules", Guild.Admin, SlashOption.Subcommand("view"));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "modules",
+            Guild.Admin,
+            SlashOption.Subcommand("view")
+        );
 
         reply.IsEphemeral.ShouldBeTrue();
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Modules");
@@ -62,12 +66,16 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         (await SetAsync(module, true)).Description.ShouldBe(ModuleWording.Turned(module, true));
         (await StoredStateAsync(module)).ShouldBe((true, Guild.Admin.Id));
         await this._bot.WaitForModLogEmbedAsync(embed =>
-            embed["description"]?.GetValue<string>() == ModuleWording.Logged(Guild.Admin, module, true));
+            embed["description"]?.GetValue<string>()
+            == ModuleWording.Logged(Guild.Admin, module, true)
+        );
 
         (await SetAsync(module, false)).Description.ShouldBe(ModuleWording.Turned(module, false));
         (await StoredStateAsync(module)).ShouldBe((false, Guild.Admin.Id));
         await this._bot.WaitForModLogEmbedAsync(embed =>
-            embed["description"]?.GetValue<string>() == ModuleWording.Logged(Guild.Admin, module, false));
+            embed["description"]?.GetValue<string>()
+            == ModuleWording.Logged(Guild.Admin, module, false)
+        );
     }
 
     /// <summary>Setting the current state again says it's already so, and isn't logged again.</summary>
@@ -75,7 +83,9 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     public async Task Set_ToTheCurrentState_SaysSo_AndDoesNotLogAgain()
     {
         (await SetAsync(ModuleArgument.Leveling, true)).Description.ShouldBe("Leveling is now on.");
-        (await SetAsync(ModuleArgument.Leveling, true)).Description.ShouldBe("Leveling is already on.");
+        (await SetAsync(ModuleArgument.Leveling, true)).Description.ShouldBe(
+            "Leveling is already on."
+        );
 
         await this._bot.SettleAsync();
         this._bot.Rest.Requests.Count(this._bot.IsModLogPost).ShouldBe(1);
@@ -90,9 +100,14 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         var module = Enum.Parse<ModuleArgument>(moduleName);
         await SetAsync(module, module != ModuleArgument.Moderation);
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("modules", Guild.Admin, SlashOption.Subcommand("view"));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "modules",
+            Guild.Admin,
+            SlashOption.Subcommand("view")
+        );
 
-        reply.Description.ShouldNotBeNull()
+        reply
+            .Description.ShouldNotBeNull()
             .ShouldContain(ModuleWording.Line(module, module != ModuleArgument.Moderation));
     }
 
@@ -111,8 +126,11 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     [Fact]
     public async Task Set_ByAModeratorWithoutManageGuild_IsDenied_AndChangesNothing()
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("modules", Guild.Moderator,
-            SetOptions(ModuleArgument.Leveling, true));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "modules",
+            Guild.Moderator,
+            SetOptions(ModuleArgument.Leveling, true)
+        );
 
         reply.Description.ShouldBe("You do not have the required permissions to use this command.");
         (await StoredStateAsync(ModuleArgument.Leveling)).Enabled.ShouldBeFalse();
@@ -130,22 +148,38 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         (await WaitForMessageSavedAsync(saved)).ShouldBeTrue();
     }
 
-    private static SlashOption SetOptions(ModuleArgument module, bool enable)
-        => SlashOption.Subcommand("set", SlashOption.Enum("module", module), SlashOption.Boolean("enable", enable));
+    private static SlashOption SetOptions(ModuleArgument module, bool enable) =>
+        SlashOption.Subcommand(
+            "set",
+            SlashOption.Enum("module", module),
+            SlashOption.Boolean("enable", enable)
+        );
 
-    private Task<FakeReply> SetAsync(ModuleArgument module, bool enable)
-        => this._bot.RunSlashCommandAndWaitAsync("modules", Guild.Admin, SetOptions(module, enable));
+    private Task<FakeReply> SetAsync(ModuleArgument module, bool enable) =>
+        this._bot.RunSlashCommandAndWaitAsync("modules", Guild.Admin, SetOptions(module, enable));
 
     /// <summary>The newest stored setting for the module: whether it is on, and who set it.</summary>
     private async Task<(bool Enabled, ulong SetBy)> StoredStateAsync(ModuleArgument module)
     {
-        return (await SettingsRows.LatestDocument(database.Rows, new GuildId(Guild.Id), SettingsDocument.Modules))
-            .Match(latest => (latest.Parse<ModuleStates>().IsEnabled(Enum.Parse<Module>(module.ToString())),
-                latest.SetBy.Value), () => (false, 0UL));
+        return (
+            await SettingsRows.LatestDocument(
+                database.Rows,
+                new GuildId(Guild.Id),
+                SettingsDocument.Modules
+            )
+        ).Match(
+            latest =>
+                (
+                    latest.Parse<ModuleStates>().IsEnabled(Enum.Parse<Module>(module.ToString())),
+                    latest.SetBy.Value
+                ),
+            () => (false, 0UL)
+        );
     }
 
-    private Task<bool> WaitForMessageSavedAsync(ulong messageId)
-        => GrimoireTestBot.EventuallyAsync(() => MessageSavedAsync(messageId), saved => saved);
+    private Task<bool> WaitForMessageSavedAsync(ulong messageId) =>
+        GrimoireTestBot.EventuallyAsync(() => MessageSavedAsync(messageId), saved => saved);
 
-    private async Task<bool> MessageSavedAsync(ulong messageId) => await database.Rows.IsSavedAsync(messageId);
+    private async Task<bool> MessageSavedAsync(ulong messageId) =>
+        await database.Rows.IsSavedAsync(messageId);
 }

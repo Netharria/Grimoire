@@ -59,9 +59,12 @@ public readonly partial record struct CustomCommandEmbedColor
         if (string.IsNullOrWhiteSpace(value))
             return new Invalid("A value for command embed color must be provided.");
         var str = value.Trim();
-        if (str.StartsWith('#')) str = str[1..];
+        if (str.StartsWith('#'))
+            str = str[1..];
         return ValidHexColor().IsMatch(str)
-            ? Success<Error, CustomCommandEmbedColor>(new CustomCommandEmbedColor(str.ToUpperInvariant()))
+            ? Success<Error, CustomCommandEmbedColor>(
+                new CustomCommandEmbedColor(str.ToUpperInvariant())
+            )
             : new Invalid("A command embed color must be a 6 character hex color code.");
     }
 }
@@ -96,10 +99,12 @@ public readonly record struct CustomCommandContent
             return new Invalid("Command content cannot be empty.");
         var embed = limit is ContentLimit.Embed;
         return value.Length > (embed ? EmbedMaxLength : PlainMaxLength)
-            ? new Invalid(embed
-                ? $"An embed command cannot exceed {EmbedMaxLength} characters."
-                : $"A plain message command cannot exceed {PlainMaxLength} characters. "
-                  + $"An embed may have up to {EmbedMaxLength}.")
+            ? new Invalid(
+                embed
+                    ? $"An embed command cannot exceed {EmbedMaxLength} characters."
+                    : $"A plain message command cannot exceed {PlainMaxLength} characters. "
+                        + $"An embed may have up to {EmbedMaxLength}."
+            )
             : Success<Error, CustomCommandContent>(new CustomCommandContent(value));
     }
 
@@ -113,5 +118,5 @@ public enum ContentLimit
     Plain,
 
     /// <summary>An embed's description: <see cref="CustomCommandContent.EmbedMaxLength" /> characters.</summary>
-    Embed
+    Embed,
 }

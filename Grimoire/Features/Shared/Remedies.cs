@@ -24,19 +24,25 @@ public static class Remedies
     /// </summary>
     [Pure]
     public static Remedy ForBot(Seq<(ChannelSnapshot Channel, DiscordPermissions BotIn)> edited) =>
-        edited.Choose(Lacks).Head.Match(
-            Remedy (lacking) => lacking,
-            () => new Remedy.Automatic());
+        edited.Choose(Lacks).Head.Match(Remedy (lacking) => lacking, () => new Remedy.Automatic());
 
     [Pure]
-    private static Option<Remedy> Lacks((ChannelSnapshot Channel, DiscordPermissions BotIn) edited) =>
-        Needed(edited.Channel.Type).Find(permission => !edited.BotIn.HasPermission(permission))
+    private static Option<Remedy> Lacks(
+        (ChannelSnapshot Channel, DiscordPermissions BotIn) edited
+    ) =>
+        Needed(edited.Channel.Type)
+            .Find(permission => !edited.BotIn.HasPermission(permission))
             .Map(Remedy (permission) => new Remedy.GrantIn(edited.Channel.Id, [permission]));
 
     [Pure]
     private static Seq<DiscordPermission> Needed(DiscordChannelType type) =>
         type is DiscordChannelType.Voice or DiscordChannelType.Stage
-            ? [DiscordPermission.ViewChannel, DiscordPermission.Connect, DiscordPermission.ManageRoles]
+            ?
+            [
+                DiscordPermission.ViewChannel,
+                DiscordPermission.Connect,
+                DiscordPermission.ManageRoles,
+            ]
             : [DiscordPermission.ViewChannel, DiscordPermission.ManageRoles];
 
     /// <summary>
@@ -44,37 +50,46 @@ public static class Remedies
     ///     remove by hand. Without a subject, every channel is named.
     /// </summary>
     [Pure]
-    public static string Text(Remedy remedy, Option<ChannelSnapshot> subject, TextStyle style,
-        LeakOf leak = LeakOf.Roles)
+    public static string Text(
+        Remedy remedy,
+        Option<ChannelSnapshot> subject,
+        TextStyle style,
+        LeakOf leak = LeakOf.Roles
+    )
     {
         bool IsSubject(ChannelId where) => subject.Exists(channel => channel.Id == where);
         string Place(ChannelId where) => IsSubject(where) ? "this channel" : style.Channel(where);
 
-        string Synced(ChannelId where) => subject.Filter(channel => channel.Id != where).Match(
-            channel => channel.Parent == Some(where)
-                ? " This channel is synced with it."
-                : " It's synced with this channel's category, so I'd change it too.",
-            () => string.Empty);
+        string Synced(ChannelId where) =>
+            subject
+                .Filter(channel => channel.Id != where)
+                .Match(
+                    channel =>
+                        channel.Parent == Some(where)
+                            ? " This channel is synced with it."
+                            : " It's synced with this channel's category, so I'd change it too.",
+                    () => string.Empty
+                );
 
         return remedy switch
         {
             Remedy.Automatic => $"run {style.Code("/Diagnostics Fix")}.",
             Remedy.GrantIn(var where, var permissions) =>
                 $"give my role {Names(permissions, style)} in "
-                + $"{(IsSubject(where) ? "this channel's" : style.Channel(where) + "'s")} permissions, or remove the "
-                + $"{(permissions.Count == 1 ? "deny that takes it away" : "denies that take them away")}.{Synced(where)}",
+                    + $"{(IsSubject(where) ? "this channel's" : style.Channel(where) + "'s")} permissions, or remove the "
+                    + $"{(permissions.Count == 1 ? "deny that takes it away" : "denies that take them away")}.{Synced(where)}",
             Remedy.GrantInServer(var where, var permission) =>
                 $"give my role {style.Bold(PermissionNames.Of(permission))} in Server Settings > Roles, which covers "
-                + $"every channel; or give my role {style.Bold("Manage Permissions")} in "
-                + $"{(IsSubject(where) ? "this channel's" : style.Channel(where) + "'s")} permissions.{Synced(where)}",
+                    + $"every channel; or give my role {style.Bold("Manage Permissions")} in "
+                    + $"{(IsSubject(where) ? "this channel's" : style.Channel(where) + "'s")} permissions.{Synced(where)}",
             Remedy.AllowOrIgnore(var where) => leak is LeakOf.Members
                 ? $"remove their overwrite in {Place(where)}, or ignore them.{Synced(where)}"
                 : $"remove the allow for those roles in {Place(where)}, or ignore the roles if that is intended."
-                  + Synced(where),
+                    + Synced(where),
             Remedy.ChooseAnotherChannel(var setting) =>
                 $"choose another channel with {style.Code(CommandFor(setting))}, or turn the setting off.",
             Remedy.MoveBotAbove(_) => "in Server Settings > Roles, drag my role above it.",
-            Remedy.RemoveReward(_) => $"remove the reward with {style.Code("/Rewards Remove")}."
+            Remedy.RemoveReward(_) => $"remove the reward with {style.Code("/Rewards Remove")}.",
         };
     }
 
@@ -92,13 +107,15 @@ public static class Remedies
 
     /// <summary>The command that sets a channel setting.</summary>
     [Pure]
-    public static string CommandFor(SettingReference setting) => setting switch
-    {
-        SettingReference.Log(var type, _) => LogNames.CommandFor(type),
-        SettingReference.UserCommandChannel => LogNames.UserCommandChannelCommand,
-        SettingReference.Reward or SettingReference.Entry =>
-            throw new UnreachableException($"A {setting.GetType().Name} isn't a channel setting.")
-    };
+    public static string CommandFor(SettingReference setting) =>
+        setting switch
+        {
+            SettingReference.Log(var type, _) => LogNames.CommandFor(type),
+            SettingReference.UserCommandChannel => LogNames.UserCommandChannelCommand,
+            SettingReference.Reward or SettingReference.Entry => throw new UnreachableException(
+                $"A {setting.GetType().Name} isn't a channel setting."
+            ),
+        };
 }
 
 /// <summary>What resolves a finding. The wording is the renderer's.</summary>
@@ -140,7 +157,7 @@ public closed record Remedy
 public enum LeakOf
 {
     Roles,
-    Members
+    Members,
 }
 
 /// <summary>How the report names things: Discord markdown and mentions, or plain text with names.</summary>
@@ -151,20 +168,40 @@ public sealed record TextStyle(
     Func<string, string> Code,
     Func<ChannelId, string> Channel,
     Func<RoleSnapshot, string> Role,
-    Func<UserId, string> Member)
+    Func<UserId, string> Member
+)
 {
     /// <summary>For an embed or a reply: bold, italics, code and mentions.</summary>
-    public static TextStyle Markdown { get; } = new(
-        text => $"### {text}", text => $"**{text}**", text => $"*{text}*", text => $"`{text}`",
-        channel => $"<#{channel.Value}>", role => $"<@&{role.Id.Value}>", member => $"<@{member.Value}>");
+    public static TextStyle Markdown { get; } =
+        new(
+            text => $"### {text}",
+            text => $"**{text}**",
+            text => $"*{text}*",
+            text => $"`{text}`",
+            channel => $"<#{channel.Value}>",
+            role => $"<@&{role.Id.Value}>",
+            member => $"<@{member.Value}>"
+        );
 
     /// <summary>
     ///     For the attached Markdown file: the same Markdown, with names instead of mentions, escaped; members by id.
     /// </summary>
     [Pure]
-    public static TextStyle File(GuildLayout layout) => new(
-        text => $"## {text}", text => $"**{text}**", text => $"*{text}*", text => $"`{text}`",
-        channel => "#" + MarkdownText.Escape(layout.Channel(channel).Map(found => found.Channel.Name)
-            .IfNone(channel.Value.ToString())),
-        role => MarkdownText.Escape(role.Name), member => member.Value.ToString());
+    public static TextStyle File(GuildLayout layout) =>
+        new(
+            text => $"## {text}",
+            text => $"**{text}**",
+            text => $"*{text}*",
+            text => $"`{text}`",
+            channel =>
+                "#"
+                + MarkdownText.Escape(
+                    layout
+                        .Channel(channel)
+                        .Map(found => found.Channel.Name)
+                        .IfNone(channel.Value.ToString())
+                ),
+            role => MarkdownText.Escape(role.Name),
+            member => member.Value.ToString()
+        );
 }

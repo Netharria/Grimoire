@@ -10,10 +10,10 @@ using Grimoire.Features.Shared.Commands;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
+using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 using LanguageExt.Traits;
-using Grimoire.Functional.Runtime;
 using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.SpamFilter;
@@ -24,21 +24,27 @@ internal partial class SpamFilterCommands
     [Command("View")]
     [Description("Views the spam filter's channel rules.")]
     [RequireUserGuildPermissions(DiscordPermission.ManageChannels)]
-    public Task ViewAsync(CommandContext ctx)
-        => runner.Run(ctx,
+    public Task ViewAsync(CommandContext ctx) =>
+        runner.Run(
+            ctx,
             (invocation, call) => ModeratorCall.Of(invocation, call),
-            ViewSpamFilterOverrides<CommandRuntime>.Run);
+            ViewSpamFilterOverrides<CommandRuntime>.Run
+        );
 }
 
 /// <summary><c>/SpamFilter View</c>: the channel rules as the editor's tree.</summary>
 public static class ViewSpamFilterOverrides<RT>
-    where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
+    where RT : Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ITimeIO>
 {
     public static Eff<RT, Reply> Run(ModeratorCall call) =>
         from overrides in Settings<RT>.Read<SpamFilterOverrides>(call.Guild)
         from layout in Discord<RT>.GetLayout(call.Guild)
         select ViewSpamFilterOverrides.Render(
-            ChannelRuleTree.Of(SpamFilterChannels.Rules.Rules(overrides), layout));
+            ChannelRuleTree.Of(SpamFilterChannels.Rules.Rules(overrides), layout)
+        );
 }
 
 public static class ViewSpamFilterOverrides
@@ -46,9 +52,17 @@ public static class ViewSpamFilterOverrides
     /// <summary>The tree's lines, paged, or "None" without rules.</summary>
     [Pure]
     public static Reply Render(ChannelRuleTree tree) =>
-        Reply.Pages(GrimoireColor.Purple, Title, tree.Lines.IsEmpty
-            ? ["None"]
-            : TextPages.Of(tree.Lines.Map(line => ChannelRulesView.Line(line, SpamFilterChannels.Rules.Words) + "\n")));
+        Reply.Pages(
+            GrimoireColor.Purple,
+            Title,
+            tree.Lines.IsEmpty
+                ? ["None"]
+                : TextPages.Of(
+                    tree.Lines.Map(line =>
+                        ChannelRulesView.Line(line, SpamFilterChannels.Rules.Words) + "\n"
+                    )
+                )
+        );
 
     public const string Title = "Spam filter channel rules";
 }

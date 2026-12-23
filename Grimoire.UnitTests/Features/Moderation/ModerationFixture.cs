@@ -23,7 +23,8 @@ internal static class ModerationFixture
     public static string Field(DiscordEmbed embed, string name) =>
         embed.Fields!.Single(field => field.Name == name).Value!;
 
-    public static Seq<string> FieldNames(DiscordEmbed embed) => toSeq(embed.Fields!.Select(field => field.Name!));
+    public static Seq<string> FieldNames(DiscordEmbed embed) =>
+        toSeq(embed.Fields!.Select(field => field.Name!));
 
     public static object? Value(object parameters, string name) =>
         parameters.GetType().GetProperty(name)!.GetValue(parameters);

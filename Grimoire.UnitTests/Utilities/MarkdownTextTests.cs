@@ -12,8 +12,9 @@ namespace Grimoire.UnitTests.Utilities;
 public sealed class MarkdownTextTests
 {
     [Fact]
-    public void Escape_shows_markdown_characters_as_typed_and_keeps_one_line()
-        => MarkdownText.Escape("# a *b* _c_ `d` ~e~ |f| <g> [h]\nnext")
+    public void Escape_shows_markdown_characters_as_typed_and_keeps_one_line() =>
+        MarkdownText
+            .Escape("# a *b* _c_ `d` ~e~ |f| <g> [h]\nnext")
             .ShouldBe(@"\# a \*b\* \_c\_ \`d\` \~e\~ \|f\| \<g\> \[h\] next");
 
     [Fact]
@@ -25,7 +26,8 @@ public sealed class MarkdownTextTests
     }
 
     [Fact]
-    public void Table_fills_rows_with_an_empty_header_and_pads_the_last_row()
-        => MarkdownText.Table(["a", "b", "c", "d"], 3)
+    public void Table_fills_rows_with_an_empty_header_and_pads_the_last_row() =>
+        MarkdownText
+            .Table(["a", "b", "c", "d"], 3)
             .ShouldBe("|   |   |   |\n|---|---|---|\n| a | b | c |\n| d |  |  |\n");
 }

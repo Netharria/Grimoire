@@ -17,17 +17,18 @@ public static class PermissionNames
     ///     lock can report are spelled out; any other enum name is split into words.
     /// </summary>
     [Pure]
-    public static string Of(DiscordPermission permission) => permission switch
-    {
-        DiscordPermission.ViewChannel => "View Channel",
-        DiscordPermission.ManageRoles => "Manage Roles",
-        DiscordPermission.ManageMessages => "Manage Messages",
-        DiscordPermission.SendMessages => "Send Messages",
-        DiscordPermission.SendThreadMessages => "Send Messages in Threads",
-        DiscordPermission.SendTtsMessages => "Send Text-to-Speech Messages",
-        DiscordPermission.AddReactions => "Add Reactions",
-        DiscordPermission.Connect => "Connect",
-        DiscordPermission.Speak => "Speak",
-        _ => Regex.Replace(permission.ToString(), "(?<=[a-z])(?=[A-Z])", " ")
-    };
+    public static string Of(DiscordPermission permission) =>
+        permission switch
+        {
+            DiscordPermission.ViewChannel => "View Channel",
+            DiscordPermission.ManageRoles => "Manage Roles",
+            DiscordPermission.ManageMessages => "Manage Messages",
+            DiscordPermission.SendMessages => "Send Messages",
+            DiscordPermission.SendThreadMessages => "Send Messages in Threads",
+            DiscordPermission.SendTtsMessages => "Send Text-to-Speech Messages",
+            DiscordPermission.AddReactions => "Add Reactions",
+            DiscordPermission.Connect => "Connect",
+            DiscordPermission.Speak => "Speak",
+            _ => Regex.Replace(permission.ToString(), "(?<=[a-z])(?=[A-Z])", " "),
+        };
 }

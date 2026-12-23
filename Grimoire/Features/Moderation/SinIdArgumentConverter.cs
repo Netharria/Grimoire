@@ -12,10 +12,10 @@ using static DSharpPlus.Entities.Optional;
 
 namespace Grimoire.Features.Moderation;
 
-public class SinIdArgumentConverter
-    : ITextArgumentConverter<SinId>, ISlashArgumentConverter<SinId>
+public class SinIdArgumentConverter : ITextArgumentConverter<SinId>, ISlashArgumentConverter<SinId>
 {
-    public DiscordApplicationCommandOptionType ParameterType => DiscordApplicationCommandOptionType.Integer;
+    public DiscordApplicationCommandOptionType ParameterType =>
+        DiscordApplicationCommandOptionType.Integer;
     public string ReadableName => "Sin Id";
     public ConverterInputType RequiresText => ConverterInputType.Always;
 

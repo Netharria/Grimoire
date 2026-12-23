@@ -10,19 +10,13 @@ namespace Grimoire.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.RenameColumn(
-                name: "TimeOut",
-                table: "XpHistory",
-                newName: "At");
+            migrationBuilder.RenameColumn(name: "TimeOut", table: "XpHistory", newName: "At");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.RenameColumn(
-                name: "At",
-                table: "XpHistory",
-                newName: "TimeOut");
+            migrationBuilder.RenameColumn(name: "At", table: "XpHistory", newName: "TimeOut");
         }
     }
 }

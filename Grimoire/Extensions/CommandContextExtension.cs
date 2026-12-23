@@ -15,9 +15,11 @@ public static class CommandContextExtension
         ///     The guild the command ran in, for commands under <c>[RequireGuild]</c>. Throws
         ///     <see cref="InvariantViolationException" /> when the command ran outside a guild.
         /// </summary>
-        public DiscordGuild RequiredGuild
-            => ctx.Guild ?? throw new InvariantViolationException(
-                $"{ctx.Command.FullName} ran outside a guild; it needs [RequireGuild].");
+        public DiscordGuild RequiredGuild =>
+            ctx.Guild
+            ?? throw new InvariantViolationException(
+                $"{ctx.Command.FullName} ran outside a guild; it needs [RequireGuild]."
+            );
 
         [Pure]
         public ChannelId GetChannelId() => new(ctx.Channel.Id);

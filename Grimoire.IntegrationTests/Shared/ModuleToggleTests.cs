@@ -5,9 +5,9 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Text.Json.Nodes;
 using Grimoire.Features.Leveling;
 using Grimoire.Features.Logging.MessageLogging;
-using System.Text.Json.Nodes;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.IntegrationTests.CustomCommands;
@@ -54,8 +54,13 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
         this._bot.SendMessage(Guild.User1, Guild.General, "hello");
 
         (await this._bot.AfterSettlingAsync(() => XpOfAsync(Guild.User1))).ShouldBe(0);
-        var embed = (await this._bot.RunSlashCommandAndWaitAsync("user_info", Guild.Admin,
-            SlashOption.User("user", Guild.User1))).Embed!;
+        var embed = (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "user_info",
+                Guild.Admin,
+                SlashOption.User("user", Guild.User1)
+            )
+        ).Embed!;
         FieldNames(embed).ShouldNotContain("Level");
         FieldNames(embed).ShouldNotContain("Can Gain Xp");
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -91,17 +96,21 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
 
         this._bot.UpdateProfile(Guild.User1, "second");
 
-        (await this._bot.SentAfterSettlingAsync(request => this._bot.IsModLogPost(request)
-                                                           && request.Json?["embeds"]?[0]?["author"]?["name"]
-                                                               ?.GetValue<string>() == "Display Name Updated"))
-            .ShouldBeFalse();
+        (
+            await this._bot.SentAfterSettlingAsync(request =>
+                this._bot.IsModLogPost(request)
+                && request.Json?["embeds"]?[0]?["author"]?["name"]?.GetValue<string>()
+                    == "Display Name Updated"
+            )
+        ).ShouldBeFalse();
         (await NicknamesOfAsync(Guild.User1)).ShouldContain("second");
 
         await this._bot.SetModuleAsync(Module.UserLog, true);
         this._bot.UpdateProfile(Guild.User1, "third");
 
         var embed = await this._bot.WaitForModLogEmbedAsync(e =>
-            e["author"]?["name"]?.GetValue<string>() == "Display Name Updated");
+            e["author"]?["name"]?.GetValue<string>() == "Display Name Updated"
+        );
         Field(embed, "Before").ShouldBe("second");
         Field(embed, "After").ShouldBe("third");
     }
@@ -116,7 +125,12 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
         await this._bot.ConfigureModerationAsync();
         await this._bot.ConfigureMessageLogAsync();
         var messageId = this._bot.SendMessage(Guild.User1, Guild.General, "saved while on");
-        (await GrimoireTestBot.EventuallyAsync(() => MessageSavedAsync(messageId), saved => saved)).ShouldBeTrue();
+        (
+            await GrimoireTestBot.EventuallyAsync(
+                () => MessageSavedAsync(messageId),
+                saved => saved
+            )
+        ).ShouldBeTrue();
 
         await this._bot.SetModuleAsync(Module.MessageLog, false);
         this._bot.DeleteMessage(messageId, Guild.General);
@@ -159,12 +173,17 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
 
         Guild.GetMember(Guild.User1).RoleIds.ShouldNotContain(muteRoleId);
         Guild.OverwriteOf(Guild.General.Id, Guild.Id).ShouldBe((0UL, 0UL));
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                     == $"Mute on {Guild.User1.Mention} has expired.");
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                     == $"Lock on {Guild.General.Mention} has expired.");
-        (await database.Rows.AllMutes()).Count(mute => mute.State is not ItemState.Active).ShouldBe(1);
-        (await database.Rows.AllChannelLocks()).Count(channelLock => channelLock.State is not ItemState.Active)
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>() == $"Mute on {Guild.User1.Mention} has expired."
+        );
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>() == $"Lock on {Guild.General.Mention} has expired."
+        );
+        (await database.Rows.AllMutes())
+            .Count(mute => mute.State is not ItemState.Active)
+            .ShouldBe(1);
+        (await database.Rows.AllChannelLocks())
+            .Count(channelLock => channelLock.State is not ItemState.Active)
             .ShouldBe(1);
     }
 
@@ -177,13 +196,19 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
         await this._bot.SetModuleAsync(Module.Commands, false);
 
         this._bot.SendMessage(Guild.User1, Guild.General, "!hello");
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("command", Guild.User1,
-            SlashOption.String("command_name", "hello"));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "command",
+            Guild.User1,
+            SlashOption.String("command_name", "hello")
+        );
 
         reply.Description.ShouldBe(ModuleDisabledError);
-        (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Post
-                                                           && request.Path == $"channels/{Guild.General.Id}/messages"))
-            .ShouldBeFalse();
+        (
+            await this._bot.SentAfterSettlingAsync(request =>
+                request.Method == HttpMethod.Post
+                && request.Path == $"channels/{Guild.General.Id}/messages"
+            )
+        ).ShouldBeFalse();
         (await database.Rows.UsesAsync()).ShouldBeEmpty();
     }
 
@@ -193,43 +218,67 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
     {
         await this._bot.SetLogChannelAsync(GuildLogType.Moderation, Guild.ModLog);
 
-        (await SetModuleByCommandAsync(ModuleArgument.Leveling, true)).Description.ShouldBe("Leveling is now on.");
+        (await SetModuleByCommandAsync(ModuleArgument.Leveling, true)).Description.ShouldBe(
+            "Leveling is now on."
+        );
 
         await this._bot.WaitForModLogEmbedAsync(embed =>
-            embed["description"]?.GetValue<string>() == $"{Guild.Admin.Mention} turned leveling on.");
+            embed["description"]?.GetValue<string>() == $"{Guild.Admin.Mention} turned leveling on."
+        );
     }
 
     /// <summary>A guild that was just added has no module rows, and every module reads as off.</summary>
     [Fact]
     public async Task NewGuild_HasNoModuleRows_AndEveryModuleIsOff()
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("modules", Guild.Admin, SlashOption.Subcommand("view"));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "modules",
+            Guild.Admin,
+            SlashOption.Subcommand("view")
+        );
 
         reply.Description.ShouldBe(ModuleWording.View());
         (await database.Rows.Single<long>(SettingsRows.GuildDocumentCount(GuildId))).ShouldBe(0);
     }
 
-    private Task<FakeReply> SetModuleByCommandAsync(ModuleArgument module, bool enable)
-        => this._bot.RunSlashCommandAndWaitAsync("modules", Guild.Admin,
-            SlashOption.Subcommand("set", SlashOption.Enum("module", module), SlashOption.Boolean("enable", enable)));
+    private Task<FakeReply> SetModuleByCommandAsync(ModuleArgument module, bool enable) =>
+        this._bot.RunSlashCommandAndWaitAsync(
+            "modules",
+            Guild.Admin,
+            SlashOption.Subcommand(
+                "set",
+                SlashOption.Enum("module", module),
+                SlashOption.Boolean("enable", enable)
+            )
+        );
 
-    private Task<long> WaitForXpAsync(FakeUser user)
-        => GrimoireTestBot.EventuallyAsync(() => XpOfAsync(user), xp => xp > 0);
+    private Task<long> WaitForXpAsync(FakeUser user) =>
+        GrimoireTestBot.EventuallyAsync(() => XpOfAsync(user), xp => xp > 0);
 
     private async Task<long> XpOfAsync(FakeUser user) =>
-        (await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpSql.Types.Earned)).Sum(xp => xp.Xp);
+        (await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpSql.Types.Earned)).Sum(
+            xp => xp.Xp
+        );
 
     private Task<bool> MessageSavedAsync(ulong messageId) => database.Rows.IsSavedAsync(messageId);
 
     private async Task<List<string>> NicknamesOfAsync(FakeUser user) =>
-    [
-        .. (await database.Rows.DisplayNamesAsync(new UserId(user.Id))).Map(row => row.DisplayName).OfType<string>()
-    ];
+        [
+            .. (await database.Rows.DisplayNamesAsync(new UserId(user.Id)))
+                .Map(row => row.DisplayName)
+                .OfType<string>(),
+        ];
 
     private async Task SeedExpiredMuteAsync(FakeUser user, ulong roleId)
     {
-        await database.Rows.SeedActiveMuteAsync(GuildId, new UserId(user.Id), new ModeratorId(Guild.Moderator.Id),
-            DateTimeOffset.UtcNow.AddMinutes(-10), 9, new RoleId(roleId));
+        await database.Rows.SeedActiveMuteAsync(
+            GuildId,
+            new UserId(user.Id),
+            new ModeratorId(Guild.Moderator.Id),
+            DateTimeOffset.UtcNow.AddMinutes(-10),
+            9,
+            new RoleId(roleId)
+        );
 
         this._bot.SetRolesByHand(user, [.. Guild.GetMember(user).RoleIds, roleId]);
         await this._bot.SettleAsync();
@@ -237,18 +286,24 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
 
     private async Task SeedExpiredChannelLockAsync(FakeChannel channel)
     {
-        await database.Rows.SeedActiveChannelLockAsync(GuildId, new ChannelId(channel.Id),
-            new ModeratorId(Guild.Moderator.Id), DateTimeOffset.UtcNow.AddMinutes(-10), 9);
+        await database.Rows.SeedActiveChannelLockAsync(
+            GuildId,
+            new ChannelId(channel.Id),
+            new ModeratorId(Guild.Moderator.Id),
+            DateTimeOffset.UtcNow.AddMinutes(-10),
+            9
+        );
 
         Guild.SetOverwrite(channel.Id, Guild.Id, 0, 0, TextLock);
         this._bot.Gateway.Dispatch("CHANNEL_UPDATE", Guild.ChannelJson(channel));
         await this._bot.SettleAsync();
     }
 
-    private static string[] FieldNames(JsonNode embed)
-        => [.. embed["fields"]!.AsArray().Select(field => field!["name"]!.GetValue<string>())];
+    private static string[] FieldNames(JsonNode embed) =>
+        [.. embed["fields"]!.AsArray().Select(field => field!["name"]!.GetValue<string>())];
 
-    private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
-            .GetValue<string>();
+    private static string Field(JsonNode embed, string name) =>
+        embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)![
+            "value"
+        ]!.GetValue<string>();
 }

@@ -51,7 +51,10 @@ public sealed class EffectGuardTests
     {
         var failure = Eff<GrimoireRuntime, Unit>.Fail(new Invalid("no"));
 
-        (await this._env.Run(Effect.When(true, failure))).ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("no");
+        (await this._env.Run(Effect.When(true, failure)))
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("no");
         (await this._env.Run(Effect.When(false, failure))).ShouldSucceed();
         (await this._env.Run(Effect.Unless(true, failure))).ShouldSucceed();
     }

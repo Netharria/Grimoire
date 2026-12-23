@@ -43,37 +43,86 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
         await this._env.DisposeAsync();
     }
 
-    private static CustomCommandName Name(string name) => CustomCommandName.Create(name).ShouldSucceed();
+    private static CustomCommandName Name(string name) =>
+        CustomCommandName.Create(name).ShouldSucceed();
 
-    private static LearnedCommand Command(string name, string content, DateTimeOffset at,
-        CommandAccess? access = null, CommandFormat? format = null) =>
-        new(Name(name), format ?? CommandFormat.PlainText,
+    private static LearnedCommand Command(
+        string name,
+        string content,
+        DateTimeOffset at,
+        CommandAccess? access = null,
+        CommandFormat? format = null
+    ) =>
+        new(
+            Name(name),
+            format ?? CommandFormat.PlainText,
             CustomCommandContent.Create(content, ContentLimit.Embed).ShouldSucceed(),
-            access ?? CommandAccess.Everyone, new ModerationActor.Moderator(new ModeratorId(7UL)), at);
+            access ?? CommandAccess.Everyone,
+            new ModerationActor.Moderator(new ModeratorId(7UL)),
+            at
+        );
 
-    private Task<CustomCommandSql.Saving>
-        Save(LearnedCommand command, SaveBasis? basis = null, GuildId? guild = null) =>
-        this._env.Run(Db<DatabaseRuntime>.WriteReturning<CustomCommandSql.Saving>(
-            CustomCommandSql.Save(guild ?? _guild, command, basis ?? SaveBasis.Anything)), Token).ShouldSucceed();
+    private Task<CustomCommandSql.Saving> Save(
+        LearnedCommand command,
+        SaveBasis? basis = null,
+        GuildId? guild = null
+    ) =>
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.WriteReturning<CustomCommandSql.Saving>(
+                    CustomCommandSql.Save(guild ?? _guild, command, basis ?? SaveBasis.Anything)
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
     private async Task<Seq<LearnedCommand>> Current(GuildId? guild = null) =>
-        (await this._env.Run(Db<DatabaseRuntime>.Query<CustomCommandSql.CommandRow>(
-            CustomCommandSql.Current(guild ?? _guild)), Token).ShouldSucceed()).Map(row => row.ToCommand());
+        (
+            await this
+                ._env.Run(
+                    Db<DatabaseRuntime>.Query<CustomCommandSql.CommandRow>(
+                        CustomCommandSql.Current(guild ?? _guild)
+                    ),
+                    Token
+                )
+                .ShouldSucceed()
+        ).Map(row => row.ToCommand());
 
     private Task<int> Use(string name, UserId user, DateTimeOffset at, GuildId? guild = null) =>
-        this._env.Run(Db<DatabaseRuntime>.Execute(CustomCommandSql.RecordUse(
-            new UsageKey(guild ?? _guild, Name(name), user), at)), Token).ShouldSucceed();
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.Execute(
+                    CustomCommandSql.RecordUse(new UsageKey(guild ?? _guild, Name(name), user), at)
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
     private Task<CustomCommandSql.StatsRow> Stats(string name) =>
-        this._env.Run(Db<DatabaseRuntime>.QuerySingle<CustomCommandSql.StatsRow>(
-            CustomCommandSql.Stats(_guild, Name(name), _at)), Token).ShouldSucceed();
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.QuerySingle<CustomCommandSql.StatsRow>(
+                    CustomCommandSql.Stats(_guild, Name(name), _at)
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
     [Fact]
     public async Task Current_IsTheNewestVersionPerName_WithItsRoles()
     {
         await Save(Command("hello", "old", _at.AddDays(-1), new CommandAccess([_role], [])));
-        await Save(Command("hello", "new", _at, new CommandAccess([], [_role]),
-            new CommandFormat.Embed(Some(CustomCommandEmbedColor.Create("9B59B6").ShouldSucceed()))));
+        await Save(
+            Command(
+                "hello",
+                "new",
+                _at,
+                new CommandAccess([], [_role]),
+                new CommandFormat.Embed(
+                    Some(CustomCommandEmbedColor.Create("9B59B6").ShouldSucceed())
+                )
+            )
+        );
         await Save(Command("bye", "elsewhere", _at), guild: _otherGuild);
 
         var command = (await Current()).ShouldHaveSingleItem();
@@ -87,9 +136,13 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
     [Fact]
     public async Task Save_SaysWhetherTheNameExisted()
     {
-        (await Save(Command("hello", "a", _at.AddMinutes(-1)))).ShouldBe(new CustomCommandSql.Saving(true, null, 0));
+        (await Save(Command("hello", "a", _at.AddMinutes(-1)))).ShouldBe(
+            new CustomCommandSql.Saving(true, null, 0)
+        );
 
-        var second = await Save(Command("hello", "b", _at, new CommandAccess([_role], [new RoleId(71UL)])));
+        var second = await Save(
+            Command("hello", "b", _at, new CommandAccess([_role], [new RoleId(71UL)]))
+        );
 
         second.Saved.ShouldBeTrue();
         second.Existed.ShouldBeTrue();
@@ -113,7 +166,9 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
     [Fact]
     public async Task Save_OfANewName_BasedOnNone_Saves_ButNotOnceItExists()
     {
-        (await Save(Command("hello", "a", _at.AddMinutes(-1)), new SaveBasis.Newest(None))).Saved.ShouldBeTrue();
+        (
+            await Save(Command("hello", "a", _at.AddMinutes(-1)), new SaveBasis.Newest(None))
+        ).Saved.ShouldBeTrue();
         (await Save(Command("hello", "b", _at), new SaveBasis.Newest(None))).Saved.ShouldBeFalse();
     }
 
@@ -126,8 +181,16 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
         await Use("hello", _user, _at);
         await Use("bye", _user, _at);
 
-        (await this._env.Run(Db<DatabaseRuntime>.WriteReturning<int>(CustomCommandSql.Forget(_guild, Name("hello"))),
-            Token).ShouldSucceed()).ShouldBe(2);
+        (
+            await this
+                ._env.Run(
+                    Db<DatabaseRuntime>.WriteReturning<int>(
+                        CustomCommandSql.Forget(_guild, Name("hello"))
+                    ),
+                    Token
+                )
+                .ShouldSucceed()
+        ).ShouldBe(2);
 
         (await Current()).ShouldHaveSingleItem().Name.ShouldBe(Name("bye"));
         (await Stats("hello")).Total.ShouldBe(0);
@@ -151,10 +214,18 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
         await Use("hello", _user, _at.AddDays(-400));
         await Use("hello", _user, _at.AddDays(-100));
         await Use("hello", _other, _at.AddDays(-1));
-        await this._env.Run(Db<DatabaseRuntime>.Execute(Sql.Write("Test.Seed",
-                """UPDATE "CustomCommandUsages" SET "Uses" = 5 WHERE "UsedAt" < @Old""",
-                new { Old = _at.AddDays(-300) })),
-            Token).ShouldSucceed();
+        await this
+            ._env.Run(
+                Db<DatabaseRuntime>.Execute(
+                    Sql.Write(
+                        "Test.Seed",
+                        """UPDATE "CustomCommandUsages" SET "Uses" = 5 WHERE "UsedAt" < @Old""",
+                        new { Old = _at.AddDays(-300) }
+                    )
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
         (await Stats("hello")).ShouldBe(new CustomCommandSql.StatsRow(7, 1, 2, _at.AddDays(-1)));
     }
@@ -165,16 +236,31 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
         await Use("hello", _user, _at.AddDays(-2));
         await Use("hello", _user, _at.AddDays(-1));
         await Use("hello", _other, _at);
-        await this._env.Run(Db<DatabaseRuntime>.Execute(Sql.Write("Test.Seed",
-            """INSERT INTO "UsernameHistory" ("UserId", "Username", "Timestamp") VALUES (@User, 'mara', @At)""",
-            new { User = (long)_user.Value, At = _at })), Token).ShouldSucceed();
+        await this
+            ._env.Run(
+                Db<DatabaseRuntime>.Execute(
+                    Sql.Write(
+                        "Test.Seed",
+                        """INSERT INTO "UsernameHistory" ("UserId", "Username", "Timestamp") VALUES (@User, 'mara', @At)""",
+                        new { User = (long)_user.Value, At = _at }
+                    )
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
-        var rows = await this._env.Run(Db<DatabaseRuntime>.Query<CustomCommandSql.RankingRow>(
-            CustomCommandSql.Ranking(_guild, Name("hello"), 15)), Token).ShouldSucceed();
+        var rows = await this
+            ._env.Run(
+                Db<DatabaseRuntime>.Query<CustomCommandSql.RankingRow>(
+                    CustomCommandSql.Ranking(_guild, Name("hello"), 15)
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
         rows.ShouldBe([
             new CustomCommandSql.RankingRow(_user, 2, 3, null, "mara"),
-            new CustomCommandSql.RankingRow(_other, 1, 3, null, null)
+            new CustomCommandSql.RankingRow(_other, 1, 3, null, null),
         ]);
     }
 
@@ -187,9 +273,16 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
         await Use("bye", _other, _at);
 
         (await Stats("hello")).ShouldBe(new CustomCommandSql.StatsRow(1, 1, 1, _at.AddDays(-1)));
-        (await this._env.Run(Db<DatabaseRuntime>.Query<CustomCommandSql.RankingRow>(
-                CustomCommandSql.Ranking(_guild, Name("hello"), 15)), Token).ShouldSucceed())
-            .ShouldBe([new CustomCommandSql.RankingRow(_user, 1, 1, null, null)]);
+        (
+            await this
+                ._env.Run(
+                    Db<DatabaseRuntime>.Query<CustomCommandSql.RankingRow>(
+                        CustomCommandSql.Ranking(_guild, Name("hello"), 15)
+                    ),
+                    Token
+                )
+                .ShouldSucceed()
+        ).ShouldBe([new CustomCommandSql.RankingRow(_user, 1, 1, null, null)]);
     }
 
     [Fact]
@@ -200,9 +293,21 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
         await Use("b", _user, _at);
         await Use("c", _user, _at, _otherGuild);
 
-        (await this._env.Run(Db<DatabaseRuntime>.Query<CustomCommandSql.OverallRow>(CustomCommandSql.Overall(_guild)),
-                Token).ShouldSucceed()).OrderBy(row => row.Name.Value)
-            .ShouldBe([new CustomCommandSql.OverallRow(Name("a"), 2), new CustomCommandSql.OverallRow(Name("b"), 1)]);
+        (
+            await this
+                ._env.Run(
+                    Db<DatabaseRuntime>.Query<CustomCommandSql.OverallRow>(
+                        CustomCommandSql.Overall(_guild)
+                    ),
+                    Token
+                )
+                .ShouldSucceed()
+        )
+            .OrderBy(row => row.Name.Value)
+            .ShouldBe([
+                new CustomCommandSql.OverallRow(Name("a"), 2),
+                new CustomCommandSql.OverallRow(Name("b"), 1),
+            ]);
     }
 
     [Fact]
@@ -215,30 +320,79 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
         await Use("hello", _user, _at);
         await Use("hello", _other, cutoff.AddDays(-1));
 
-        var candidates = await this._env.Run(Db<DatabaseRuntime>.Query<CustomCommandSql.Candidate>(
-            CustomCommandSql.CompactionCandidates(cutoff, 200)), Token).ShouldSucceed();
+        var candidates = await this
+            ._env.Run(
+                Db<DatabaseRuntime>.Query<CustomCommandSql.Candidate>(
+                    CustomCommandSql.CompactionCandidates(cutoff, 200)
+                ),
+                Token
+            )
+            .ShouldSucceed();
         var keys = candidates.Map(candidate => candidate.Key);
         keys.ShouldBe([new UsageKey(_guild, Name("hello"), _user)]);
 
-        var folded = await this._env.Run(Db<DatabaseRuntime>.WriteReturning<CustomCommandSql.Folded>(
-            CustomCommandSql.FoldUses(keys, cutoff)), Token).ShouldSucceed();
+        var folded = await this
+            ._env.Run(
+                Db<DatabaseRuntime>.WriteReturning<CustomCommandSql.Folded>(
+                    CustomCommandSql.FoldUses(keys, cutoff)
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
         folded.ShouldBe(new CustomCommandSql.Folded(1, 3));
-        (await this._env.Run(Db<DatabaseRuntime>.Query<CustomCommandSql.KeyTotal>(CustomCommandSql.UseTotals(keys)),
-            Token).ShouldSucceed()).ShouldHaveSingleItem().Total.ShouldBe(4);
+        (
+            await this
+                ._env.Run(
+                    Db<DatabaseRuntime>.Query<CustomCommandSql.KeyTotal>(
+                        CustomCommandSql.UseTotals(keys)
+                    ),
+                    Token
+                )
+                .ShouldSucceed()
+        )
+            .ShouldHaveSingleItem()
+            .Total.ShouldBe(4);
         (await Stats("hello")).Total.ShouldBe(5);
-        (await this._env.Run(Db<DatabaseRuntime>.Query<CustomCommandSql.Candidate>(
-            CustomCommandSql.CompactionCandidates(cutoff, 200)), Token).ShouldSucceed()).ShouldBeEmpty();
+        (
+            await this
+                ._env.Run(
+                    Db<DatabaseRuntime>.Query<CustomCommandSql.Candidate>(
+                        CustomCommandSql.CompactionCandidates(cutoff, 200)
+                    ),
+                    Token
+                )
+                .ShouldSucceed()
+        ).ShouldBeEmpty();
     }
 
-    private async Task<Seq<VersionEntry>> Page(Option<int> upTo, int count, string name = "hello") =>
-        (await this._env.Run(Db<DatabaseRuntime>.Query<CustomCommandSql.VersionRow>(
-            CustomCommandSql.VersionPage(_guild, Name(name), upTo, count)), Token).ShouldSucceed())
-        .Map(row => row.ToEntry());
+    private async Task<Seq<VersionEntry>> Page(
+        Option<int> upTo,
+        int count,
+        string name = "hello"
+    ) =>
+        (
+            await this
+                ._env.Run(
+                    Db<DatabaseRuntime>.Query<CustomCommandSql.VersionRow>(
+                        CustomCommandSql.VersionPage(_guild, Name(name), upTo, count)
+                    ),
+                    Token
+                )
+                .ShouldSucceed()
+        ).Map(row => row.ToEntry());
 
     private async Task<Option<LearnedCommand>> Version(DateTimeOffset at, string name = "hello") =>
-        (await this._env.Run(Db<DatabaseRuntime>.QueryOptional<CustomCommandSql.CommandRow>(
-            CustomCommandSql.Version(_guild, Name(name), at)), Token).ShouldSucceed()).Map(row => row.ToCommand());
+        (
+            await this
+                ._env.Run(
+                    Db<DatabaseRuntime>.QueryOptional<CustomCommandSql.CommandRow>(
+                        CustomCommandSql.Version(_guild, Name(name), at)
+                    ),
+                    Token
+                )
+                .ShouldSucceed()
+        ).Map(row => row.ToCommand());
 
     [Fact]
     public async Task Version_IsThatVersionWhole_WithItsRoles()
@@ -271,19 +425,39 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
         (await Page(Some(3), 2)).Map(entry => entry.Number).ShouldBe([3, 2]);
         (await Page(Some(1), 23)).Map(entry => entry.Number).ShouldBe([1]);
 
-        var rows = await this._env.Run(Db<DatabaseRuntime>.Query<CustomCommandSql.VersionRow>(
-            CustomCommandSql.VersionPage(_guild, Name("hello"), Some(3), 2)), Token).ShouldSucceed();
+        var rows = await this
+            ._env.Run(
+                Db<DatabaseRuntime>.Query<CustomCommandSql.VersionRow>(
+                    CustomCommandSql.VersionPage(_guild, Name("hello"), Some(3), 2)
+                ),
+                Token
+            )
+            .ShouldSucceed();
         rows.Map(row => row.Total).Distinct().ShouldBe([5]);
     }
 
     [Fact]
     public async Task VersionPage_NamesTheAuthor_AndNoOneForALegacyVersion()
     {
-        await Save(Command("hello", "legacy", _at.AddDays(-1)) with { Author = new ModerationActor.System() });
+        await Save(
+            Command("hello", "legacy", _at.AddDays(-1)) with
+            {
+                Author = new ModerationActor.System(),
+            }
+        );
         await Save(Command("hello", "named", _at));
-        await this._env.Run(Db<DatabaseRuntime>.Execute(Sql.Write("Test.Seed",
-            """INSERT INTO "UsernameHistory" ("UserId", "Username", "Timestamp") VALUES (7, 'mara', @At)""",
-            new { At = _at })), Token).ShouldSucceed();
+        await this
+            ._env.Run(
+                Db<DatabaseRuntime>.Execute(
+                    Sql.Write(
+                        "Test.Seed",
+                        """INSERT INTO "UsernameHistory" ("UserId", "Username", "Timestamp") VALUES (7, 'mara', @At)""",
+                        new { At = _at }
+                    )
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
         var entries = await Page(None, 23);
 
@@ -291,19 +465,34 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
     }
 
     [Fact]
-    public async Task VersionPage_OfAnUnknownName_IsEmpty()
-        => (await Page(None, 23, "nobody")).IsEmpty.ShouldBeTrue();
+    public async Task VersionPage_OfAnUnknownName_IsEmpty() =>
+        (await Page(None, 23, "nobody")).IsEmpty.ShouldBeTrue();
 
     [Fact]
     public async Task Unnamed_IncludesCommandUsersWithNoUsername()
     {
         await Use("hello", _user, _at);
         await Use("hello", _other, _at);
-        await this._env.Run(Db<DatabaseRuntime>.Execute(Sql.Write("Test.Seed",
-            """INSERT INTO "UsernameHistory" ("UserId", "Username", "Timestamp") VALUES (@User, 'named', @At)""",
-            new { User = (long)_other.Value, At = _at })), Token).ShouldSucceed();
+        await this
+            ._env.Run(
+                Db<DatabaseRuntime>.Execute(
+                    Sql.Write(
+                        "Test.Seed",
+                        """INSERT INTO "UsernameHistory" ("UserId", "Username", "Timestamp") VALUES (@User, 'named', @At)""",
+                        new { User = (long)_other.Value, At = _at }
+                    )
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
-        (await this._env.Run(Db<DatabaseRuntime>.Query<UserId>(UserLogSql.Unnamed(new UserId(0), 10)), Token)
-            .ShouldSucceed()).ShouldBe([_user]);
+        (
+            await this
+                ._env.Run(
+                    Db<DatabaseRuntime>.Query<UserId>(UserLogSql.Unnamed(new UserId(0), 10)),
+                    Token
+                )
+                .ShouldSucceed()
+        ).ShouldBe([_user]);
     }
 }

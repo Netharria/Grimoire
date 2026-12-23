@@ -15,7 +15,8 @@ using LanguageExt.Traits;
 namespace Grimoire.Features.Moderation;
 
 /// <summary>The mute role setting as a View shows it: off, the role, or a role Discord no longer has.</summary>
-public static class MuteRoleLookup<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>
+public static class MuteRoleLookup<RT>
+    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>
 {
     /// <summary>Not configured without a lookup; otherwise from the server's layout, cache first.</summary>
     public static Eff<RT, MuteRoleState> Of(GuildId guild, RoleId? setting) =>
@@ -30,10 +31,12 @@ public closed record MuteRoleState
     [Pure]
     public static MuteRoleState Of(Option<RoleId> setting, GuildLayout layout) =>
         setting.Match(
-            id => layout.Roles.Find(role => role.Id == id).Match(
-                MuteRoleState (role) => new Present(role),
-                () => new Missing(id)),
-            () => new NotConfigured());
+            id =>
+                layout
+                    .Roles.Find(role => role.Id == id)
+                    .Match(MuteRoleState (role) => new Present(role), () => new Missing(id)),
+            () => new NotConfigured()
+        );
 
     /// <summary>No mute role is set.</summary>
     public sealed record NotConfigured : MuteRoleState;
@@ -48,10 +51,11 @@ public static class MuteRoleLookup
 {
     /// <summary>"Off", the role's mention, or "deleted role (`id`)".</summary>
     [Pure]
-    public static string Text(MuteRoleState state) => state switch
-    {
-        MuteRoleState.Present present => MentionText.Of(present.Role.Id),
-        MuteRoleState.Missing missing => $"deleted role (`{missing.Id.Value}`)",
-        MuteRoleState.NotConfigured => "Off"
-    };
+    public static string Text(MuteRoleState state) =>
+        state switch
+        {
+            MuteRoleState.Present present => MentionText.Of(present.Role.Id),
+            MuteRoleState.Missing missing => $"deleted role (`{missing.Id.Value}`)",
+            MuteRoleState.NotConfigured => "Off",
+        };
 }

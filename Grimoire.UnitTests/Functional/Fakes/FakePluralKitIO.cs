@@ -20,12 +20,15 @@ namespace Grimoire.UnitTests.Functional.Fakes;
 public sealed class FakePluralKitIO(Journal journal) : IPluralKitIO
 {
     private readonly Atom<Seq<(Error Error, int Remaining)>> _failures = Atom(Seq<(Error, int)>());
-    private readonly Atom<HashMap<ulong, PluralKitMessage>> _messages = Atom(HashMap<ulong, PluralKitMessage>());
+    private readonly Atom<HashMap<ulong, PluralKitMessage>> _messages = Atom(
+        HashMap<ulong, PluralKitMessage>()
+    );
 
     /// <summary>How long each call takes, to test the cap. Real time: keep it short.</summary>
     public TimeSpan Delay { get; set; } = TimeSpan.Zero;
 
-    public int Calls => journal.Entries.Count(entry => entry.StartsWith("pluralkit ", StringComparison.Ordinal));
+    public int Calls =>
+        journal.Entries.Count(entry => entry.StartsWith("pluralkit ", StringComparison.Ordinal));
 
     public bool IsEnabled { get; set; } = true;
 
@@ -35,14 +38,15 @@ public sealed class FakePluralKitIO(Journal journal) : IPluralKitIO
 
     public IO<Option<PluralKitMessage>> GetMessage(MessageId message) =>
         IO.liftAsync<Fin<Option<PluralKitMessage>>>(async env =>
-        {
-            journal.Add($"pluralkit messages/{message.Value}");
-            if (Delay > TimeSpan.Zero)
-                await Task.Delay(Delay, env.Token);
-            return TakeFailure().Case is Error error
-                ? Fin.Fail<Option<PluralKitMessage>>(error)
-                : Fin.Succ(this._messages.Value.Find(message.Value));
-        }).Bind(result => result.Match(IO.pure, IO.fail<Option<PluralKitMessage>>));
+            {
+                journal.Add($"pluralkit messages/{message.Value}");
+                if (Delay > TimeSpan.Zero)
+                    await Task.Delay(Delay, env.Token);
+                return TakeFailure().Case is Error error
+                    ? Fin.Fail<Option<PluralKitMessage>>(error)
+                    : Fin.Succ(this._messages.Value.Find(message.Value));
+            })
+            .Bind(result => result.Match(IO.pure, IO.fail<Option<PluralKitMessage>>));
 
     /// <summary>PluralKit knows this message, by its proxy id and by its original id.</summary>
     public FakePluralKitIO Knows(PluralKitMessage message)
@@ -62,13 +66,17 @@ public sealed class FakePluralKitIO(Journal journal) : IPluralKitIO
 
     /// <summary>A 5xx as the live edge reports it: transient, so it's retried.</summary>
     public static Error Outage() =>
-        PluralKitErrors.FromResponse(HttpStatusCode.BadGateway, string.Empty)
+        PluralKitErrors
+            .FromResponse(HttpStatusCode.BadGateway, string.Empty)
             .Match(_ => throw new InvalidOperationException(), error => error);
 
     /// <summary>A 401 as the live edge reports it: a refusal, never retried.</summary>
     public static Error Refused() =>
-        PluralKitErrors.FromResponse(HttpStatusCode.Unauthorized,
-                """{"message": "401: Missing or invalid Authorization header", "code": 0}""")
+        PluralKitErrors
+            .FromResponse(
+                HttpStatusCode.Unauthorized,
+                """{"message": "401: Missing or invalid Authorization header", "code": 0}"""
+            )
             .Match(_ => throw new InvalidOperationException(), error => error);
 
     private Option<Error> TakeFailure()
@@ -76,7 +84,9 @@ public sealed class FakePluralKitIO(Journal journal) : IPluralKitIO
         if (this._failures.Value.Head.Case is not (Error error, int remaining and > 0))
             return None;
 
-        this._failures.Swap(failures => remaining > 1 ? [(error, remaining - 1), .. failures.Tail] : failures.Tail);
+        this._failures.Swap(failures =>
+            remaining > 1 ? [(error, remaining - 1), .. failures.Tail] : failures.Tail
+        );
         return error;
     }
 }

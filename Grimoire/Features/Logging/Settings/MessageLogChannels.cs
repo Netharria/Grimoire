@@ -30,23 +30,31 @@ public partial class LogSettingsCommands
         [Command("Channels")]
         [ModuleGate(Module.MessageLog)]
         [Description("Choose the channels whose messages are always or never logged.")]
-        public Task ChannelsAsync(CommandContext ctx)
-            => runner.Open(ctx,
+        public Task ChannelsAsync(CommandContext ctx) =>
+            runner.Open(
+                ctx,
                 (invocation, call) => ModeratorCall.Of(invocation, call),
                 call => OpenChannelRules<CommandRuntime>.Run(MessageLogChannels.Rules, call),
-                call => EditorLauncher.Of("Message log channels",
-                    $"{MentionText.Of(call.Acting.Moderator)} asked to edit them.", MessageLogChannels.Rules.Open,
-                    "✏️ Open the editor"));
+                call =>
+                    EditorLauncher.Of(
+                        "Message log channels",
+                        $"{MentionText.Of(call.Acting.Moderator)} asked to edit them.",
+                        MessageLogChannels.Rules.Open,
+                        "✏️ Open the editor"
+                    )
+            );
 
         /// <summary><c>/Log Message ViewChannels</c>: the channel rules as the editor's tree.</summary>
         [UsedImplicitly]
         [Command("ViewChannels")]
         [ModuleGate(Module.MessageLog)]
         [Description("View the channels whose messages are always or never logged.")]
-        public Task ViewChannelsAsync(CommandContext ctx)
-            => runner.Run(ctx,
+        public Task ViewChannelsAsync(CommandContext ctx) =>
+            runner.Run(
+                ctx,
                 (invocation, call) => ModeratorCall.Of(invocation, call),
-                ViewMessageLogChannels<CommandRuntime>.Run);
+                ViewMessageLogChannels<CommandRuntime>.Run
+            );
     }
 }
 
@@ -56,38 +64,63 @@ public static class MessageLogChannels
     /// <summary>The tree's lines, paged, or "None" without rules.</summary>
     [System.Diagnostics.Contracts.Pure]
     public static Reply Render(ChannelRuleTree tree) =>
-        Reply.Pages(GrimoireColor.Purple, Title, tree.Lines.IsEmpty
-            ? ["None"]
-            : TextPages.Of(tree.Lines.Map(line => ChannelRulesView.Line(line, Rules.Words) + "\n")));
+        Reply.Pages(
+            GrimoireColor.Purple,
+            Title,
+            tree.Lines.IsEmpty
+                ? ["None"]
+                : TextPages.Of(
+                    tree.Lines.Map(line => ChannelRulesView.Line(line, Rules.Words) + "\n")
+                )
+        );
 
-    public static ChannelRuleSet<MessageLogOverrides> Rules { get; } = new(
-        "mlog",
-        "log_channels",
-        "Message log · channels",
-        "Messages are logged everywhere unless a rule below says otherwise.",
-        new RuleWords("message log", "✖ Never log", "✔ Always log", "logged", "not logged",
-            "✖ Never log these channels…", "✔ Always log these channels…"),
-        Module.MessageLog,
-        DiscordPermission.ManageGuild,
-        overrides => overrides.Channels,
-        (overrides, channel, rule) => overrides.With(channel, rule));
+    public static ChannelRuleSet<MessageLogOverrides> Rules { get; } =
+        new(
+            "mlog",
+            "log_channels",
+            "Message log · channels",
+            "Messages are logged everywhere unless a rule below says otherwise.",
+            new RuleWords(
+                "message log",
+                "✖ Never log",
+                "✔ Always log",
+                "logged",
+                "not logged",
+                "✖ Never log these channels…",
+                "✔ Always log these channels…"
+            ),
+            Module.MessageLog,
+            DiscordPermission.ManageGuild,
+            overrides => overrides.Channels,
+            (overrides, channel, rule) => overrides.With(channel, rule)
+        );
 
     public const string Title = "Message log channel rules";
 }
 
 public static class ViewMessageLogChannels<RT>
-    where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
+    where RT : Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ITimeIO>
 {
     public static Eff<RT, Reply> Run(ModeratorCall call) =>
         from overrides in Settings<RT>.Read<MessageLogOverrides>(call.Guild)
         from layout in Discord<RT>.GetLayout(call.Guild)
-        select MessageLogChannels.Render(ChannelRuleTree.Of(MessageLogChannels.Rules.Rules(overrides), layout));
+        select MessageLogChannels.Render(
+            ChannelRuleTree.Of(MessageLogChannels.Rules.Rules(overrides), layout)
+        );
 }
 
 /// <summary>Answers the message log's channel rules editor.</summary>
 public sealed class MessageLogEditorEvents(InteractionRunner runner)
     : IEventHandler<ComponentInteractionCreatedEventArgs>
 {
-    public Task HandleEventAsync(DiscordClient sender, ComponentInteractionCreatedEventArgs eventArgs) =>
-        runner.Run(eventArgs, (id, _) => ChannelRuleRoutes<GrimoireRuntime>.Of(MessageLogChannels.Rules, id));
+    public Task HandleEventAsync(
+        DiscordClient sender,
+        ComponentInteractionCreatedEventArgs eventArgs
+    ) =>
+        runner.Run(eventArgs, (id, _) =>
+            ChannelRuleRoutes<GrimoireRuntime>.Of(MessageLogChannels.Rules, id)
+        );
 }

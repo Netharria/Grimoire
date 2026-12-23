@@ -20,24 +20,28 @@ namespace Grimoire.Migrations
             migrationBuilder.DropCheckConstraint(
                 name: "CK_Mutes_LastFailure",
                 schema: "Settings",
-                table: "Mutes");
+                table: "Mutes"
+            );
 
             migrationBuilder.DropCheckConstraint(
                 name: "CK_ChannelLocks_LastFailure",
                 schema: "Settings",
-                table: "ChannelLocks");
+                table: "ChannelLocks"
+            );
 
             migrationBuilder.AddCheckConstraint(
                 name: "CK_Mutes_LastFailure",
                 schema: "Settings",
                 table: "Mutes",
-                sql: "\"LastFailure\" IN ('TargetGone', 'RoleGone', 'Refused', 'Defect', 'BotRemoved')");
+                sql: "\"LastFailure\" IN ('TargetGone', 'RoleGone', 'Refused', 'Defect', 'BotRemoved')"
+            );
 
             migrationBuilder.AddCheckConstraint(
                 name: "CK_ChannelLocks_LastFailure",
                 schema: "Settings",
                 table: "ChannelLocks",
-                sql: "\"LastFailure\" IN ('TargetGone', 'Refused', 'Defect', 'BotRemoved')");
+                sql: "\"LastFailure\" IN ('TargetGone', 'Refused', 'Defect', 'BotRemoved')"
+            );
         }
 
         /// <inheritdoc />
@@ -46,24 +50,28 @@ namespace Grimoire.Migrations
             migrationBuilder.DropCheckConstraint(
                 name: "CK_Mutes_LastFailure",
                 schema: "Settings",
-                table: "Mutes");
+                table: "Mutes"
+            );
 
             migrationBuilder.DropCheckConstraint(
                 name: "CK_ChannelLocks_LastFailure",
                 schema: "Settings",
-                table: "ChannelLocks");
+                table: "ChannelLocks"
+            );
 
             migrationBuilder.AddCheckConstraint(
                 name: "CK_Mutes_LastFailure",
                 schema: "Settings",
                 table: "Mutes",
-                sql: "\"LastFailure\" IN ('TargetGone', 'RoleGone', 'Refused', 'Defect')");
+                sql: "\"LastFailure\" IN ('TargetGone', 'RoleGone', 'Refused', 'Defect')"
+            );
 
             migrationBuilder.AddCheckConstraint(
                 name: "CK_ChannelLocks_LastFailure",
                 schema: "Settings",
                 table: "ChannelLocks",
-                sql: "\"LastFailure\" IN ('TargetGone', 'Refused', 'Defect')");
+                sql: "\"LastFailure\" IN ('TargetGone', 'Refused', 'Defect')"
+            );
         }
     }
 }

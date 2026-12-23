@@ -47,27 +47,46 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
         await this._bot.SetModuleAsync(Module.Leveling, true);
         await this._bot.SetUserCommandChannelAsync(Guild.General);
 
-        (await this._bot.RunSlashCommandAndWaitAsync(Guild.ModLog, "level", Guild.Moderator)).IsEphemeral
-            .ShouldBeFalse();
-        (await this._bot.RunSlashCommandAndWaitAsync(Guild.ModLog, "level", Guild.User1)).IsEphemeral
-            .ShouldBeTrue("a member outside the user command channel gets a private reply");
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(Guild.ModLog, "level", Guild.Moderator)
+        ).IsEphemeral.ShouldBeFalse();
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(Guild.ModLog, "level", Guild.User1)
+        ).IsEphemeral.ShouldBeTrue(
+            "a member outside the user command channel gets a private reply"
+        );
     }
 
     /// <summary>Purge has no pin exclusion, so a pinned message in range is deleted with the rest.</summary>
     [Fact]
     public async Task PurgeAll_DeletesPinnedMessagesToo()
     {
-        var ids = this._bot.Rest.SeedHistory(Guild.General,
-            [.. Enumerable.Range(0, 5).Select(i => (Guild.User1, DateTimeOffset.UtcNow.AddMinutes(-60 + i)))]);
+        var ids = this._bot.Rest.SeedHistory(
+            Guild.General,
+            [
+                .. Enumerable
+                    .Range(0, 5)
+                    .Select(i => (Guild.User1, DateTimeOffset.UtcNow.AddMinutes(-60 + i))),
+            ]
+        );
         this._bot.Rest.PinInHistory(Guild.General, ids[2]);
 
-        (await this._bot.RunSlashCommandAndWaitAsync("purge", Guild.Moderator,
-            SlashOption.Subcommand("all", SlashOption.Integer("count", 5)))).Description.ShouldBe("Purged 5 messages.");
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "purge",
+                Guild.Moderator,
+                SlashOption.Subcommand("all", SlashOption.Integer("count", 5))
+            )
+        ).Description.ShouldBe("Purged 5 messages.");
 
-        var bulk = this._bot.Rest.Requests.Single(request => request.Method == HttpMethod.Post
-                                                             && request.Path ==
-                                                             $"channels/{Guild.General.Id}/messages/bulk-delete");
-        bulk.Json!["messages"]!.AsArray().Select(id => ulong.Parse(id!.ToString())).ShouldContain(ids[2]);
+        var bulk = this._bot.Rest.Requests.Single(request =>
+            request.Method == HttpMethod.Post
+            && request.Path == $"channels/{Guild.General.Id}/messages/bulk-delete"
+        );
+        bulk.Json!["messages"]!
+            .AsArray()
+            .Select(id => ulong.Parse(id!.ToString()))
+            .ShouldContain(ids[2]);
         this._bot.Rest.HistoryIds(Guild.General).ShouldBeEmpty();
     }
 
@@ -75,20 +94,33 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task GeneralSettingsAndModules_SurviveARestart()
     {
-        (await AdminAsync("general_settings", SlashOption.Subcommand("user_commands",
-                SlashOption.Enum("option", ChannelOption.SelectChannel),
-                SlashOption.Channel("channel", Guild.General))))
-            .Description.ShouldNotBeNull().ShouldContain(Guild.General.Mention);
+        (
+            await AdminAsync(
+                "general_settings",
+                SlashOption.Subcommand(
+                    "user_commands",
+                    SlashOption.Enum("option", ChannelOption.SelectChannel),
+                    SlashOption.Channel("channel", Guild.General)
+                )
+            )
+        )
+            .Description.ShouldNotBeNull()
+            .ShouldContain(Guild.General.Mention);
         await SetModuleAsync(ModuleArgument.Leveling, true);
-        var settings = (await AdminAsync("general_settings", SlashOption.Subcommand("view"))).Description;
+        var settings = (
+            await AdminAsync("general_settings", SlashOption.Subcommand("view"))
+        ).Description;
         var modules = await ModulesViewAsync();
 
         await this._bot.DisposeAsync();
         await StartAsync();
 
         settings.ShouldBe(
-            $"**Moderation log:** {Guild.ModLog.Mention}\n**User command channel:** {Guild.General.Mention}");
-        (await AdminAsync("general_settings", SlashOption.Subcommand("view"))).Description.ShouldBe(settings);
+            $"**Moderation log:** {Guild.ModLog.Mention}\n**User command channel:** {Guild.General.Mention}"
+        );
+        (await AdminAsync("general_settings", SlashOption.Subcommand("view"))).Description.ShouldBe(
+            settings
+        );
         modules.ShouldContain("**Leveling:** On");
         (await ModulesViewAsync()).ShouldBe(modules);
     }
@@ -105,10 +137,19 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
 
         var guildId = new GuildId(Guild.Id);
         var modules = await SettingsRows.LatestParsed<ModuleStates>(database.Rows, guildId);
-        await SettingsRows.AddNextVersion(database.Rows, guildId, modules with { Leveling = false });
+        await SettingsRows.AddNextVersion(
+            database.Rows,
+            guildId,
+            modules with
+            {
+                Leveling = false,
+            }
+        );
 
-        (await ModulesViewAsync()).ShouldContain("**Leveling:** On",
-            customMessage: "the cached value is still read");
+        (await ModulesViewAsync()).ShouldContain(
+            "**Leveling:** On",
+            customMessage: "the cached value is still read"
+        );
 
         await this._bot.DisposeAsync();
         await StartAsync();
@@ -122,8 +163,10 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
     {
         await SetModuleAsync(ModuleArgument.Leveling, true);
 
-        this._bot.Gateway.Dispatch("GUILD_DELETE",
-            new JsonObject { ["id"] = FakeUser.Snowflake(Guild.Id), ["unavailable"] = false });
+        this._bot.Gateway.Dispatch(
+            "GUILD_DELETE",
+            new JsonObject { ["id"] = FakeUser.Snowflake(Guild.Id), ["unavailable"] = false }
+        );
         await this._bot.SettleAsync();
         this._bot.Gateway.Dispatch("GUILD_CREATE", Guild.GuildCreatePayload());
         await this._bot.SettleAsync();
@@ -139,29 +182,47 @@ public sealed class GeneralLeftoverTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task TwoModuleSetsAtOnce_BothComplete_AndTheNewestWriteWins()
     {
-        var enable = this._bot.RunSlashCommand("modules", Guild.Admin, SetOptions(ModuleArgument.Leveling, true));
-        var disable = this._bot.RunSlashCommand("modules", Guild.Owner, SetOptions(ModuleArgument.Leveling, false));
+        var enable = this._bot.RunSlashCommand(
+            "modules",
+            Guild.Admin,
+            SetOptions(ModuleArgument.Leveling, true)
+        );
+        var disable = this._bot.RunSlashCommand(
+            "modules",
+            Guild.Owner,
+            SetOptions(ModuleArgument.Leveling, false)
+        );
 
-        (await FakeReply.WaitForAsync(this._bot.Rest, enable)).Description.ShouldBe("Leveling is now on.");
-        (await FakeReply.WaitForAsync(this._bot.Rest, disable)).Description
-            .ShouldBeOneOf("Leveling is now off.", "Leveling is already off.");
+        (await FakeReply.WaitForAsync(this._bot.Rest, enable)).Description.ShouldBe(
+            "Leveling is now on."
+        );
+        (await FakeReply.WaitForAsync(this._bot.Rest, disable)).Description.ShouldBeOneOf(
+            "Leveling is now off.",
+            "Leveling is already off."
+        );
 
-        var enabled = (await SettingsRows.LatestParsed<ModuleStates>(database.Rows, new GuildId(Guild.Id)))
-            .Leveling;
+        var enabled = (
+            await SettingsRows.LatestParsed<ModuleStates>(database.Rows, new GuildId(Guild.Id))
+        ).Leveling;
         (await ModulesViewAsync()).ShouldContain($"**Leveling:** {(enabled ? "On" : "Off")}");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    private static SlashOption SetOptions(ModuleArgument module, bool enable)
-        => SlashOption.Subcommand("set", SlashOption.Enum("module", module), SlashOption.Boolean("enable", enable));
+    private static SlashOption SetOptions(ModuleArgument module, bool enable) =>
+        SlashOption.Subcommand(
+            "set",
+            SlashOption.Enum("module", module),
+            SlashOption.Boolean("enable", enable)
+        );
 
-    private async Task SetModuleAsync(ModuleArgument module, bool enable)
-        => (await AdminAsync("modules", SetOptions(module, enable))).Description
-            .ShouldBe(ModuleWording.Turned(module, enable));
+    private async Task SetModuleAsync(ModuleArgument module, bool enable) =>
+        (await AdminAsync("modules", SetOptions(module, enable))).Description.ShouldBe(
+            ModuleWording.Turned(module, enable)
+        );
 
-    private async Task<string> ModulesViewAsync()
-        => (await AdminAsync("modules", SlashOption.Subcommand("view"))).Description.ShouldNotBeNull();
+    private async Task<string> ModulesViewAsync() =>
+        (await AdminAsync("modules", SlashOption.Subcommand("view"))).Description.ShouldNotBeNull();
 
-    private Task<FakeReply> AdminAsync(string command, params SlashOption[] options)
-        => this._bot.RunSlashCommandAndWaitAsync(command, Guild.Admin, options);
+    private Task<FakeReply> AdminAsync(string command, params SlashOption[] options) =>
+        this._bot.RunSlashCommandAndWaitAsync(command, Guild.Admin, options);
 }

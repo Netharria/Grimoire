@@ -33,8 +33,10 @@ public sealed class SettingsTestsFactory : IAsyncLifetime
         this._dbConnection = new NpgsqlConnection(ConnectionString);
         await this._dbConnection.OpenAsync();
 
-        this._respawner = await Respawner.CreateAsync(this._dbConnection,
-            new RespawnerOptions { SchemasToInclude = ["Settings"], DbAdapter = DbAdapter.Postgres });
+        this._respawner = await Respawner.CreateAsync(
+            this._dbConnection,
+            new RespawnerOptions { SchemasToInclude = ["Settings"], DbAdapter = DbAdapter.Postgres }
+        );
     }
 
     public async ValueTask DisposeAsync()

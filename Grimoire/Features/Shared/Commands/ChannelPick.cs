@@ -16,21 +16,29 @@ using static DSharpPlus.Entities.Optional;
 
 namespace Grimoire.Features.Shared.Commands;
 
-public sealed class ChannelPickConverter : ITextArgumentConverter<ChannelPick>, ISlashArgumentConverter<ChannelPick>
+public sealed class ChannelPickConverter
+    : ITextArgumentConverter<ChannelPick>,
+        ISlashArgumentConverter<ChannelPick>
 {
-    public DiscordApplicationCommandOptionType ParameterType => DiscordApplicationCommandOptionType.Integer;
+    public DiscordApplicationCommandOptionType ParameterType =>
+        DiscordApplicationCommandOptionType.Integer;
     public string ReadableName => "Off, here, or a channel";
     public ConverterInputType RequiresText => ConverterInputType.Always;
 
     public Task<Optional<ChannelPick>> ConvertAsync(ConverterContext context) =>
-        Task.FromResult(context.Argument switch
-        {
-            string word when context.Guild is { } guild => ChannelPick.Read(word, new GuildId(guild.Id))
-                .Match(FromValue, FromNoValue<ChannelPick>),
-            string => FromNoValue<ChannelPick>(),
-            IConvertible number when Choice(number) is { } option => FromValue(new ChannelPick(option, None)),
-            _ => FromNoValue<ChannelPick>()
-        });
+        Task.FromResult(
+            context.Argument switch
+            {
+                string word when context.Guild is { } guild => ChannelPick
+                    .Read(word, new GuildId(guild.Id))
+                    .Match(FromValue, FromNoValue<ChannelPick>),
+                string => FromNoValue<ChannelPick>(),
+                IConvertible number when Choice(number) is { } option => FromValue(
+                    new ChannelPick(option, None)
+                ),
+                _ => FromNoValue<ChannelPick>(),
+            }
+        );
 
     private static ChannelOption? Choice(IConvertible number)
     {
@@ -44,7 +52,8 @@ public sealed class ChannelPickConverter : ITextArgumentConverter<ChannelPick>, 
 ///     <c>off</c>, <c>here</c> or a channel (mention, link or id), which <see cref="Named" /> carries; the option's
 ///     member names are read too, the channel then following as its own argument.
 /// </summary>
-public readonly record struct ChannelPick(ChannelOption Option, Option<ChannelId> Named) : ISpanOption
+public readonly record struct ChannelPick(ChannelOption Option, Option<ChannelId> Named)
+    : ISpanOption
 {
     /// <summary>The option's name, and <c>channel</c>: the named channel's id when text gave one.</summary>
     public Seq<OptionTag> SpanTags =>
@@ -58,30 +67,48 @@ public readonly record struct ChannelPick(ChannelOption Option, Option<ChannelId
         {
             "off" => new ChannelPick(ChannelOption.Off, None),
             "here" => new ChannelPick(ChannelOption.CurrentChannel, None),
-            _ when Enum.TryParse<ChannelOption>(word, true, out var option) && Enum.IsDefined(option)
-                                                                            && !int.TryParse(word, NumberStyles.Integer,
-                                                                                CultureInfo.InvariantCulture, out _)
-                => new ChannelPick(option, None),
-            _ => ChannelShape.Parse(word, guild).Map(id => new ChannelPick(ChannelOption.SelectChannel, Some(id)))
+            _ when Enum.TryParse<ChannelOption>(word, true, out var option)
+                    && Enum.IsDefined(option)
+                    && !int.TryParse(
+                        word,
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out _
+                    ) => new ChannelPick(option, None),
+            _ => ChannelShape
+                .Parse(word, guild)
+                .Map(id => new ChannelPick(ChannelOption.SelectChannel, Some(id))),
         };
 }
 
 /// <summary>Where a log goes: off, the current channel, or a channel picked with it.</summary>
 public enum ChannelOption
 {
-    [ChoiceDisplayName("Off")] Off,
-    [ChoiceDisplayName("Current Channel")] CurrentChannel,
-    [ChoiceDisplayName("Select Channel")] SelectChannel
+    [ChoiceDisplayName("Off")]
+    Off,
+
+    [ChoiceDisplayName("Current Channel")]
+    CurrentChannel,
+
+    [ChoiceDisplayName("Select Channel")]
+    SelectChannel,
 }
 
 /// <summary>Slash's three choices for <see cref="ChannelPick" />: <see cref="ChannelOption" />'s names and values.</summary>
 public sealed class ChannelPickChoices : IChoiceProvider
 {
-    public ValueTask<IEnumerable<DiscordApplicationCommandOptionChoice>> ProvideAsync(CommandParameter parameter) =>
-        ValueTask.FromResult<IEnumerable<DiscordApplicationCommandOptionChoice>>(
-        [
+    public ValueTask<IEnumerable<DiscordApplicationCommandOptionChoice>> ProvideAsync(
+        CommandParameter parameter
+    ) =>
+        ValueTask.FromResult<IEnumerable<DiscordApplicationCommandOptionChoice>>([
             new DiscordApplicationCommandOptionChoice("Off", (int)ChannelOption.Off),
-            new DiscordApplicationCommandOptionChoice("Current Channel", (int)ChannelOption.CurrentChannel),
-            new DiscordApplicationCommandOptionChoice("Select Channel", (int)ChannelOption.SelectChannel)
+            new DiscordApplicationCommandOptionChoice(
+                "Current Channel",
+                (int)ChannelOption.CurrentChannel
+            ),
+            new DiscordApplicationCommandOptionChoice(
+                "Select Channel",
+                (int)ChannelOption.SelectChannel
+            ),
         ]);
 }

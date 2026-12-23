@@ -14,16 +14,19 @@ using Grimoire.Settings.Domain.Documents;
 using Grimoire.Structs;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
-using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 using static Grimoire.UnitTests.Features.Moderation.Mute.MuteFixture;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Mute;
 
 /// <summary>What /Unmute does in each case of a mute and the member's role.</summary>
 public sealed class UnmuteCaseTests
 {
-    private static readonly Grimoire.Domain.Mute _mute = AMute(new ItemState.Active(At), At.AddHours(1));
+    private static readonly Grimoire.Domain.Mute _mute = AMute(
+        new ItemState.Active(At),
+        At.AddHours(1)
+    );
 
     [Fact]
     public void NoMute_NoMember_IsNotMuted() =>
@@ -31,7 +34,9 @@ public sealed class UnmuteCaseTests
 
     [Fact]
     public void NoMute_AMemberWithoutTheRole_IsNotMuted() =>
-        UnmuteCase.Of(None, Some(Muted(false)), Some(MuteRole)).ShouldBeOfType<UnmuteCase.NotMuted>();
+        UnmuteCase
+            .Of(None, Some(Muted(false)), Some(MuteRole))
+            .ShouldBeOfType<UnmuteCase.NotMuted>();
 
     [Fact]
     public void NoMute_NoRole_IsNotMuted() =>
@@ -40,23 +45,32 @@ public sealed class UnmuteCaseTests
     /// <summary>A role added by hand still comes off.</summary>
     [Fact]
     public void NoMute_AMemberHoldingTheRole_TakesItOff() =>
-        UnmuteCase.Of(None, Some(Muted()), Some(MuteRole)).ShouldBeOfType<UnmuteCase.RoleToTakeOff>().Mute.IsNone
-            .ShouldBeTrue();
+        UnmuteCase
+            .Of(None, Some(Muted()), Some(MuteRole))
+            .ShouldBeOfType<UnmuteCase.RoleToTakeOff>()
+            .Mute.IsNone.ShouldBeTrue();
 
     [Fact]
     public void AMute_AMemberHoldingTheRole_TakesItOff_AndEndsIt() =>
-        UnmuteCase.Of(_mute, Some(Muted()), Some(MuteRole)).ShouldBeOfType<UnmuteCase.RoleToTakeOff>().Mute
-            .ShouldBeSome().ShouldBe(_mute);
+        UnmuteCase
+            .Of(_mute, Some(Muted()), Some(MuteRole))
+            .ShouldBeOfType<UnmuteCase.RoleToTakeOff>()
+            .Mute.ShouldBeSome()
+            .ShouldBe(_mute);
 
     [Fact]
     public void AMute_AMemberWithoutTheRole_EndsOnlyTheRecord() =>
-        UnmuteCase.Of(_mute, Some(Muted(false)), Some(MuteRole)).ShouldBeOfType<UnmuteCase.RecordOnly>();
+        UnmuteCase
+            .Of(_mute, Some(Muted(false)), Some(MuteRole))
+            .ShouldBeOfType<UnmuteCase.RecordOnly>();
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void AMute_AnAbsentMember_EndsOnlyTheRecord(bool roleExists) =>
-        UnmuteCase.Of(_mute, None, roleExists ? Some(MuteRole) : None).ShouldBeOfType<UnmuteCase.RecordOnly>();
+        UnmuteCase
+            .Of(_mute, None, roleExists ? Some(MuteRole) : None)
+            .ShouldBeOfType<UnmuteCase.RecordOnly>();
 
     [Fact]
     public void AMute_AMember_NoRoleLeft_IsExplained() =>
@@ -65,7 +79,7 @@ public sealed class UnmuteCaseTests
     private static Grimoire.Domain.Mute Stranded(RoleId role) =>
         AMute(new ItemState.Expired(At.AddHours(1)), At.AddHours(1), role) with
         {
-            Retry = new OutboxRetry(0, None, Some(ItemFailure.BotRemoved))
+            Retry = new OutboxRetry(0, None, Some(ItemFailure.BotRemoved)),
         };
 
     [Fact]
@@ -87,12 +101,20 @@ public sealed class UnmuteMemberTests
     private const string Remove = "db Mutes.Remove";
     private readonly TestEnv _env = Env();
 
-    private Task<Fin<Reply>> Unmute(Option<MemberSnapshot> target, Option<Grimoire.Domain.Mute> mute)
+    private Task<Fin<Reply>> Unmute(
+        Option<MemberSnapshot> target,
+        Option<Grimoire.Domain.Mute> mute
+    )
     {
         target.IfSome(member => this._env.Discord.Has(member));
         mute.IfSome(found => this._env.Database.Returns(MuteSql.InForceName, Row(found)));
-        return this._env.Run(UnmuteMember<CommandRuntime>.Run(UnmuteRequest.Validate(Slash("Unmute"),
-            new UnmuteInput(Call(), User(Target))).ShouldSucceed()));
+        return this._env.Run(
+            UnmuteMember<CommandRuntime>.Run(
+                UnmuteRequest
+                    .Validate(Slash("Unmute"), new UnmuteInput(Call(), User(Target)))
+                    .ShouldSucceed()
+            )
+        );
     }
 
     private static Grimoire.Domain.Mute Active(RoleId? role = null) =>
@@ -104,24 +126,38 @@ public sealed class UnmuteMemberTests
         var reply = await Unmute(Some(Muted()), Active()).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldBe([
-            ReadModeration, "db Mutes.InForce", GetMember, GetRole, Revoke, Remove, SendDm
+            ReadModeration,
+            "db Mutes.InForce",
+            GetMember,
+            GetRole,
+            Revoke,
+            Remove,
+            SendDm,
         ]);
         reply.Embed.Author!.Name.ShouldBe("Unmute");
         reply.Embed.Color!.Value.ShouldBe(GrimoireColor.Green);
-        (Field(reply.Embed, "Moderator"), Field(reply.Embed, "Notified")).ShouldBe(("<@30>", "By DM"));
+        (Field(reply.Embed, "Moderator"), Field(reply.Embed, "Notified")).ShouldBe(
+            ("<@30>", "By DM")
+        );
         reply.Log.IsSome.ShouldBeTrue();
         this._env.Discord.RoleChanges.Single().Reason.ShouldBe(Some("Unmuted by mod"));
-        (Parameter(this._env, MuteSql.RemoveName, "By"), Parameter(this._env, MuteSql.RemoveName, "At"))
-            .ShouldBe((new ModeratorId(Moderator.Value), At));
-        this._env.Discord.DirectMessages.Single().Message.Embeds.Single().Description
-            .ShouldBe("You have been unmuted in **Test Server** by <@30>");
+        (
+            Parameter(this._env, MuteSql.RemoveName, "By"),
+            Parameter(this._env, MuteSql.RemoveName, "At")
+        ).ShouldBe((new ModeratorId(Moderator.Value), At));
+        this._env.Discord.DirectMessages.Single()
+            .Message.Embeds.Single()
+            .Description.ShouldBe("You have been unmuted in **Test Server** by <@30>");
     }
 
     /// <summary>The mute stays, so the command can be run again.</summary>
     [Fact]
     public async Task ARefusedRevoke_EndsNothing()
     {
-        this._env.Discord.Fails("Discord.RevokeRole", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
+        this._env.Discord.Fails(
+            "Discord.RevokeRole",
+            FakeDiscord.MissingPermission(Guild, "Manage Roles")
+        );
 
         (await Unmute(Some(Muted()), Active())).ShouldFail().ShouldBeOfType<Forbidden>();
         this._env.Journal.Entries.ShouldNotContain(Remove);
@@ -130,8 +166,10 @@ public sealed class UnmuteMemberTests
     [Fact]
     public async Task SomeoneNotMuted_IsNotFound()
     {
-        (await Unmute(Some(Muted(false)), None)).ShouldFail().ShouldBeOfType<NotFound>().Message
-            .ShouldBe("<@40> is not muted.");
+        (await Unmute(Some(Muted(false)), None))
+            .ShouldFail()
+            .ShouldBeOfType<NotFound>()
+            .Message.ShouldBe("<@40> is not muted.");
         this._env.Journal.Entries.ShouldNotContain(Revoke);
     }
 
@@ -151,7 +189,8 @@ public sealed class UnmuteMemberTests
         var recorded = new RoleId(401);
         this._env.Discord.Has(TheMuteRole with { Id = recorded });
 
-        await Unmute(Some(Member(Target, 10, more: (recorded, 40))), Active(recorded)).ShouldSucceed();
+        await Unmute(Some(Member(Target, 10, more: (recorded, 40))), Active(recorded))
+            .ShouldSucceed();
 
         this._env.Discord.RoleChanges.Single().Role.ShouldBe(recorded);
     }
@@ -179,7 +218,8 @@ public sealed class UnmuteMemberTests
     [Fact]
     public async Task AnAbsentUsersWaitingMute_IsCancelled_WithoutADm()
     {
-        var reply = await Unmute(None, AMute(new ItemState.Pending(), At.AddHours(1))).ShouldSucceed();
+        var reply = await Unmute(None, AMute(new ItemState.Pending(), At.AddHours(1)))
+            .ShouldSucceed();
 
         this._env.Journal.Entries.ShouldContain(Remove);
         this._env.Journal.Entries.ShouldNotContain(Revoke);
@@ -209,19 +249,26 @@ public sealed class UnmuteMemberTests
     {
         await Unmute(Some(Muted()), Active()).ShouldSucceed();
 
-        this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.MuteTransitions
-                                                          && count.Tags.Find(MuteTelemetry.MuteTransition) ==
-                                                          Some((object)"removed"));
-        this._env.Discord.DirectMessages.Single().Message.Embeds.Single().Author!.Name.ShouldBe("Unmuted");
+        this._env.Telemetry.Counts.ShouldContain(count =>
+            count.Counter == Counter.MuteTransitions
+            && count.Tags.Find(MuteTelemetry.MuteTransition) == Some((object)"removed")
+        );
+        this._env.Discord.DirectMessages.Single()
+            .Message.Embeds.Single()
+            .Author!.Name.ShouldBe("Unmuted");
     }
 
     private Task<Fin<Reply>> UnmuteAfterStranded(MemberSnapshot target, RoleId strandedRole)
     {
-        this._env.Database.Returns(MuteSql.LatestUnliftedName,
-            Row(AMute(new ItemState.Expired(At), At, strandedRole) with
-            {
-                Retry = new OutboxRetry(0, None, Some(ItemFailure.BotRemoved))
-            }));
+        this._env.Database.Returns(
+            MuteSql.LatestUnliftedName,
+            Row(
+                AMute(new ItemState.Expired(At), At, strandedRole) with
+                {
+                    Retry = new OutboxRetry(0, None, Some(ItemFailure.BotRemoved)),
+                }
+            )
+        );
         return Unmute(Some(target), None);
     }
 
@@ -247,8 +294,10 @@ public sealed class UnmuteMemberTests
     }
 
     [Fact]
-    public async Task AfterAMuteEndedWhileTheBotWasAway_AMemberHoldingNeither_IsNotMuted()
-        => (await UnmuteAfterStranded(Muted(false), new RoleId(401))).ShouldFail().ShouldBeOfType<NotFound>();
+    public async Task AfterAMuteEndedWhileTheBotWasAway_AMemberHoldingNeither_IsNotMuted() =>
+        (await UnmuteAfterStranded(Muted(false), new RoleId(401)))
+            .ShouldFail()
+            .ShouldBeOfType<NotFound>();
 
     [Fact]
     public async Task AMuteInForce_NeverReadsTheStrandedOne()

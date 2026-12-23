@@ -37,7 +37,9 @@ public sealed class PurgeMessagesTests
 
     public PurgeMessagesTests()
     {
-        this._env.Discord.Has(new ChannelSnapshot(Channel, Guild, "general", DiscordChannelType.Text, None));
+        this._env.Discord.Has(
+            new ChannelSnapshot(Channel, Guild, "general", DiscordChannelType.Text, None)
+        );
     }
 
     /// <summary><paramref name="count" /> recent messages, ids 1 (oldest) to count (newest).</summary>
@@ -45,18 +47,49 @@ public sealed class PurgeMessagesTests
     {
         var ids = Enumerable.Range(1, count).Select(i => (ulong)i).ToArray();
         foreach (var id in ids)
-            this._env.Discord.Has(new MessageSnapshot(new MessageId(id), Channel, Guild,
-                author?.Invoke((int)id) ?? Author1, "text", At.AddMinutes(-1000 + (int)id), None, []));
+            this._env.Discord.Has(
+                new MessageSnapshot(
+                    new MessageId(id),
+                    Channel,
+                    Guild,
+                    author?.Invoke((int)id) ?? Author1,
+                    "text",
+                    At.AddMinutes(-1000 + (int)id),
+                    None,
+                    []
+                )
+            );
         return ids;
     }
 
-    private Task<Fin<Reply>> Purge(int count, PurgeTarget? target = null, Option<MessageId> commandMessage = default) =>
-        this._env.Run(PurgeMessages<CommandRuntime>.Run(PurgeRequest.Validate(Slash("Purge All"),
-                new PurgeInput(Call(), Channel, target ?? new PurgeTarget.Everyone(), count, commandMessage))
-            .ShouldSucceed()));
+    private Task<Fin<Reply>> Purge(
+        int count,
+        PurgeTarget? target = null,
+        Option<MessageId> commandMessage = default
+    ) =>
+        this._env.Run(
+            PurgeMessages<CommandRuntime>.Run(
+                PurgeRequest
+                    .Validate(
+                        Slash("Purge All"),
+                        new PurgeInput(
+                            Call(),
+                            Channel,
+                            target ?? new PurgeTarget.Everyone(),
+                            count,
+                            commandMessage
+                        )
+                    )
+                    .ShouldSucceed()
+            )
+        );
 
     private Seq<ulong> Remaining() =>
-        this._env.Discord.GetMessages(Channel, None, 100).Run().Map(message => message.Id.Value).Rev();
+        this
+            ._env.Discord.GetMessages(Channel, None, 100)
+            .Run()
+            .Map(message => message.Id.Value)
+            .Rev();
 
     [Fact]
     public async Task ThePagesAreRead_BeforeAnyDelete_AndEachBatchIsAnnouncedFirst()
@@ -83,7 +116,8 @@ public sealed class PurgeMessagesTests
         bulk.Messages.Map(id => id.Value).ShouldBe([10UL, 9, 8, 7, 6]);
         bulk.Reason.ShouldBe("/Purge by mod");
         Remaining().ShouldBe([1UL, 2, 3, 4, 5]);
-        this._env.BotDeletions.Take(new MessageId(10)).Run()
+        this._env.BotDeletions.Take(new MessageId(10))
+            .Run()
             .ShouldBe(Some<BotDeletion>(new BotDeletion.Purged(Moderator)));
         var log = reply.Log.ShouldBeSome();
         (log.Guild, log.Type, log.At).ShouldBe((Guild, GuildLogType.Moderation, At));
@@ -128,12 +162,42 @@ public sealed class PurgeMessagesTests
     [Fact]
     public async Task OlderMessages_Stay_AndTheReplySaysSo()
     {
-        this._env.Discord.Has(new MessageSnapshot(new MessageId(1), Channel, Guild, Author1, "old",
-            At.AddDays(-20), None, []));
-        this._env.Discord.Has(new MessageSnapshot(new MessageId(2), Channel, Guild, Author1, "new",
-            At.AddMinutes(-1), None, []));
-        this._env.Discord.Has(new MessageSnapshot(new MessageId(3), Channel, Guild, Author1, "new",
-            At.AddMinutes(-1), None, []));
+        this._env.Discord.Has(
+            new MessageSnapshot(
+                new MessageId(1),
+                Channel,
+                Guild,
+                Author1,
+                "old",
+                At.AddDays(-20),
+                None,
+                []
+            )
+        );
+        this._env.Discord.Has(
+            new MessageSnapshot(
+                new MessageId(2),
+                Channel,
+                Guild,
+                Author1,
+                "new",
+                At.AddMinutes(-1),
+                None,
+                []
+            )
+        );
+        this._env.Discord.Has(
+            new MessageSnapshot(
+                new MessageId(3),
+                Channel,
+                Guild,
+                Author1,
+                "new",
+                At.AddMinutes(-1),
+                None,
+                []
+            )
+        );
 
         var reply = await Purge(10).ShouldSucceed();
 
@@ -148,16 +212,25 @@ public sealed class PurgeMessagesTests
 
         var reply = await Purge(3, new PurgeTarget.Author(User(Author1))).ShouldSucceed();
 
-        this._env.Discord.BulkDeletes.ShouldHaveSingleItem().Messages.Map(id => id.Value).ShouldBe([10UL, 8, 6]);
+        this._env.Discord.BulkDeletes.ShouldHaveSingleItem()
+            .Messages.Map(id => id.Value)
+            .ShouldBe([10UL, 8, 6]);
         this._env.Discord.BulkDeletes[0].Reason.ShouldBe("/Purge of someone's messages by mod");
-        reply.Log.ShouldBeSome().Message.Embeds[0].Description.ShouldBe("<@30> purged 3 messages from <@100> in <#20>");
+        reply
+            .Log.ShouldBeSome()
+            .Message.Embeds[0]
+            .Description.ShouldBe("<@30> purged 3 messages from <@100> in <#20>");
     }
 
     [Fact]
     public async Task AnOutageWhileReading_DeletesNothing()
     {
         Seed(150);
-        this._env.Discord.FailsAfter("Discord.GetMessages", 1, FakeDiscord.Outage("Discord.GetMessages"));
+        this._env.Discord.FailsAfter(
+            "Discord.GetMessages",
+            1,
+            FakeDiscord.Outage("Discord.GetMessages")
+        );
 
         (await Purge(150)).ShouldFail().ShouldBeOfType<Unavailable>();
 
@@ -169,7 +242,10 @@ public sealed class PurgeMessagesTests
     public async Task TheFirstBatchRefused_FailsTheCommand()
     {
         Seed(5);
-        this._env.Discord.Fails("Discord.BulkDelete", FakeDiscord.MissingPermission(Guild, "Manage Messages"));
+        this._env.Discord.Fails(
+            "Discord.BulkDelete",
+            FakeDiscord.MissingPermission(Guild, "Manage Messages")
+        );
 
         (await Purge(5)).ShouldFail().ShouldBeOfType<Forbidden>();
 
@@ -180,18 +256,29 @@ public sealed class PurgeMessagesTests
     public async Task ALaterBatchFailing_StopsThere_ReplyingAndLoggingWhatWent()
     {
         Seed(250);
-        this._env.Discord.FailsAfter("Discord.BulkDelete", 1, FakeDiscord.Outage("Discord.BulkDelete"));
+        this._env.Discord.FailsAfter(
+            "Discord.BulkDelete",
+            1,
+            FakeDiscord.Outage("Discord.BulkDelete")
+        );
 
         var reply = await Purge(250).ShouldSucceed();
 
         reply.Embed.Color.ShouldBe(GrimoireColor.Yellow);
         reply.Embed.Description.ShouldBe(
-            "Purged 100 of 250 messages. Then Discord refused: Discord could not be reached.");
-        reply.Log.ShouldBeSome().Message.Embeds[0].Description.ShouldBe("<@30> purged 100 messages in <#20>");
+            "Purged 100 of 250 messages. Then Discord refused: Discord could not be reached."
+        );
+        reply
+            .Log.ShouldBeSome()
+            .Message.Embeds[0]
+            .Description.ShouldBe("<@30> purged 100 messages in <#20>");
         this._env.Journal.Entries.Count(entry => entry == Bulk).ShouldBe(2);
-        this._env.Log.Entries.ShouldContain(entry => entry.Category == "Grimoire.Purge"
-                                                     && entry.Template.StartsWith("A purge stopped after"));
-        this._env.Telemetry.Spans.Exists(span => span.Name == "discord Discord.BulkDelete" && span.Outcome != "success")
+        this._env.Log.Entries.ShouldContain(entry =>
+            entry.Category == "Grimoire.Purge" && entry.Template.StartsWith("A purge stopped after")
+        );
+        this._env.Telemetry.Spans.Exists(span =>
+                span.Name == "discord Discord.BulkDelete" && span.Outcome != "success"
+            )
             .ShouldBeTrue();
     }
 
@@ -213,7 +300,8 @@ public sealed class PurgeMessagesTests
 
         var reply = await Purge(3, commandMessage: new MessageId(10)).ShouldSucceed();
 
-        this._env.Discord.BulkDeletes.ShouldHaveSingleItem().Messages.Map(id => id.Value)
+        this._env.Discord.BulkDeletes.ShouldHaveSingleItem()
+            .Messages.Map(id => id.Value)
             .ShouldBe([10UL, 9, 8, 7]);
         reply.Embed.Description.ShouldBe("Purged 3 messages.");
     }
@@ -223,7 +311,8 @@ public sealed class PurgeMessagesTests
     {
         Seed(1);
 
-        var reply = await Purge(3, new PurgeTarget.Author(User(Author2)), new MessageId(1)).ShouldSucceed();
+        var reply = await Purge(3, new PurgeTarget.Author(User(Author2)), new MessageId(1))
+            .ShouldSucceed();
 
         this._env.Discord.Deleted.ShouldBe([(Channel, new MessageId(1))]);
         reply.Embed.Description.ShouldBe(PurgeMessages.NothingToPurge);
@@ -237,14 +326,36 @@ public sealed class PurgeMessagesTests
         this._env.Command.ProgressEdits.ShouldBeEmpty();
 
         var many = new TestEnv();
-        many.Discord.Has(new ChannelSnapshot(Channel, Guild, "general", DiscordChannelType.Text, None));
+        many.Discord.Has(
+            new ChannelSnapshot(Channel, Guild, "general", DiscordChannelType.Text, None)
+        );
         for (var id = 1UL; id <= 150; id++)
-            many.Discord.Has(new MessageSnapshot(new MessageId(id), Channel, Guild, Author1, "text",
-                At.AddMinutes(-1), None, []));
-        await many.Run(PurgeMessages<CommandRuntime>.Run(PurgeRequest.Validate(Slash("Purge All"),
-            new PurgeInput(Call(), Channel, new PurgeTarget.Everyone(), 150, None)).ShouldSucceed())).ShouldSucceed();
+            many.Discord.Has(
+                new MessageSnapshot(
+                    new MessageId(id),
+                    Channel,
+                    Guild,
+                    Author1,
+                    "text",
+                    At.AddMinutes(-1),
+                    None,
+                    []
+                )
+            );
+        await many.Run(
+                PurgeMessages<CommandRuntime>.Run(
+                    PurgeRequest
+                        .Validate(
+                            Slash("Purge All"),
+                            new PurgeInput(Call(), Channel, new PurgeTarget.Everyone(), 150, None)
+                        )
+                        .ShouldSucceed()
+                )
+            )
+            .ShouldSucceed();
 
-        many.Command.ProgressEdits.ShouldHaveSingleItem().Description.ShouldBe("Deleted 100 of 150 messages…");
+        many.Command.ProgressEdits.ShouldHaveSingleItem()
+            .Description.ShouldBe("Deleted 100 of 150 messages…");
     }
 
     [Fact]
@@ -252,13 +363,33 @@ public sealed class PurgeMessagesTests
     {
         Seed(3);
 
-        await this._env.Run(Telemetry<CommandRuntime>.Span(Operation.Event("Probe", Guild),
-                PurgeMessages<CommandRuntime>.Run(PurgeRequest.Validate(Slash("Purge All"),
-                    new PurgeInput(Call(), Channel, new PurgeTarget.Everyone(), 10, None)).ShouldSucceed())))
+        await this
+            ._env.Run(
+                Telemetry<CommandRuntime>.Span(
+                    Operation.Event("Probe", Guild),
+                    PurgeMessages<CommandRuntime>.Run(
+                        PurgeRequest
+                            .Validate(
+                                Slash("Purge All"),
+                                new PurgeInput(
+                                    Call(),
+                                    Channel,
+                                    new PurgeTarget.Everyone(),
+                                    10,
+                                    None
+                                )
+                            )
+                            .ShouldSucceed()
+                    )
+                )
+            )
             .ShouldSucceed();
 
-        (Tag(ModerationTelemetry.PurgeScanned), Tag(ModerationTelemetry.PurgeDeleted), Tag(ModerationTelemetry.PurgeStopTag))
-            .ShouldBe((Some<object>(3), Some<object>(3), Some<object>("end")));
+        (
+            Tag(ModerationTelemetry.PurgeScanned),
+            Tag(ModerationTelemetry.PurgeDeleted),
+            Tag(ModerationTelemetry.PurgeStopTag)
+        ).ShouldBe((Some<object>(3), Some<object>(3), Some<object>("end")));
     }
 
     private Option<object> Tag(string name) =>
@@ -266,6 +397,12 @@ public sealed class PurgeMessagesTests
 
     [Fact]
     public void ACountOutOfRange_IsRefused_BeforeAnythingIsRead() =>
-        PurgeRequest.Validate(Slash("Purge All"), new PurgeInput(Call(), Channel, new PurgeTarget.Everyone(), 0, None))
-            .ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe(PurgeCount.OutOfRange);
+        PurgeRequest
+            .Validate(
+                Slash("Purge All"),
+                new PurgeInput(Call(), Channel, new PurgeTarget.Everyone(), 0, None)
+            )
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe(PurgeCount.OutOfRange);
 }

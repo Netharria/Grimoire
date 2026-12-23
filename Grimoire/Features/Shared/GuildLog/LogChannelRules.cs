@@ -21,20 +21,30 @@ public static class LogChannelRules
     /// </summary>
     [Pure]
     public static Seq<DiscordPermission> Needs(GuildLogType type, DiscordChannelType channel) =>
-        Seq(DiscordPermission.ViewChannel,
-            IsThread(channel) ? DiscordPermission.SendThreadMessages : DiscordPermission.SendMessages,
-            DiscordPermission.EmbedLinks)
+        Seq(
+            DiscordPermission.ViewChannel,
+            IsThread(channel)
+                ? DiscordPermission.SendThreadMessages
+                : DiscordPermission.SendMessages,
+            DiscordPermission.EmbedLinks
+        )
         + (SendsFiles(type) ? Seq(DiscordPermission.AttachFiles) : [])
         + (IsVoice(channel) ? Seq(DiscordPermission.Connect) : []);
 
     [Pure]
     public static bool IsThread(DiscordChannelType type) =>
-        type is DiscordChannelType.PublicThread or DiscordChannelType.PrivateThread or DiscordChannelType.NewsThread;
+        type
+            is DiscordChannelType.PublicThread
+                or DiscordChannelType.PrivateThread
+                or DiscordChannelType.NewsThread;
 
     /// <summary>The logs that attach files: the deleted messages' text and attachments, and the old avatar.</summary>
     [Pure]
     public static bool SendsFiles(GuildLogType type) =>
-        type is GuildLogType.MessageDeleted or GuildLogType.BulkMessageDeleted or GuildLogType.AvatarUpdated;
+        type
+            is GuildLogType.MessageDeleted
+                or GuildLogType.BulkMessageDeleted
+                or GuildLogType.AvatarUpdated;
 
     /// <summary>
     ///     What the bot lacks of <paramref name="needs" /> in the channel (its parent's for a thread), from the layout.
@@ -43,17 +53,31 @@ public static class LogChannelRules
     ///     layout doesn't hold, as one the bot can't see, lacks View Channel.
     /// </summary>
     [Pure]
-    public static Seq<DiscordPermission> Lacks(GuildLayout layout, ChannelSnapshot channel,
-        Seq<DiscordPermission> needs)
+    public static Seq<DiscordPermission> Lacks(
+        GuildLayout layout,
+        ChannelSnapshot channel,
+        Seq<DiscordPermission> needs
+    )
     {
-        var where = IsThread(channel.Type) ? channel.Parent.Bind(layout.Channel) : layout.Channel(channel.Id);
-        var held = where.Map(found => EffectivePermissions.In(found, layout.Guild, layout.Bot.Permissions,
-                layout.Bot.Roles, Some(layout.Bot.User.Id)))
+        var where = IsThread(channel.Type)
+            ? channel.Parent.Bind(layout.Channel)
+            : layout.Channel(channel.Id);
+        var held = where
+            .Map(found =>
+                EffectivePermissions.In(
+                    found,
+                    layout.Guild,
+                    layout.Bot.Permissions,
+                    layout.Bot.Roles,
+                    Some(layout.Bot.User.Id)
+                )
+            )
             .IfNone(DiscordPermissions.None);
         var missing = needs.Filter(permission => !held.HasPermission(permission));
 
         var gates = missing.Filter(permission =>
-            permission is DiscordPermission.ViewChannel or DiscordPermission.Connect);
+            permission is DiscordPermission.ViewChannel or DiscordPermission.Connect
+        );
         return gates.IsEmpty ? missing : gates;
     }
 
@@ -64,6 +88,11 @@ public static class LogChannelRules
     /// <summary>Not a category, forum, media or directory channel.</summary>
     [Pure]
     public static bool HoldsMessages(DiscordChannelType type) =>
-        type is not (DiscordChannelType.Category or DiscordChannelType.GuildForum or DiscordChannelType.GuildMedia
-            or DiscordChannelType.Directory);
+        type
+            is not (
+                DiscordChannelType.Category
+                or DiscordChannelType.GuildForum
+                or DiscordChannelType.GuildMedia
+                or DiscordChannelType.Directory
+            );
 }

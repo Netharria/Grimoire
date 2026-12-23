@@ -15,7 +15,11 @@ namespace Grimoire.Functional.Boundary;
 ///     What a command shows on success. Later pages go out as follow-ups with the reply's visibility.
 ///     <see cref="Log" />, if set, is posted after the reply.
 /// </summary>
-public sealed record Reply(DiscordEmbed Embed, Seq<DiscordEmbed> FollowUps, Option<GuildLogMessage> Log)
+public sealed record Reply(
+    DiscordEmbed Embed,
+    Seq<DiscordEmbed> FollowUps,
+    Option<GuildLogMessage> Log
+)
 {
     /// <summary>A text file sent with the reply, never with its follow-ups.</summary>
     public Option<ReplyFile> File { get; init; }
@@ -32,15 +36,23 @@ public sealed record Reply(DiscordEmbed Embed, Seq<DiscordEmbed> FollowUps, Opti
         new(body.Embed.IfNone(() => new DiscordEmbedBuilder().Build()), [], None) { Body = body };
 
     [Pure]
-    public Reply WithFile(string name, string text) => this with { File = new ReplyFile(name, text) };
+    public Reply WithFile(string name, string text) =>
+        this with
+        {
+            File = new ReplyFile(name, text),
+        };
 
     /// <summary>The first page is the reply; each later page is a follow-up.</summary>
     [Pure]
     public static Reply Pages(DiscordColor colour, string title, Seq<string> pages) =>
         pages.Head.Match(
-            first => new Reply(Replies.Embed(colour, first, title),
-                pages.Tail.Map(page => Replies.Embed(colour, page, title)), None),
-            () => Of(colour, string.Empty, title));
+            first => new Reply(
+                Replies.Embed(colour, first, title),
+                pages.Tail.Map(page => Replies.Embed(colour, page, title)),
+                None
+            ),
+            () => Of(colour, string.Empty, title)
+        );
 
     [Pure]
     public static Reply Of(DiscordEmbed embed) => new(embed, [], None);
@@ -55,7 +67,10 @@ public sealed record Reply(DiscordEmbed Embed, Seq<DiscordEmbed> FollowUps, Opti
     /// </summary>
     [Pure]
     public Reply Logged(GuildId guild, GuildLogType type, DateTimeOffset at) =>
-        this with { Log = GuildLogMessage.Embed(guild, type, at, Embed) };
+        this with
+        {
+            Log = GuildLogMessage.Embed(guild, type, at, Embed),
+        };
 
     /// <summary>Posts a log that differs from the reply.</summary>
     [Pure]
@@ -66,7 +81,11 @@ public sealed record Reply(DiscordEmbed Embed, Seq<DiscordEmbed> FollowUps, Opti
 public sealed record ReplyFile(string Name, string Text);
 
 /// <summary>A reply's own message: text, or one embed, and the only mentions that may ping.</summary>
-public sealed record ReplyMessage(string Content, Option<DiscordEmbed> Embed, Seq<IMention> Mentions)
+public sealed record ReplyMessage(
+    string Content,
+    Option<DiscordEmbed> Embed,
+    Seq<IMention> Mentions
+)
 {
     /// <summary>Buttons under the message, in one row; none when empty.</summary>
     public Seq<DiscordButtonComponent> Buttons { get; init; }
@@ -75,9 +94,11 @@ public sealed record ReplyMessage(string Content, Option<DiscordEmbed> Embed, Se
     [Pure]
     public DiscordMessageBuilder ToBuilder()
     {
-        var builder = Embed.Match(
+        var builder = Embed
+            .Match(
                 embed => new DiscordMessageBuilder().WithContent(Content).AddEmbed(embed),
-                () => new DiscordMessageBuilder().WithContent(Content))
+                () => new DiscordMessageBuilder().WithContent(Content)
+            )
             .AddMentions(Mentions);
         return Buttons.IsEmpty
             ? builder

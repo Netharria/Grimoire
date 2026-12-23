@@ -23,13 +23,16 @@ public static class ThreadLocks<RT>
     /// </summary>
     public static Eff<RT, bool> Enforces(GuildId guild, ChannelId thread, DateTimeOffset now) =>
         from known in Trait.Bind(index => index.Enforces(guild, thread, now).As())
-        from answer in known.Match(
-            Eff<RT, bool>.Pure,
-            () =>
-                from rows in Db<RT>.Query<LockSql.LockedThreadRecord>(LockSql.ThreadsInForce(guild, now))
-                from _ in Trait.Bind(index => index.Load(guild, rows.Map(row => (row.Channel, row.EndTime))).As())
-                from loaded in Trait.Bind(index => index.Enforces(guild, thread, now).As())
-                select loaded.IfNone(false))
+        from answer in known.Match(Eff<RT, bool>.Pure, () =>
+            from rows in Db<RT>.Query<LockSql.LockedThreadRecord>(
+                LockSql.ThreadsInForce(guild, now)
+            )
+            from _ in Trait.Bind(index =>
+                index.Load(guild, rows.Map(row => (row.Channel, row.EndTime))).As()
+            )
+            from loaded in Trait.Bind(index => index.Enforces(guild, thread, now).As())
+            select loaded.IfNone(false)
+        )
         select answer;
 
     private static Eff<RT, IThreadLockIO> Trait => Has<Eff<RT>, RT, IThreadLockIO>.ask.As();
@@ -61,7 +64,10 @@ public interface IThreadLockIO
 /// <summary>The live index: one <see cref="AtomHashMap{K,V}" /> of guilds.</summary>
 public sealed class LiveThreadLockIO : IThreadLockIO
 {
-    private readonly AtomHashMap<GuildId, GuildThreadLocks> _guilds = AtomHashMap<GuildId, GuildThreadLocks>();
+    private readonly AtomHashMap<GuildId, GuildThreadLocks> _guilds = AtomHashMap<
+        GuildId,
+        GuildThreadLocks
+    >();
 
     public IO<Option<bool>> Enforces(GuildId guild, ChannelId thread, DateTimeOffset now) =>
         IO.lift(() => GuildThreadLocks.Enforces(this._guilds.Find(guild), thread, now));
@@ -69,7 +75,10 @@ public sealed class LiveThreadLockIO : IThreadLockIO
     public IO<Unit> Load(GuildId guild, Seq<(ChannelId Thread, DateTimeOffset End)> locks) =>
         Change(guild, entry => GuildThreadLocks.Load(entry, locks));
 
-    private IO<Unit> Change(GuildId guild, Func<Option<GuildThreadLocks>, GuildThreadLocks> change) =>
+    private IO<Unit> Change(
+        GuildId guild,
+        Func<Option<GuildThreadLocks>, GuildThreadLocks> change
+    ) =>
         IO.lift(() =>
         {
             this._guilds.AddOrUpdate(guild, existing => change(Some(existing)), () => change(None));
@@ -91,31 +100,54 @@ public closed record GuildThreadLocks
 {
     /// <summary>A lock stops being enforced at its end, without waiting for the processor's tick.</summary>
     [Pure]
-    public static Option<bool> Enforces(Option<GuildThreadLocks> entry, ChannelId thread, DateTimeOffset now) =>
-        entry.Bind(locks => locks is Loaded loaded
-            ? Some(loaded.Locks.Find(thread).Exists(end => end > now))
-            : None);
+    public static Option<bool> Enforces(
+        Option<GuildThreadLocks> entry,
+        ChannelId thread,
+        DateTimeOffset now
+    ) =>
+        entry.Bind(locks =>
+            locks is Loaded loaded ? Some(loaded.Locks.Find(thread).Exists(end => end > now)) : None
+        );
 
     [Pure]
-    public static GuildThreadLocks Load(Option<GuildThreadLocks> entry,
-        Seq<(ChannelId Thread, DateTimeOffset End)> rows) =>
+    public static GuildThreadLocks Load(
+        Option<GuildThreadLocks> entry,
+        Seq<(ChannelId Thread, DateTimeOffset End)> rows
+    ) =>
         entry.Match(
-            existing => existing switch
-            {
-                Loaded => existing,
-                Loading loading => new Loaded(loading.Added.AsIterable().Aggregate(
-                    rows.Fold(HashMap<ChannelId, DateTimeOffset>(), (map, row) =>
-                        loading.Removed.Contains(row.Thread) ? map : map.AddOrUpdate(row.Thread, row.End)),
-                    (map, added) => map.AddOrUpdate(added.Key, added.Value)))
-            },
-            () => Load(Some<GuildThreadLocks>(Loading.Empty), rows));
+            existing =>
+                existing switch
+                {
+                    Loaded => existing,
+                    Loading loading => new Loaded(
+                        loading
+                            .Added.AsIterable()
+                            .Aggregate(
+                                rows.Fold(HashMap<ChannelId, DateTimeOffset>(), (map, row) =>
+                                    loading.Removed.Contains(row.Thread)
+                                        ? map
+                                        : map.AddOrUpdate(row.Thread, row.End)
+                                ),
+                                (map, added) => map.AddOrUpdate(added.Key, added.Value)
+                            )
+                    ),
+                },
+            () => Load(Some<GuildThreadLocks>(Loading.Empty), rows)
+        );
 
     [Pure]
-    public static GuildThreadLocks Add(Option<GuildThreadLocks> entry, ChannelId thread, DateTimeOffset end) =>
+    public static GuildThreadLocks Add(
+        Option<GuildThreadLocks> entry,
+        ChannelId thread,
+        DateTimeOffset end
+    ) =>
         entry.IfNone(Loading.Empty) switch
         {
             Loaded loaded => new Loaded(loaded.Locks.AddOrUpdate(thread, end)),
-            Loading loading => new Loading(loading.Added.AddOrUpdate(thread, end), loading.Removed.Remove(thread))
+            Loading loading => new Loading(
+                loading.Added.AddOrUpdate(thread, end),
+                loading.Removed.Remove(thread)
+            ),
         };
 
     [Pure]
@@ -123,13 +155,18 @@ public closed record GuildThreadLocks
         entry.IfNone(Loading.Empty) switch
         {
             Loaded loaded => new Loaded(loaded.Locks.Remove(thread)),
-            Loading loading => new Loading(loading.Added.Remove(thread), loading.Removed.AddOrUpdate(thread))
+            Loading loading => new Loading(
+                loading.Added.Remove(thread),
+                loading.Removed.AddOrUpdate(thread)
+            ),
         };
 
     public sealed record Loaded(HashMap<ChannelId, DateTimeOffset> Locks) : GuildThreadLocks;
 
-    public sealed record Loading(HashMap<ChannelId, DateTimeOffset> Added, LanguageExt.HashSet<ChannelId> Removed)
-        : GuildThreadLocks
+    public sealed record Loading(
+        HashMap<ChannelId, DateTimeOffset> Added,
+        LanguageExt.HashSet<ChannelId> Removed
+    ) : GuildThreadLocks
     {
         public static Loading Empty { get; } =
             new(HashMap<ChannelId, DateTimeOffset>(), LanguageExt.HashSet<ChannelId>.Empty);

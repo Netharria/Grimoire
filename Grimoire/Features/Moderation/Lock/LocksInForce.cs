@@ -15,15 +15,29 @@ namespace Grimoire.Features.Moderation.Lock;
 
 /// <summary>Which lock is in force in a channel. Other modules read locks only through this.</summary>
 public static class LocksInForce<RT>
-    where RT : Has<Eff<RT>, IThreadLockIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>,
-    Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>
+    where RT : Has<Eff<RT>, IThreadLockIO>,
+        Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ITimeIO>,
+        Has<Eff<RT>, ILogIO>
 {
     /// <summary>The lock in force in the channel at <paramref name="now" />: a thread's, a channel's, or none.</summary>
-    public static Eff<RT, ChannelLockKind> At(GuildId guild, ChannelId channel, DateTimeOffset now) =>
-        ThreadLocks<RT>.Enforces(guild, channel, now).Bind(threadLocked => threadLocked
-            ? Eff<RT, ChannelLockKind>.Pure(ChannelLockKind.Thread)
-            : Db<RT>.QueryOptional<LockSql.ChannelLockRecord>(LockSql.ChannelInForce(guild, channel))
-                .Map(found => found.IsSome ? ChannelLockKind.Channel : ChannelLockKind.None));
+    public static Eff<RT, ChannelLockKind> At(
+        GuildId guild,
+        ChannelId channel,
+        DateTimeOffset now
+    ) =>
+        ThreadLocks<RT>
+            .Enforces(guild, channel, now)
+            .Bind(threadLocked =>
+                threadLocked
+                    ? Eff<RT, ChannelLockKind>.Pure(ChannelLockKind.Thread)
+                    : Db<RT>
+                        .QueryOptional<LockSql.ChannelLockRecord>(
+                            LockSql.ChannelInForce(guild, channel)
+                        )
+                        .Map(found => found.IsSome ? ChannelLockKind.Channel : ChannelLockKind.None)
+            );
 }
 
 /// <summary>Which lock is in force where a command runs.</summary>
@@ -31,7 +45,7 @@ public enum ChannelLockKind
 {
     None,
     Thread,
-    Channel
+    Channel,
 }
 
 /// <summary>Who a lock spares. Pure.</summary>
@@ -42,14 +56,15 @@ public static class LocksInForce
     ///     Manage Messages (or Administrator); a channel lock spares whoever can still send messages there.
     /// </summary>
     [Pure]
-    public static bool Spares(ChannelLockKind lockOn, DiscordPermissions inChannel) => lockOn switch
-    {
-        ChannelLockKind.None => true,
-        ChannelLockKind.Thread => ThreadLockRules.Exempt(inChannel),
-        ChannelLockKind.Channel => inChannel.HasPermission(DiscordPermission.SendMessages)
-                                   || inChannel.HasPermission(DiscordPermission.Administrator),
-        _ => throw new ArgumentOutOfRangeException(nameof(lockOn), lockOn, null)
-    };
+    public static bool Spares(ChannelLockKind lockOn, DiscordPermissions inChannel) =>
+        lockOn switch
+        {
+            ChannelLockKind.None => true,
+            ChannelLockKind.Thread => ThreadLockRules.Exempt(inChannel),
+            ChannelLockKind.Channel => inChannel.HasPermission(DiscordPermission.SendMessages)
+                || inChannel.HasPermission(DiscordPermission.Administrator),
+            _ => throw new ArgumentOutOfRangeException(nameof(lockOn), lockOn, null),
+        };
 }
 
 /// <summary>Who a thread lock spares, and how its author is tagged. Pure.</summary>

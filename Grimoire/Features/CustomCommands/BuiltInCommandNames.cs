@@ -19,8 +19,9 @@ public static class BuiltInCommandNames
         ///     Whether <paramref name="name" /> is a top-level bot command, ignoring case. Text aliases are not
         ///     checked.
         /// </summary>
-        public bool IsBuiltInCommandName(string name)
-            => extension.Commands.Values.Any(command =>
-                string.Equals(command.Name, name, StringComparison.OrdinalIgnoreCase));
+        public bool IsBuiltInCommandName(string name) =>
+            extension.Commands.Values.Any(command =>
+                string.Equals(command.Name, name, StringComparison.OrdinalIgnoreCase)
+            );
     }
 }

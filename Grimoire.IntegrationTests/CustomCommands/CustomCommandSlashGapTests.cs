@@ -52,9 +52,15 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
     {
         await LearnAsync("hug", "%Mention gets a hug: %Message");
 
-        var reply = await CallAsync(Guild.User1, "hug", SlashOption.MentionableRole("mention", Guild.ModeratorRoleId));
+        var reply = await CallAsync(
+            Guild.User1,
+            "hug",
+            SlashOption.MentionableRole("mention", Guild.ModeratorRoleId)
+        );
 
-        reply.Message["content"]!.GetValue<string>().ShouldBe($"<@&{Guild.ModeratorRoleId}> gets a hug: ");
+        reply.Message["content"]!
+            .GetValue<string>()
+            .ShouldBe($"<@&{Guild.ModeratorRoleId}> gets a hug: ");
         await WaitForUsesAsync(1);
     }
 
@@ -64,13 +70,22 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
     {
         await LearnAsync("hug", "%Mention gets a hug: %Message");
 
-        var reply = await CallAsync(Guild.User1, "hug", SlashOption.MentionableRole("mention", Guild.Id));
+        var reply = await CallAsync(
+            Guild.User1,
+            "hug",
+            SlashOption.MentionableRole("mention", Guild.Id)
+        );
 
         var content = reply.Message["content"]!.GetValue<string>();
         content.ShouldNotContain($"<@&{Guild.Id}>");
         content.ShouldNotContain("@everyone");
-        (reply.Message["allowed_mentions"]?["parse"]?.AsArray().Select(kind => kind!.GetValue<string>()) ?? [])
-            .ShouldNotContain("everyone");
+        (
+            reply
+                .Message["allowed_mentions"]
+                ?["parse"]?.AsArray()
+                .Select(kind => kind!.GetValue<string>())
+            ?? []
+        ).ShouldNotContain("everyone");
         await WaitForUsesAsync(1);
     }
 
@@ -80,7 +95,9 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
     {
         await LearnAsync("hug", "%Mention gets a hug: %Message");
 
-        (await CallAsync(Guild.User1, "hug")).Message["content"]!.GetValue<string>().ShouldBe(" gets a hug: ");
+        (await CallAsync(Guild.User1, "hug")).Message["content"]!
+            .GetValue<string>()
+            .ShouldBe(" gets a hug: ");
         await WaitForUsesAsync(1);
     }
 
@@ -103,11 +120,18 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
     {
         await LearnAsync("hug", "%Mention gets a hug: %Message");
 
-        var reply = await CallAsync(Guild.User1, "hug", SlashOption.MentionableUser("mention", Guild.Moderator),
-            SlashOption.String("message", $"and {Guild.Admin.Mention}"));
+        var reply = await CallAsync(
+            Guild.User1,
+            "hug",
+            SlashOption.MentionableUser("mention", Guild.Moderator),
+            SlashOption.String("message", $"and {Guild.Admin.Mention}")
+        );
 
         var allowed = reply.Message["allowed_mentions"]!;
-        allowed["users"]!.AsArray().Select(user => user!.ToString()).ShouldBe([FakeUser.Snowflake(Guild.Moderator.Id)]);
+        allowed["users"]!
+            .AsArray()
+            .Select(user => user!.ToString())
+            .ShouldBe([FakeUser.Snowflake(Guild.Moderator.Id)]);
         (allowed["parse"]?.AsArray() ?? []).ShouldBeEmpty();
         await WaitForUsesAsync(1);
     }
@@ -134,7 +158,11 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
     {
         await LearnAsync("long", new string('x', 1980) + "%Message");
 
-        var reply = await CallAsync(Guild.User1, "long", SlashOption.String("message", new string('y', 100)));
+        var reply = await CallAsync(
+            Guild.User1,
+            "long",
+            SlashOption.String("message", new string('y', 100))
+        );
 
         var content = reply.Message["content"]!.GetValue<string>();
         content.Length.ShouldBe(2000);
@@ -159,7 +187,9 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
         await LearnAsync("hello", "Hello there!");
         await this._bot.SetModuleAsync(Module.Commands, false);
 
-        (await CallAsync(Guild.User1, "hello")).Description.ShouldBe("This module is disabled in this server.");
+        (await CallAsync(Guild.User1, "hello")).Description.ShouldBe(
+            "This module is disabled in this server."
+        );
         (await UsesAsync()).ShouldBeEmpty();
     }
 
@@ -169,8 +199,12 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
     {
         await LearnAsync("hello", "Hello there!");
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync(Guild.Private, "command", Guild.Admin,
-            SlashOption.String("command_name", "hello"));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            Guild.Private,
+            "command",
+            Guild.Admin,
+            SlashOption.String("command_name", "hello")
+        );
 
         reply.Message["content"]!.GetValue<string>().ShouldBe("Hello there!");
         await WaitForUsesAsync(1);
@@ -184,8 +218,11 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
         await this._bot.SetModuleAsync(Module.Commands, true, second);
         await this._bot.LearnCommandAsync("hello", "from B", guild: second);
 
-        var interaction =
-            this._bot.RunSlashCommand("command", Guild.User1, SlashOption.String("command_name", "hello"));
+        var interaction = this._bot.RunSlashCommand(
+            "command",
+            Guild.User1,
+            SlashOption.String("command_name", "hello")
+        );
 
         await this._bot.Rest.WaitForRequestAsync(interaction.IsOriginalResponseDelete);
         this._bot.Rest.Requests.Count(interaction.IsOriginalResponseEdit).ShouldBe(0);
@@ -200,16 +237,27 @@ public sealed class CustomCommandSlashGapTests(GrimoireCoreFactory database) : I
         (allowedMentions["roles"]?.AsArray() ?? []).ShouldBeEmpty();
     }
 
-    private Task<FakeReply> CallAsync(FakeUser invoker, string name, params SlashOption[] options)
-        => this._bot.RunSlashCommandAndWaitAsync("command", invoker,
-            [SlashOption.String("command_name", name), .. options]);
+    private Task<FakeReply> CallAsync(
+        FakeUser invoker,
+        string name,
+        params SlashOption[] options
+    ) =>
+        this._bot.RunSlashCommandAndWaitAsync(
+            "command",
+            invoker,
+            [SlashOption.String("command_name", name), .. options]
+        );
 
-    private Task LearnAsync(string name, string content, bool embed = false, string? colour = null,
-        ulong[]? allow = null)
-        => this._bot.LearnCommandAsync(name, content, embed, colour, allow);
+    private Task LearnAsync(
+        string name,
+        string content,
+        bool embed = false,
+        string? colour = null,
+        ulong[]? allow = null
+    ) => this._bot.LearnCommandAsync(name, content, embed, colour, allow);
 
-    private Task<List<(ulong, string)>> WaitForUsesAsync(int count)
-        => GrimoireTestBot.EventuallyAsync(UsesAsync, uses => uses.Count >= count);
+    private Task<List<(ulong, string)>> WaitForUsesAsync(int count) =>
+        GrimoireTestBot.EventuallyAsync(UsesAsync, uses => uses.Count >= count);
 
     private Task<List<(ulong User, string Name)>> UsesAsync() => database.Rows.UsesAsync();
 }

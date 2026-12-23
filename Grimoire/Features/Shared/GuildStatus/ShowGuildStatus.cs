@@ -11,24 +11,31 @@ using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using LanguageExt;
 using LanguageExt.Traits;
-using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 using Unit = LanguageExt.Unit;
+using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Shared.GuildStatus;
 
 /// <summary>Shows how many servers the bot is in, when the download finishes and when it joins or leaves one.</summary>
 [UsedImplicitly]
 internal sealed class GuildStatusEvents(EventRunner runner)
-    : IEventHandler<GuildDownloadCompletedEventArgs>, IEventHandler<GuildCreatedEventArgs>,
+    : IEventHandler<GuildDownloadCompletedEventArgs>,
+        IEventHandler<GuildCreatedEventArgs>,
         IEventHandler<GuildDeletedEventArgs>
 {
-    public Task HandleEventAsync(DiscordClient sender, GuildCreatedEventArgs args) => Show(args.Guild.GetGuildId());
+    public Task HandleEventAsync(DiscordClient sender, GuildCreatedEventArgs args) =>
+        Show(args.Guild.GetGuildId());
 
     private Task Show(Option<GuildId> guild) =>
-        runner.Run(ShowGuildStatus<GrimoireRuntime>.Handler, guild, () => ShowGuildStatus<GrimoireRuntime>.Show);
+        runner.Run(ShowGuildStatus<GrimoireRuntime>.Handler, guild, () =>
+            ShowGuildStatus<GrimoireRuntime>.Show
+        );
 
-    public Task HandleEventAsync(DiscordClient sender, GuildDeletedEventArgs args) => Show(args.Guild.GetGuildId());
-    public Task HandleEventAsync(DiscordClient sender, GuildDownloadCompletedEventArgs args) => Show(None);
+    public Task HandleEventAsync(DiscordClient sender, GuildDeletedEventArgs args) =>
+        Show(args.Guild.GetGuildId());
+
+    public Task HandleEventAsync(DiscordClient sender, GuildDownloadCompletedEventArgs args) =>
+        Show(None);
 }
 
 public static class ShowGuildStatus
@@ -38,7 +45,8 @@ public static class ShowGuildStatus
     public static string Text(int servers) => servers == 1 ? "1 server." : $"{servers} servers.";
 }
 
-public static class ShowGuildStatus<RT> where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>
+public static class ShowGuildStatus<RT>
+    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>
 {
     public const string Handler = "GuildStatus";
 

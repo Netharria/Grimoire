@@ -14,23 +14,30 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Shared.ChannelRules;
 
-public static class ChannelRuleTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
+public static class ChannelRuleTelemetry<RT>
+    where RT : Has<Eff<RT>, ITelemetryIO>
 {
     /// <summary>
     ///     How many channels were picked, on the span, and the choice counted when it changed anything.
     /// </summary>
     public static Eff<RT, Unit> Changed(string editor, ChannelRuleChange change, int changed) =>
-        SettingsEditorTelemetry<RT>.Changed(editor, ChannelRuleTelemetry.Of(change), change.Picked.Count, changed);
+        SettingsEditorTelemetry<RT>.Changed(
+            editor,
+            ChannelRuleTelemetry.Of(change),
+            change.Picked.Count,
+            changed
+        );
 }
 
 public static class ChannelRuleTelemetry
 {
     /// <summary>The action's bounded tag: <c>never</c>, <c>always</c> or <c>clear</c>.</summary>
     [Pure]
-    public static string Of(ChannelRuleChange change) => change switch
-    {
-        ChannelRuleChange.Set { Option: ChannelRule.Never } => ChannelRuleIds.Never,
-        ChannelRuleChange.Set => ChannelRuleIds.Always,
-        ChannelRuleChange.Clear => ChannelRuleIds.Clear
-    };
+    public static string Of(ChannelRuleChange change) =>
+        change switch
+        {
+            ChannelRuleChange.Set { Option: ChannelRule.Never } => ChannelRuleIds.Never,
+            ChannelRuleChange.Set => ChannelRuleIds.Always,
+            ChannelRuleChange.Clear => ChannelRuleIds.Clear,
+        };
 }

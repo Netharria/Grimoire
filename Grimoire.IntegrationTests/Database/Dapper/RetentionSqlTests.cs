@@ -39,30 +39,72 @@ public sealed class RetentionSqlTests(GrimoireCoreFactory factory) : IAsyncLifet
         await factory.ResetDatabase();
     }
 
-    private Task<int> Save(ulong id, DateTimeOffset createdAt, params (ulong Id, string Url)[] attachments) =>
-        this._env.Run(Db<DatabaseRuntime>.WriteReturning<int>(MessageLogSql.Save(new MessageRecord(
-            new MessageId(id), _guild, _channel, _author, createdAt, MessageContent.Create("hi").ShouldSucceed(),
-            None, toSeq(attachments.Select(file =>
-                (new AttachmentId(file.Id), AttachmentUrl.FromDiscord(file.Url))))))), Token).ShouldSucceed();
+    private Task<int> Save(
+        ulong id,
+        DateTimeOffset createdAt,
+        params (ulong Id, string Url)[] attachments
+    ) =>
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.WriteReturning<int>(
+                    MessageLogSql.Save(
+                        new MessageRecord(
+                            new MessageId(id),
+                            _guild,
+                            _channel,
+                            _author,
+                            createdAt,
+                            MessageContent.Create("hi").ShouldSucceed(),
+                            None,
+                            toSeq(
+                                attachments.Select(file =>
+                                    (new AttachmentId(file.Id), AttachmentUrl.FromDiscord(file.Url))
+                                )
+                            )
+                        )
+                    )
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
     private Task<int> Purge(int batch = 10) =>
-        this._env.Run(Db<DatabaseRuntime>.Execute(RetentionSql.PurgeMessages(_cutoff, batch)), Token)
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.Execute(RetentionSql.PurgeMessages(_cutoff, batch)),
+                Token
+            )
             .ShouldSucceed();
 
     private Task<RetentionSql.TrimmedCounts> Trim(int keep = 3) =>
-        this._env.Run(Db<DatabaseRuntime>.WriteReturning<RetentionSql.TrimmedCounts>(RetentionSql.TrimHistory(keep)),
-            Token).ShouldSucceed();
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.WriteReturning<RetentionSql.TrimmedCounts>(
+                    RetentionSql.TrimHistory(keep)
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
-    private Task<int> Raw(string sql, object? parameters = null) => this._env.Run(
-        Db<DatabaseRuntime>.Execute(Sql.Write("Test.Raw", sql, parameters)), Token).ShouldSucceed();
+    private Task<int> Raw(string sql, object? parameters = null) =>
+        this
+            ._env.Run(Db<DatabaseRuntime>.Execute(Sql.Write("Test.Raw", sql, parameters)), Token)
+            .ShouldSucceed();
 
-    private Task<Seq<long>> Ids(string sql, object? parameters = null) => this._env.Run(
-        Db<DatabaseRuntime>.Query<long>(Sql.Read("Test.Ids", sql, parameters)), Token).ShouldSucceed();
+    private Task<Seq<long>> Ids(string sql, object? parameters = null) =>
+        this
+            ._env.Run(Db<DatabaseRuntime>.Query<long>(Sql.Read("Test.Ids", sql, parameters)), Token)
+            .ShouldSucceed();
 
-    private Task<long> Count(string table) => this._env.Run(
-            Db<DatabaseRuntime>.QuerySingle<long>(Sql.Read("Test.Count", $"""SELECT count(*) FROM "{table}" """)),
-            Token)
-        .ShouldSucceed();
+    private Task<long> Count(string table) =>
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.QuerySingle<long>(
+                    Sql.Read("Test.Count", $"""SELECT count(*) FROM "{table}" """)
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
     [Fact]
     public async Task PurgeMessages_DeletesMessagesAtOrBeforeTheCutoff_AndKeepsNewerOnes()
@@ -93,12 +135,15 @@ public sealed class RetentionSqlTests(GrimoireCoreFactory factory) : IAsyncLifet
     {
         await Save(1, _cutoff.AddDays(-1), (11, "https://cdn.test/a.png"));
         await Save(2, _cutoff.AddDays(-1));
-        await Raw("""
-                  INSERT INTO "Reactions" ("MessageId", "UserId", "GuildId", "Emoji", "ReactedAt")
-                  VALUES (1, 40, 1, 'x', @At);
-                  INSERT INTO "ProxiedMessages" ("ProxyMessageId", "OriginalMessageId", "SystemId", "MemberId")
-                  VALUES (2, 1, 'abcde', 'fghij');
-                  """, new { At = _cutoff });
+        await Raw(
+            """
+            INSERT INTO "Reactions" ("MessageId", "UserId", "GuildId", "Emoji", "ReactedAt")
+            VALUES (1, 40, 1, 'x', @At);
+            INSERT INTO "ProxiedMessages" ("ProxyMessageId", "OriginalMessageId", "SystemId", "MemberId")
+            VALUES (2, 1, 'abcde', 'fghij');
+            """,
+            new { At = _cutoff }
+        );
 
         (await Purge()).ShouldBe(2);
 
@@ -112,27 +157,38 @@ public sealed class RetentionSqlTests(GrimoireCoreFactory factory) : IAsyncLifet
     public async Task TrimHistory_KeepsTheNewestThreePerMemberAndPerUser_AndCountsWhatItDeleted()
     {
         for (var day = 1; day <= 5; day++)
-            await Raw("""
-                      INSERT INTO "Avatars" ("UserId", "GuildId", "Timestamp", "FileName")
-                      VALUES (40, 1, @At, 'a' || @Day), (40, 2, @At, 'b' || @Day);
-                      INSERT INTO "ServerDisplayNameHistory" ("UserId", "GuildId", "Timestamp", "DisplayName")
-                      VALUES (40, 1, @At, 'n' || @Day);
-                      INSERT INTO "UsernameHistory" ("UserId", "Timestamp", "Username") VALUES (40, @At, 'u' || @Day);
-                      """, new { At = _cutoff.AddDays(day), Day = day.ToString() });
-        await Raw("""
-                  INSERT INTO "Avatars" ("UserId", "GuildId", "Timestamp", "FileName") VALUES (41, 1, @At, 'other');
-                  INSERT INTO "UsernameHistory" ("UserId", "Timestamp", "Username") VALUES (41, @At, 'other');
-                  """, new { At = _cutoff });
+            await Raw(
+                """
+                INSERT INTO "Avatars" ("UserId", "GuildId", "Timestamp", "FileName")
+                VALUES (40, 1, @At, 'a' || @Day), (40, 2, @At, 'b' || @Day);
+                INSERT INTO "ServerDisplayNameHistory" ("UserId", "GuildId", "Timestamp", "DisplayName")
+                VALUES (40, 1, @At, 'n' || @Day);
+                INSERT INTO "UsernameHistory" ("UserId", "Timestamp", "Username") VALUES (40, @At, 'u' || @Day);
+                """,
+                new { At = _cutoff.AddDays(day), Day = day.ToString() }
+            );
+        await Raw(
+            """
+            INSERT INTO "Avatars" ("UserId", "GuildId", "Timestamp", "FileName") VALUES (41, 1, @At, 'other');
+            INSERT INTO "UsernameHistory" ("UserId", "Timestamp", "Username") VALUES (41, @At, 'other');
+            """,
+            new { At = _cutoff }
+        );
 
         var trimmed = await Trim();
 
         trimmed.ShouldBe(new RetentionSql.TrimmedCounts(4, 2, 2));
-        (await Ids("""
-                   SELECT extract(day FROM "Timestamp" - @Cutoff)::bigint
-                   FROM "Avatars"
-                   WHERE "UserId" = 40 AND "GuildId" = 1
-                   ORDER BY 1
-                   """, new { Cutoff = _cutoff })).ShouldBe([3L, 4L, 5L]);
+        (
+            await Ids(
+                """
+                SELECT extract(day FROM "Timestamp" - @Cutoff)::bigint
+                FROM "Avatars"
+                WHERE "UserId" = 40 AND "GuildId" = 1
+                ORDER BY 1
+                """,
+                new { Cutoff = _cutoff }
+            )
+        ).ShouldBe([3L, 4L, 5L]);
         (await Count("Avatars")).ShouldBe(7);
         (await Count("ServerDisplayNameHistory")).ShouldBe(3);
         (await Count("UsernameHistory")).ShouldBe(4);
@@ -141,8 +197,10 @@ public sealed class RetentionSqlTests(GrimoireCoreFactory factory) : IAsyncLifet
     [Fact]
     public async Task TrimHistory_WithNothingToTrim_DeletesNothing()
     {
-        await Raw("""INSERT INTO "UsernameHistory" ("UserId", "Timestamp", "Username") VALUES (40, @At, 'u')""",
-            new { At = _cutoff });
+        await Raw(
+            """INSERT INTO "UsernameHistory" ("UserId", "Timestamp", "Username") VALUES (40, @At, 'u')""",
+            new { At = _cutoff }
+        );
 
         (await Trim()).ShouldBe(new RetentionSql.TrimmedCounts(0, 0, 0));
     }

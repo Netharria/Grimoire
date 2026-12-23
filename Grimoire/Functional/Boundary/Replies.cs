@@ -26,9 +26,11 @@ public static class Replies
     /// <summary>The reply for an outage or a defect. It says nothing about the cause.</summary>
     [Pure]
     public static DiscordEmbed Generic(string command, string errorId) =>
-        Embed(GrimoireColor.Yellow,
+        Embed(
+            GrimoireColor.Yellow,
             $"Something went wrong while running `/{command}`. It's been reported. "
-            + $"If it keeps happening, quote ID `{errorId}`.");
+                + $"If it keeps happening, quote ID `{errorId}`."
+        );
 
     [Pure]
     public static DiscordEmbed Embed(DiscordColor colour, string message, string title = "") =>
@@ -41,6 +43,8 @@ public static class Replies
     /// <summary>The reply for an outage or a defect while answering a button, menu or modal.</summary>
     [Pure]
     public static DiscordEmbed GenericInteraction(string errorId) =>
-        Embed(GrimoireColor.Yellow,
-            $"Something went wrong. It's been reported. If it keeps happening, quote ID `{errorId}`.");
+        Embed(
+            GrimoireColor.Yellow,
+            $"Something went wrong. It's been reported. If it keeps happening, quote ID `{errorId}`."
+        );
 }

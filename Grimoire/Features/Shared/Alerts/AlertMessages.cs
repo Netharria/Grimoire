@@ -41,7 +41,8 @@ public static class AlertMessages
 
     /// <summary>A repeat count's words: "repeated 1 more time", "repeated 3 more times".</summary>
     [Pure]
-    public static string Repeated(int repeats) => $"repeated {repeats} more {(repeats == 1 ? "time" : "times")}";
+    public static string Repeated(int repeats) =>
+        $"repeated {repeats} more {(repeats == 1 ? "time" : "times")}";
 
     /// <summary>
     ///     The urgent post: a header, the message, the trace link and the exception in a code block. Over 2,000
@@ -78,15 +79,19 @@ public static class AlertMessages
         var (embed, shown) = ReportEmbed(ordered, date);
         var message = new DiscordMessageBuilder().AddEmbed(embed);
         return shown < ordered.Count
-            ? message.AddFile($"warning-report-{date:yyyy-MM-dd}.md",
-                new MemoryStream(Encoding.UTF8.GetBytes(FullReport(ordered, date))))
+            ? message.AddFile(
+                $"warning-report-{date:yyyy-MM-dd}.md",
+                new MemoryStream(Encoding.UTF8.GetBytes(FullReport(ordered, date)))
+            )
             : message;
     }
 
     /// <summary>The report's embed, and how many warnings it shows.</summary>
     [Pure]
-    public static (DiscordEmbedBuilder Embed, int Shown) ReportEmbed(Seq<WarningOccurrence> occurrences,
-        DateOnly date)
+    public static (DiscordEmbedBuilder Embed, int Shown) ReportEmbed(
+        Seq<WarningOccurrence> occurrences,
+        DateOnly date
+    )
     {
         var ordered = Ordered(occurrences);
         var description = new StringBuilder();
@@ -101,16 +106,22 @@ public static class AlertMessages
         }
 
         if (ordered.Count > shown)
-            description.Append("…and ").Append(ordered.Count - shown)
+            description
+                .Append("…and ")
+                .Append(ordered.Count - shown)
                 .Append(" more, in the attached file.");
 
         var total = ordered.Sum(occurrence => occurrence.Count.Value);
-        return (new DiscordEmbedBuilder()
+        return (
+            new DiscordEmbedBuilder()
                 .WithColor(GrimoireColor.Yellow)
                 .WithTitle($"Daily warning report, {date:yyyy-MM-dd}")
                 .WithDescription(description.ToString())
-                .WithFooter($"{ordered.Count} {(ordered.Count == 1 ? "kind" : "kinds")} of warning, {total} in all"),
-            shown);
+                .WithFooter(
+                    $"{ordered.Count} {(ordered.Count == 1 ? "kind" : "kinds")} of warning, {total} in all"
+                ),
+            shown
+        );
     }
 
     /// <summary>
@@ -123,11 +134,17 @@ public static class AlertMessages
         var report = new StringBuilder($"# Daily warning report, {date:yyyy-MM-dd}\n\n");
         foreach (var occurrence in Ordered(occurrences))
         {
-            report.Append("## ").Append(occurrence.Count.Value).Append("× ").Append(Title(occurrence))
+            report
+                .Append("## ")
+                .Append(occurrence.Count.Value)
+                .Append("× ")
+                .Append(Title(occurrence))
                 .Append("\n\n")
-                .Append("- First seen: ").Append(occurrence.FirstSeen.ToString("u", CultureInfo.InvariantCulture))
+                .Append("- First seen: ")
+                .Append(occurrence.FirstSeen.ToString("u", CultureInfo.InvariantCulture))
                 .Append('\n')
-                .Append("- Last seen: ").Append(occurrence.LastSeen.ToString("u", CultureInfo.InvariantCulture))
+                .Append("- Last seen: ")
+                .Append(occurrence.LastSeen.ToString("u", CultureInfo.InvariantCulture))
                 .Append('\n');
             if (!occurrence.Guilds.IsEmpty)
                 report.Append("- Guilds: ").AppendJoin(", ", occurrence.Guilds).Append('\n');
@@ -156,19 +173,15 @@ public static class AlertMessages
             return text;
 
         var overhead = Block(string.Empty).Length;
-        return room - overhead >= Ellipsis.Length
-            ? Some(Cut(text, room - overhead))
-            : None;
+        return room - overhead >= Ellipsis.Length ? Some(Cut(text, room - overhead)) : None;
     }
 
     /// <summary>The text, or its start and "…" in <paramref name="max" /> characters.</summary>
     [Pure]
     private static string Cut(string text, int max) =>
-        text.Length <= max
-            ? text
-            : max < Ellipsis.Length
-                ? string.Empty
-                : text[..(max - Ellipsis.Length)] + Ellipsis;
+        text.Length <= max ? text
+        : max < Ellipsis.Length ? string.Empty
+        : text[..(max - Ellipsis.Length)] + Ellipsis;
 
     private const string Ellipsis = "…";
 
@@ -181,10 +194,18 @@ public static class AlertMessages
 
         var shortStackTrace = exception.StackTrace is null
             ? string.Empty
-            : string.Join('\n', exception.StackTrace.Split('\n')
-                .Where(line => line.StartsWith("   at Grimoire", StringComparison.OrdinalIgnoreCase))
-                .Select(line => line[(line.IndexOf(" in ", StringComparison.OrdinalIgnoreCase) + 4)..])
-                .Select(line => '"' + line.Replace(":line", "\" line")));
+            : string.Join(
+                '\n',
+                exception
+                    .StackTrace.Split('\n')
+                    .Where(line =>
+                        line.StartsWith("   at Grimoire", StringComparison.OrdinalIgnoreCase)
+                    )
+                    .Select(line =>
+                        line[(line.IndexOf(" in ", StringComparison.OrdinalIgnoreCase) + 4)..]
+                    )
+                    .Select(line => '"' + line.Replace(":line", "\" line"))
+            );
 
         return $"{messages}\n{shortStackTrace}";
     }
@@ -200,9 +221,13 @@ public static class AlertMessages
         entry.Append("**").Append(occurrence.Count.Value).Append("×** ").Append(Title(occurrence));
         entry.Append("\nLast <t:").Append(occurrence.LastSeen.ToUnixTimeSeconds()).Append(":R>");
         if (!occurrence.Guilds.IsEmpty)
-            entry.Append(" · ").Append(occurrence.Guilds.Count)
+            entry
+                .Append(" · ")
+                .Append(occurrence.Guilds.Count)
                 .Append(occurrence.Guilds.Count == 1 ? " guild" : " guilds");
-        entry.Append("\n> ").AppendLine(Cut(occurrence.Sample, MaxSampleLength).ReplaceLineEndings(" "));
+        entry
+            .Append("\n> ")
+            .AppendLine(Cut(occurrence.Sample, MaxSampleLength).ReplaceLineEndings(" "));
         return entry.ToString();
     }
 

@@ -35,15 +35,27 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     public async Task NameChoices_WithNothingTyped_AreTheFirstFiveByName_WithPlaceholderHints()
     {
         foreach (var name in new[] { "zeta", "alpha", "hug", "delta", "beta", "gamma", "omega" })
-            await SeedVersionsAsync(Guild, name, 1, DateTimeOffset.UtcNow.AddDays(-1),
-                name == "hug" ? "%Mention gets a hug: %message" : "hi");
+            await SeedVersionsAsync(
+                Guild,
+                name,
+                1,
+                DateTimeOffset.UtcNow.AddDays(-1),
+                name == "hug" ? "%Mention gets a hug: %message" : "hi"
+            );
 
-        var choices = await this._bot.RunAutocompleteAndWaitAsync("command", Guild.User1, "command_name",
-            SlashOption.String("command_name", ""));
+        var choices = await this._bot.RunAutocompleteAndWaitAsync(
+            "command",
+            Guild.User1,
+            "command_name",
+            SlashOption.String("command_name", "")
+        );
 
         choices.ShouldBe([
-            new FakeChoice("alpha", "alpha"), new FakeChoice("beta", "beta"), new FakeChoice("delta", "delta"),
-            new FakeChoice("gamma", "gamma"), new FakeChoice("hug <Mention> <Message>", "hug")
+            new FakeChoice("alpha", "alpha"),
+            new FakeChoice("beta", "beta"),
+            new FakeChoice("delta", "delta"),
+            new FakeChoice("gamma", "gamma"),
+            new FakeChoice("hug <Mention> <Message>", "hug"),
         ]);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -55,8 +67,12 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
         foreach (var name in new[] { "zeta", "alpha", "hug", "delta", "beta", "gamma", "omega" })
             await SeedVersionsAsync(Guild, name, 1, DateTimeOffset.UtcNow.AddDays(-1));
 
-        var choices = await this._bot.RunAutocompleteAndWaitAsync("command", Guild.User1, "command_name",
-            SlashOption.String("command_name", "hgu"));
+        var choices = await this._bot.RunAutocompleteAndWaitAsync(
+            "command",
+            Guild.User1,
+            "command_name",
+            SlashOption.String("command_name", "hgu")
+        );
 
         choices[0].Value.ShouldBe("hug");
     }
@@ -67,8 +83,12 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     {
         await SeedVersionsAsync(Guild, "hello", 1, DateTimeOffset.UtcNow.AddDays(-1));
 
-        var choices = await this._bot.RunAutocompleteAndWaitAsync("command", Guild.User1, "command_name",
-            SlashOption.String("command_name", new string('x', 300)));
+        var choices = await this._bot.RunAutocompleteAndWaitAsync(
+            "command",
+            Guild.User1,
+            "command_name",
+            SlashOption.String("command_name", new string('x', 300))
+        );
 
         choices.ShouldBe([new FakeChoice("hello", "hello")]);
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -80,9 +100,14 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     {
         await SeedVersionsAsync(Guild, "hello", 1, DateTimeOffset.UtcNow.AddDays(-1));
 
-        (await this._bot.RunAutocompleteAndWaitAsync("commands", Guild.User1, "name",
-                SlashOption.Subcommand("stats", SlashOption.String("name", "hel"))))
-            .ShouldBe([new FakeChoice("hello", "hello")]);
+        (
+            await this._bot.RunAutocompleteAndWaitAsync(
+                "commands",
+                Guild.User1,
+                "name",
+                SlashOption.Subcommand("stats", SlashOption.String("name", "hel"))
+            )
+        ).ShouldBe([new FakeChoice("hello", "hello")]);
     }
 
     /// <summary>A forgotten command isn't offered.</summary>
@@ -91,14 +116,33 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     {
         await SeedVersionsAsync(Guild, "hello", 2, DateTimeOffset.UtcNow.AddDays(-1));
         await SeedVersionsAsync(Guild, "bye", 1, DateTimeOffset.UtcNow.AddDays(-1));
-        (await this._bot.RunAutocompleteAndWaitAsync("command", Guild.User1, "command_name",
-            SlashOption.String("command_name", ""))).Select(choice => choice.Value).ShouldBe(["bye", "hello"]);
+        (
+            await this._bot.RunAutocompleteAndWaitAsync(
+                "command",
+                Guild.User1,
+                "command_name",
+                SlashOption.String("command_name", "")
+            )
+        )
+            .Select(choice => choice.Value)
+            .ShouldBe(["bye", "hello"]);
 
-        await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin,
-            SlashOption.Subcommand("forget", SlashOption.String("name", "hello")));
+        await this._bot.RunSlashCommandAndWaitAsync(
+            "commands",
+            Guild.Admin,
+            SlashOption.Subcommand("forget", SlashOption.String("name", "hello"))
+        );
 
-        (await this._bot.RunAutocompleteAndWaitAsync("command", Guild.User1, "command_name",
-            SlashOption.String("command_name", ""))).Select(choice => choice.Value).ShouldBe(["bye"]);
+        (
+            await this._bot.RunAutocompleteAndWaitAsync(
+                "command",
+                Guild.User1,
+                "command_name",
+                SlashOption.String("command_name", "")
+            )
+        )
+            .Select(choice => choice.Value)
+            .ShouldBe(["bye"]);
     }
 
     /// <summary>A member who can't run a restricted command isn't offered it.</summary>
@@ -106,11 +150,24 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     public async Task NameChoices_LeaveOutRestrictedCommands_TheMemberCannotRun()
     {
         await SeedVersionsAsync(Guild, "hello", 1, DateTimeOffset.UtcNow.AddDays(-1));
-        await SeedVersionsAsync(Guild, "secret", 1, DateTimeOffset.UtcNow.AddDays(-1),
-            allowRoleIds: [Guild.ModeratorRoleId]);
+        await SeedVersionsAsync(
+            Guild,
+            "secret",
+            1,
+            DateTimeOffset.UtcNow.AddDays(-1),
+            allowRoleIds: [Guild.ModeratorRoleId]
+        );
 
-        (await this._bot.RunAutocompleteAndWaitAsync("command", Guild.User1, "command_name",
-            SlashOption.String("command_name", ""))).Select(choice => choice.Value).ShouldBe(["hello"]);
+        (
+            await this._bot.RunAutocompleteAndWaitAsync(
+                "command",
+                Guild.User1,
+                "command_name",
+                SlashOption.String("command_name", "")
+            )
+        )
+            .Select(choice => choice.Value)
+            .ShouldBe(["hello"]);
     }
 
     /// <summary>Another guild's commands are never offered.</summary>
@@ -118,18 +175,43 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     public async Task NameChoices_LeaveOutOtherGuildsCommands()
     {
         await SeedVersionsAsync(Guild, "hello", 1, DateTimeOffset.UtcNow.AddDays(-1));
-        await SeedVersionsAsync(this._bot.SecondGuild!, "elsewhere", 1, DateTimeOffset.UtcNow.AddDays(-1));
+        await SeedVersionsAsync(
+            this._bot.SecondGuild!,
+            "elsewhere",
+            1,
+            DateTimeOffset.UtcNow.AddDays(-1)
+        );
 
-        (await this._bot.RunAutocompleteAndWaitAsync("command", Guild.User1, "command_name",
-            SlashOption.String("command_name", ""))).Select(choice => choice.Value).ShouldBe(["hello"]);
+        (
+            await this._bot.RunAutocompleteAndWaitAsync(
+                "command",
+                Guild.User1,
+                "command_name",
+                SlashOption.String("command_name", "")
+            )
+        )
+            .Select(choice => choice.Value)
+            .ShouldBe(["hello"]);
     }
 
     /// <summary>Saves <paramref name="count" /> versions an hour apart, by <c>admin</c>, with content "content 1" up.</summary>
-    private async Task SeedVersionsAsync(FakeGuild guild, string name, int count, DateTimeOffset first,
-        string? content = null, ulong[]? allowRoleIds = null)
+    private async Task SeedVersionsAsync(
+        FakeGuild guild,
+        string name,
+        int count,
+        DateTimeOffset first,
+        string? content = null,
+        ulong[]? allowRoleIds = null
+    )
     {
         for (var number = 1; number <= count; number++)
-            await database.Rows.SaveCommandAsync(new GuildId(guild.Id), name, content ?? $"content {number}",
-                new ModeratorId(guild.Admin.Id), first.AddHours(number - 1), allowRoleIds ?? []);
+            await database.Rows.SaveCommandAsync(
+                new GuildId(guild.Id),
+                name,
+                content ?? $"content {number}",
+                new ModeratorId(guild.Admin.Id),
+                first.AddHours(number - 1),
+                allowRoleIds ?? []
+            );
     }
 }

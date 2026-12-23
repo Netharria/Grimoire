@@ -36,31 +36,62 @@ public sealed class CustomCommandsCaseMigrationTests(GrimoireCoreFactory factory
     }
 
     private Task<Fin<int>> Run(string sql, object? parameters = null) =>
-        this._env.Run(Db<DatabaseRuntime>.Execute(Sql.Write("Test.Migration", sql, parameters ?? new { })), Token);
+        this._env.Run(
+            Db<DatabaseRuntime>.Execute(Sql.Write("Test.Migration", sql, parameters ?? new { })),
+            Token
+        );
 
     private Task<Seq<string>> Names(string table) =>
-        this._env.Run(Db<DatabaseRuntime>.Query<string>(Sql.Read("Test.Names",
-            $"""SELECT "Name" FROM "{table}" ORDER BY "Name" """, new { })), Token).ShouldSucceed();
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.Query<string>(
+                    Sql.Read(
+                        "Test.Names",
+                        $"""SELECT "Name" FROM "{table}" ORDER BY "Name" """,
+                        new { }
+                    )
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
     private Task<Fin<int>> Command(string name, long guild = 1) =>
-        Run("""
+        Run(
+            """
             INSERT INTO "CustomCommands" ("Name", "GuildId", "CreatedAt", "CommandType", "Content")
             VALUES (@Name, @Guild, @At, 'Text', 'hi')
-            """, new { Name = name, Guild = guild, At = _at });
+            """,
+            new
+            {
+                Name = name,
+                Guild = guild,
+                At = _at,
+            }
+        );
 
     [Fact]
     public async Task MixedCaseNames_AreLowered_InEveryTable_AndTheRolesStillCascade()
     {
         (await Command("Hello")).ShouldSucceed();
         (await Command("HELLO", 2)).ShouldSucceed();
-        (await Run("""
-                   INSERT INTO "CustomCommandsRole" ("Name", "GuildId", "CreatedAt", "RoleId", "RoleType")
-                   VALUES ('Hello', 1, @At, 70, 'Allow')
-                   """, new { At = _at })).ShouldSucceed();
-        (await Run("""
-                   INSERT INTO "CustomCommandUsages" ("Name", "GuildId", "UserId", "UsedAt")
-                   VALUES ('Hello', 1, 40, @At)
-                   """, new { At = _at })).ShouldSucceed();
+        (
+            await Run(
+                """
+                INSERT INTO "CustomCommandsRole" ("Name", "GuildId", "CreatedAt", "RoleId", "RoleType")
+                VALUES ('Hello', 1, @At, 70, 'Allow')
+                """,
+                new { At = _at }
+            )
+        ).ShouldSucceed();
+        (
+            await Run(
+                """
+                INSERT INTO "CustomCommandUsages" ("Name", "GuildId", "UserId", "UsedAt")
+                VALUES ('Hello', 1, 40, @At)
+                """,
+                new { At = _at }
+            )
+        ).ShouldSucceed();
 
         (await Run(CustomCommandsCaseAndUses.LowercaseNames)).ShouldSucceed();
 
@@ -86,22 +117,51 @@ public sealed class CustomCommandsCaseMigrationTests(GrimoireCoreFactory factory
     [Fact]
     public async Task UsesDefaultToOne_AndMustBePositive()
     {
-        (await Run("""
-                   INSERT INTO "CustomCommandUsages" ("Name", "GuildId", "UserId", "UsedAt")
-                   VALUES ('hello', 1, 40, @At)
-                   """, new { At = _at })).ShouldSucceed();
-        (await this._env.Run(Db<DatabaseRuntime>.QuerySingle<int>(Sql.Read("Test.Uses",
-            """SELECT "Uses" FROM "CustomCommandUsages" """, new { })), Token)).ShouldSucceed().ShouldBe(1);
+        (
+            await Run(
+                """
+                INSERT INTO "CustomCommandUsages" ("Name", "GuildId", "UserId", "UsedAt")
+                VALUES ('hello', 1, 40, @At)
+                """,
+                new { At = _at }
+            )
+        ).ShouldSucceed();
+        (
+            await this._env.Run(
+                Db<DatabaseRuntime>.QuerySingle<int>(
+                    Sql.Read("Test.Uses", """SELECT "Uses" FROM "CustomCommandUsages" """, new { })
+                ),
+                Token
+            )
+        )
+            .ShouldSucceed()
+            .ShouldBe(1);
 
-        (await Run("""
-                   INSERT INTO "CustomCommandUsages" ("Name", "GuildId", "UserId", "UsedAt", "Uses")
-                   VALUES ('hello', 1, 41, @At, 0)
-                   """, new { At = _at })).ShouldFail();
+        (
+            await Run(
+                """
+                INSERT INTO "CustomCommandUsages" ("Name", "GuildId", "UserId", "UsedAt", "Uses")
+                VALUES ('hello', 1, 41, @At, 0)
+                """,
+                new { At = _at }
+            )
+        ).ShouldFail();
     }
 
     [Fact]
-    public async Task Fuzzystrmatch_IsGone()
-        => (await this._env.Run(Db<DatabaseRuntime>.QuerySingle<long>(Sql.Read("Test.Extension",
-                """SELECT count(*) FROM pg_extension WHERE extname = 'fuzzystrmatch'""", new { })), Token))
-            .ShouldSucceed().ShouldBe(0);
+    public async Task Fuzzystrmatch_IsGone() =>
+        (
+            await this._env.Run(
+                Db<DatabaseRuntime>.QuerySingle<long>(
+                    Sql.Read(
+                        "Test.Extension",
+                        """SELECT count(*) FROM pg_extension WHERE extname = 'fuzzystrmatch'""",
+                        new { }
+                    )
+                ),
+                Token
+            )
+        )
+            .ShouldSucceed()
+            .ShouldBe(0);
 }

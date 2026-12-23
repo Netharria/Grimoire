@@ -51,23 +51,32 @@ public readonly record struct AlertKey
     public string Value { get; }
 
     [Pure]
-    public static AlertKey Of(AlertType type, Option<string> discriminator, Option<Exception> exception)
+    public static AlertKey Of(
+        AlertType type,
+        Option<string> discriminator,
+        Option<Exception> exception
+    )
     {
-        var raw = $"{type}|{discriminator.IfNone("")}|"
-                  + $"{exception.Bind(e => Optional(e.GetType().FullName)).IfNone("")}|"
-                  + $"{exception.Bind(TopFrame).IfNone("")}";
-        return new AlertKey(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw)))[..16]);
+        var raw =
+            $"{type}|{discriminator.IfNone("")}|"
+            + $"{exception.Bind(e => Optional(e.GetType().FullName)).IfNone("")}|"
+            + $"{exception.Bind(TopFrame).IfNone("")}";
+        return new AlertKey(
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw)))[..16]
+        );
     }
 
     internal static AlertKey FromDatabase(string value) => new(value);
 
     public override string ToString() => Value;
 
-    private static Option<string> TopFrame(Exception exception)
-        => Optional(exception.StackTrace)
-            .Bind(trace => toSeq(trace.Split('\n'))
-                .Map(line => line.Trim())
-                .Find(line => line.StartsWith("at Grimoire", StringComparison.Ordinal)))
+    private static Option<string> TopFrame(Exception exception) =>
+        Optional(exception.StackTrace)
+            .Bind(trace =>
+                toSeq(trace.Split('\n'))
+                    .Map(line => line.Trim())
+                    .Find(line => line.StartsWith("at Grimoire", StringComparison.Ordinal))
+            )
             .Map(frame => frame.Split(" in ", 2)[0]);
 }
 
@@ -89,7 +98,7 @@ public enum AlertType
     PluralKitLookupFailed,
     SlowCommand,
     Unavailable,
-    UnhandledException
+    UnhandledException,
 }
 
 public enum AlertSeverity
@@ -98,7 +107,7 @@ public enum AlertSeverity
     Warning,
 
     /// <summary>Posted to the urgent channel as soon as it's raised, at most once in five minutes per problem.</summary>
-    Urgent
+    Urgent,
 }
 
 /// <summary>An exception's full type name, cut to 300 characters.</summary>
@@ -139,9 +148,12 @@ public readonly record struct OccurrenceCount
     public static Validation<Error, OccurrenceCount> From(int value) =>
         value >= 1
             ? Success<Error, OccurrenceCount>(new OccurrenceCount(value))
-            : Fail<Error, OccurrenceCount>(new Invalid($"A warning happens at least once, not {value} times."));
+            : Fail<Error, OccurrenceCount>(
+                new Invalid($"A warning happens at least once, not {value} times.")
+            );
 
-    public static OccurrenceCount operator +(OccurrenceCount a, OccurrenceCount b) => new(a.Value + b.Value);
+    public static OccurrenceCount operator +(OccurrenceCount a, OccurrenceCount b) =>
+        new(a.Value + b.Value);
 
     internal static OccurrenceCount FromDatabase(int value) =>
         value >= 1

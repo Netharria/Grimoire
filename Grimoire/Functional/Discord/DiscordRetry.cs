@@ -16,5 +16,6 @@ public static class DiscordRetry
     ///     call that creates something is never retried.
     /// </summary>
     public static Schedule Reads =>
-        (Schedule.exponential(new LanguageExt.Duration(500)) & Schedule.recurs(3)) | Schedule.jitter(0.1);
+        (Schedule.exponential(new LanguageExt.Duration(500)) & Schedule.recurs(3))
+        | Schedule.jitter(0.1);
 }

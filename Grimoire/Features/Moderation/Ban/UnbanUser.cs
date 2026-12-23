@@ -29,13 +29,16 @@ internal sealed class Unban(CommandRunner runner)
     [UsedImplicitly]
     [Command("Unban")]
     [Description("Unbans a user from the server.")]
-    public Task UnbanAsync(CommandContext ctx,
-        [Parameter("user")] [Description("The user to unban.")]
-        DiscordUser user)
-        => runner.Run(ctx,
-            (invocation, call) => UnbanRequest.Validate(invocation,
-                new UnbanInput(call, UserSnapshot.From(user))),
-            UnbanUser<CommandRuntime>.Run);
+    public Task UnbanAsync(
+        CommandContext ctx,
+        [Parameter("user")] [Description("The user to unban.")] DiscordUser user
+    ) =>
+        runner.Run(
+            ctx,
+            (invocation, call) =>
+                UnbanRequest.Validate(invocation, new UnbanInput(call, UserSnapshot.From(user))),
+            UnbanUser<CommandRuntime>.Run
+        );
 }
 
 /// <summary>The command's arguments, as the shell copied them. Unchecked.</summary>
@@ -54,8 +57,12 @@ public sealed record UnbanRequest
     public UserSnapshot Target { get; }
 
     /// <summary>Only the call: there's no self check.</summary>
-    public static Validation<Error, UnbanRequest> Validate(Invocation invocation, UnbanInput input) =>
-        ModeratorCall.Of(invocation, input.Call)
+    public static Validation<Error, UnbanRequest> Validate(
+        Invocation invocation,
+        UnbanInput input
+    ) =>
+        ModeratorCall
+            .Of(invocation, input.Call)
             .Map(call => new UnbanRequest(call, input.Target))
             .As();
 }
@@ -65,24 +72,39 @@ public sealed record UnbanRequest
 ///     the mod log.
 /// </summary>
 public static class UnbanUser<RT>
-    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>,
-    Has<Eff<RT>, IBanHandoffIO>
+    where RT : Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ILogIO>,
+        Has<Eff<RT>, IBanHandoffIO>
 {
     public static Eff<RT, Reply> Run(UnbanRequest request) =>
-        from _ in BanHandoff<RT>.ExpectUnban(request.Call.Guild, request.Target.Id, request.Call.Acting.Moderator)
+        from _ in BanHandoff<RT>.ExpectUnban(
+            request.Call.Guild,
+            request.Target.Id,
+            request.Call.Acting.Moderator
+        )
         from __ in Unbanned(request)
         from ___ in ModerationTelemetry<RT>.Acted(Action)
         select Reply.Of(BanEmbeds.Unbanned(request));
 
     private static Eff<RT, Unit> Unbanned(UnbanRequest request) =>
-        Boundary<RT>.Attempt(Discord<RT>.Unban(request.Call.Guild, request.Target.Id))
-            .Bind(result => result.Match(
-                Eff<RT, Unit>.Pure,
-                error => BanHandoff<RT>.CancelUnban(request.Call.Guild, request.Target.Id)
-                    .Bind(_ => Eff<RT, Unit>.Fail(error is NotFound
-                        ? new NotFound(
-                            $"{request.Target.Username.Value} was not unbanned because user is not banned.")
-                        : error))));
+        Boundary<RT>
+            .Attempt(Discord<RT>.Unban(request.Call.Guild, request.Target.Id))
+            .Bind(result =>
+                result.Match(Eff<RT, Unit>.Pure, error =>
+                    BanHandoff<RT>
+                        .CancelUnban(request.Call.Guild, request.Target.Id)
+                        .Bind(_ =>
+                            Eff<RT, Unit>.Fail(
+                                error is NotFound
+                                    ? new NotFound(
+                                        $"{request.Target.Username.Value} was not unbanned because user is not banned."
+                                    )
+                                    : error
+                            )
+                        )
+                )
+            );
 
     public const string Action = "unban";
 }

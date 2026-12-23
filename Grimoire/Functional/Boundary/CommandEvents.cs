@@ -38,31 +38,50 @@ public static partial class CommandEvents
             case UnauthorizedException:
                 LogCommandOutcome(sender, args.Context, CommandOutcome.BotMissingPermissions);
                 if (args.Context.Guild is { } refusedIn)
-                    sender.ServiceProvider.GetRequiredService<IGuildIssueIO>()
-                        .Report(GuildIssueCatalog.BotMissingPermissions(new GuildId(refusedIn.Id),
-                            args.Context.Command.FullName))
+                    sender
+                        .ServiceProvider.GetRequiredService<IGuildIssueIO>()
+                        .Report(
+                            GuildIssueCatalog.BotMissingPermissions(
+                                new GuildId(refusedIn.Id),
+                                args.Context.Command.FullName
+                            )
+                        )
                         .Run();
-                var (summary, fix) = GuildIssueCatalog.MissingPermissionText(args.Context.Command.FullName);
-                await SendOrEditMessageAsync(args, new DiscordEmbedBuilder()
-                    .WithColor(GrimoireColor.Yellow)
-                    .WithDescription($"{summary}\n**Suggested fix:** {fix}"));
+                var (summary, fix) = GuildIssueCatalog.MissingPermissionText(
+                    args.Context.Command.FullName
+                );
+                await SendOrEditMessageAsync(
+                    args,
+                    new DiscordEmbedBuilder()
+                        .WithColor(GrimoireColor.Yellow)
+                        .WithDescription($"{summary}\n**Suggested fix:** {fix}")
+                );
                 return;
             case ChecksFailedException checksFailedException:
                 LogCommandOutcome(sender, args.Context, CommandOutcome.CheckFailed);
-                await SendOrEditMessageAsync(args, new DiscordEmbedBuilder()
-                    .WithColor(GrimoireColor.Yellow)
-                    .WithDescription(string.Join('\n',
-                        checksFailedException
-                            .Errors
-                            .Select(error => error.ErrorMessage)
-                            .Distinct()
-                            .ToArray())));
+                await SendOrEditMessageAsync(
+                    args,
+                    new DiscordEmbedBuilder()
+                        .WithColor(GrimoireColor.Yellow)
+                        .WithDescription(
+                            string.Join(
+                                '\n',
+                                checksFailedException
+                                    .Errors.Select(error => error.ErrorMessage)
+                                    .Distinct()
+                                    .ToArray()
+                            )
+                        )
+                );
                 return;
             case ArgumentParseException argumentParseException:
                 LogCommandOutcome(sender, args.Context, CommandOutcome.ParseError);
-                await SendOrEditMessageAsync(args, new DiscordEmbedBuilder()
-                    .WithColor(GrimoireColor.Yellow)
-                    .WithDescription(argumentParseException.Message));
+                await SendOrEditMessageAsync(
+                    args,
+                    new DiscordEmbedBuilder()
+                        .WithColor(GrimoireColor.Yellow)
+                        .WithDescription(argumentParseException.Message)
+                );
                 return;
         }
 
@@ -71,23 +90,37 @@ public static partial class CommandEvents
         var commandOptions = args.Context.Arguments;
         var log = new StringBuilder();
         AppendArguments(log.Append(' '), commandOptions);
-        LogCommandError(sender.Logger,
+        LogCommandError(
+            sender.Logger,
             args.Exception,
             errorHexString,
             args.Context.Command.FullName,
             log.ToString(),
             args.Context.Guild?.Id,
-            GetElapsedMilliseconds(args.Context));
+            GetElapsedMilliseconds(args.Context)
+        );
 
-        ErrorAlerts.Send(sender.ServiceProvider, args.Context.Command.FullName, args.Exception, errorHexString,
-            Optional(args.Context.Guild).Map(guild => new GuildId(guild.Id)));
-        await SendOrEditMessageAsync(args, new DiscordEmbedBuilder()
-            .WithColor(GrimoireColor.Yellow)
-            .WithDescription(
-                $"Encountered exception while executing {args.Context.Command.FullName} [ID {errorHexString}]"));
+        ErrorAlerts.Send(
+            sender.ServiceProvider,
+            args.Context.Command.FullName,
+            args.Exception,
+            errorHexString,
+            Optional(args.Context.Guild).Map(guild => new GuildId(guild.Id))
+        );
+        await SendOrEditMessageAsync(
+            args,
+            new DiscordEmbedBuilder()
+                .WithColor(GrimoireColor.Yellow)
+                .WithDescription(
+                    $"Encountered exception while executing {args.Context.Command.FullName} [ID {errorHexString}]"
+                )
+        );
     }
 
-    private static async Task SendOrEditMessageAsync(CommandErroredEventArgs args, DiscordEmbedBuilder embed)
+    private static async Task SendOrEditMessageAsync(
+        CommandErroredEventArgs args,
+        DiscordEmbedBuilder embed
+    )
     {
         if (args.Context.FollowupMessages.Count > 0)
             await args.Context.EditResponseAsync(embed);
@@ -97,9 +130,19 @@ public static partial class CommandEvents
             await args.Context.RespondAsync(embed);
     }
 
-    [LoggerMessage(LogLevel.Error, "Error on Command: [ID {ErrorId}] {InteractionName}{InteractionOptions}")]
-    static partial void LogCommandError(ILogger logger, Exception ex, string errorId,
-        string interactionName, string interactionOptions, ulong? guildId, long durationMs);
+    [LoggerMessage(
+        LogLevel.Error,
+        "Error on Command: [ID {ErrorId}] {InteractionName}{InteractionOptions}"
+    )]
+    static partial void LogCommandError(
+        ILogger logger,
+        Exception ex,
+        string errorId,
+        string interactionName,
+        string interactionOptions,
+        ulong? guildId,
+        long durationMs
+    );
 
     /// <summary>
     ///     Every command's duration. The "finished" line and the slow-command warning only for a command whose
@@ -115,7 +158,11 @@ public static partial class CommandEvents
         return Task.CompletedTask;
     }
 
-    private static void LogCommandOutcome(DiscordClient sender, CommandContext context, CommandOutcome outcome)
+    private static void LogCommandOutcome(
+        DiscordClient sender,
+        CommandContext context,
+        CommandOutcome outcome
+    )
     {
         var options = new StringBuilder();
         // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
@@ -127,19 +174,28 @@ public static partial class CommandEvents
         var command = context.Command.FullName;
         RecordDuration(sender, context, outcome);
 
-        LogCommandFinished(sender.Logger, command, outcome, durationMs, guildId, options.ToString());
+        LogCommandFinished(
+            sender.Logger,
+            command,
+            outcome,
+            durationMs,
+            guildId,
+            options.ToString()
+        );
         if (durationMs > SlowCommandThresholdMs)
         {
             LogSlowCommand(sender.Logger, command, durationMs, guildId);
-            ErrorAlerts.Raise(sender.ServiceProvider,
+            ErrorAlerts.Raise(
+                sender.ServiceProvider,
                 new Alert
                 {
                     Severity = AlertSeverity.Warning,
                     Type = AlertType.SlowCommand,
                     Discriminator = command,
                     Message = $"{command} took {durationMs}ms",
-                    Guild = Optional(guildId).Map(id => new GuildId(id))
-                });
+                    Guild = Optional(guildId).Map(id => new GuildId(id)),
+                }
+            );
         }
     }
 
@@ -147,13 +203,22 @@ public static partial class CommandEvents
     ///     Records <c>grimoire.command.duration</c> for every command, timed as the "finished" line is: from Discord's
     ///     timestamp.
     /// </summary>
-    private static void RecordDuration(DiscordClient sender, CommandContext context, CommandOutcome outcome)
+    private static void RecordDuration(
+        DiscordClient sender,
+        CommandContext context,
+        CommandOutcome outcome
+    )
     {
         var elapsedMs = GetElapsedMilliseconds(context);
         if (elapsedMs >= 0)
-            sender.ServiceProvider.GetService<GrimoireMetrics>()?.RecordCommand(context.Command.FullName,
-                context is SlashCommandContext ? "slash" : "text", outcome.ToString(),
-                TimeSpan.FromMilliseconds(elapsedMs));
+            sender
+                .ServiceProvider.GetService<GrimoireMetrics>()
+                ?.RecordCommand(
+                    context.Command.FullName,
+                    context is SlashCommandContext ? "slash" : "text",
+                    outcome.ToString(),
+                    TimeSpan.FromMilliseconds(elapsedMs)
+                );
     }
 
     /// <summary>
@@ -165,24 +230,48 @@ public static partial class CommandEvents
         {
             SlashCommandContext slash => slash.Interaction.CreationTimestamp,
             TextCommandContext text => text.Message.CreationTimestamp,
-            _ => (DateTimeOffset?)null
+            _ => (DateTimeOffset?)null,
         };
-        return createdAt is { } value ? (long)(DateTimeOffset.UtcNow - value).TotalMilliseconds : -1;
+        return createdAt is { } value
+            ? (long)(DateTimeOffset.UtcNow - value).TotalMilliseconds
+            : -1;
     }
 
-    [LoggerMessage(LogLevel.Information,
-        "Command {Command} finished with {Outcome} in {DurationMs}ms (Guild {GuildId}){CommandOptions}")]
-    static partial void LogCommandFinished(ILogger logger, string command, CommandOutcome outcome, long durationMs,
-        ulong? guildId, string commandOptions);
+    [LoggerMessage(
+        LogLevel.Information,
+        "Command {Command} finished with {Outcome} in {DurationMs}ms (Guild {GuildId}){CommandOptions}"
+    )]
+    static partial void LogCommandFinished(
+        ILogger logger,
+        string command,
+        CommandOutcome outcome,
+        long durationMs,
+        ulong? guildId,
+        string commandOptions
+    );
 
-    [LoggerMessage(LogLevel.Warning, "Slow command {Command} took {DurationMs}ms (Guild {GuildId})")]
-    static partial void LogSlowCommand(ILogger logger, string command, long durationMs, ulong? guildId);
+    [LoggerMessage(
+        LogLevel.Warning,
+        "Slow command {Command} took {DurationMs}ms (Guild {GuildId})"
+    )]
+    static partial void LogSlowCommand(
+        ILogger logger,
+        string command,
+        long durationMs,
+        ulong? guildId
+    );
 
-    private static void AppendArguments(StringBuilder builder,
-        IReadOnlyDictionary<CommandParameter, object?> commandParameters)
+    private static void AppendArguments(
+        StringBuilder builder,
+        IReadOnlyDictionary<CommandParameter, object?> commandParameters
+    )
     {
         foreach (var commandParameter in commandParameters)
-            builder.Append(commandParameter.Key.Name).Append(' ')
-                .Append('\'').Append(commandParameter.Value).Append("' ");
+            builder
+                .Append(commandParameter.Key.Name)
+                .Append(' ')
+                .Append('\'')
+                .Append(commandParameter.Value)
+                .Append("' ");
     }
 }

@@ -21,27 +21,36 @@ public static class DiagnosticsEmbeds
     public const string Title = "Server diagnostics";
     public const int MaxDescriptionLength = 4000;
 
-    public const string Reading = "Step 1 of 3: reading this server's settings, channels and roles…";
+    public const string Reading =
+        "Step 1 of 3: reading this server's settings, channels and roles…";
 
     public const string RecentTitle = "Recent problems";
 
     /// <summary>The modules in the report's order.</summary>
     public static readonly Seq<Module> Order =
-        [Module.Moderation, Module.General, Module.AntiSpam, Module.MessageLog, Module.UserLog, Module.Leveling];
+    [
+        Module.Moderation,
+        Module.General,
+        Module.AntiSpam,
+        Module.MessageLog,
+        Module.UserLog,
+        Module.Leveling,
+    ];
 
     /// <summary>A module in words, as its section is headed.</summary>
     [Pure]
-    public static string Name(Module module) => module switch
-    {
-        Module.Moderation => "Moderation",
-        Module.General => "General",
-        Module.AntiSpam => "Spam filter",
-        Module.MessageLog => "Message log",
-        Module.UserLog => "User log",
-        Module.Leveling => "Leveling",
-        Module.Commands => "Custom commands",
-        _ => module.ToString()
-    };
+    public static string Name(Module module) =>
+        module switch
+        {
+            Module.Moderation => "Moderation",
+            Module.General => "General",
+            Module.AntiSpam => "Spam filter",
+            Module.MessageLog => "Message log",
+            Module.UserLog => "User log",
+            Module.Leveling => "Leveling",
+            Module.Commands => "Custom commands",
+            _ => module.ToString(),
+        };
 
     /// <summary>
     ///     "Recent problems": the recorded issues that still hold or can't be checked, newest first, each with its fix
@@ -57,12 +66,18 @@ public static class DiagnosticsEmbeds
                 ? string.Empty
                 : $"{style.Heading(RecentTitle)}\nCleared {Count(cleared, "problem")} that {(cleared == 1 ? "is" : "are")} fixed now.";
 
-        var intro = "Problems I ran into in the past week that are still there, newest first."
-                    + (cleared > 0
-                        ? $" I cleared {cleared} that {(cleared == 1 ? "is" : "are")} fixed now."
-                        : string.Empty);
+        var intro =
+            "Problems I ran into in the past week that are still there, newest first."
+            + (
+                cleared > 0
+                    ? $" I cleared {cleared} that {(cleared == 1 ? "is" : "are")} fixed now."
+                    : string.Empty
+            );
         return $"{style.Heading(RecentTitle)}\n{intro}\n"
-               + string.Join("\n", recent.Shown.Map(problem => "- " + RecentLine(problem, style, file)));
+            + string.Join(
+                "\n",
+                recent.Shown.Map(problem => "- " + RecentLine(problem, style, file))
+            );
     }
 
     /// <summary>"I can't post the delete log in #x. *Automatic:* run `/Diagnostics Fix`. — last seen &lt;t:…:R&gt;, 4 times."</summary>
@@ -75,9 +90,10 @@ public static class DiagnosticsEmbeds
             : $"{style.Italic("By hand:")} {Uncapitalised(issue.SuggestedFix)}";
         var seen = file
             ? issue.LastSeen.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
-              + " UTC"
+                + " UTC"
             : $"<t:{issue.LastSeen.ToUnixTimeSeconds()}:R>";
-        return $"{issue.Summary} {fix} — last seen {seen}" + (issue.Count > 1 ? $", {issue.Count} times." : ".");
+        return $"{issue.Summary} {fix} — last seen {seen}"
+            + (issue.Count > 1 ? $", {issue.Count} times." : ".");
     }
 
     /// <summary>The text with its first letter lowered, unless it starts an acronym or a name in capitals.</summary>
@@ -90,11 +106,13 @@ public static class DiagnosticsEmbeds
     /// <summary>The channel as the report names it, a category marked as one.</summary>
     [Pure]
     public static string Named(ChannelSnapshot channel, TextStyle style) =>
-        style.Channel(channel.Id) + (channel.Type is DiscordChannelType.Category ? " (category)" : string.Empty);
+        style.Channel(channel.Id)
+        + (channel.Type is DiscordChannelType.Category ? " (category)" : string.Empty);
 
     /// <summary>"1 channel", "12 channels".</summary>
     [Pure]
-    public static string Count(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+    public static string Count(int count, string noun) =>
+        count == 1 ? $"1 {noun}" : $"{count} {noun}s";
 
     /// <summary>A section's heading in the attached Markdown file.</summary>
     [Pure]

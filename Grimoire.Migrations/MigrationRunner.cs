@@ -24,16 +24,21 @@ public static partial class MigrationRunner
     ///     Registers the migrations context over the host's <see cref="NpgsqlDataSource" />, with no retrying
     ///     execution strategy.
     /// </summary>
-    public static IServiceCollection AddMigrations(this IServiceCollection services)
-        => services.AddDbContextFactory<GrimoireMigrationsDbContext>((provider, options) =>
-            options.UseNpgsql(provider.GetRequiredService<NpgsqlDataSource>()));
+    public static IServiceCollection AddMigrations(this IServiceCollection services) =>
+        services.AddDbContextFactory<GrimoireMigrationsDbContext>(
+            (provider, options) =>
+                options.UseNpgsql(provider.GetRequiredService<NpgsqlDataSource>())
+        );
 
     /// <summary>
     ///     Applies every pending migration of both schemas, in id order, and logs how long it took. Does nothing when
     ///     none is pending. A failure propagates, so the host stops before the bot connects.
     /// </summary>
-    public static async Task ApplyPendingAsync(IDbContextFactory<GrimoireMigrationsDbContext> contextFactory,
-        ILogger logger, CancellationToken cancellationToken)
+    public static async Task ApplyPendingAsync(
+        IDbContextFactory<GrimoireMigrationsDbContext> contextFactory,
+        ILogger logger,
+        CancellationToken cancellationToken
+    )
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
         var pending = await context.Database.GetPendingMigrationsAsync(cancellationToken);

@@ -33,35 +33,49 @@ public sealed class MuteAdminTests
         Seed(this._env.Discord);
     }
 
-    private static ModeratorCall TheCall => ModeratorCall.Of(Slash("Mutes Set"), Call()).ShouldSucceed();
+    private static ModeratorCall TheCall =>
+        ModeratorCall.Of(Slash("Mutes Set"), Call()).ShouldSucceed();
 
     private static RoleSnapshot Role(RoleId id, int position = 10, bool managed = false) =>
         new(id, Guild, "Muted", position, DiscordPermissions.None, managed);
 
     private Task<Fin<Reply>> Set(RoleSnapshot role) =>
-        this._env.Run(SetMuteRole<GrimoireRuntime>.Run(SetMuteRoleRequest
-            .Validate(Slash("Mutes Set"), new SetMuteRoleInput(Call(), role)).ShouldSucceed()));
+        this._env.Run(
+            SetMuteRole<GrimoireRuntime>.Run(
+                SetMuteRoleRequest
+                    .Validate(Slash("Mutes Set"), new SetMuteRoleInput(Call(), role))
+                    .ShouldSucceed()
+            )
+        );
 
     [Fact]
-    public void Everyone_IsRefused()
-        => MuteRoleCheck.Of(Role(new RoleId(Guild.Value)), TheCall).ShouldFail().Message
-            .ShouldBe("@everyone can't be the mute role.");
+    public void Everyone_IsRefused() =>
+        MuteRoleCheck
+            .Of(Role(new RoleId(Guild.Value)), TheCall)
+            .ShouldFail()
+            .Message.ShouldBe("@everyone can't be the mute role.");
 
     [Fact]
-    public void AManagedRole_IsRefused()
-        => MuteRoleCheck.Of(Role(_muted, managed: true), TheCall).ShouldFail().Message
-            .ShouldBe("A role managed by an integration can't be the mute role.");
+    public void AManagedRole_IsRefused() =>
+        MuteRoleCheck
+            .Of(Role(_muted, managed: true), TheCall)
+            .ShouldFail()
+            .Message.ShouldBe("A role managed by an integration can't be the mute role.");
 
     [Theory]
     [InlineData(50)]
     [InlineData(51)]
-    public void ARoleAtOrAboveTheBot_IsRefused(int position)
-        => MuteRoleCheck.Of(Role(_muted, position), TheCall).ShouldFail().Message
-            .ShouldBe($"<@&{_muted}> is at or above my highest role, so I couldn't give it to anyone.");
+    public void ARoleAtOrAboveTheBot_IsRefused(int position) =>
+        MuteRoleCheck
+            .Of(Role(_muted, position), TheCall)
+            .ShouldFail()
+            .Message.ShouldBe(
+                $"<@&{_muted}> is at or above my highest role, so I couldn't give it to anyone."
+            );
 
     [Fact]
-    public void ARoleBelowTheBot_IsAccepted()
-        => MuteRoleCheck.Of(Role(_muted, 49), TheCall).IsSuccess.ShouldBeTrue();
+    public void ARoleBelowTheBot_IsAccepted() =>
+        MuteRoleCheck.Of(Role(_muted, 49), TheCall).IsSuccess.ShouldBeTrue();
 
     [Fact]
     public async Task ANewRole_IsStored_Logged_AndPointsAtDiagnostics()
@@ -69,10 +83,14 @@ public sealed class MuteAdminTests
         var reply = await Set(Role(_muted)).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe(
-            $"Will now use <@&{_muted}> for muting members. Run `/Diagnostics Fix` so it's denied in every channel.");
-        reply.Log.Map(log => log.Message.Embeds.Single().Description ?? "")
+            $"Will now use <@&{_muted}> for muting members. Run `/Diagnostics Fix` so it's denied in every channel."
+        );
+        reply
+            .Log.Map(log => log.Message.Embeds.Single().Description ?? "")
             .ShouldBe(Some($"<@{Moderator}> set the mute role to <@&{_muted}>."));
-        this._env.Settings.Versions<ModerationConfig>(Guild).Single().Document.MuteRole.ShouldBe(_muted);
+        this._env.Settings.Versions<ModerationConfig>(Guild)
+            .Single()
+            .Document.MuteRole.ShouldBe(_muted);
     }
 
     [Fact]
@@ -87,37 +105,43 @@ public sealed class MuteAdminTests
         reply.Log.IsNone.ShouldBeTrue();
     }
 
-    private static MuteListing Listing(bool pending, bool inServer, string? display = "Ann", string? user = "ann") =>
-        new(_member, At.AddHours(1), pending, Optional(display), Optional(user), inServer);
+    private static MuteListing Listing(
+        bool pending,
+        bool inServer,
+        string? display = "Ann",
+        string? user = "ann"
+    ) => new(_member, At.AddHours(1), pending, Optional(display), Optional(user), inServer);
 
     [Fact]
-    public void AnAppliedMute_IsTheNameAndMention_AndTheEnd()
-        => ViewMutes.Line(Listing(false, true)).ShouldBe($"Ann (ann) <@40> · ends <t:{_ends}:R>");
+    public void AnAppliedMute_IsTheNameAndMention_AndTheEnd() =>
+        ViewMutes.Line(Listing(false, true)).ShouldBe($"Ann (ann) <@40> · ends <t:{_ends}:R>");
 
     [Fact]
-    public void AQueuedMute_SaysSo()
-        => ViewMutes.Line(Listing(true, true)).ShouldEndWith(" (queued)");
+    public void AQueuedMute_SaysSo() =>
+        ViewMutes.Line(Listing(true, true)).ShouldEndWith(" (queued)");
 
     [Fact]
-    public void AWaitingMute_SaysItWaitsForARejoin()
-        => ViewMutes.Line(Listing(true, false)).ShouldEndWith(" (waiting for them to rejoin)");
+    public void AWaitingMute_SaysItWaitsForARejoin() =>
+        ViewMutes.Line(Listing(true, false)).ShouldEndWith(" (waiting for them to rejoin)");
 
     [Fact]
-    public void AnActiveMuteOfSomeoneWhoLeft_SaysTheyLeft()
-        => ViewMutes.Line(Listing(false, false)).ShouldEndWith(" (left the server)");
+    public void AnActiveMuteOfSomeoneWhoLeft_SaysTheyLeft() =>
+        ViewMutes.Line(Listing(false, false)).ShouldEndWith(" (left the server)");
 
     [Fact]
-    public void AMemberWithNoStoredName_IsTheMentionOnce()
-        => ViewMutes.Line(Listing(false, true, null, null)).ShouldBe($"<@40> · ends <t:{_ends}:R>");
+    public void AMemberWithNoStoredName_IsTheMentionOnce() =>
+        ViewMutes.Line(Listing(false, true, null, null)).ShouldBe($"<@40> · ends <t:{_ends}:R>");
 
     [Fact]
     public async Task TheView_ListsMutesInForce_WithWhoIsHere()
     {
         this._env.Settings.Has(Guild, new ModerationConfig { MuteRole = _muted });
         this._env.Discord.Has(Role(_muted)).Has(Member(_member, 0));
-        this._env.Database.Returns(MuteSql.InForceInName,
+        this._env.Database.Returns(
+            MuteSql.InForceInName,
             new MuteSql.Listed(_member, At.AddHours(1), "Active", "Ann", "ann"),
-            new MuteSql.Listed(new UserId(41), At.AddHours(2), "Pending", null, null));
+            new MuteSql.Listed(new UserId(41), At.AddHours(2), "Pending", null, null)
+        );
 
         var reply = await this._env.Run(ViewMutes<GrimoireRuntime>.Run(TheCall)).ShouldSucceed();
 
@@ -137,6 +161,7 @@ public sealed class MuteAdminTests
         var reply = await this._env.Run(ViewMutes<GrimoireRuntime>.Run(TheCall)).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe(
-            $"**Mute role:** deleted role (`{_muted}`)\n\n**Muted members**\nNone");
+            $"**Mute role:** deleted role (`{_muted}`)\n\n**Muted members**\nNone"
+        );
     }
 }

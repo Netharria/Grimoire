@@ -40,38 +40,82 @@ public sealed class LeaderboardSqlTests(GrimoireCoreFactory factory) : IAsyncLif
     }
 
     private Task<int> Write(string sql, object parameters) =>
-        this._env.Run(Db<DatabaseRuntime>.Execute(Sql.Write("Test.Seed", sql, parameters)), Token).ShouldSucceed();
+        this
+            ._env.Run(Db<DatabaseRuntime>.Execute(Sql.Write("Test.Seed", sql, parameters)), Token)
+            .ShouldSucceed();
 
     private Task<int> Xp(ulong user, long xp, GuildId? guild = null) =>
-        Write("""
-              INSERT INTO "XpHistory" ("GuildId", "UserId", "At", "Type", "Xp")
-              VALUES (@Guild, @User, @At, 'Earned', @Xp)
-              """, new { Guild = (long)(guild ?? _guild).Value, User = (long)user, At = _at, Xp = xp });
+        Write(
+            """
+            INSERT INTO "XpHistory" ("GuildId", "UserId", "At", "Type", "Xp")
+            VALUES (@Guild, @User, @At, 'Earned', @Xp)
+            """,
+            new
+            {
+                Guild = (long)(guild ?? _guild).Value,
+                User = (long)user,
+                At = _at,
+                Xp = xp,
+            }
+        );
 
     private Task<int> Username(ulong user, string name, int minutes = 0) =>
-        Write("""
-              INSERT INTO "UsernameHistory" ("UserId", "Username", "Timestamp") VALUES (@User, @Name, @At)
-              """, new { User = (long)user, Name = name, At = _at.AddMinutes(minutes) });
-
-    private Task<int> DisplayName(ulong user, string? name, int minutes = 0, GuildId? guild = null) =>
-        Write("""
-              INSERT INTO "ServerDisplayNameHistory" ("UserId", "GuildId", "DisplayName", "Timestamp")
-              VALUES (@User, @Guild, @Name, @At)
-              """,
+        Write(
+            """
+            INSERT INTO "UsernameHistory" ("UserId", "Username", "Timestamp") VALUES (@User, @Name, @At)
+            """,
             new
-                {
-                    User = (long)user, Guild = (long)(guild ?? _guild).Value, Name = name, At = _at.AddMinutes(minutes)
-                });
+            {
+                User = (long)user,
+                Name = name,
+                At = _at.AddMinutes(minutes),
+            }
+        );
+
+    private Task<int> DisplayName(
+        ulong user,
+        string? name,
+        int minutes = 0,
+        GuildId? guild = null
+    ) =>
+        Write(
+            """
+            INSERT INTO "ServerDisplayNameHistory" ("UserId", "GuildId", "DisplayName", "Timestamp")
+            VALUES (@User, @Guild, @Name, @At)
+            """,
+            new
+            {
+                User = (long)user,
+                Guild = (long)(guild ?? _guild).Value,
+                Name = name,
+                At = _at.AddMinutes(minutes),
+            }
+        );
 
     private Task<int> Refresh() =>
         this._env.Run(Db<DatabaseRuntime>.Execute(LeaderboardSql.Refresh()), Token).ShouldSucceed();
 
     private Task<LeaderboardSql.Position> Find(ulong? user = null, GuildId? guild = null) =>
-        this._env.Run(Db<DatabaseRuntime>.QuerySingle<LeaderboardSql.Position>(LeaderboardSql.Find(guild ?? _guild,
-            user is { } id ? Some(new UserId(id)) : None)), Token).ShouldSucceed();
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.QuerySingle<LeaderboardSql.Position>(
+                    LeaderboardSql.Find(
+                        guild ?? _guild,
+                        user is { } id ? Some(new UserId(id)) : None
+                    )
+                ),
+                Token
+            )
+            .ShouldSucceed();
 
     private Task<Seq<LeaderboardSql.Row>> Page(long first = 1, int count = 15) =>
-        this._env.Run(Db<DatabaseRuntime>.Query<LeaderboardSql.Row>(LeaderboardSql.Page(_guild, first, count)), Token)
+        this
+            ._env.Run(
+                Db<DatabaseRuntime>.Query<LeaderboardSql.Row>(
+                    LeaderboardSql.Page(_guild, first, count)
+                ),
+                Token
+            )
             .ShouldSucceed();
 
     [Fact]
@@ -86,7 +130,9 @@ public sealed class LeaderboardSqlTests(GrimoireCoreFactory factory) : IAsyncLif
 
         var found = await Find(3);
         (found with { RefreshedAt = null }).ShouldBe(new LeaderboardSql.Position(3, 2, null));
-        found.RefreshedAt.ShouldNotBeNull().ShouldBeInRange(before, DateTimeOffset.UtcNow.AddSeconds(5));
+        found
+            .RefreshedAt.ShouldNotBeNull()
+            .ShouldBeInRange(before, DateTimeOffset.UtcNow.AddSeconds(5));
     }
 
     [Fact]
@@ -114,7 +160,8 @@ public sealed class LeaderboardSqlTests(GrimoireCoreFactory factory) : IAsyncLif
 
         var page = await Page(6);
 
-        page.Map(row => row.Rank).ShouldBe(toSeq(Enumerable.Range(6, 15).Select(rank => (long)rank)));
+        page.Map(row => row.Rank)
+            .ShouldBe(toSeq(Enumerable.Range(6, 15).Select(rank => (long)rank)));
         page.Head.Map(row => (row.User, row.Xp)).ShouldBe(Some((new UserId(15), 150L)));
     }
 
@@ -133,12 +180,9 @@ public sealed class LeaderboardSqlTests(GrimoireCoreFactory factory) : IAsyncLif
         await DisplayName(3, "Carol", guild: _otherGuild);
         await Refresh();
 
-        (await Page()).Map(row => (row.DisplayName, row.Username)).ShouldBe(
-        [
-            ("Alice", "alice"),
-            (null, "bob"),
-            (null, null)
-        ]);
+        (await Page())
+            .Map(row => (row.DisplayName, row.Username))
+            .ShouldBe([("Alice", "alice"), (null, "bob"), (null, null)]);
     }
 
     [Fact]
@@ -159,10 +203,13 @@ public sealed class LeaderboardSqlTests(GrimoireCoreFactory factory) : IAsyncLif
         await Xp(1, 100);
         await Refresh();
         await Xp(2, 50);
-        await Write("""
-                    INSERT INTO "XpHistory" ("GuildId", "UserId", "At", "Type", "Xp", "AwarderId")
-                    VALUES (@Guild, 1, @At, 'Reclaimed', -100, 9)
-                    """, new { Guild = (long)_guild.Value, At = _at.AddMinutes(1) });
+        await Write(
+            """
+            INSERT INTO "XpHistory" ("GuildId", "UserId", "At", "Type", "Xp", "AwarderId")
+            VALUES (@Guild, 1, @At, 'Reclaimed', -100, 9)
+            """,
+            new { Guild = (long)_guild.Value, At = _at.AddMinutes(1) }
+        );
 
         await Refresh();
 

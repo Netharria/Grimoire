@@ -18,20 +18,17 @@ namespace Grimoire.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropPrimaryKey(
-                name: "PK_Reaction",
-                table: "Reaction");
+            migrationBuilder.DropPrimaryKey(name: "PK_Reaction", table: "Reaction");
 
-            migrationBuilder.RenameTable(
-                name: "Reaction",
-                newName: "Reactions");
+            migrationBuilder.RenameTable(name: "Reaction", newName: "Reactions");
 
             migrationBuilder.AddColumn<string>(
                 name: "Emoji",
                 table: "Reactions",
                 type: "character varying(64)",
                 maxLength: 64,
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.Sql(
                 """
@@ -41,7 +38,8 @@ namespace Grimoire.Migrations
                     ELSE '<' || CASE WHEN "ImageUrl" LIKE '%.gif%' THEN 'a' ELSE '' END
                          || ':' || "Name" || ':' || "EmojiId"::text || '>'
                 END;
-                """);
+                """
+            );
 
             migrationBuilder.AlterColumn<string>(
                 name: "Emoji",
@@ -52,25 +50,21 @@ namespace Grimoire.Migrations
                 oldClrType: typeof(string),
                 oldType: "character varying(64)",
                 oldMaxLength: 64,
-                oldNullable: true);
+                oldNullable: true
+            );
 
-            migrationBuilder.DropColumn(
-                name: "EmojiId",
-                table: "Reactions");
+            migrationBuilder.DropColumn(name: "EmojiId", table: "Reactions");
 
-            migrationBuilder.DropColumn(
-                name: "Name",
-                table: "Reactions");
+            migrationBuilder.DropColumn(name: "Name", table: "Reactions");
 
-            migrationBuilder.DropColumn(
-                name: "ImageUrl",
-                table: "Reactions");
+            migrationBuilder.DropColumn(name: "ImageUrl", table: "Reactions");
 
             migrationBuilder.AddColumn<DateTimeOffset>(
                 name: "ReactedAt",
                 table: "Reactions",
                 type: "timestamp with time zone",
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.Sql(
                 """
@@ -78,7 +72,8 @@ namespace Grimoire.Migrations
                 SET "ReactedAt" = message."CreatedTimestamp"
                 FROM "Messages" AS message
                 WHERE message."Id" = reaction."MessageId";
-                """);
+                """
+            );
 
             migrationBuilder.AlterColumn<DateTimeOffset>(
                 name: "ReactedAt",
@@ -87,18 +82,21 @@ namespace Grimoire.Migrations
                 nullable: false,
                 oldClrType: typeof(DateTimeOffset),
                 oldType: "timestamp with time zone",
-                oldNullable: true);
+                oldNullable: true
+            );
 
             migrationBuilder.AddColumn<DateTimeOffset>(
                 name: "RemovedAt",
                 table: "Reactions",
                 type: "timestamp with time zone",
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.AddPrimaryKey(
                 name: "PK_Reactions",
                 table: "Reactions",
-                columns: new[] { "MessageId", "UserId", "Emoji" });
+                columns: new[] { "MessageId", "UserId", "Emoji" }
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Reactions_Messages_MessageId",
@@ -106,7 +104,8 @@ namespace Grimoire.Migrations
                 column: "MessageId",
                 principalTable: "Messages",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
         }
 
         /// <inheritdoc />
@@ -114,41 +113,39 @@ namespace Grimoire.Migrations
         {
             migrationBuilder.DropForeignKey(
                 name: "FK_Reactions_Messages_MessageId",
-                table: "Reactions");
+                table: "Reactions"
+            );
 
             migrationBuilder.Sql("""DELETE FROM "Reactions" WHERE "RemovedAt" IS NOT NULL;""");
 
-            migrationBuilder.DropColumn(
-                name: "RemovedAt",
-                table: "Reactions");
+            migrationBuilder.DropColumn(name: "RemovedAt", table: "Reactions");
 
-            migrationBuilder.DropColumn(
-                name: "ReactedAt",
-                table: "Reactions");
+            migrationBuilder.DropColumn(name: "ReactedAt", table: "Reactions");
 
-            migrationBuilder.DropPrimaryKey(
-                name: "PK_Reactions",
-                table: "Reactions");
+            migrationBuilder.DropPrimaryKey(name: "PK_Reactions", table: "Reactions");
 
             migrationBuilder.AddColumn<decimal>(
                 name: "EmojiId",
                 table: "Reactions",
                 type: "numeric(20,0)",
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.AddColumn<string>(
                 name: "Name",
                 table: "Reactions",
                 type: "character varying(32)",
                 maxLength: 32,
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.AddColumn<string>(
                 name: "ImageUrl",
                 table: "Reactions",
                 type: "character varying(300)",
                 maxLength: 300,
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.Sql(
                 """
@@ -167,7 +164,8 @@ namespace Grimoire.Migrations
                 WHERE later."MessageId" = earlier."MessageId"
                   AND later."EmojiId" = earlier."EmojiId"
                   AND later.ctid > earlier.ctid;
-                """);
+                """
+            );
 
             migrationBuilder.AlterColumn<decimal>(
                 name: "EmojiId",
@@ -176,7 +174,8 @@ namespace Grimoire.Migrations
                 nullable: false,
                 oldClrType: typeof(decimal),
                 oldType: "numeric(20,0)",
-                oldNullable: true);
+                oldNullable: true
+            );
 
             migrationBuilder.AlterColumn<string>(
                 name: "Name",
@@ -187,7 +186,8 @@ namespace Grimoire.Migrations
                 oldClrType: typeof(string),
                 oldType: "character varying(32)",
                 oldMaxLength: 32,
-                oldNullable: true);
+                oldNullable: true
+            );
 
             migrationBuilder.AlterColumn<string>(
                 name: "ImageUrl",
@@ -198,20 +198,18 @@ namespace Grimoire.Migrations
                 oldClrType: typeof(string),
                 oldType: "character varying(300)",
                 oldMaxLength: 300,
-                oldNullable: true);
+                oldNullable: true
+            );
 
-            migrationBuilder.DropColumn(
-                name: "Emoji",
-                table: "Reactions");
+            migrationBuilder.DropColumn(name: "Emoji", table: "Reactions");
 
-            migrationBuilder.RenameTable(
-                name: "Reactions",
-                newName: "Reaction");
+            migrationBuilder.RenameTable(name: "Reactions", newName: "Reaction");
 
             migrationBuilder.AddPrimaryKey(
                 name: "PK_Reaction",
                 table: "Reaction",
-                columns: new[] { "MessageId", "EmojiId" });
+                columns: new[] { "MessageId", "EmojiId" }
+            );
         }
     }
 }

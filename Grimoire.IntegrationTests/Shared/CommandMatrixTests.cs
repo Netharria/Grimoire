@@ -35,77 +35,79 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
     private FakeGuild Guild => this._bot.Guild;
 
     /// <summary>Who Discord shows each command to. Null means Discord's default, which is also everyone.</summary>
-    public static TheoryData<string, string?> Registrations => new()
-    {
-        { "award", Everyone },
-        { "ban", null },
-        { "command", Everyone },
-        { "commands", Everyone },
-        { "diagnostics", Everyone },
-        { "forget", Everyone },
-        { "general_settings", Everyone },
-        { "ignore", Everyone },
-        { "kick", null },
-        { "leaderboard", Everyone },
-        { "level", Everyone },
-        { "level_settings", Everyone },
-        { "lock", ManageMessages },
-        { "log", Everyone },
-        { "mod_settings", Everyone },
-        { "modules", Everyone },
-        { "mute", null },
-        { "mutes", null },
-        { "pardon", Everyone },
-        { "publish", Everyone },
-        { "purge", ManageMessages },
-        { "reason", Everyone },
-        { "reclaim", Everyone },
-        { "rewards", Everyone },
-        { "settings", Everyone },
-        { "sin_log", Everyone },
-        { "spam_filter", Everyone },
-        { "unban", null },
-        { "unlock", ManageMessages },
-        { "unmute", null },
-        { "user_info", Everyone },
-        { "warn", ManageMessages }
-    };
+    public static TheoryData<string, string?> Registrations =>
+        new()
+        {
+            { "award", Everyone },
+            { "ban", null },
+            { "command", Everyone },
+            { "commands", Everyone },
+            { "diagnostics", Everyone },
+            { "forget", Everyone },
+            { "general_settings", Everyone },
+            { "ignore", Everyone },
+            { "kick", null },
+            { "leaderboard", Everyone },
+            { "level", Everyone },
+            { "level_settings", Everyone },
+            { "lock", ManageMessages },
+            { "log", Everyone },
+            { "mod_settings", Everyone },
+            { "modules", Everyone },
+            { "mute", null },
+            { "mutes", null },
+            { "pardon", Everyone },
+            { "publish", Everyone },
+            { "purge", ManageMessages },
+            { "reason", Everyone },
+            { "reclaim", Everyone },
+            { "rewards", Everyone },
+            { "settings", Everyone },
+            { "sin_log", Everyone },
+            { "spam_filter", Everyone },
+            { "unban", null },
+            { "unlock", ManageMessages },
+            { "unmute", null },
+            { "user_info", Everyone },
+            { "warn", ManageMessages },
+        };
 
-    public static TheoryData<string, Module> ModuleGated => new()
-    {
-        { "warn", Module.Moderation },
-        { "ban", Module.Moderation },
-        { "unban", Module.Moderation },
-        { "mute", Module.Moderation },
-        { "unmute", Module.Moderation },
-        { "mutes view", Module.Moderation },
-        { "lock", Module.Moderation },
-        { "unlock", Module.Moderation },
-        { "publish ban", Module.Moderation },
-        { "forget", Module.Moderation },
-        { "pardon", Module.Moderation },
-        { "reason", Module.Moderation },
-        { "sin_log", Module.Moderation },
-        { "mod_settings auto_pardon", Module.Moderation },
-        { "level", Module.Leveling },
-        { "leaderboard", Module.Leveling },
-        { "award", Module.Leveling },
-        { "reclaim", Module.Leveling },
-        { "rewards add", Module.Leveling },
-        { "rewards view", Module.Leveling },
-        { "ignore edit", Module.Leveling },
-        { "ignore view", Module.Leveling },
-        { "rewards remove", Module.Leveling },
-        { "level_settings set", Module.Leveling },
-        { "commands learn", Module.Commands },
-        { "commands forget", Module.Commands },
-        { "commands history", Module.Commands },
-        { "commands stats", Module.Commands },
-        { "commands leaderboard", Module.Commands },
-        { "command", Module.Commands },
-        { "log message set", Module.MessageLog },
-        { "log user set", Module.UserLog }
-    };
+    public static TheoryData<string, Module> ModuleGated =>
+        new()
+        {
+            { "warn", Module.Moderation },
+            { "ban", Module.Moderation },
+            { "unban", Module.Moderation },
+            { "mute", Module.Moderation },
+            { "unmute", Module.Moderation },
+            { "mutes view", Module.Moderation },
+            { "lock", Module.Moderation },
+            { "unlock", Module.Moderation },
+            { "publish ban", Module.Moderation },
+            { "forget", Module.Moderation },
+            { "pardon", Module.Moderation },
+            { "reason", Module.Moderation },
+            { "sin_log", Module.Moderation },
+            { "mod_settings auto_pardon", Module.Moderation },
+            { "level", Module.Leveling },
+            { "leaderboard", Module.Leveling },
+            { "award", Module.Leveling },
+            { "reclaim", Module.Leveling },
+            { "rewards add", Module.Leveling },
+            { "rewards view", Module.Leveling },
+            { "ignore edit", Module.Leveling },
+            { "ignore view", Module.Leveling },
+            { "rewards remove", Module.Leveling },
+            { "level_settings set", Module.Leveling },
+            { "commands learn", Module.Commands },
+            { "commands forget", Module.Commands },
+            { "commands history", Module.Commands },
+            { "commands stats", Module.Commands },
+            { "commands leaderboard", Module.Commands },
+            { "command", Module.Commands },
+            { "log message set", Module.MessageLog },
+            { "log user set", Module.UserLog },
+        };
 
     public async ValueTask InitializeAsync()
     {
@@ -117,14 +119,21 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
 
     [Theory]
     [MemberData(nameof(Registrations))]
-    public void EachCommand_IsRegisteredForTheExpectedMembers(string command, string? permissions)
-        => this._bot.Rest.RegisteredCommands[command]["default_member_permissions"]?.ToString().ShouldBe(permissions);
+    public void EachCommand_IsRegisteredForTheExpectedMembers(
+        string command,
+        string? permissions
+    ) =>
+        this
+            ._bot.Rest.RegisteredCommands[command]["default_member_permissions"]
+            ?.ToString()
+            .ShouldBe(permissions);
 
     /// <summary>No command is registered that the table above doesn't know about.</summary>
     [Fact]
-    public void EveryRegisteredCommand_IsInTheTable()
-        => this._bot.Rest.RegisteredCommands.Keys.Order().ShouldBe(
-            Registrations.Select(row => row.Data.Item1).Order(), false);
+    public void EveryRegisteredCommand_IsInTheTable() =>
+        this
+            ._bot.Rest.RegisteredCommands.Keys.Order()
+            .ShouldBe(Registrations.Select(row => row.Data.Item1).Order(), false);
 
     /// <summary>
     ///     Each module-gated command refuses when its module is off, even for an administrator.
@@ -133,12 +142,19 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
     [MemberData(nameof(ModuleGated))]
     public async Task EachModuleGatedCommand_RefusesWithItsModuleOff(string command, Module module)
     {
-        foreach (var other in Enum.GetValues<Module>().Where(other => other != module && other != Module.General))
+        foreach (
+            var other in Enum.GetValues<Module>()
+                .Where(other => other != module && other != Module.General)
+        )
             await this._bot.SetModuleAsync(other, true);
         await this._bot.SetModuleAsync(module, false);
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync(Guild.General, command.Split(' ')[0], Guild.Admin,
-            OptionsFor(command));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            Guild.General,
+            command.Split(' ')[0],
+            Guild.Admin,
+            OptionsFor(command)
+        );
 
         reply.Description.ShouldBe(ModuleDisabled);
     }
@@ -163,37 +179,57 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
             "reclaim" => [user, SlashOption.Enum("option", XpOption.All)],
             "rewards add" =>
             [
-                SlashOption.Subcommand("add", SlashOption.Role("role", Guild.KickerRoleId),
-                    SlashOption.Integer("level", 1))
+                SlashOption.Subcommand(
+                    "add",
+                    SlashOption.Role("role", Guild.KickerRoleId),
+                    SlashOption.Integer("level", 1)
+                ),
             ],
             "ignore edit" => [SlashOption.Subcommand("edit")],
-            "commands learn" or "commands forget" or "commands history" or "commands stats"
-                => [SlashOption.Subcommand(command.Split(' ')[1], SlashOption.String("name", "hello"))],
+            "commands learn" or "commands forget" or "commands history" or "commands stats" =>
+            [
+                SlashOption.Subcommand(command.Split(' ')[1], SlashOption.String("name", "hello")),
+            ],
             "mod_settings auto_pardon" =>
             [
-                SlashOption.Subcommand("auto_pardon",
-                    SlashOption.Enum("duration_type", PardonUnit.Days), SlashOption.Integer("duration_amount", 5))
+                SlashOption.Subcommand(
+                    "auto_pardon",
+                    SlashOption.Enum("duration_type", PardonUnit.Days),
+                    SlashOption.Integer("duration_amount", 5)
+                ),
             ],
             "level_settings set" =>
             [
-                SlashOption.Subcommand("set",
+                SlashOption.Subcommand(
+                    "set",
                     SlashOption.Enum("setting", LevelSettingsOptions.Base),
-                    SlashOption.Integer("value", 30))
+                    SlashOption.Integer("value", 30)
+                ),
             ],
             "log message set" =>
             [
-                SlashOption.Group("message",
-                    SlashOption.Subcommand("set", SlashOption.Enum("setting", MessageLogSetting.DeleteLog),
-                        SlashOption.Enum("option", ChannelOption.Off)))
+                SlashOption.Group(
+                    "message",
+                    SlashOption.Subcommand(
+                        "set",
+                        SlashOption.Enum("setting", MessageLogSetting.DeleteLog),
+                        SlashOption.Enum("option", ChannelOption.Off)
+                    )
+                ),
             ],
             "log user set" =>
             [
-                SlashOption.Group("user",
-                    SlashOption.Subcommand("set", SlashOption.Enum("setting", UserLogSetting.JoinLog),
-                        SlashOption.Enum("option", ChannelOption.Off)))
+                SlashOption.Group(
+                    "user",
+                    SlashOption.Subcommand(
+                        "set",
+                        SlashOption.Enum("setting", UserLogSetting.JoinLog),
+                        SlashOption.Enum("option", ChannelOption.Off)
+                    )
+                ),
             ],
             _ when command.Contains(' ') => [SlashOption.Subcommand(command.Split(' ')[1])],
-            _ => []
+            _ => [],
         };
     }
 }

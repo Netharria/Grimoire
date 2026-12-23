@@ -40,10 +40,13 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
         await LearnAsync("secret", "shh", [Guild.KickerRoleId]);
 
         (await CommandsAsync("forget", SlashOption.String("name", "secret"))).Description.ShouldBe(
-            "Removed command secret");
+            "Removed command secret"
+        );
 
         (await database.Rows.CountAsync(CustomCommandRows.CommandTable.CustomCommands)).ShouldBe(0);
-        (await database.Rows.CountAsync(CustomCommandRows.CommandTable.CustomCommandsRole)).ShouldBe(0);
+        (
+            await database.Rows.CountAsync(CustomCommandRows.CommandTable.CustomCommandsRole)
+        ).ShouldBe(0);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -56,16 +59,20 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
 
         this._bot.SendMessage(Guild.User1, Guild.General, "!hello");
 
-        (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Post
-                                                           && request.Path == $"channels/{Guild.General.Id}/messages"))
-            .ShouldBeFalse();
+        (
+            await this._bot.SentAfterSettlingAsync(request =>
+                request.Method == HttpMethod.Post
+                && request.Path == $"channels/{Guild.General.Id}/messages"
+            )
+        ).ShouldBeFalse();
     }
 
     /// <summary>A space in Forget's name is a DSharpPlus parse error.</summary>
     [Fact]
-    public async Task Forget_ANameWithASpace_IsAParseError()
-        => (await CommandsAsync("forget", SlashOption.String("name", "two words"))).Description
-            .ShouldBe("Failed to parse name.");
+    public async Task Forget_ANameWithASpace_IsAParseError() =>
+        (
+            await CommandsAsync("forget", SlashOption.String("name", "two words"))
+        ).Description.ShouldBe("Failed to parse name.");
 
     /// <summary>Forget, Learn and History need Manage Guild, which <c>mod</c> lacks.</summary>
     [Theory]
@@ -76,9 +83,13 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
     {
         await LearnAsync("hello", "hi");
 
-        (await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Moderator,
-                SlashOption.Subcommand(subcommand, OptionsFor(subcommand))))
-            .Description.ShouldBe("You do not have the required permissions to use this command.");
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "commands",
+                Guild.Moderator,
+                SlashOption.Subcommand(subcommand, OptionsFor(subcommand))
+            )
+        ).Description.ShouldBe("You do not have the required permissions to use this command.");
         (await VersionsAsync("hello")).Count.ShouldBe(1);
     }
 
@@ -94,8 +105,9 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
         await LearnAsync("hello", "hi");
         await this._bot.SetModuleAsync(Module.Commands, false);
 
-        (await CommandsAsync(subcommand, OptionsFor(subcommand)))
-            .Description.ShouldBe("This module is disabled in this server.");
+        (await CommandsAsync(subcommand, OptionsFor(subcommand))).Description.ShouldBe(
+            "This module is disabled in this server."
+        );
         (await VersionsAsync("hello")).Count.ShouldBe(1);
     }
 
@@ -105,8 +117,11 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
     {
         await LearnAsync("secret", "shh", [Guild.ModeratorRoleId]);
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.User1,
-            SlashOption.Subcommand("stats", SlashOption.String("name", "secret")));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "commands",
+            Guild.User1,
+            SlashOption.Subcommand("stats", SlashOption.String("name", "secret"))
+        );
 
         reply.Embed?["author"]?["name"]?.GetValue<string>().ShouldNotBe("Stats for !secret");
         reply.Description.ShouldBe("No command named `secret` exists.");
@@ -122,21 +137,44 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
         await LearnAsync("secret", "shh", [Guild.ModeratorRoleId]);
         await LearnAsync("hello", "hi");
         foreach (var name in (string[])["secret", "hello"])
-            await database.Rows.RecordUseAsync(GuildId, name, Guild.Moderator.Id, DateTimeOffset.UtcNow);
+            await database.Rows.RecordUseAsync(
+                GuildId,
+                name,
+                Guild.Moderator.Id,
+                DateTimeOffset.UtcNow
+            );
 
-        var overall = await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.User1,
-            SlashOption.Subcommand("leaderboard"));
+        var overall = await this._bot.RunSlashCommandAndWaitAsync(
+            "commands",
+            Guild.User1,
+            SlashOption.Subcommand("leaderboard")
+        );
         overall.Description.ShouldBe("**1.** `!hello` — 1 uses");
         overall.Embed!["footer"]!["text"]!.GetValue<string>().ShouldBe("1 commands, 1 uses");
-        (await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.User1,
-                SlashOption.Subcommand("leaderboard", SlashOption.String("name", "secret"))))
-            .Description.ShouldBe("No command named `secret` exists.");
-        (await CommandsAsync("leaderboard")).Description.ShouldNotBeNull().ShouldContain("`!secret`");
-        (await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.User1,
-                SlashOption.Subcommand("leaderboard", SlashOption.String("name", "hello"))))
-            .Embed!["footer"]!["text"]!.GetValue<string>().ShouldBe("1 total uses · #1 of 1 commands");
-        (await CommandsAsync("leaderboard", SlashOption.String("name", "hello")))
-            .Embed!["footer"]!["text"]!.GetValue<string>().ShouldBe("1 total uses · #1 of 2 commands");
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "commands",
+                Guild.User1,
+                SlashOption.Subcommand("leaderboard", SlashOption.String("name", "secret"))
+            )
+        ).Description.ShouldBe("No command named `secret` exists.");
+        (await CommandsAsync("leaderboard"))
+            .Description.ShouldNotBeNull()
+            .ShouldContain("`!secret`");
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "commands",
+                Guild.User1,
+                SlashOption.Subcommand("leaderboard", SlashOption.String("name", "hello"))
+            )
+        ).Embed!["footer"]!["text"]!
+            .GetValue<string>()
+            .ShouldBe("1 total uses · #1 of 1 commands");
+        (await CommandsAsync("leaderboard", SlashOption.String("name", "hello"))).Embed!["footer"]![
+            "text"
+        ]!
+            .GetValue<string>()
+            .ShouldBe("1 total uses · #1 of 2 commands");
     }
 
     /// <summary>The leaderboard of a command nobody has used says so.</summary>
@@ -145,21 +183,28 @@ public sealed class CustomCommandManageGapTests(GrimoireCoreFactory database) : 
     {
         await LearnAsync("hello", "hi");
 
-        (await CommandsAsync("leaderboard", SlashOption.String("name", "hello"))).Description
-            .ShouldBe("Command `!hello` has not been used yet.");
+        (
+            await CommandsAsync("leaderboard", SlashOption.String("name", "hello"))
+        ).Description.ShouldBe("Command `!hello` has not been used yet.");
     }
 
-    private SlashOption[] OptionsFor(string subcommand) => subcommand switch
-    {
-        "leaderboard" => [],
-        _ => [SlashOption.String("name", "hello")]
-    };
+    private SlashOption[] OptionsFor(string subcommand) =>
+        subcommand switch
+        {
+            "leaderboard" => [],
+            _ => [SlashOption.String("name", "hello")],
+        };
 
-    private Task<FakeReply> CommandsAsync(string subcommand, params SlashOption[] options)
-        => this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin, SlashOption.Subcommand(subcommand, options));
+    private Task<FakeReply> CommandsAsync(string subcommand, params SlashOption[] options) =>
+        this._bot.RunSlashCommandAndWaitAsync(
+            "commands",
+            Guild.Admin,
+            SlashOption.Subcommand(subcommand, options)
+        );
 
-    private Task LearnAsync(string name, string content, ulong[]? allow = null)
-        => this._bot.LearnCommandAsync(name, content, allow: allow);
+    private Task LearnAsync(string name, string content, ulong[]? allow = null) =>
+        this._bot.LearnCommandAsync(name, content, allow: allow);
 
-    private Task<Seq<LearnedCommand>> VersionsAsync(string name) => database.Rows.VersionsAsync(GuildId, name);
+    private Task<Seq<LearnedCommand>> VersionsAsync(string name) =>
+        database.Rows.VersionsAsync(GuildId, name);
 }

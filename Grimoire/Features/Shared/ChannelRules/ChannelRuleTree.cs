@@ -37,12 +37,26 @@ public sealed record ChannelRuleTree(Seq<RuleLine> Lines)
         var categoryIds = toHashSet(categories.Map(category => category.Id));
         var loose = channels
             .Filter(channel => !IsCategory(channel) && !channel.Parent.Exists(categoryIds.Contains))
-            .Choose(channel => rules.Find(channel.Id).Map(RuleLine (option) =>
-                new RuleLine.Rule(channel.Id, false, 0, option, option is ChannelRule.Always)));
-        var grouped = categories.Bind(category => Group(category,
-            channels.Filter(channel => channel.Parent == Some(category.Id)), rules));
+            .Choose(channel =>
+                rules
+                    .Find(channel.Id)
+                    .Map(
+                        RuleLine (option) =>
+                            new RuleLine.Rule(
+                                channel.Id,
+                                false,
+                                0,
+                                option,
+                                option is ChannelRule.Always
+                            )
+                    )
+            );
+        var grouped = categories.Bind(category =>
+            Group(category, channels.Filter(channel => channel.Parent == Some(category.Id)), rules)
+        );
         var listed = toHashSet(channels.Map(channel => channel.Id));
-        var unlisted = rules.Pairs.ToSeq()
+        var unlisted = rules
+            .Pairs.ToSeq()
             .Filter(rule => !listed.Contains(rule.Key))
             .Map(RuleLine (rule) => new RuleLine.Unlisted(rule.Key, rule.Value));
         return new ChannelRuleTree(loose + grouped + unlisted);
@@ -53,34 +67,60 @@ public sealed record ChannelRuleTree(Seq<RuleLine> Lines)
     ///     channel when the layout doesn't list it (a thread). Reads "follows #Staff (not logged)".
     /// </summary>
     [Pure]
-    public static string Follows(ChannelId channel, Map<ChannelId, ChannelRule> rules, GuildLayout layout,
-        RuleWords words) =>
-        layout.Channel(channel).Match(
-            found => found.Channel.Parent
-                .Bind(parent => rules.Find(parent)
-                    .Map(option => $"follows {MentionText.Of(parent)} ({words.Effect(option)})"))
-                .IfNone($"uses the default ({words.Applies})"),
-            () => "follows its channel");
+    public static string Follows(
+        ChannelId channel,
+        Map<ChannelId, ChannelRule> rules,
+        GuildLayout layout,
+        RuleWords words
+    ) =>
+        layout
+            .Channel(channel)
+            .Match(
+                found =>
+                    found
+                        .Channel.Parent.Bind(parent =>
+                            rules
+                                .Find(parent)
+                                .Map(option =>
+                                    $"follows {MentionText.Of(parent)} ({words.Effect(option)})"
+                                )
+                        )
+                        .IfNone($"uses the default ({words.Applies})"),
+                () => "follows its channel"
+            );
 
-    private static bool IsCategory(ChannelSnapshot channel) => channel.Type is DiscordChannelType.Category;
+    private static bool IsCategory(ChannelSnapshot channel) =>
+        channel.Type is DiscordChannelType.Category;
 
-    private static Seq<RuleLine> Group(ChannelSnapshot category, Seq<ChannelSnapshot> children,
-        Map<ChannelId, ChannelRule> rules)
+    private static Seq<RuleLine> Group(
+        ChannelSnapshot category,
+        Seq<ChannelSnapshot> children,
+        Map<ChannelId, ChannelRule> rules
+    )
     {
         var own = rules.Find(category.Id);
-        var ruled = children.Choose(child => rules.Find(child.Id).Map(option => (child.Id, option)));
+        var ruled = children.Choose(child =>
+            rules.Find(child.Id).Map(option => (child.Id, option))
+        );
         if (own.IsNone && ruled.IsEmpty)
             return [];
         var followed = own.IfNone(ChannelRule.Always);
-        var head = own.Match(RuleLine (option) => new RuleLine.Rule(category.Id, true, 0, option,
-                option is ChannelRule.Always),
-            () => new RuleLine.Heading(category.Id));
-        var lines = ruled.Map(RuleLine (rule) => new RuleLine.Rule(rule.Id, false, 1, rule.option,
-            rule.option == followed));
+        var head = own.Match(
+            RuleLine (option) =>
+                new RuleLine.Rule(category.Id, true, 0, option, option is ChannelRule.Always),
+            () => new RuleLine.Heading(category.Id)
+        );
+        var lines = ruled.Map(
+            RuleLine (rule) =>
+                new RuleLine.Rule(rule.Id, false, 1, rule.option, rule.option == followed)
+        );
         var rest = children.Count - ruled.Count;
-        return head.Cons(lines) + (own.IsSome && rest > 0
-            ? Seq<RuleLine>(new RuleLine.Followers(category.Id, rest))
-            : []);
+        return head.Cons(lines)
+            + (
+                own.IsSome && rest > 0
+                    ? Seq<RuleLine>(new RuleLine.Followers(category.Id, rest))
+                    : []
+            );
     }
 }
 
@@ -91,8 +131,13 @@ public closed record RuleLine
     ///     A channel or category with a rule, at <paramref name="Depth" /> 0 (a category or a channel outside one) or 1
     ///     (a channel in a category). <paramref name="Redundant" />: the rule is what the channel would follow anyway.
     /// </summary>
-    public sealed record Rule(ChannelId Channel, bool IsCategory, int Depth, ChannelRule Option, bool Redundant)
-        : RuleLine;
+    public sealed record Rule(
+        ChannelId Channel,
+        bool IsCategory,
+        int Depth,
+        ChannelRule Option,
+        bool Redundant
+    ) : RuleLine;
 
     /// <summary>A category with no rule of its own, above the channels in it that have one.</summary>
     public sealed record Heading(ChannelId Category) : RuleLine;

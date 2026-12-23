@@ -24,7 +24,9 @@ public sealed class TestPostgres : IAsyncLifetime
 {
     private const string Template = "grimoire_template";
 
-    private static readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine")
+    private static readonly PostgreSqlContainer _container = new PostgreSqlBuilder(
+        "postgres:18-alpine"
+    )
         .WithCommand("-c", "max_connections=500")
         .Build();
 
@@ -45,8 +47,10 @@ public sealed class TestPostgres : IAsyncLifetime
         await _creating.WaitAsync();
         try
         {
-            await ExecuteAsync(Unpooled(_container.GetConnectionString()),
-                $"""CREATE DATABASE "{name}" TEMPLATE "{Template}" """);
+            await ExecuteAsync(
+                Unpooled(_container.GetConnectionString()),
+                $"""CREATE DATABASE "{name}" TEMPLATE "{Template}" """
+            );
         }
         finally
         {
@@ -65,15 +69,21 @@ public sealed class TestPostgres : IAsyncLifetime
     private static async Task StartAsync()
     {
         await _container.StartAsync();
-        await ExecuteAsync(Unpooled(_container.GetConnectionString()), $"""CREATE DATABASE "{Template}" """);
+        await ExecuteAsync(
+            Unpooled(_container.GetConnectionString()),
+            $"""CREATE DATABASE "{Template}" """
+        );
         await MigrationChain.ApplyAsync(Unpooled(ConnectionStringFor(Template)));
     }
 
-    private static string ConnectionStringFor(string database)
-        => new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = database }.ToString();
+    private static string ConnectionStringFor(string database) =>
+        new NpgsqlConnectionStringBuilder(_container.GetConnectionString())
+        {
+            Database = database,
+        }.ToString();
 
-    private static string Unpooled(string connectionString)
-        => new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false }.ToString();
+    private static string Unpooled(string connectionString) =>
+        new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false }.ToString();
 
     private static async Task ExecuteAsync(string connectionString, string sql)
     {

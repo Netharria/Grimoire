@@ -17,4 +17,5 @@ public sealed record GuildIssue(
     string Summary,
     string SuggestedFix,
     IssueCheck Check,
-    IssueFix Fix);
+    IssueFix Fix
+);

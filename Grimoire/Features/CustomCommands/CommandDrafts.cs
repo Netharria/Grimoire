@@ -13,15 +13,19 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.CustomCommands;
 
-public static class CommandDrafts<RT> where RT : Has<Eff<RT>, ICommandDraftsIO>
+public static class CommandDrafts<RT>
+    where RT : Has<Eff<RT>, ICommandDraftsIO>
 {
     public static Eff<RT, DraftToken> NewToken => Trait.Bind(drafts => drafts.NewToken);
 
     private static Eff<RT, ICommandDraftsIO> Trait => Has<Eff<RT>, RT, ICommandDraftsIO>.ask.As();
 
-    public static Eff<RT, Option<EditorSession>> Get(GuildId guild, UserId editor, DraftToken token,
-        DateTimeOffset now) =>
-        Trait.Bind(drafts => drafts.Get(guild, editor, token, now));
+    public static Eff<RT, Option<EditorSession>> Get(
+        GuildId guild,
+        UserId editor,
+        DraftToken token,
+        DateTimeOffset now
+    ) => Trait.Bind(drafts => drafts.Get(guild, editor, token, now));
 
     public static Eff<RT, Unit> Put(EditorSession session, DateTimeOffset now) =>
         Trait.Bind(drafts => drafts.Put(session, now));
@@ -36,7 +40,12 @@ public interface ICommandDraftsIO
     /// <summary>A new token for a session about to open.</summary>
     IO<DraftToken> NewToken { get; }
 
-    IO<Option<EditorSession>> Get(GuildId guild, UserId editor, DraftToken token, DateTimeOffset now);
+    IO<Option<EditorSession>> Get(
+        GuildId guild,
+        UserId editor,
+        DraftToken token,
+        DateTimeOffset now
+    );
 
     IO<Unit> Put(EditorSession session, DateTimeOffset now);
 
@@ -46,13 +55,18 @@ public interface ICommandDraftsIO
 /// <summary>The live sessions: one <c>Atom</c> of a map, bounded by the moderators using the editor.</summary>
 public sealed class LiveCommandDraftsIO : ICommandDraftsIO
 {
-    private readonly Atom<HashMap<(GuildId, UserId), EditorSession>> _sessions =
-        Atom(HashMap<(GuildId, UserId), EditorSession>());
+    private readonly Atom<HashMap<(GuildId, UserId), EditorSession>> _sessions = Atom(
+        HashMap<(GuildId, UserId), EditorSession>()
+    );
 
     public IO<DraftToken> NewToken => IO.lift(DraftToken.New);
 
-    public IO<Option<EditorSession>> Get(GuildId guild, UserId editor, DraftToken token, DateTimeOffset now) =>
-        IO.lift(() => EditorSessions.Find(this._sessions.Value, guild, editor, token, now));
+    public IO<Option<EditorSession>> Get(
+        GuildId guild,
+        UserId editor,
+        DraftToken token,
+        DateTimeOffset now
+    ) => IO.lift(() => EditorSessions.Find(this._sessions.Value, guild, editor, token, now));
 
     public IO<Unit> Put(EditorSession session, DateTimeOffset now) =>
         IO.lift(() =>
@@ -92,23 +106,40 @@ public static class EditorSessions
     ///     of a session replaced by a newer one finds nothing.
     /// </summary>
     [Pure]
-    public static Option<EditorSession> Find(HashMap<(GuildId, UserId), EditorSession> sessions, GuildId guild,
-        UserId editor, DraftToken token, DateTimeOffset now) =>
-        sessions.Find((guild, editor)).Filter(session => session.Token == token && !Expired(session, now));
+    public static Option<EditorSession> Find(
+        HashMap<(GuildId, UserId), EditorSession> sessions,
+        GuildId guild,
+        UserId editor,
+        DraftToken token,
+        DateTimeOffset now
+    ) =>
+        sessions
+            .Find((guild, editor))
+            .Filter(session => session.Token == token && !Expired(session, now));
 
     [Pure]
-    public static bool Expired(EditorSession session, DateTimeOffset now) => now - session.TouchedAt >= Lifetime;
+    public static bool Expired(EditorSession session, DateTimeOffset now) =>
+        now - session.TouchedAt >= Lifetime;
 
     /// <summary>Keeps <paramref name="session" /> in place of the moderator's older one, and drops expired ones.</summary>
     [Pure]
-    public static HashMap<(GuildId, UserId), EditorSession> Put(HashMap<(GuildId, UserId), EditorSession> sessions,
-        EditorSession session, DateTimeOffset now) =>
-        sessions.Filter(open => !Expired(open, now)).AddOrUpdate((session.Guild, session.Editor), session);
+    public static HashMap<(GuildId, UserId), EditorSession> Put(
+        HashMap<(GuildId, UserId), EditorSession> sessions,
+        EditorSession session,
+        DateTimeOffset now
+    ) =>
+        sessions
+            .Filter(open => !Expired(open, now))
+            .AddOrUpdate((session.Guild, session.Editor), session);
 
     /// <summary>Removes the moderator's session if it's still the one <paramref name="token" /> names.</summary>
     [Pure]
-    public static HashMap<(GuildId, UserId), EditorSession> Drop(HashMap<(GuildId, UserId), EditorSession> sessions,
-        GuildId guild, UserId editor, DraftToken token) =>
+    public static HashMap<(GuildId, UserId), EditorSession> Drop(
+        HashMap<(GuildId, UserId), EditorSession> sessions,
+        GuildId guild,
+        UserId editor,
+        DraftToken token
+    ) =>
         sessions.Find((guild, editor)).Exists(session => session.Token == token)
             ? sessions.Remove((guild, editor))
             : sessions;
@@ -142,16 +173,28 @@ public closed record EditorSession
 }
 
 /// <summary>What the editor and the version picker answer alike: Cancel, and closing the message.</summary>
-public static class SessionAnswers<RT> where RT : Has<Eff<RT>, ICommandDraftsIO>
+public static class SessionAnswers<RT>
+    where RT : Has<Eff<RT>, ICommandDraftsIO>
 {
     /// <summary>Cancel, on the editor or the version picker: the session dropped, the message closed.</summary>
     public static Eff<RT, Answer> Cancel(Interaction interaction, ModeratorCall call) =>
-        CommandDrafts<RT>.Get(call.Guild, interaction.Invocation.User, TokenOf(interaction), call.At)
-            .Bind(found => found.Match(
-                session => CommandDrafts<RT>.Drop(session).Map(_ => Close(session is EditorSession.Browsing
-                    ? "Nothing was restored."
-                    : "Nothing was saved.")),
-                () => Eff<RT, Answer>.Pure(Close("Nothing was saved."))));
+        CommandDrafts<RT>
+            .Get(call.Guild, interaction.Invocation.User, TokenOf(interaction), call.At)
+            .Bind(found =>
+                found.Match(
+                    session =>
+                        CommandDrafts<RT>
+                            .Drop(session)
+                            .Map(_ =>
+                                Close(
+                                    session is EditorSession.Browsing
+                                        ? "Nothing was restored."
+                                        : "Nothing was saved."
+                                )
+                            ),
+                    () => Eff<RT, Answer>.Pure(Close("Nothing was saved."))
+                )
+            );
 
     /// <summary>The session token in an interaction's custom id.</summary>
     public static DraftToken TokenOf(Interaction interaction) => new(interaction.Id.Token);
@@ -161,6 +204,7 @@ public static class SessionAnswers<RT> where RT : Has<Eff<RT>, ICommandDraftsIO>
 
     /// <summary>Keeps <paramref name="draft" /> and redraws the editor with it.</summary>
     public static Eff<RT, Answer> Redraw(CommandDraft draft, ModeratorCall call) =>
-        CommandDrafts<RT>.Put(new EditorSession.Editing(draft), call.At)
+        CommandDrafts<RT>
+            .Put(new EditorSession.Editing(draft), call.At)
             .Map(Answer (_) => new Answer.Update(EditorView.Of(draft)));
 }

@@ -23,18 +23,20 @@ public sealed class SqlTests
     [InlineData("")]
     [InlineData("  ")]
     public void AStatement_NeedsAName(string name) =>
-        Should.Throw<ArgumentException>(() => Sql.Read(name, "SELECT 1")).Message
-            .ShouldStartWith("A statement needs a name, such as \"Warn.InsertSin\".");
+        Should
+            .Throw<ArgumentException>(() => Sql.Read(name, "SELECT 1"))
+            .Message.ShouldStartWith("A statement needs a name, such as \"Warn.InsertSin\".");
 
     [Fact]
     public void AStatement_NeedsText() =>
-        Should.Throw<ArgumentException>(() => Sql.Write("A.Write", " ")).Message
-            .ShouldStartWith("Statement A.Write has no text.");
+        Should
+            .Throw<ArgumentException>(() => Sql.Write("A.Write", " "))
+            .Message.ShouldStartWith("Statement A.Write has no text.");
 
     [Fact]
     public void ParameterNames_FromAnAnonymousObject() =>
-        Sql.Read("A", "SELECT @Guild, @User", new { Guild = 1, User = 2 }).ParameterNames
-            .ShouldBe(["Guild", "User"]);
+        Sql.Read("A", "SELECT @Guild, @User", new { Guild = 1, User = 2 })
+            .ParameterNames.ShouldBe(["Guild", "User"]);
 
     [Fact]
     public void ParameterNames_FromDynamicParameters()
@@ -46,5 +48,6 @@ public sealed class SqlTests
     }
 
     [Fact]
-    public void ParameterNames_WhenThereAreNone() => Sql.Read("A", "SELECT 1").ParameterNames.ShouldBeEmpty();
+    public void ParameterNames_WhenThereAreNone() =>
+        Sql.Read("A", "SELECT 1").ParameterNames.ShouldBeEmpty();
 }

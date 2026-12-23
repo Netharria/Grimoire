@@ -32,9 +32,12 @@ public sealed class CommandDraftTests
     [Fact]
     public void AnExistingCommand_StartsAsACopy_OpenedAtItsTime_Unchanged()
     {
-        var current = Command("hello", "Hi %Mention",
+        var current = Command(
+            "hello",
+            "Hi %Mention",
             new CommandFormat.Embed(CustomCommandEmbedColor.Create("9b59b6").ToOption()),
-            new CommandAccess([Members], [Muted]));
+            new CommandAccess([Members], [Muted])
+        );
 
         var draft = Draft(Some(current));
 
@@ -51,8 +54,13 @@ public sealed class CommandDraftTests
     {
         var current = Command("hello", "Hi", access: new CommandAccess([Members], [Muted]));
 
-        var draft = CommandDraft.New(FakeCommandDrafts.Token(1), Call(), current.Name, current,
-            role => role == Members);
+        var draft = CommandDraft.New(
+            FakeCommandDrafts.Token(1),
+            Call(),
+            current.Name,
+            current,
+            role => role == Members
+        );
 
         draft.Access.Allow.ShouldBe([Members]);
         draft.Access.Deny.IsEmpty.ShouldBeTrue();
@@ -80,7 +88,8 @@ public sealed class CommandDraftTests
     [Fact]
     public void SwitchingToPlain_KeepsTheColour_ForSwitchingBack()
     {
-        var draft = Draft("Hi", "9B59B6", DraftFormat.Embed).Apply(new DraftChange.Format(DraftFormat.Plain), _later);
+        var draft = Draft("Hi", "9B59B6", DraftFormat.Embed)
+            .Apply(new DraftChange.Format(DraftFormat.Plain), _later);
 
         draft.Colour.ShouldBe("9B59B6");
         draft.Shown.ShouldBe(CommandFormat.PlainText);
@@ -99,9 +108,11 @@ public sealed class CommandDraftTests
     }
 
     [Fact]
-    public void AChange_ClearsARefusedSavesOffer()
-        => Draft("Hi").WithConflict(new SaveConflict(None), _later)
-            .Apply(new DraftChange.Format(DraftFormat.Embed), _later).Conflict.IsNone.ShouldBeTrue();
+    public void AChange_ClearsARefusedSavesOffer() =>
+        Draft("Hi")
+            .WithConflict(new SaveConflict(None), _later)
+            .Apply(new DraftChange.Format(DraftFormat.Embed), _later)
+            .Conflict.IsNone.ShouldBeTrue();
 
     [Fact]
     public void Validate_MakesTheVersion_ByTheModerator_AtTheCallsTime()
@@ -110,56 +121,65 @@ public sealed class CommandDraftTests
 
         var version = Draft("Hi %Message", "9b59b6", DraftFormat.Embed)
             .Apply(new DraftChange.Allow([Members]), _later)
-            .Validate(call).ShouldSucceed();
+            .Validate(call)
+            .ShouldSucceed();
 
         version.Name.Value.ShouldBe("hello");
         version.Content.Value.ShouldBe("Hi %Message");
-        version.Format.ShouldBe(new CommandFormat.Embed(CustomCommandEmbedColor.Create("9B59B6").ToOption()));
+        version.Format.ShouldBe(
+            new CommandFormat.Embed(CustomCommandEmbedColor.Create("9B59B6").ToOption())
+        );
         version.Access.Allow.ShouldBe([Members]);
         version.Author.ShouldBe(call.Acting.Actor);
         version.CreatedAt.ShouldBe(call.At);
     }
 
     [Fact]
-    public void AnEmbedWithNoColour_UsesTheDefault()
-        => Draft("Hi", format: DraftFormat.Embed).Validate(Call()).ShouldSucceed().Format
-            .ShouldBe(new CommandFormat.Embed(None));
+    public void AnEmbedWithNoColour_UsesTheDefault() =>
+        Draft("Hi", format: DraftFormat.Embed)
+            .Validate(Call())
+            .ShouldSucceed()
+            .Format.ShouldBe(new CommandFormat.Embed(None));
 
     [Theory]
     [InlineData("12345")]
     [InlineData("red")]
-    public void ABadColourOnAnEmbed_IsAProblem(string colour)
-        => Draft("Hi", colour, DraftFormat.Embed).Problems.ShouldBe([CommandDraft.BadColour]);
+    public void ABadColourOnAnEmbed_IsAProblem(string colour) =>
+        Draft("Hi", colour, DraftFormat.Embed).Problems.ShouldBe([CommandDraft.BadColour]);
 
     [Fact]
-    public void ABadColourOnAPlainMessage_IsNoProblem()
-        => Draft("Hi", "red").Problems.ShouldBeEmpty();
+    public void ABadColourOnAPlainMessage_IsNoProblem() =>
+        Draft("Hi", "red").Problems.ShouldBeEmpty();
 
     [Fact]
     public void PlainTextOver2000_IsAProblem_ButFitsAnEmbed()
     {
         var text = new string('a', 3000);
 
-        Draft(text).Problems.ShouldHaveSingleItem().ShouldStartWith("A plain message command cannot exceed 2000");
+        Draft(text)
+            .Problems.ShouldHaveSingleItem()
+            .ShouldStartWith("A plain message command cannot exceed 2000");
         Draft(text, format: DraftFormat.Embed).Problems.ShouldBeEmpty();
         Draft(text).Text.ShouldBe(text);
     }
 
     [Fact]
-    public void BlankText_IsAProblem()
-        => Draft("  \n ").Problems.ShouldBe(["Command content cannot be empty."]);
+    public void BlankText_IsAProblem() =>
+        Draft("  \n ").Problems.ShouldBe(["Command content cannot be empty."]);
 
     [Fact]
-    public void ARoleInBothLists_IsAProblem_NamingIt()
-        => Draft("Hi").Apply(new DraftChange.Allow([Members, Muted]), _later)
+    public void ARoleInBothLists_IsAProblem_NamingIt() =>
+        Draft("Hi")
+            .Apply(new DraftChange.Allow([Members, Muted]), _later)
             .Apply(new DraftChange.Deny([Muted]), _later)
             .Problems.ShouldBe([$"<@&{Muted.Value}> can't be both allowed and denied."]);
 
     [Fact]
-    public void EveryProblem_IsListed()
-        => Draft(new string('a', 2001), "red", DraftFormat.Embed)
+    public void EveryProblem_IsListed() =>
+        Draft(new string('a', 2001), "red", DraftFormat.Embed)
             .Apply(new DraftChange.Format(DraftFormat.Plain), _later)
-            .Apply(new DraftChange.Allow([Members]), _later).Apply(new DraftChange.Deny([Members]), _later)
+            .Apply(new DraftChange.Allow([Members]), _later)
+            .Apply(new DraftChange.Deny([Members]), _later)
             .Problems.Count.ShouldBe(2);
 
     [Fact]
@@ -173,8 +193,10 @@ public sealed class CommandDraftTests
         draft.Apply(new DraftChange.Format(DraftFormat.Embed), _later).Changed.ShouldBeTrue();
         draft.Apply(new DraftChange.Colour("123456"), _later).Changed.ShouldBeFalse();
         draft.Apply(new DraftChange.Deny([Muted]), _later).Changed.ShouldBeTrue();
-        draft.Apply(new DraftChange.Deny([Muted]), _later).Apply(new DraftChange.Deny([]), _later).Changed
-            .ShouldBeFalse();
+        draft
+            .Apply(new DraftChange.Deny([Muted]), _later)
+            .Apply(new DraftChange.Deny([]), _later)
+            .Changed.ShouldBeFalse();
     }
 
     [Fact]
@@ -183,8 +205,14 @@ public sealed class CommandDraftTests
         var current = Command("hello", "new", createdAt: CustomCommandFixture.Created.AddDays(2));
         var old = Command("hello", "old", access: new CommandAccess([Members], []));
         var page = new VersionPage(
-            [new VersionEntry(current.CreatedAt, None, 2), new VersionEntry(old.CreatedAt, None, 1)], 2);
-        var pick = VersionPick.New(FakeCommandDrafts.Token(4), Call(), new CommandVersion(current, 2), page)
+            [
+                new VersionEntry(current.CreatedAt, None, 2),
+                new VersionEntry(old.CreatedAt, None, 1),
+            ],
+            2
+        );
+        var pick = VersionPick
+            .New(FakeCommandDrafts.Token(4), Call(), new CommandVersion(current, 2), page)
             .WithPicked(new CommandVersion(old, 1), _later);
 
         var draft = CommandDraft.From(pick, Some(current), _ => true, _later);

@@ -17,7 +17,11 @@ public static class ModerationChecks
 {
     /// <summary>Acting on yourself is always refused, with "You can't {action} yourself.".</summary>
     [Pure]
-    public static Validation<Error, UserId> NotSelf(Invocation invocation, UserId target, string action) =>
+    public static Validation<Error, UserId> NotSelf(
+        Invocation invocation,
+        UserId target,
+        string action
+    ) =>
         target == invocation.User
             ? Fail<Error, UserId>(new Invalid($"You can't {action} yourself."))
             : Success<Error, UserId>(target);

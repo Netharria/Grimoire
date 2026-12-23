@@ -24,18 +24,30 @@ public sealed class GrantRewardsTests
     private readonly TestEnv _env = Seeded(new TestEnv());
 
     private Seq<RoleId> Granted =>
-        this._env.Discord.RoleChanges.Filter(change => change.Kind == "grant").Map(change => change.Role);
+        this
+            ._env.Discord.RoleChanges.Filter(change => change.Kind == "grant")
+            .Map(change => change.Role);
 
     private Seq<string> Results =>
-        this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.XpRewardResults)
-            .Choose(count => count.Tags.Find(LevelingTelemetry.XpRewardResult).Map(value => (string)value));
+        this
+            ._env.Telemetry.Counts.Filter(count => count.Counter == Counter.XpRewardResults)
+            .Choose(count =>
+                count.Tags.Find(LevelingTelemetry.XpRewardResult).Map(value => (string)value)
+            );
 
     private Task<Fin<Unit>> Run(int level, MemberSnapshot? member = null) =>
-        this._env.Run(GrantRewards<GrimoireRuntime>.Run(member ?? TheEarner, GuildName, Level.FromDatabase(level),
-            At));
+        this._env.Run(
+            GrantRewards<GrimoireRuntime>.Run(
+                member ?? TheEarner,
+                GuildName,
+                Level.FromDatabase(level),
+                At
+            )
+        );
 
     private Seq<string> Posts(GuildLogType type) =>
-        this._env.GuildLog.Sent.Filter(post => post.Type == type)
+        this
+            ._env.GuildLog.Sent.Filter(post => post.Type == type)
             .Map(post => post.Message.Embeds.Single().Description ?? "");
 
     [Fact]
@@ -45,7 +57,9 @@ public sealed class GrantRewardsTests
 
         await Run(4).ShouldSucceed();
 
-        this._env.Journal.Entries.ShouldNotContain(entry => entry.StartsWith("discord", StringComparison.Ordinal));
+        this._env.Journal.Entries.ShouldNotContain(entry =>
+            entry.StartsWith("discord", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
@@ -56,10 +70,12 @@ public sealed class GrantRewardsTests
         await Run(3).ShouldSucceed();
 
         Granted.ShouldBe([Bronze, Silver]);
-        Posts(GuildLogType.LevelRewards).ShouldBe([$"<@{Earner.Value}> has earned <@&{Bronze}> <@&{Silver}>"]);
+        Posts(GuildLogType.LevelRewards)
+            .ShouldBe([$"<@{Earner.Value}> has earned <@&{Bronze}> <@&{Silver}>"]);
         Posts(GuildLogType.Leveling).ShouldBeEmpty();
         this._env.Discord.RoleChanges.ShouldAllBe(change =>
-            change.Reason == Some(GrantRewards<GrimoireRuntime>.Reason));
+            change.Reason == Some(GrantRewards<GrimoireRuntime>.Reason)
+        );
     }
 
     [Fact]
@@ -76,7 +92,10 @@ public sealed class GrantRewardsTests
     [Fact]
     public async Task ARefusedReward_IsReported_AndDoesNotStopTheOthers()
     {
-        this._env.Settings.Has(Guild, RewardsOf(Reward(Everyone, 2), Reward(Above, 3), Reward(Bronze, 4)));
+        this._env.Settings.Has(
+            Guild,
+            RewardsOf(Reward(Everyone, 2), Reward(Above, 3), Reward(Bronze, 4))
+        );
 
         await Run(4).ShouldSucceed();
 
@@ -104,16 +123,33 @@ public sealed class GrantRewardsTests
     [Fact]
     public async Task ThePost_NamesTheMember_AndTheSpan_CountsOnlyTheGrants()
     {
-        this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 2), Reward(Silver, 3), Reward(Gold, 3)));
+        this._env.Settings.Has(
+            Guild,
+            RewardsOf(Reward(Bronze, 2), Reward(Silver, 3), Reward(Gold, 3))
+        );
         this._env.Discord.Fails("Discord.GrantRole", new NotFound("Unknown Role"), 1);
 
-        await this._env.Run(Telemetry<GrimoireRuntime>.Span(Operation.Event("probe", None),
-            GrantRewards<GrimoireRuntime>.Run(TheEarner, GuildName, Level.FromDatabase(3), At))).ShouldSucceed();
+        await this
+            ._env.Run(
+                Telemetry<GrimoireRuntime>.Span(
+                    Operation.Event("probe", None),
+                    GrantRewards<GrimoireRuntime>.Run(
+                        TheEarner,
+                        GuildName,
+                        Level.FromDatabase(3),
+                        At
+                    )
+                )
+            )
+            .ShouldSucceed();
 
-        var post = this._env.GuildLog.Sent.Single(sent => sent.Type == GuildLogType.LevelRewards).Message.Embeds
-            .Single();
+        var post = this
+            ._env.GuildLog.Sent.Single(sent => sent.Type == GuildLogType.LevelRewards)
+            .Message.Embeds.Single();
         post.Footer!.Text.ShouldBe($"{Earner.Value}");
-        this._env.Telemetry.Spans.Last().Tagged.Find(LevelingTelemetry.XpRewards).ShouldBe(Some((object)2L));
+        this._env.Telemetry.Spans.Last()
+            .Tagged.Find(LevelingTelemetry.XpRewards)
+            .ShouldBe(Some((object)2L));
     }
 
     [Fact]
@@ -122,10 +158,23 @@ public sealed class GrantRewardsTests
         this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 2)));
         this._env.Discord.Fails("Discord.GrantRole", new NotFound("Unknown Role"), 1);
 
-        await this._env.Run(Telemetry<GrimoireRuntime>.Span(Operation.Event("probe", None),
-            GrantRewards<GrimoireRuntime>.Run(TheEarner, GuildName, Level.FromDatabase(3), At))).ShouldSucceed();
+        await this
+            ._env.Run(
+                Telemetry<GrimoireRuntime>.Span(
+                    Operation.Event("probe", None),
+                    GrantRewards<GrimoireRuntime>.Run(
+                        TheEarner,
+                        GuildName,
+                        Level.FromDatabase(3),
+                        At
+                    )
+                )
+            )
+            .ShouldSucceed();
 
-        this._env.Telemetry.Spans.Last().Tagged.Find(LevelingTelemetry.XpRewards).IsNone.ShouldBeTrue();
+        this._env.Telemetry.Spans.Last()
+            .Tagged.Find(LevelingTelemetry.XpRewards)
+            .IsNone.ShouldBeTrue();
     }
 
     [Fact]
@@ -144,7 +193,10 @@ public sealed class GrantRewardsTests
     public async Task AGrantDiscordForbids_IsReportedAsARefusal()
     {
         this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 2)));
-        this._env.Discord.Fails("Discord.GrantRole", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
+        this._env.Discord.Fails(
+            "Discord.GrantRole",
+            FakeDiscord.MissingPermission(Guild, "Manage Roles")
+        );
 
         await Run(3).ShouldSucceed();
 
@@ -191,13 +243,18 @@ public sealed class GrantRewardsTests
     public async Task ClosedDms_AreLoggedAsInformation_AndDoNotFail()
     {
         this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 2, "Well done")));
-        this._env.Discord.Fails("Discord.SendDirectMessage", new Forbidden("Cannot send messages to this user"));
+        this._env.Discord.Fails(
+            "Discord.SendDirectMessage",
+            new Forbidden("Cannot send messages to this user")
+        );
 
         await Run(2).ShouldSucceed();
 
         Granted.ShouldBe([Bronze]);
         this._env.Log.Entries.ShouldContain(entry =>
-            entry.Level == LogLevel.Information && entry.Template.StartsWith("Could not send the level reward"));
+            entry.Level == LogLevel.Information
+            && entry.Template.StartsWith("Could not send the level reward")
+        );
         Posts(GuildLogType.LevelRewards).ShouldHaveSingleItem();
         Results.ShouldBe(["granted", "dm_failed"]);
     }

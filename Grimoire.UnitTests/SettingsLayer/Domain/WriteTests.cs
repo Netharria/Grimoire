@@ -5,24 +5,25 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-
 namespace Grimoire.UnitTests.SettingsLayer.Domain;
 
 /// <summary>The outcome of a settings write.</summary>
 public sealed class WriteTests
 {
     [Fact]
-    public void Map_maps_a_saved_value()
-        => new Write<int>.Saved(2).Map(x => x * 10).ShouldBe(new Write<int>.Saved(20));
+    public void Map_maps_a_saved_value() =>
+        new Write<int>.Saved(2).Map(x => x * 10).ShouldBe(new Write<int>.Saved(20));
 
     [Fact]
-    public void Map_keeps_an_unchanged_write_unchanged()
-        => new Write<int>.Unchanged().Map(x => x * 10).ShouldBe(new Write<int>.Unchanged());
+    public void Map_keeps_an_unchanged_write_unchanged() =>
+        new Write<int>.Unchanged().Map(x => x * 10).ShouldBe(new Write<int>.Unchanged());
 
     [Fact]
     public void Match_picks_the_branch_for_the_case()
     {
         new Write<int>.Saved(3).Match(x => $"saved {x}", () => "unchanged").ShouldBe("saved 3");
-        new Write<int>.Unchanged().Match(x => $"saved {x}", () => "unchanged").ShouldBe("unchanged");
+        new Write<int>.Unchanged()
+            .Match(x => $"saved {x}", () => "unchanged")
+            .ShouldBe("unchanged");
     }
 }

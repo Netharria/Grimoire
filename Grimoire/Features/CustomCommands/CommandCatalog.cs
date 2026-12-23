@@ -22,12 +22,14 @@ public static class CommandCatalog<RT>
     public static Eff<RT, Option<LearnedCommand>> Find(GuildId guild, CustomCommandName name) =>
         Of(guild).Map(catalog => catalog.Find(name));
 
-    public static Eff<RT, Catalog> Of(GuildId guild) => Trait.Bind(catalog => catalog.Get(guild).As());
+    public static Eff<RT, Catalog> Of(GuildId guild) =>
+        Trait.Bind(catalog => catalog.Get(guild).As());
 
     private static Eff<RT, ICommandCatalogIO> Trait => Has<Eff<RT>, RT, ICommandCatalogIO>.ask.As();
 
     /// <summary>After a write: the next read loads the server's commands again.</summary>
-    public static Eff<RT, Unit> Forget(GuildId guild) => Trait.Bind(catalog => catalog.Forget(guild).As());
+    public static Eff<RT, Unit> Forget(GuildId guild) =>
+        Trait.Bind(catalog => catalog.Forget(guild).As());
 }
 
 /// <summary>Each server's current commands, cached; the only way custom commands are read for use.</summary>
@@ -52,16 +54,21 @@ public sealed record Catalog(HashMap<CustomCommandName, LearnedCommand> Commands
     /// <summary>The newest version per name: of two versions of one name, the later. Pure.</summary>
     [Pure]
     public static Catalog Of(Seq<LearnedCommand> commands, long generation) =>
-        new(commands.Fold(HashMap<CustomCommandName, LearnedCommand>(), (map, command) =>
-            map.Find(command.Name).Exists(known => known.CreatedAt >= command.CreatedAt)
-                ? map
-                : map.AddOrUpdate(command.Name, command)), generation);
+        new(
+            commands.Fold(HashMap<CustomCommandName, LearnedCommand>(), (map, command) =>
+                map.Find(command.Name).Exists(known => known.CreatedAt >= command.CreatedAt)
+                    ? map
+                    : map.AddOrUpdate(command.Name, command)
+            ),
+            generation
+        );
 }
 
 internal sealed class LiveCommandCatalogIO(
     IDatabaseIO database,
     ITelemetryIO telemetry,
-    IFusionCacheProvider caches) : ICommandCatalogIO
+    IFusionCacheProvider caches
+) : ICommandCatalogIO
 {
     /// <summary>How many times a read reloads a catalog loaded before the newest write.</summary>
     internal const int ReadAttempts = 3;
@@ -77,7 +84,8 @@ internal sealed class LiveCommandCatalogIO(
     ///     <c>Unavailable</c>.
     /// </summary>
     public IO<Catalog> Get(GuildId guild) =>
-        IO.liftAsync(env => Read(guild, env.Token)).Bind(read => read.Match(IO.pure, IO.fail<Catalog>));
+        IO.liftAsync(env => Read(guild, env.Token))
+            .Bind(read => read.Match(IO.pure, IO.fail<Catalog>));
 
     public IO<Unit> Forget(GuildId guild) =>
         IO.liftAsync(async env =>
@@ -93,7 +101,11 @@ internal sealed class LiveCommandCatalogIO(
         try
         {
             var catalog = await Load(guild, key, token);
-            for (var attempt = 1; attempt < ReadAttempts && catalog.Generation < Generation(guild); attempt++)
+            for (
+                var attempt = 1;
+                attempt < ReadAttempts && catalog.Generation < Generation(guild);
+                attempt++
+            )
             {
                 await this._cache.ExpireAsync(key, token: token);
                 catalog = await Load(guild, key, token);
@@ -112,16 +124,20 @@ internal sealed class LiveCommandCatalogIO(
     ///     fail-safe; with none, the load's error is thrown as it is.
     /// </summary>
     private async Task<Catalog> Load(GuildId guild, string key, CancellationToken token) =>
-        await this._cache.GetOrSetAsync<Catalog>(key, async (_, factoryToken) =>
-        {
-            var generation = Generation(guild);
-            using var linkedEnvIO = LinkedEnvIO.To(factoryToken);
-            var sql = CustomCommandSql.Current(guild);
-            var rows = await DbCalls.Run(database, telemetry, sql,
-                    db => db.Query<CustomCommandSql.CommandRow>(sql))
-                .RunAsync(linkedEnvIO.Env);
-            return Catalog.Of(rows.Map(row => row.ToCommand()), generation);
-        }, token: token);
+        await this._cache.GetOrSetAsync<Catalog>(
+            key,
+            async (_, factoryToken) =>
+            {
+                var generation = Generation(guild);
+                using var linkedEnvIO = LinkedEnvIO.To(factoryToken);
+                var sql = CustomCommandSql.Current(guild);
+                var rows = await DbCalls
+                    .Run(database, telemetry, sql, db => db.Query<CustomCommandSql.CommandRow>(sql))
+                    .RunAsync(linkedEnvIO.Env);
+                return Catalog.Of(rows.Map(row => row.ToCommand()), generation);
+            },
+            token: token
+        );
 
     private long Generation(GuildId guild) => this._generations.GetValueOrDefault(guild);
 }

@@ -17,9 +17,7 @@ namespace Grimoire.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropColumn(
-                name: "CommandAllowed",
-                table: "CustomCommandsRole");
+            migrationBuilder.DropColumn(name: "CommandAllowed", table: "CustomCommandsRole");
         }
 
         /// <inheritdoc />
@@ -30,7 +28,8 @@ namespace Grimoire.Migrations
                 table: "CustomCommandsRole",
                 type: "boolean",
                 nullable: false,
-                defaultValue: false);
+                defaultValue: false
+            );
         }
     }
 }

@@ -8,8 +8,8 @@
 using Grimoire.Features.Moderation.Ban;
 using Grimoire.Features.Moderation.Kick;
 using LanguageExt;
-using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Ban;
 
@@ -24,21 +24,30 @@ public sealed class BanRequestTests
     {
         var request = Ban(Target, "spam").ShouldSucceed();
 
-        (request.Call.Guild, request.Call.GuildName, request.Call.Acting.Moderator, request.Target.Id, request.Call.At)
-            .ShouldBe((Guild, GuildName, new ModeratorId(Moderator.Value), Target, At));
+        (
+            request.Call.Guild,
+            request.Call.GuildName,
+            request.Call.Acting.Moderator,
+            request.Target.Id,
+            request.Call.At
+        ).ShouldBe((Guild, GuildName, new ModeratorId(Moderator.Value), Target, At));
         request.Reason.ShouldBeSome().Value.ShouldBe("spam");
     }
 
     [Fact]
     public void BanningYourself_IsRefused() =>
-        Ban(Moderator).ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("You can't ban yourself.");
+        Ban(Moderator)
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("You can't ban yourself.");
 
     /// <summary>A blank reason means no reason.</summary>
     [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
-    public void ABlankReason_IsNone(string? reason) => Ban(Target, reason).ShouldSucceed().Reason.IsNone.ShouldBeTrue();
+    public void ABlankReason_IsNone(string? reason) =>
+        Ban(Target, reason).ShouldSucceed().Reason.IsNone.ShouldBeTrue();
 
     /// <summary>The trimmed reason is what everything gets.</summary>
     [Fact]
@@ -59,40 +68,60 @@ public sealed class BanRequestTests
 
     [Fact]
     public void OutsideAGuild_IsRefused() =>
-        BanRequest.Validate(Slash("Ban") with { Guild = None }, new BanInput(Call(), User(Target), null))
-            .ShouldFail().Message.ShouldBe("This command can only be used in a server.");
+        BanRequest
+            .Validate(Slash("Ban") with { Guild = None }, new BanInput(Call(), User(Target), null))
+            .ShouldFail()
+            .Message.ShouldBe("This command can only be used in a server.");
 
     [Fact]
     public void AnUnban_NeedsOnlyTheGuild()
     {
-        var request = UnbanRequest.Validate(Slash("Unban"), new UnbanInput(Call(), User(Target))).ShouldSucceed();
+        var request = UnbanRequest
+            .Validate(Slash("Unban"), new UnbanInput(Call(), User(Target)))
+            .ShouldSucceed();
 
-        (request.Call.Guild, request.Call.Acting.Moderator, request.Target.Id, request.Call.At)
-            .ShouldBe((Guild, new ModeratorId(Moderator.Value), Target, At));
+        (
+            request.Call.Guild,
+            request.Call.Acting.Moderator,
+            request.Target.Id,
+            request.Call.At
+        ).ShouldBe((Guild, new ModeratorId(Moderator.Value), Target, At));
     }
 
     [Fact]
     public void AnUnban_OutsideAGuild_IsRefused() =>
-        UnbanRequest.Validate(Slash("Unban") with { Guild = None }, new UnbanInput(Call(), User(Target))).ShouldFail();
+        UnbanRequest
+            .Validate(Slash("Unban") with { Guild = None }, new UnbanInput(Call(), User(Target)))
+            .ShouldFail();
 
     [Fact]
     public void AValidKick_KeepsEverything()
     {
-        var request = KickRequest.Validate(Slash("Kick"),
-            new KickInput(Call(), Member(Target, 10), " rude ")).ShouldSucceed();
+        var request = KickRequest
+            .Validate(Slash("Kick"), new KickInput(Call(), Member(Target, 10), " rude "))
+            .ShouldSucceed();
 
-        (request.Call.Guild, request.Call.Acting.Moderator, request.Target.User.Id, request.Call.At)
-            .ShouldBe((Guild, new ModeratorId(Moderator.Value), Target, At));
+        (
+            request.Call.Guild,
+            request.Call.Acting.Moderator,
+            request.Target.User.Id,
+            request.Call.At
+        ).ShouldBe((Guild, new ModeratorId(Moderator.Value), Target, At));
         request.Reason.ShouldBeSome().Value.ShouldBe("rude");
     }
 
     [Fact]
     public void KickingYourself_IsRefused() =>
-        KickRequest.Validate(Slash("Kick"), new KickInput(Call(), TheModerator, null))
-            .ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe("You can't kick yourself.");
+        KickRequest
+            .Validate(Slash("Kick"), new KickInput(Call(), TheModerator, null))
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("You can't kick yourself.");
 
     [Fact]
     public void AKick_WithABlankReason_HasNone() =>
-        KickRequest.Validate(Slash("Kick"), new KickInput(Call(), Member(Target, 10), "  "))
-            .ShouldSucceed().Reason.IsNone.ShouldBeTrue();
+        KickRequest
+            .Validate(Slash("Kick"), new KickInput(Call(), Member(Target, 10), "  "))
+            .ShouldSucceed()
+            .Reason.IsNone.ShouldBeTrue();
 }

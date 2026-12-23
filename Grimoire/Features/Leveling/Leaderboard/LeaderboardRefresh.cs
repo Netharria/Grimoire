@@ -19,5 +19,8 @@ internal sealed class LeaderboardRefresh(GrimoireEnv env) : EffectBackgroundServ
     public static readonly TimeSpan Every = TimeSpan.FromMinutes(15);
 
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
-        Items.Item("leaderboard", Db<GrimoireRuntime>.Execute(LeaderboardSql.Refresh()).Map(_ => unit));
+        Items.Item(
+            "leaderboard",
+            Db<GrimoireRuntime>.Execute(LeaderboardSql.Refresh()).Map(_ => unit)
+        );
 }

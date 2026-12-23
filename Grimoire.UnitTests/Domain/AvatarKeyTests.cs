@@ -44,7 +44,8 @@ public sealed class AvatarKeyTests
 
     [Fact]
     public void AUserAndAServerAvatarWithTheSameHash_Differ() =>
-        Of(Cdn + "/avatars/123/abc.png").ShouldNotBe(Of(Cdn + "/guilds/10/users/123/avatars/abc.png"));
+        Of(Cdn + "/avatars/123/abc.png")
+            .ShouldNotBe(Of(Cdn + "/guilds/10/users/123/avatars/abc.png"));
 
     [Theory]
     [InlineData("")]

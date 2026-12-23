@@ -19,14 +19,18 @@ internal sealed class OutboxBacklog
     public const string ChannelLockKind = "channel_lock";
     public const string ThreadLockKind = "thread_lock";
 
-    private readonly Atom<HashMap<(string Kind, string Phase), int>> _due = Atom(HashMap<(string, string), int>());
+    private readonly Atom<HashMap<(string Kind, string Phase), int>> _due = Atom(
+        HashMap<(string, string), int>()
+    );
 
     public IEnumerable<(string Kind, string Phase, int Count)> Due =>
-        this._due.Value.AsIterable().Select(entry => (entry.Key.Kind, entry.Key.Phase, entry.Value));
+        this
+            ._due.Value.AsIterable()
+            .Select(entry => (entry.Key.Kind, entry.Key.Phase, entry.Value));
 
     /// <summary>The due items the last tick of <paramref name="kind" />'s worker found, by phase.</summary>
     public void Record(string kind, int apply, int lift) =>
-        this._due.Swap(due => due
-            .AddOrUpdate((kind, "apply"), apply)
-            .AddOrUpdate((kind, "lift"), lift));
+        this._due.Swap(due =>
+            due.AddOrUpdate((kind, "apply"), apply).AddOrUpdate((kind, "lift"), lift)
+        );
 }

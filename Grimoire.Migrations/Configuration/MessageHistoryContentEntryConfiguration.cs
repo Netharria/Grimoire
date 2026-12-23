@@ -12,11 +12,13 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace Grimoire.Migrations.Configuration;
 
 [ExcludeFromCodeCoverage]
-internal sealed class MessageHistoryContentEntryConfiguration : IEntityTypeConfiguration<MessageHistoryContentEntry>
+internal sealed class MessageHistoryContentEntryConfiguration
+    : IEntityTypeConfiguration<MessageHistoryContentEntry>
 {
     public void Configure(EntityTypeBuilder<MessageHistoryContentEntry> builder)
     {
-        builder.Property(e => e.Content)
+        builder
+            .Property(e => e.Content)
             .HasColumnName("Content")
             .HasMaxLength(4000)
             .HasConversion(c => c.Value, v => MessageContent.FromDatabase(v));

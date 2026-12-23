@@ -12,27 +12,37 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace Grimoire.Migrations.Configuration;
 
 [ExcludeFromCodeCoverage]
-internal sealed class CustomCommandConfiguration : IEntityTypeConfiguration<CustomCommand>,
-    IEntityTypeConfiguration<EmbedCustomCommand>
+internal sealed class CustomCommandConfiguration
+    : IEntityTypeConfiguration<CustomCommand>,
+        IEntityTypeConfiguration<EmbedCustomCommand>
 {
     public void Configure(EntityTypeBuilder<CustomCommand> builder)
     {
-        builder.HasKey(e => new { e.Name, e.GuildId, e.CreatedAt });
+        builder.HasKey(e => new
+        {
+            e.Name,
+            e.GuildId,
+            e.CreatedAt,
+        });
 
-        builder.Property(e => e.Name)
+        builder
+            .Property(e => e.Name)
             .HasConversion(name => name.Value, value => CustomCommandName.FromDatabase(value))
             .HasMaxLength(24);
 
-        builder.Property(e => e.Content)
+        builder
+            .Property(e => e.Content)
             .HasMaxLength(CustomCommandContent.EmbedMaxLength)
             .HasConversion(
                 content => content.Value,
-                value => CustomCommandContent.FromDatabase(value))
+                value => CustomCommandContent.FromDatabase(value)
+            )
             .IsRequired();
 
         builder.HasIndex(e => new { e.GuildId, e.Name });
 
-        builder.HasDiscriminator<string>("CommandType")
+        builder
+            .HasDiscriminator<string>("CommandType")
             .HasValue<TextCustomCommand>("Text")
             .HasValue<EmbedCustomCommand>("Embed")
             .IsComplete();
@@ -40,11 +50,16 @@ internal sealed class CustomCommandConfiguration : IEntityTypeConfiguration<Cust
 
     public void Configure(EntityTypeBuilder<EmbedCustomCommand> builder)
     {
-        builder.Property(e => e.EmbedColor)
+        builder
+            .Property(e => e.EmbedColor)
             .HasMaxLength(6)
             .HasConversion(
                 color => color.GetValueOrDefault().Value,
-                color => string.IsNullOrWhiteSpace(color) ? null : CustomCommandEmbedColor.FromDatabase(color))
+                color =>
+                    string.IsNullOrWhiteSpace(color)
+                        ? null
+                        : CustomCommandEmbedColor.FromDatabase(color)
+            )
             .IsRequired(false);
     }
 }

@@ -20,48 +20,84 @@ public static class VersionPicker
     [Pure]
     public static DiscordInteractionResponseBuilder Of(VersionPick pick) =>
         EditorView.Panel(
-            Some(EditorView.Heading($"**!{pick.Name} · version {pick.Picked.Number} of {pick.Page.Total}**")),
+            Some(
+                EditorView.Heading(
+                    $"**!{pick.Name} · version {pick.Picked.Number} of {pick.Page.Total}**"
+                )
+            ),
             EditorView.Preview(pick.Picked.Command, pick.Editor, pick.Guild),
             Some($"**Who can use it:** {EditorView.WhoMayUse(pick.Picked.Command.Access)}"),
             [
-                new LabelledMenu(VersionLabel,
-                    new DiscordSelectComponent(EditorView.Id(EditorIds.Pick, pick.Token), "Pick a version to preview",
-                        Entries(pick)))
-            ], Status(pick), Some(new DiscordActionRowComponent(Buttons(pick))));
+                new LabelledMenu(
+                    VersionLabel,
+                    new DiscordSelectComponent(
+                        EditorView.Id(EditorIds.Pick, pick.Token),
+                        "Pick a version to preview",
+                        Entries(pick)
+                    )
+                ),
+            ],
+            Status(pick),
+            Some(new DiscordActionRowComponent(Buttons(pick)))
+        );
 
     public const string VersionLabel = "**Version** · newest first";
 
     private static string Status(VersionPick pick) =>
-        pick.Conflict.Case is SaveConflict conflict ? $"{conflict.Sentence(pick.Name)} Restore anyway?" : string.Empty;
+        pick.Conflict.Case is SaveConflict conflict
+            ? $"{conflict.Sentence(pick.Name)} Restore anyway?"
+            : string.Empty;
 
     /// <summary>The picker closed after a restore: the command as restored.</summary>
     [Pure]
-    public static DiscordInteractionResponseBuilder Restored(VersionPick pick, LearnedCommand restored) =>
-        EditorView.Closed(EditorView.Preview(restored, pick.Editor, pick.Guild),
-            $"✅ Restored !{pick.Name} to version {pick.Picked.Number} ({Date(pick.Picked.Command.CreatedAt)}).");
+    public static DiscordInteractionResponseBuilder Restored(
+        VersionPick pick,
+        LearnedCommand restored
+    ) =>
+        EditorView.Closed(
+            EditorView.Preview(restored, pick.Editor, pick.Guild),
+            $"✅ Restored !{pick.Name} to version {pick.Picked.Number} ({Date(pick.Picked.Command.CreatedAt)})."
+        );
 
     private static IEnumerable<DiscordSelectComponentOption> Entries(VersionPick pick)
     {
         if (pick.Page.HasNewer)
             yield return new DiscordSelectComponentOption("Newer versions…", EditorIds.Newer);
         foreach (var entry in pick.Page.Entries)
-            yield return new DiscordSelectComponentOption(Label(entry, pick.Page.Total),
+            yield return new DiscordSelectComponentOption(
+                Label(entry, pick.Page.Total),
                 new CustomCommandVersion(entry.CreatedAt).Value,
-                isDefault: entry.CreatedAt == pick.Picked.Command.CreatedAt);
+                isDefault: entry.CreatedAt == pick.Picked.Command.CreatedAt
+            );
         if (pick.Page.HasOlder)
             yield return new DiscordSelectComponentOption("Older versions…", EditorIds.Older);
     }
 
     private static IEnumerable<DiscordButtonComponent> Buttons(VersionPick pick) =>
-    [
-        pick.Conflict.IsSome
-            ? new DiscordButtonComponent(DiscordButtonStyle.Danger,
-                EditorView.Id(EditorIds.RestoreAnyway, pick.Token), "Restore anyway")
-            : new DiscordButtonComponent(DiscordButtonStyle.Success, EditorView.Id(EditorIds.Restore, pick.Token),
-                "↩️ Restore this version", pick.PickedIsCurrent),
-        new(DiscordButtonStyle.Primary, EditorView.Id(EditorIds.EditVersion, pick.Token), "✏️ Edit this version"),
-        new(DiscordButtonStyle.Secondary, EditorView.Id(EditorIds.Cancel, pick.Token), "Cancel")
-    ];
+        [
+            pick.Conflict.IsSome
+                ? new DiscordButtonComponent(
+                    DiscordButtonStyle.Danger,
+                    EditorView.Id(EditorIds.RestoreAnyway, pick.Token),
+                    "Restore anyway"
+                )
+                : new DiscordButtonComponent(
+                    DiscordButtonStyle.Success,
+                    EditorView.Id(EditorIds.Restore, pick.Token),
+                    "↩️ Restore this version",
+                    pick.PickedIsCurrent
+                ),
+            new(
+                DiscordButtonStyle.Primary,
+                EditorView.Id(EditorIds.EditVersion, pick.Token),
+                "✏️ Edit this version"
+            ),
+            new(
+                DiscordButtonStyle.Secondary,
+                EditorView.Id(EditorIds.Cancel, pick.Token),
+                "Cancel"
+            ),
+        ];
 
     private static string Date(DateTimeOffset at) => $"<t:{at.ToUnixTimeSeconds()}:D>";
 
@@ -70,7 +106,8 @@ public static class VersionPicker
     public static string Label(VersionEntry entry, int total) =>
         CommandMessage.Truncate(
             $"v{entry.Number} — {entry.CreatedAt.UtcDateTime.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)}"
-            + entry.By.Match(name => $" by {name}", () => string.Empty)
-            + (entry.Number == total ? " (current)" : string.Empty),
-            EditorView.MaxLabelLength);
+                + entry.By.Match(name => $" by {name}", () => string.Empty)
+                + (entry.Number == total ? " (current)" : string.Empty),
+            EditorView.MaxLabelLength
+        );
 }

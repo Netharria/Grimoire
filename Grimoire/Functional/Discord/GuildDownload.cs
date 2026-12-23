@@ -12,7 +12,8 @@ namespace Grimoire.Functional.Discord;
 
 /// <summary>The shell: marks the guild download as finished.</summary>
 [UsedImplicitly]
-internal sealed class GuildDownloadHandler(GuildDownload download) : IEventHandler<GuildDownloadCompletedEventArgs>
+internal sealed class GuildDownloadHandler(GuildDownload download)
+    : IEventHandler<GuildDownloadCompletedEventArgs>
 {
     public Task HandleEventAsync(DiscordClient sender, GuildDownloadCompletedEventArgs args)
     {

@@ -14,5 +14,6 @@ namespace Grimoire.Domain;
 ///     The message is always text written here in the code. Never put user content, tokens or other data from Discord
 ///     or the database in it.
 /// </remarks>
-public sealed class InvariantViolationException(string message = "Reached a case the code treats as impossible.")
-    : Exception(message);
+public sealed class InvariantViolationException(
+    string message = "Reached a case the code treats as impossible."
+) : Exception(message);

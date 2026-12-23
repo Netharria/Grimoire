@@ -46,24 +46,42 @@ public sealed class SettingsSqlTests(SettingsTestsFactory factory) : IAsyncLifet
     }
 
     private Task<Fin<int>> Insert(GuildId guild, int expected, ModuleStates document) =>
-        this._env.Run(Db<DatabaseRuntime>.Execute(
-                SettingsSql.InsertNextVersion(guild, SettingsDocument.Modules, expected, document, _moderator, _at)),
-            Token);
+        this._env.Run(
+            Db<DatabaseRuntime>.Execute(
+                SettingsSql.InsertNextVersion(
+                    guild,
+                    SettingsDocument.Modules,
+                    expected,
+                    document,
+                    _moderator,
+                    _at
+                )
+            ),
+            Token
+        );
 
     private Task<Fin<Option<SettingsSql.DocumentRow<ModuleStates>>>> Latest(GuildId guild) =>
-        this._env.Run(Db<DatabaseRuntime>.QueryOptional<SettingsSql.DocumentRow<ModuleStates>>(
-            SettingsSql.LatestDocument(guild, SettingsDocument.Modules)), Token);
+        this._env.Run(
+            Db<DatabaseRuntime>.QueryOptional<SettingsSql.DocumentRow<ModuleStates>>(
+                SettingsSql.LatestDocument(guild, SettingsDocument.Modules)
+            ),
+            Token
+        );
 
     private Task<Fin<Seq<SettingsSql.HistoryRow<ModuleStates>>>> History(int limit) =>
-        this._env.Run(Db<DatabaseRuntime>.Query<SettingsSql.HistoryRow<ModuleStates>>(
-            SettingsSql.History(_guild, SettingsDocument.Modules, limit)), Token);
+        this._env.Run(
+            Db<DatabaseRuntime>.Query<SettingsSql.HistoryRow<ModuleStates>>(
+                SettingsSql.History(_guild, SettingsDocument.Modules, limit)
+            ),
+            Token
+        );
 
     private Task<Fin<int>> Raw(string sql) =>
         this._env.Run(Db<DatabaseRuntime>.Execute(Sql.Write("Test.Seed", sql)), Token);
 
     [Fact]
-    public async Task Latest_OfNothing_IsNoRow()
-        => (await Latest(_guild)).ShouldSucceed().IsNone.ShouldBeTrue();
+    public async Task Latest_OfNothing_IsNoRow() =>
+        (await Latest(_guild)).ShouldSucceed().IsNone.ShouldBeTrue();
 
     [Fact]
     public async Task Latest_IsTheNewestVersion_OfThatGuildAndKindOnly()
@@ -72,10 +90,12 @@ public sealed class SettingsSqlTests(SettingsTestsFactory factory) : IAsyncLifet
         await Insert(_guild, 1, new ModuleStates { Leveling = true, UserLog = true });
         await Insert(_guild, 2, new ModuleStates { Moderation = true });
         await Insert(_otherGuild, 0, new ModuleStates { AntiSpam = true });
-        await Raw("""
-                  INSERT INTO "Settings"."GuildSettings" ("GuildId", "Document", "Version", "Value", "SetBy", "SetAt")
-                  VALUES (1, 'General', 9, '{}', 0, now())
-                  """);
+        await Raw(
+            """
+            INSERT INTO "Settings"."GuildSettings" ("GuildId", "Document", "Version", "Value", "SetBy", "SetAt")
+            VALUES (1, 'General', 9, '{}', 0, now())
+            """
+        );
 
         var latest = (await Latest(_guild)).ShouldSucceed().ShouldBeSome();
 
@@ -86,13 +106,23 @@ public sealed class SettingsSqlTests(SettingsTestsFactory factory) : IAsyncLifet
     [Fact]
     public async Task Latest_ReadsASnowflakeWrittenAsAJsonNumber()
     {
-        await Raw("""
-                  INSERT INTO "Settings"."GuildSettings" ("GuildId", "Document", "Version", "Value", "SetBy", "SetAt")
-                  VALUES (1, 'General', 1, '{"UserCommandChannel": 1290123456789012345}', 0, now())
-                  """);
+        await Raw(
+            """
+            INSERT INTO "Settings"."GuildSettings" ("GuildId", "Document", "Version", "Value", "SetBy", "SetAt")
+            VALUES (1, 'General', 1, '{"UserCommandChannel": 1290123456789012345}', 0, now())
+            """
+        );
 
-        var row = (await this._env.Run(Db<DatabaseRuntime>.QueryOptional<SettingsSql.DocumentRow<GeneralConfig>>(
-            SettingsSql.LatestDocument(_guild, SettingsDocument.General)), Token)).ShouldSucceed().ShouldBeSome();
+        var row = (
+            await this._env.Run(
+                Db<DatabaseRuntime>.QueryOptional<SettingsSql.DocumentRow<GeneralConfig>>(
+                    SettingsSql.LatestDocument(_guild, SettingsDocument.General)
+                ),
+                Token
+            )
+        )
+            .ShouldSucceed()
+            .ShouldBeSome();
 
         row.Value.Value.UserCommandChannel.ShouldBe(new ChannelId(1_290_123_456_789_012_345));
     }
@@ -100,10 +130,12 @@ public sealed class SettingsSqlTests(SettingsTestsFactory factory) : IAsyncLifet
     [Fact]
     public async Task Latest_OfADocumentThatDoesNotParse_IsADefect_NotAnOutage()
     {
-        await Raw("""
-                  INSERT INTO "Settings"."GuildSettings" ("GuildId", "Document", "Version", "Value", "SetBy", "SetAt")
-                  VALUES (1, 'Modules', 1, '{"Leveling": "not a flag"}', 0, now())
-                  """);
+        await Raw(
+            """
+            INSERT INTO "Settings"."GuildSettings" ("GuildId", "Document", "Version", "Value", "SetBy", "SetAt")
+            VALUES (1, 'Modules', 1, '{"Leveling": "not a flag"}', 0, now())
+            """
+        );
 
         var error = (await Latest(_guild)).ShouldFail();
 
@@ -129,8 +161,10 @@ public sealed class SettingsSqlTests(SettingsTestsFactory factory) : IAsyncLifet
 
         (await Insert(_guild, 0, new ModuleStates { UserLog = true })).ShouldSucceed().ShouldBe(0);
 
-        (await Latest(_guild)).ShouldSucceed().ShouldBeSome().Value.Value
-            .ShouldBe(new ModuleStates { Leveling = true });
+        (await Latest(_guild))
+            .ShouldSucceed()
+            .ShouldBeSome()
+            .Value.Value.ShouldBe(new ModuleStates { Leveling = true });
     }
 
     [Fact]
@@ -138,15 +172,17 @@ public sealed class SettingsSqlTests(SettingsTestsFactory factory) : IAsyncLifet
     {
         var results = await Task.WhenAll(
             Insert(_guild, 0, new ModuleStates { Leveling = true }),
-            Insert(_guild, 0, new ModuleStates { UserLog = true }));
+            Insert(_guild, 0, new ModuleStates { UserLog = true })
+        );
 
         results.Select(result => result.ShouldSucceed()).Sum().ShouldBe(1);
         (await History(11)).ShouldSucceed().Count.ShouldBe(1);
     }
 
     [Fact]
-    public async Task History_OfNothing_IsEmpty_WithATotalOfNothing()
-        => SettingsSql.ToHistory((await History(11)).ShouldSucceed())
+    public async Task History_OfNothing_IsEmpty_WithATotalOfNothing() =>
+        SettingsSql
+            .ToHistory((await History(11)).ShouldSucceed())
             .ShouldBe(new SettingsHistory<ModuleStates>([], 0));
 
     [Fact]
@@ -158,18 +194,24 @@ public sealed class SettingsSqlTests(SettingsTestsFactory factory) : IAsyncLifet
         var history = SettingsSql.ToHistory((await History(11)).ShouldSucceed());
 
         history.Total.ShouldBe(14);
-        history.Newest.Map(version => version.Version).ShouldBe(toSeq(Enumerable.Range(4, 11).Reverse()));
+        history
+            .Newest.Map(version => version.Version)
+            .ShouldBe(toSeq(Enumerable.Range(4, 11).Reverse()));
     }
 
     [Fact]
     public async Task History_ReadsTheLegacyCopysSentinels_AsCopied()
     {
-        await Raw("""
-                  INSERT INTO "Settings"."GuildSettings" ("GuildId", "Document", "Version", "Value", "SetBy", "SetAt")
-                  VALUES (1, 'Modules', 1, '{"Leveling": true}', 0, '0001-01-01T00:00:00Z')
-                  """);
+        await Raw(
+            """
+            INSERT INTO "Settings"."GuildSettings" ("GuildId", "Document", "Version", "Value", "SetBy", "SetAt")
+            VALUES (1, 'Modules', 1, '{"Leveling": true}', 0, '0001-01-01T00:00:00Z')
+            """
+        );
 
-        SettingsSql.ToHistory((await History(11)).ShouldSucceed()).Newest.ShouldHaveSingleItem().Provenance
-            .ShouldBe(new Provenance.Copied());
+        SettingsSql
+            .ToHistory((await History(11)).ShouldSucceed())
+            .Newest.ShouldHaveSingleItem()
+            .Provenance.ShouldBe(new Provenance.Copied());
     }
 }

@@ -17,12 +17,12 @@ internal sealed class PublishedMessageConfiguration : IEntityTypeConfiguration<P
     public void Configure(EntityTypeBuilder<PublishedMessage> builder)
     {
         builder.HasKey(e => new { e.SinId, e.PublishType });
-        builder.HasOne(e => e.Sin)
+        builder
+            .HasOne(e => e.Sin)
             .WithMany(e => e.PublishMessages)
             .HasForeignKey(e => e.SinId)
             .OnDelete(DeleteBehavior.Cascade)
             .IsRequired();
-        builder.Property(e => e.PublishType)
-            .IsRequired();
+        builder.Property(e => e.PublishType).IsRequired();
     }
 }

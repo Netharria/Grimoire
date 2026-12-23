@@ -11,8 +11,8 @@ public static class GuildLogTypeExtensions
 {
     extension(GuildLogType guildLogType)
     {
-        public Module GetLogTypeModule()
-            => guildLogType switch
+        public Module GetLogTypeModule() =>
+            guildLogType switch
             {
                 GuildLogType.Moderation => Module.General,
                 GuildLogType.Leveling or GuildLogType.LevelRewards => Module.Leveling,
@@ -26,7 +26,11 @@ public static class GuildLogTypeExtensions
                 GuildLogType.NicknameUpdated => Module.UserLog,
                 GuildLogType.UsernameUpdated => Module.UserLog,
                 GuildLogType.PublicModeration => Module.Moderation,
-                _ => throw new ArgumentOutOfRangeException(nameof(guildLogType), guildLogType, null)
+                _ => throw new ArgumentOutOfRangeException(
+                    nameof(guildLogType),
+                    guildLogType,
+                    null
+                ),
             };
     }
 }
@@ -45,5 +49,5 @@ public enum GuildLogType
     UsernameUpdated,
     PublicModeration,
     LevelRewards,
-    ReactionRemoved
+    ReactionRemoved,
 }

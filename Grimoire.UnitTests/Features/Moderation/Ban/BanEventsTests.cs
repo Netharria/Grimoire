@@ -41,16 +41,27 @@ public sealed class BanAddedTests
     private DiscordEmbed Logged =>
         this._env.GuildLog.Sent.ShouldHaveSingleItem().Message.Embeds.ShouldHaveSingleItem();
 
-    private string Source => (string)this._env.Telemetry.Counts
-        .Single(count => count.Counter == Counter.BansRecorded).Tags.Find(ModerationTelemetry.BanSource).ShouldBeSome();
+    private string Source =>
+        (string)
+            this
+                ._env.Telemetry.Counts.Single(count => count.Counter == Counter.BansRecorded)
+                .Tags.Find(ModerationTelemetry.BanSource)
+                .ShouldBeSome();
 
-    private Task<Fin<Unit>> Handle() => this._env.Run(BanAdded<GrimoireRuntime>.Handle(Guild, Target));
+    private Task<Fin<Unit>> Handle() =>
+        this._env.Run(BanAdded<GrimoireRuntime>.Handle(Guild, Target));
 
     private async Task<PendingBan> Claimed(string? reason = "spam")
     {
-        var claim = new BanClaim(new ModeratorId(Moderator.Value),
-            ModerationReason.CreateIfNotBlank(reason).ShouldSucceed(), At, new DirectMessageOutcome.Sent());
-        return (await this._env.Run(BanHandoff<GrimoireRuntime>.ExpectBan(Guild, Target, claim))).ShouldSucceed();
+        var claim = new BanClaim(
+            new ModeratorId(Moderator.Value),
+            ModerationReason.CreateIfNotBlank(reason).ShouldSucceed(),
+            At,
+            new DirectMessageOutcome.Sent()
+        );
+        return (
+            await this._env.Run(BanHandoff<GrimoireRuntime>.ExpectBan(Guild, Target, claim))
+        ).ShouldSucceed();
     }
 
     [Fact]
@@ -61,13 +72,19 @@ public sealed class BanAddedTests
         await Handle().ShouldSucceed();
 
         this._env.Journal.Entries.ShouldNotContain(Audit);
-        (Value(Parameters, "Actor"), Value(Parameters, "At"), Value(Parameters, "Reason"),
-            Value(Parameters, "Type")).ShouldBe(((long)Moderator.Value, At, "spam",
-            (int)SinType.Ban));
-        (await this._env.Run(BanHandoff<GrimoireRuntime>.AwaitRecorded(pending, TimeSpan.Zero))).ShouldSucceed()
-            .ShouldBeSome().ShouldBe(SinNumber);
-        (Field(Logged, "Sin Id"), Field(Logged, "Moderator"), Field(Logged, "Notified"))
-            .ShouldBe(("**7**", "<@30>", "By DM"));
+        (
+            Value(Parameters, "Actor"),
+            Value(Parameters, "At"),
+            Value(Parameters, "Reason"),
+            Value(Parameters, "Type")
+        ).ShouldBe(((long)Moderator.Value, At, "spam", (int)SinType.Ban));
+        (await this._env.Run(BanHandoff<GrimoireRuntime>.AwaitRecorded(pending, TimeSpan.Zero)))
+            .ShouldSucceed()
+            .ShouldBeSome()
+            .ShouldBe(SinNumber);
+        (Field(Logged, "Sin Id"), Field(Logged, "Moderator"), Field(Logged, "Notified")).ShouldBe(
+            ("**7**", "<@30>", "By DM")
+        );
         this._env.GuildLog.Sent.Single().At.ShouldBe(At);
         Source.ShouldBe("command");
     }
@@ -76,13 +93,17 @@ public sealed class BanAddedTests
     [Fact]
     public async Task AClientBan_IsRecordedFromTheAuditLog_AtTheHandlersTime()
     {
-        this._env.Discord.HasAuditLog(Guild, AuditLogAction.Ban,
-            new AuditLogSnapshot(Target, new UserId(31), Some("manual")));
+        this._env.Discord.HasAuditLog(
+            Guild,
+            AuditLogAction.Ban,
+            new AuditLogSnapshot(Target, new UserId(31), Some("manual"))
+        );
 
         await Handle().ShouldSucceed();
 
-        (Value(Parameters, "Actor"), Value(Parameters, "Reason"), Value(Parameters, "At"))
-            .ShouldBe((31L, "manual", this._env.Clock.Now));
+        (Value(Parameters, "Actor"), Value(Parameters, "Reason"), Value(Parameters, "At")).ShouldBe(
+            (31L, "manual", this._env.Clock.Now)
+        );
         Field(Logged, "Moderator").ShouldBe("<@31>");
         FieldNames(Logged).ShouldNotContain("Notified");
         Source.ShouldBe("audit_log");
@@ -91,7 +112,11 @@ public sealed class BanAddedTests
     [Fact]
     public async Task AnAuditEntry_ThatNamesNobody_IsTheSystem()
     {
-        this._env.Discord.HasAuditLog(Guild, AuditLogAction.Ban, new AuditLogSnapshot(Target, None, None));
+        this._env.Discord.HasAuditLog(
+            Guild,
+            AuditLogAction.Ban,
+            new AuditLogSnapshot(Target, None, None)
+        );
 
         await Handle().ShouldSucceed();
 
@@ -103,8 +128,11 @@ public sealed class BanAddedTests
     [Fact]
     public async Task AnUnattributedBan_KeepsTheBansReason()
     {
-        this._env.Discord.HasAuditLog(Guild, AuditLogAction.Ban,
-            new AuditLogSnapshot(new UserId(99), new UserId(31), None));
+        this._env.Discord.HasAuditLog(
+            Guild,
+            AuditLogAction.Ban,
+            new AuditLogSnapshot(new UserId(99), new UserId(31), None)
+        );
         this._env.Discord.Has(new BanSnapshot(Target, Some("spam bot")), Guild);
 
         await Handle().ShouldSucceed();
@@ -119,7 +147,10 @@ public sealed class BanAddedTests
     [Fact]
     public async Task NoViewAuditLog_ReportsTheIssue_AndStillRecords()
     {
-        this._env.Discord.Fails("Discord.FindAuditLogEntry", FakeDiscord.MissingPermission(Guild, "View Audit Log"));
+        this._env.Discord.Fails(
+            "Discord.FindAuditLogEntry",
+            FakeDiscord.MissingPermission(Guild, "View Audit Log")
+        );
 
         await Handle().ShouldSucceed();
 
@@ -127,14 +158,22 @@ public sealed class BanAddedTests
         this._env.Journal.Entries.ShouldContain(Insert);
         Value(Parameters, "Actor").ShouldBeNull();
         var entry = this._env.Log.Entries.ShouldHaveSingleItem();
-        (entry.Level, entry.Category, entry.Template).ShouldBe((LogLevel.Information, "Grimoire.Moderation",
-            "Could not read the audit log in guild {GuildId}: {Reason}"));
+        (entry.Level, entry.Category, entry.Template).ShouldBe(
+            (
+                LogLevel.Information,
+                "Grimoire.Moderation",
+                "Could not read the audit log in guild {GuildId}: {Reason}"
+            )
+        );
     }
 
     [Fact]
     public async Task AFailedIssueReport_IsLogged_AndTheBanStillRecorded()
     {
-        this._env.Discord.Fails("Discord.FindAuditLogEntry", FakeDiscord.MissingPermission(Guild, "View Audit Log"));
+        this._env.Discord.Fails(
+            "Discord.FindAuditLogEntry",
+            FakeDiscord.MissingPermission(Guild, "View Audit Log")
+        );
         this._env.GuildIssues.Fails = new Unavailable("down");
 
         await Handle().ShouldSucceed();
@@ -147,29 +186,36 @@ public sealed class BanAddedTests
     [Fact]
     public async Task AuditAndBanLookupsDown_StillRecord_AsTheSystem_WithNoReason()
     {
-        this._env.Discord.Fails("Discord.FindAuditLogEntry", FakeDiscord.Outage("Discord.FindAuditLogEntry"));
+        this._env.Discord.Fails(
+            "Discord.FindAuditLogEntry",
+            FakeDiscord.Outage("Discord.FindAuditLogEntry")
+        );
         this._env.Discord.Fails("Discord.GetBan", FakeDiscord.Outage("Discord.GetBan"));
 
         await Handle().ShouldSucceed();
 
         (Value(Parameters, "Actor"), Value(Parameters, "Reason")).ShouldBe((null, null));
         this._env.GuildIssues.Reported.ShouldBeEmpty();
-        this._env.Log.Entries.ShouldHaveSingleItem().Template
-            .ShouldBe("Could not read the audit log in guild {GuildId}: {Reason}");
+        this._env.Log.Entries.ShouldHaveSingleItem()
+            .Template.ShouldBe("Could not read the audit log in guild {GuildId}: {Reason}");
     }
 
     [Fact]
     public async Task AReasonOver1000_IsLeftOut_NotTheBan()
     {
-        this._env.Discord.HasAuditLog(Guild, AuditLogAction.Ban,
-            new AuditLogSnapshot(Target, new UserId(31), Some(new string('a', 1001))));
+        this._env.Discord.HasAuditLog(
+            Guild,
+            AuditLogAction.Ban,
+            new AuditLogSnapshot(Target, new UserId(31), Some(new string('a', 1001)))
+        );
 
         await Handle().ShouldSucceed();
 
         Value(Parameters, "Reason").ShouldBeNull();
         var entry = this._env.Log.Entries.ShouldHaveSingleItem();
-        (entry.Level, entry.Template).ShouldBe((LogLevel.Information,
-            "Left out an unusable ban reason in guild {GuildId}: {Reason}"));
+        (entry.Level, entry.Template).ShouldBe(
+            (LogLevel.Information, "Left out an unusable ban reason in guild {GuildId}: {Reason}")
+        );
     }
 
     /// <summary>Nothing happens, and a claim is left for its 2 minutes.</summary>
@@ -190,7 +236,10 @@ public sealed class BanAddedTests
     public async Task AnInsertFailure_Fails_AndDoesntWakeTheCommand()
     {
         await Claimed();
-        this._env.Database.Fails("Sins.Insert", new Unavailable("The database could not be reached."));
+        this._env.Database.Fails(
+            "Sins.Insert",
+            new Unavailable("The database could not be reached.")
+        );
 
         (await Handle()).ShouldFail().ShouldBeOfType<Unavailable>();
 
@@ -212,11 +261,15 @@ public sealed class BanRemovedTests
     private DiscordEmbed Logged =>
         this._env.GuildLog.Sent.ShouldHaveSingleItem().Message.Embeds.ShouldHaveSingleItem();
 
-    private Task<Fin<Unit>> Handle() => this._env.Run(BanRemoved<GrimoireRuntime>.Handle(Guild, Target));
+    private Task<Fin<Unit>> Handle() =>
+        this._env.Run(BanRemoved<GrimoireRuntime>.Handle(Guild, Target));
 
     private BanRemovedTests ABanSin(long? bannedBy = 30)
     {
-        this._env.Database.Returns(SinSql.LatestBanName, new SinSql.LatestBanRow(SinNumber.Value, bannedBy));
+        this._env.Database.Returns(
+            SinSql.LatestBanName,
+            new SinSql.LatestBanRow(SinNumber.Value, bannedBy)
+        );
         return this;
     }
 
@@ -224,20 +277,29 @@ public sealed class BanRemovedTests
     public async Task AnUnbanFromTheCommand_NamesItsModerator_WithoutTheAuditLog()
     {
         ABanSin();
-        await this._env.Run(BanHandoff<GrimoireRuntime>.ExpectUnban(Guild, Target, new ModeratorId(31)));
+        await this._env.Run(
+            BanHandoff<GrimoireRuntime>.ExpectUnban(Guild, Target, new ModeratorId(31))
+        );
 
         await Handle().ShouldSucceed();
 
         this._env.Journal.Entries.ShouldNotContain("discord Discord.FindAuditLogEntry");
-        (Field(Logged, "Sin Id"), Field(Logged, "Banned by"), Field(Logged, "Unbanned by"))
-            .ShouldBe(("**7**", "<@30>", "<@31>"));
+        (
+            Field(Logged, "Sin Id"),
+            Field(Logged, "Banned by"),
+            Field(Logged, "Unbanned by")
+        ).ShouldBe(("**7**", "<@30>", "<@31>"));
     }
 
     [Fact]
     public async Task AClientUnban_IsAttributedByTheAuditLog()
     {
         ABanSin();
-        this._env.Discord.HasAuditLog(Guild, AuditLogAction.Unban, new AuditLogSnapshot(Target, new UserId(32), None));
+        this._env.Discord.HasAuditLog(
+            Guild,
+            AuditLogAction.Unban,
+            new AuditLogSnapshot(Target, new UserId(32), None)
+        );
 
         await Handle().ShouldSucceed();
 
@@ -248,7 +310,10 @@ public sealed class BanRemovedTests
     public async Task AnUnreadableAuditLog_LeavesOutWhoUnbanned()
     {
         ABanSin(null);
-        this._env.Discord.Fails("Discord.FindAuditLogEntry", FakeDiscord.MissingPermission(Guild, "View Audit Log"));
+        this._env.Discord.Fails(
+            "Discord.FindAuditLogEntry",
+            FakeDiscord.MissingPermission(Guild, "View Audit Log")
+        );
 
         await Handle().ShouldSucceed();
 
@@ -260,13 +325,16 @@ public sealed class BanRemovedTests
     public async Task NoBanSin_LogsNothing_ButTakesTheClaim()
     {
         this._env.Database.Returns<SinSql.LatestBanRow>(SinSql.LatestBanName);
-        await this._env.Run(BanHandoff<GrimoireRuntime>.ExpectUnban(Guild, Target, new ModeratorId(31)));
+        await this._env.Run(
+            BanHandoff<GrimoireRuntime>.ExpectUnban(Guild, Target, new ModeratorId(31))
+        );
 
         await Handle().ShouldSucceed();
 
         this._env.GuildLog.Sent.ShouldBeEmpty();
-        (await this._env.Run(BanHandoff<GrimoireRuntime>.TakeUnban(Guild, Target))).ShouldSucceed().IsNone
-            .ShouldBeTrue();
+        (await this._env.Run(BanHandoff<GrimoireRuntime>.TakeUnban(Guild, Target)))
+            .ShouldSucceed()
+            .IsNone.ShouldBeTrue();
     }
 
     [Fact]
@@ -293,7 +361,8 @@ public sealed class LiveBanHandoffIOTests
         this._handoff = new LiveBanHandoffIO(this._time);
     }
 
-    private static BanClaim Claim => new(new ModeratorId(30), None, At, new DirectMessageOutcome.Sent());
+    private static BanClaim Claim =>
+        new(new ModeratorId(30), None, At, new DirectMessageOutcome.Sent());
 
     private static A Run<A>(IO<A> io) => io.Run();
 
@@ -340,7 +409,10 @@ public sealed class LiveBanHandoffIOTests
     {
         using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
         var pending = Run(this._handoff.ExpectBan(Guild, Target, Claim));
-        var waiting = this._handoff.AwaitRecorded(pending, TimeSpan.FromSeconds(5)).RunAsync(linked.Env).AsTask();
+        var waiting = this
+            ._handoff.AwaitRecorded(pending, TimeSpan.FromSeconds(5))
+            .RunAsync(linked.Env)
+            .AsTask();
 
         Run(this._handoff.Recorded(pending, SinNumber));
 
@@ -353,8 +425,11 @@ public sealed class LiveBanHandoffIOTests
         using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
         var pending = Run(this._handoff.ExpectBan(Guild, Target, Claim));
 
-        (await this._handoff.AwaitRecorded(pending, TimeSpan.FromMilliseconds(10)).RunAsync(linked.Env)).IsNone
-            .ShouldBeTrue();
+        (
+            await this
+                ._handoff.AwaitRecorded(pending, TimeSpan.FromMilliseconds(10))
+                .RunAsync(linked.Env)
+        ).IsNone.ShouldBeTrue();
     }
 
     private sealed class ManualTime : TimeProvider
@@ -372,7 +447,15 @@ internal static class BanAddedTestClaims
 {
     public static PendingBan Pending() =>
         new LiveBanHandoffIO(TimeProvider.System)
-            .ExpectBan(Guild, Target, new BanClaim(new ModeratorId(Moderator.Value), None, At,
-                new DirectMessageOutcome.Sent()))
+            .ExpectBan(
+                Guild,
+                Target,
+                new BanClaim(
+                    new ModeratorId(Moderator.Value),
+                    None,
+                    At,
+                    new DirectMessageOutcome.Sent()
+                )
+            )
             .Run();
 }

@@ -20,14 +20,16 @@ using Npgsql;
 namespace Grimoire.IntegrationTests.Database.Dapper;
 
 /// <summary>A runtime with only the database, for SQL tests: <c>Db&lt;RT&gt;</c> needs nothing else.</summary>
-public sealed record DatabaseRuntime(IDatabaseIO Database) :
-    Has<Eff<DatabaseRuntime>, IDatabaseIO>,
-    Has<Eff<DatabaseRuntime>, ITelemetryIO>
+public sealed record DatabaseRuntime(IDatabaseIO Database)
+    : Has<Eff<DatabaseRuntime>, IDatabaseIO>,
+        Has<Eff<DatabaseRuntime>, ITelemetryIO>
 {
     /// <summary>The live telemetry on a source and meter nothing listens to: Db&lt;RT&gt; opens a span per call.</summary>
     internal static readonly ITelemetryIO _telemetry = new LiveTelemetryIO(
-        new ActivitySource("Grimoire.Tests.Database"), new GrimoireMetrics("Grimoire.Tests.Database"),
-        TimeProvider.System);
+        new ActivitySource("Grimoire.Tests.Database"),
+        new GrimoireMetrics("Grimoire.Tests.Database"),
+        TimeProvider.System
+    );
 
     static K<Eff<DatabaseRuntime>, IDatabaseIO> Has<Eff<DatabaseRuntime>, IDatabaseIO>.Ask =>
         Eff<DatabaseRuntime, IDatabaseIO>.Lift(runtime => runtime.Database);
@@ -51,12 +53,16 @@ public sealed class DatabaseTestEnv : IAsyncDisposable
         DapperTypeHandlers.Register();
         SettingsSql.RegisterDocuments();
         this._readWrite = NpgsqlDataSource.Create(connectionString);
-        this._readOnly = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(connectionString)
-        {
-            Options = "-c default_transaction_read_only=on"
-        }.ConnectionString);
-        Database = new ReadOnlyCheckedDatabase(new NpgsqlDatabaseIO(this._readOnly),
-            new NpgsqlDatabaseIO(this._readWrite));
+        this._readOnly = NpgsqlDataSource.Create(
+            new NpgsqlConnectionStringBuilder(connectionString)
+            {
+                Options = "-c default_transaction_read_only=on",
+            }.ConnectionString
+        );
+        Database = new ReadOnlyCheckedDatabase(
+            new NpgsqlDatabaseIO(this._readOnly),
+            new NpgsqlDatabaseIO(this._readWrite)
+        );
     }
 
     public IDatabaseIO Database { get; }
@@ -67,52 +73,79 @@ public sealed class DatabaseTestEnv : IAsyncDisposable
         await this._readWrite.DisposeAsync();
     }
 
-    public async Task<Fin<A>> Run<A>(Eff<DatabaseRuntime, A> effect, CancellationToken token = default)
+    public async Task<Fin<A>> Run<A>(
+        Eff<DatabaseRuntime, A> effect,
+        CancellationToken token = default
+    )
     {
         using var linked = LinkedEnvIO.To(token);
         return await effect.RunAsync(new DatabaseRuntime(Database), linked.Env);
     }
 
     /// <summary>Every row <paramref name="sql" /> returns; fails the test if the statement fails.</summary>
-    public async Task<Seq<A>> Query<A>(Sql sql)
-        => (await Run(Db<DatabaseRuntime>.Query<A>(sql), TestContext.Current.CancellationToken)).ShouldSucceed();
+    public async Task<Seq<A>> Query<A>(Sql sql) =>
+        (
+            await Run(Db<DatabaseRuntime>.Query<A>(sql), TestContext.Current.CancellationToken)
+        ).ShouldSucceed();
 
     /// <summary>The one row <paramref name="sql" /> returns; fails the test if there isn't exactly one.</summary>
-    public async Task<A> Single<A>(Sql sql)
-        => (await Run(Db<DatabaseRuntime>.QuerySingle<A>(sql), TestContext.Current.CancellationToken))
-            .ShouldSucceed();
+    public async Task<A> Single<A>(Sql sql) =>
+        (
+            await Run(
+                Db<DatabaseRuntime>.QuerySingle<A>(sql),
+                TestContext.Current.CancellationToken
+            )
+        ).ShouldSucceed();
 
     /// <summary>The row <paramref name="sql" /> returns, if any; fails the test if the statement fails.</summary>
-    public async Task<Option<A>> Optional<A>(Sql sql)
-        => (await Run(Db<DatabaseRuntime>.QueryOptional<A>(sql), TestContext.Current.CancellationToken))
-            .ShouldSucceed();
+    public async Task<Option<A>> Optional<A>(Sql sql) =>
+        (
+            await Run(
+                Db<DatabaseRuntime>.QueryOptional<A>(sql),
+                TestContext.Current.CancellationToken
+            )
+        ).ShouldSucceed();
 
     /// <summary>Runs a write and returns the rows it affected; fails the test if the statement fails.</summary>
-    public async Task<int> Execute(Sql sql)
-        => (await Run(Db<DatabaseRuntime>.Execute(sql), TestContext.Current.CancellationToken)).ShouldSucceed();
+    public async Task<int> Execute(Sql sql) =>
+        (
+            await Run(Db<DatabaseRuntime>.Execute(sql), TestContext.Current.CancellationToken)
+        ).ShouldSucceed();
 
     /// <summary>Runs a write that returns a row; fails the test if the statement fails.</summary>
-    public async Task<A> WriteReturning<A>(Sql sql)
-        => (await Run(Db<DatabaseRuntime>.WriteReturning<A>(sql), TestContext.Current.CancellationToken))
-            .ShouldSucceed();
+    public async Task<A> WriteReturning<A>(Sql sql) =>
+        (
+            await Run(
+                Db<DatabaseRuntime>.WriteReturning<A>(sql),
+                TestContext.Current.CancellationToken
+            )
+        ).ShouldSucceed();
 
     /// <summary>Runs <paramref name="effect" /> against the test database; fails the test if it fails.</summary>
-    public async Task<A> Succeed<A>(Eff<DatabaseRuntime, A> effect)
-        => (await Run(effect, TestContext.Current.CancellationToken)).ShouldSucceed();
+    public async Task<A> Succeed<A>(Eff<DatabaseRuntime, A> effect) =>
+        (await Run(effect, TestContext.Current.CancellationToken)).ShouldSucceed();
 
-    private sealed class ReadOnlyCheckedDatabase(IDatabaseIO readOnly, IDatabaseIO readWrite) : IDatabaseIO
+    private sealed class ReadOnlyCheckedDatabase(IDatabaseIO readOnly, IDatabaseIO readWrite)
+        : IDatabaseIO
     {
         public Schedule ReadRetry => readWrite.ReadRetry;
 
         public IO<Seq<A>> Query<A>(Sql sql) => For(sql).Query<A>(sql);
-        public IO<Option<A>> QueryOptional<A>(Sql sql) => For(sql).QueryOptional<A>(sql);
-        public IO<A> QuerySingle<A>(Sql sql) => For(sql).QuerySingle<A>(sql);
-        public IO<int> Execute(Sql sql) => For(sql).Execute(sql);
-        public IO<S> Fold<A, S>(Sql sql, S seed, Func<S, A, S> step) => For(sql).Fold(sql, seed, step);
 
-        public IO<A> Transaction<A>(Func<IDatabaseSession, IO<A>> body,
-            IsolationLevel isolation = IsolationLevel.ReadCommitted) where A : notnull =>
-            readWrite.Transaction(body, isolation);
+        public IO<Option<A>> QueryOptional<A>(Sql sql) => For(sql).QueryOptional<A>(sql);
+
+        public IO<A> QuerySingle<A>(Sql sql) => For(sql).QuerySingle<A>(sql);
+
+        public IO<int> Execute(Sql sql) => For(sql).Execute(sql);
+
+        public IO<S> Fold<A, S>(Sql sql, S seed, Func<S, A, S> step) =>
+            For(sql).Fold(sql, seed, step);
+
+        public IO<A> Transaction<A>(
+            Func<IDatabaseSession, IO<A>> body,
+            IsolationLevel isolation = IsolationLevel.ReadCommitted
+        )
+            where A : notnull => readWrite.Transaction(body, isolation);
 
         private IDatabaseIO For(Sql sql) => sql.IsRead ? readOnly : readWrite;
     }

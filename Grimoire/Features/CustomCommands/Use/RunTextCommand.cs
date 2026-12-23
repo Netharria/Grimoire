@@ -20,44 +20,95 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.CustomCommands.Use;
 
 public static class RunTextCommand<RT>
-    where RT : Has<Eff<RT>, ICommandCatalogIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>,
-    Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, IGuildIssueIO>
+    where RT : Has<Eff<RT>, ICommandCatalogIO>,
+        Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ILogIO>,
+        Has<Eff<RT>, IGuildIssueIO>
 {
     /// <summary>
     ///     Runs the custom command a member's message names: posts it in the channel and counts the use. A name that
     ///     isn't a command, or one the member may not use, gets the ❓ reaction, the same for both. A post Discord
     ///     refuses is a guild issue, not a failure.
     /// </summary>
-    public static Eff<RT, Unit> Run(MessageContext message, MemberSnapshot member, Func<string, bool> isBuiltIn) =>
-        Effect.ForSome(TextTrigger.Parse(message.Copy.Content, isBuiltIn), use => Named(message, member, use));
+    public static Eff<RT, Unit> Run(
+        MessageContext message,
+        MemberSnapshot member,
+        Func<string, bool> isBuiltIn
+    ) =>
+        Effect.ForSome(TextTrigger.Parse(message.Copy.Content, isBuiltIn), use =>
+            Named(message, member, use)
+        );
 
-    private static Eff<RT, Unit> Named(MessageContext message, MemberSnapshot member, TextUse use) =>
-        CommandCatalog<RT>.Find(message.Guild, use.Name).Bind(found => found.Match(
-            command => command.Access.Allows(member.Roles)
-                ? Allowed(message, member, command, use)
-                : Unanswered(message, CommandUse.NotAllowed),
-            () => Unanswered(message, CommandUse.Unknown)));
+    private static Eff<RT, Unit> Named(
+        MessageContext message,
+        MemberSnapshot member,
+        TextUse use
+    ) =>
+        CommandCatalog<RT>
+            .Find(message.Guild, use.Name)
+            .Bind(found =>
+                found.Match(
+                    command =>
+                        command.Access.Allows(member.Roles)
+                            ? Allowed(message, member, command, use)
+                            : Unanswered(message, CommandUse.NotAllowed),
+                    () => Unanswered(message, CommandUse.Unknown)
+                )
+            );
 
-    private static Eff<RT, Unit> Allowed(MessageContext message, MemberSnapshot member, LearnedCommand command,
-        TextUse use) =>
-        CommandMessage.Build(command, TextTrigger.Arguments(command, use.Rest, message.Copy.Mentions), message.Guild)
-            switch
-            {
-                BuiltMessage.Empty => CustomCommandTelemetry<RT>.Used(CommandTrigger.Text, CommandUse.Empty),
-                (BuiltMessage.Text or BuiltMessage.Embed) and var built => Post(message, member, command, built)
-            };
+    private static Eff<RT, Unit> Allowed(
+        MessageContext message,
+        MemberSnapshot member,
+        LearnedCommand command,
+        TextUse use
+    ) =>
+        CommandMessage.Build(
+            command,
+            TextTrigger.Arguments(command, use.Rest, message.Copy.Mentions),
+            message.Guild
+        ) switch
+        {
+            BuiltMessage.Empty => CustomCommandTelemetry<RT>.Used(
+                CommandTrigger.Text,
+                CommandUse.Empty
+            ),
+            (BuiltMessage.Text or BuiltMessage.Embed) and var built => Post(
+                message,
+                member,
+                command,
+                built
+            ),
+        };
 
-    private static Eff<RT, Unit> Post(MessageContext message, MemberSnapshot member, LearnedCommand command,
-        BuiltMessage built) =>
-        Boundary<RT>.Attempt(Discord<RT>.SendMessage(message.Channel, CommandMessage.ToMessage(built)))
-            .Bind(sent => sent.Match(
-                _ => Counted(message, member, command),
-                error => Refused(message, built, error)));
+    private static Eff<RT, Unit> Post(
+        MessageContext message,
+        MemberSnapshot member,
+        LearnedCommand command,
+        BuiltMessage built
+    ) =>
+        Boundary<RT>
+            .Attempt(Discord<RT>.SendMessage(message.Channel, CommandMessage.ToMessage(built)))
+            .Bind(sent =>
+                sent.Match(
+                    _ => Counted(message, member, command),
+                    error => Refused(message, built, error)
+                )
+            );
 
-    private static Eff<RT, Unit> Counted(MessageContext message, MemberSnapshot member, LearnedCommand command) =>
+    private static Eff<RT, Unit> Counted(
+        MessageContext message,
+        MemberSnapshot member,
+        LearnedCommand command
+    ) =>
         from _ in CustomCommandTelemetry<RT>.Used(CommandTrigger.Text, CommandUse.Ran)
-        from __ in Db<RT>.Execute(CustomCommandSql.RecordUse(
-            new UsageKey(message.Guild, command.Name, member.User.Id), message.Copy.CreatedAt))
+        from __ in Db<RT>.Execute(
+            CustomCommandSql.RecordUse(
+                new UsageKey(message.Guild, command.Name, member.User.Id),
+                message.Copy.CreatedAt
+            )
+        )
         select unit;
 
     /// <summary>
@@ -67,10 +118,13 @@ public static class RunTextCommand<RT>
     private static Eff<RT, Unit> Refused(MessageContext message, BuiltMessage built, Error error) =>
         (error, built) switch
         {
-            (Forbidden, _) => Issue(GuildIssueCatalog.CannotSendInChannel(message.Guild, message.Channel)),
-            (Invalid, BuiltMessage.Embed) => Issue(GuildIssueCatalog.CannotEmbedInChannel(message.Guild,
-                message.Channel)),
-            _ => Eff<RT, Unit>.Fail(error)
+            (Forbidden, _) => Issue(
+                GuildIssueCatalog.CannotSendInChannel(message.Guild, message.Channel)
+            ),
+            (Invalid, BuiltMessage.Embed) => Issue(
+                GuildIssueCatalog.CannotEmbedInChannel(message.Guild, message.Channel)
+            ),
+            _ => Eff<RT, Unit>.Fail(error),
         };
 
     private static Eff<RT, Unit> Issue(GuildIssue issue) =>
@@ -81,13 +135,27 @@ public static class RunTextCommand<RT>
     /// <summary>The ❓ reaction; a refused reaction is only a debug line.</summary>
     private static Eff<RT, Unit> Unanswered(MessageContext message, CommandUse use) =>
         from _ in CustomCommandTelemetry<RT>.Used(CommandTrigger.Text, use)
-        from __ in Boundary<RT>.Attempt(Discord<RT>.AddReaction(message.Guild, message.Channel, message.Message,
-                TextTrigger.UnknownEmoji))
-            .Bind(reacted => reacted.Match(
-                _ => Effect.Done<RT>(),
-                error => Log<RT>.Debug(Category,
-                    "Could not react to an unknown custom command in guild {GuildId}: {Reason}",
-                    message.Guild.Value, error.Message)))
+        from __ in Boundary<RT>
+            .Attempt(
+                Discord<RT>.AddReaction(
+                    message.Guild,
+                    message.Channel,
+                    message.Message,
+                    TextTrigger.UnknownEmoji
+                )
+            )
+            .Bind(reacted =>
+                reacted.Match(
+                    _ => Effect.Done<RT>(),
+                    error =>
+                        Log<RT>.Debug(
+                            Category,
+                            "Could not react to an unknown custom command in guild {GuildId}: {Reason}",
+                            message.Guild.Value,
+                            error.Message
+                        )
+                )
+            )
         select unit;
 
     private const string Category = "Grimoire.CustomCommands";
@@ -122,7 +190,11 @@ public static partial class TextTrigger
     ///     mention, and <c>%Message</c> is the text after it; otherwise <c>%Message</c> is the whole rest. Pure.
     /// </summary>
     [Pure]
-    public static CommandArguments Arguments(LearnedCommand command, string rest, MessageMentions mentions)
+    public static CommandArguments Arguments(
+        LearnedCommand command,
+        string rest,
+        MessageMentions mentions
+    )
     {
         if (!command.Content.Value.Contains("%Mention", StringComparison.OrdinalIgnoreCase))
             return new CommandArguments(None, rest);
@@ -130,9 +202,11 @@ public static partial class TextTrigger
         var end = span.IndexOfAny(" \t\r\n");
         var first = (end < 0 ? span : span[..end]).ToString();
         var after = end < 0 ? string.Empty : span[end..].TrimStart().ToString();
-        return MentionOf(first, mentions).Match(
-            target => new CommandArguments(Some(target), after),
-            () => new CommandArguments(None, rest));
+        return MentionOf(first, mentions)
+            .Match(
+                target => new CommandArguments(Some(target), after),
+                () => new CommandArguments(None, rest)
+            );
     }
 
     [GeneratedRegex(@"^<@(?<role>&)?!?(?<id>\d{1,20})>$", RegexOptions.None, 1000)]
@@ -141,12 +215,23 @@ public static partial class TextTrigger
     private static Option<MentionTarget> MentionOf(string word, MessageMentions mentions)
     {
         var match = Mention().Match(word);
-        if (!match.Success || !ulong.TryParse(match.Groups["id"].Value, NumberStyles.None,
-                CultureInfo.InvariantCulture, out var id))
+        if (
+            !match.Success
+            || !ulong.TryParse(
+                match.Groups["id"].Value,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var id
+            )
+        )
             return None;
         return match.Groups["role"].Success
-            ? mentions.Roles.Find(role => role.Value == id).Map(MentionTarget (role) => new MentionTarget.Role(role))
-            : mentions.Users.Find(user => user.Value == id).Map(MentionTarget (user) => new MentionTarget.User(user));
+            ? mentions
+                .Roles.Find(role => role.Value == id)
+                .Map(MentionTarget (role) => new MentionTarget.Role(role))
+            : mentions
+                .Users.Find(user => user.Value == id)
+                .Map(MentionTarget (user) => new MentionTarget.User(user));
     }
 }
 

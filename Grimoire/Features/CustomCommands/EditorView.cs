@@ -29,21 +29,51 @@ public static class EditorView
     /// </summary>
     [Pure]
     public static DiscordInteractionResponseBuilder Of(CommandDraft draft) =>
-        Panel(Some(Heading($"**Editing !{draft.Name}** · {(draft.Changed ? "unsaved changes" : "no changes")}")),
-            Preview(draft), None,
+        Panel(
+            Some(
+                Heading(
+                    $"**Editing !{draft.Name}** · {(draft.Changed ? "unsaved changes" : "no changes")}"
+                )
+            ),
+            Preview(draft),
+            None,
             [
-                new LabelledMenu(FormatLabel,
-                    new DiscordSelectComponent(Id(EditorIds.Format, draft), "Plain message or embed",
-                    [
-                        new DiscordSelectComponentOption("Plain message", EditorIds.Plain,
-                            isDefault: draft.Format is DraftFormat.Plain),
-                        new DiscordSelectComponentOption("Embed", EditorIds.Embed,
-                            isDefault: draft.Format is DraftFormat.Embed)
-                    ])),
-                new LabelledMenu(AllowLabel,
-                    RoleMenu(EditorIds.Allow, draft, "No roles: anyone may use it", draft.Access.Allow)),
-                new LabelledMenu(DenyLabel, RoleMenu(EditorIds.Deny, draft, "No roles", draft.Access.Deny))
-            ], Status(draft), Some(new DiscordActionRowComponent(Buttons(draft))));
+                new LabelledMenu(
+                    FormatLabel,
+                    new DiscordSelectComponent(
+                        Id(EditorIds.Format, draft),
+                        "Plain message or embed",
+                        [
+                            new DiscordSelectComponentOption(
+                                "Plain message",
+                                EditorIds.Plain,
+                                isDefault: draft.Format is DraftFormat.Plain
+                            ),
+                            new DiscordSelectComponentOption(
+                                "Embed",
+                                EditorIds.Embed,
+                                isDefault: draft.Format is DraftFormat.Embed
+                            ),
+                        ]
+                    )
+                ),
+                new LabelledMenu(
+                    AllowLabel,
+                    RoleMenu(
+                        EditorIds.Allow,
+                        draft,
+                        "No roles: anyone may use it",
+                        draft.Access.Allow
+                    )
+                ),
+                new LabelledMenu(
+                    DenyLabel,
+                    RoleMenu(EditorIds.Deny, draft, "No roles", draft.Access.Deny)
+                ),
+            ],
+            Status(draft),
+            Some(new DiscordActionRowComponent(Buttons(draft)))
+        );
 
     /// <summary>
     ///     A message's heading, above the preview: <paramref name="title" />, then the preview's label.
@@ -63,7 +93,12 @@ public static class EditorView
         CommandMessage.Build(command, CommandMessage.Sample(moderator), guild);
 
     private static BuiltMessage Preview(CommandDraft draft) =>
-        CommandMessage.Build(draft.Text, draft.Shown, CommandMessage.Sample(draft.Editor), draft.Guild);
+        CommandMessage.Build(
+            draft.Text,
+            draft.Shown,
+            CommandMessage.Sample(draft.Editor),
+            draft.Guild
+        );
 
     public const string FormatLabel = "**Message type**";
     public const string AllowLabel = "**Must have one of these roles**";
@@ -81,8 +116,14 @@ public static class EditorView
     ///     text, and never pings.
     /// </summary>
     [Pure]
-    public static DiscordInteractionResponseBuilder Panel(Option<string> heading, BuiltMessage preview,
-        Option<string> details, Seq<LabelledMenu> menus, string status, Option<DiscordActionRowComponent> buttons)
+    public static DiscordInteractionResponseBuilder Panel(
+        Option<string> heading,
+        BuiltMessage preview,
+        Option<string> details,
+        Seq<LabelledMenu> menus,
+        string status,
+        Option<DiscordActionRowComponent> buttons
+    )
     {
         var builder = new DiscordInteractionResponseBuilder().EnableV2Components().AddMentions([]);
         var shown = heading.IsSome || preview is not BuiltMessage.Empty;
@@ -90,17 +131,27 @@ public static class EditorView
         {
             if (heading.Case is string text)
                 builder.AddTextDisplayComponent(text);
-            var room = Math.Max(MaxPanelText - status.Length - heading.Map(text => text.Length).IfNone(0)
-                                - details.Map(text => text.Length).IfNone(0) - menus.Sum(menu => menu.Label.Length),
-                1);
+            var room = Math.Max(
+                MaxPanelText
+                    - status.Length
+                    - heading.Map(text => text.Length).IfNone(0)
+                    - details.Map(text => text.Length).IfNone(0)
+                    - menus.Sum(menu => menu.Label.Length),
+                1
+            );
             builder = PreviewOf(builder, preview, room)
-                .AddSeparatorComponent(new DiscordSeparatorComponent(true, DiscordSeparatorSpacing.Large));
+                .AddSeparatorComponent(
+                    new DiscordSeparatorComponent(true, DiscordSeparatorSpacing.Large)
+                );
             if (details.Case is string about)
                 builder.AddTextDisplayComponent(about);
         }
 
-        builder = menus.Fold(builder, (current, menu) => current.AddTextDisplayComponent(menu.Label)
-            .AddActionRowComponent(new DiscordActionRowComponent([menu.Menu])));
+        builder = menus.Fold(builder, (current, menu) =>
+            current
+                .AddTextDisplayComponent(menu.Label)
+                .AddActionRowComponent(new DiscordActionRowComponent([menu.Menu]))
+        );
         if (!menus.IsEmpty)
             builder.AddSeparatorComponent(new DiscordSeparatorComponent());
         if (!string.IsNullOrEmpty(status))
@@ -108,10 +159,18 @@ public static class EditorView
         return buttons.Match(row => builder.AddActionRowComponent(row), () => builder);
     }
 
-    private static DiscordRoleSelectComponent RoleMenu(string action, CommandDraft draft, string placeholder,
-        LanguageExt.HashSet<RoleId> roles) =>
-        new DiscordRoleSelectComponent(Id(action, draft), placeholder, minOptions: 0, maxOptions: 25)
-            .AddDefaultRoles(roles.OrderBy(role => role.Value).Select(role => role.Value));
+    private static DiscordRoleSelectComponent RoleMenu(
+        string action,
+        CommandDraft draft,
+        string placeholder,
+        LanguageExt.HashSet<RoleId> roles
+    ) =>
+        new DiscordRoleSelectComponent(
+            Id(action, draft),
+            placeholder,
+            minOptions: 0,
+            maxOptions: 25
+        ).AddDefaultRoles(roles.OrderBy(role => role.Value).Select(role => role.Value));
 
     public const string DenyLabel =
         "**Must not have any of these roles**\n-# These take precedence: a member with one can't use it, even with a "
@@ -125,11 +184,20 @@ public static class EditorView
         new DiscordModalBuilder()
             .WithTitle(draft.Current.IsSome ? $"Edit !{draft.Name}" : $"New command !{draft.Name}")
             .WithCustomId(Id(EditorIds.Submit, draft))
-            .AddTextInput(new DiscordTextInputComponent(TextField, value: Filled(draft.Text), required: true,
-                    style: DiscordTextInputStyle.Paragraph, min_length: 1,
-                    max_length: CustomCommandContent.EmbedMaxLength),
-                "What the command says")
-            .AddTextDisplay("%mention is filled with who you name, %message with the rest of the line.");
+            .AddTextInput(
+                new DiscordTextInputComponent(
+                    TextField,
+                    value: Filled(draft.Text),
+                    required: true,
+                    style: DiscordTextInputStyle.Paragraph,
+                    min_length: 1,
+                    max_length: CustomCommandContent.EmbedMaxLength
+                ),
+                "What the command says"
+            )
+            .AddTextDisplay(
+                "%mention is filled with who you name, %message with the rest of the line."
+            );
 
     public const string TextField = "text";
     public const string ColourField = "colour";
@@ -142,9 +210,18 @@ public static class EditorView
         new DiscordModalBuilder()
             .WithTitle($"Embed colour for !{draft.Name}")
             .WithCustomId(Id(EditorIds.ColourSubmit, draft))
-            .AddTextInput(new DiscordTextInputComponent(ColourField, "e.g. #9B59B6", Filled(draft.Colour),
-                    false, DiscordTextInputStyle.Short, 0, 7),
-                "Embed colour (hex colour code)")
+            .AddTextInput(
+                new DiscordTextInputComponent(
+                    ColourField,
+                    "e.g. #9B59B6",
+                    Filled(draft.Colour),
+                    false,
+                    DiscordTextInputStyle.Short,
+                    0,
+                    7
+                ),
+                "Embed colour (hex colour code)"
+            )
             .AddTextDisplay(ColourHelp);
 
     /// <summary>The colour modal's note on what to type.</summary>
@@ -154,9 +231,15 @@ public static class EditorView
 
     /// <summary>The editor closed after a save: the command as saved, and where members find it.</summary>
     [Pure]
-    public static DiscordInteractionResponseBuilder Saved(LearnedCommand command, UserId moderator, GuildId guild) =>
-        Closed(Preview(command, moderator, guild),
-            $"✅ Saved !{command.Name}. Members can use it with `!{command.Name}` or `/command {command.Name}`.");
+    public static DiscordInteractionResponseBuilder Saved(
+        LearnedCommand command,
+        UserId moderator,
+        GuildId guild
+    ) =>
+        Closed(
+            Preview(command, moderator, guild),
+            $"✅ Saved !{command.Name}. Members can use it with `!{command.Name}` or `/command {command.Name}`."
+        );
 
     /// <summary>An editor or picker closed with only <paramref name="text" /> left.</summary>
     [Pure]
@@ -178,9 +261,14 @@ public static class EditorView
     public static DiscordInteractionResponseBuilder ExpiredWith(string sentence, string typed) =>
         string.IsNullOrWhiteSpace(typed)
             ? Closed(sentence)
-            : Closed($"{sentence} What you typed:\n```\n"
-                     + CommandMessage.Truncate(typed.Replace("```", "`\u200b``", StringComparison.Ordinal), 3800)
-                     + "\n```");
+            : Closed(
+                $"{sentence} What you typed:\n```\n"
+                    + CommandMessage.Truncate(
+                        typed.Replace("```", "`\u200b``", StringComparison.Ordinal),
+                        3800
+                    )
+                    + "\n```"
+            );
 
     /// <summary>
     ///     "Anyone", "Must have @A" or "Must have one of @A, @B", "Must not have @M" or "Must not have any of @M, @N",
@@ -193,8 +281,9 @@ public static class EditorView
             (true, true) => "Anyone",
             (false, true) => $"Must have {OneOf(access.Allow)}",
             (true, false) => $"Must not have {AnyOf(access.Deny)}",
-            _ => $"Must have {OneOf(access.Allow)}, but {(access.Deny.Count == 1 ? "not" : "none of")} "
-                 + Roles(access.Deny)
+            _ =>
+                $"Must have {OneOf(access.Allow)}, but {(access.Deny.Count == 1 ? "not" : "none of")} "
+                    + Roles(access.Deny),
         };
 
     private static IEnumerable<string> StatusLines(CommandDraft draft)
@@ -207,16 +296,35 @@ public static class EditorView
 
     private static IEnumerable<DiscordButtonComponent> Buttons(CommandDraft draft)
     {
-        yield return new DiscordButtonComponent(DiscordButtonStyle.Primary, Id(EditorIds.Edit, draft), "✏️ Edit text");
+        yield return new DiscordButtonComponent(
+            DiscordButtonStyle.Primary,
+            Id(EditorIds.Edit, draft),
+            "✏️ Edit text"
+        );
         if (draft.Format is DraftFormat.Embed)
-            yield return new DiscordButtonComponent(DiscordButtonStyle.Primary, Id(EditorIds.Colour, draft),
-                "🎨 Embed colour");
+            yield return new DiscordButtonComponent(
+                DiscordButtonStyle.Primary,
+                Id(EditorIds.Colour, draft),
+                "🎨 Embed colour"
+            );
         yield return draft.Conflict.IsSome
-            ? new DiscordButtonComponent(DiscordButtonStyle.Danger, Id(EditorIds.SaveAnyway, draft), "Save anyway",
-                !draft.Problems.IsEmpty)
-            : new DiscordButtonComponent(DiscordButtonStyle.Success, Id(EditorIds.Save, draft), "💾 Save",
-                !draft.Problems.IsEmpty);
-        yield return new DiscordButtonComponent(DiscordButtonStyle.Secondary, Id(EditorIds.Cancel, draft), "Cancel");
+            ? new DiscordButtonComponent(
+                DiscordButtonStyle.Danger,
+                Id(EditorIds.SaveAnyway, draft),
+                "Save anyway",
+                !draft.Problems.IsEmpty
+            )
+            : new DiscordButtonComponent(
+                DiscordButtonStyle.Success,
+                Id(EditorIds.Save, draft),
+                "💾 Save",
+                !draft.Problems.IsEmpty
+            );
+        yield return new DiscordButtonComponent(
+            DiscordButtonStyle.Secondary,
+            Id(EditorIds.Cancel, draft),
+            "Cancel"
+        );
     }
 
     private static string OneOf(LanguageExt.HashSet<RoleId> roles) =>
@@ -228,18 +336,26 @@ public static class EditorView
     private static string AnyOf(LanguageExt.HashSet<RoleId> roles) =>
         roles.Count == 1 ? Roles(roles) : $"any of {Roles(roles)}";
 
-    private static DiscordInteractionResponseBuilder PreviewOf(DiscordInteractionResponseBuilder builder,
-        BuiltMessage preview, int room) =>
+    private static DiscordInteractionResponseBuilder PreviewOf(
+        DiscordInteractionResponseBuilder builder,
+        BuiltMessage preview,
+        int room
+    ) =>
         preview switch
         {
             BuiltMessage.Text(var content, _) => builder.AddTextDisplayComponent(
-                CommandMessage.Truncate(content, room)),
+                CommandMessage.Truncate(content, room)
+            ),
             BuiltMessage.Embed(var description, var colour, _) => builder.AddContainerComponent(
                 new DiscordContainerComponent(
                     [new DiscordTextDisplayComponent(CommandMessage.Truncate(description, room))],
-                    color: colour.Match(value => CustomCommandEmbeds.Colour(value),
-                        () => (DiscordColor?)null))),
-            BuiltMessage.Empty => builder.AddTextDisplayComponent(NothingToShow)
+                    color: colour.Match(
+                        value => CustomCommandEmbeds.Colour(value),
+                        () => (DiscordColor?)null
+                    )
+                )
+            ),
+            BuiltMessage.Empty => builder.AddTextDisplayComponent(NothingToShow),
         };
 
     /// <summary>What a preview of a command that shows nothing says.</summary>

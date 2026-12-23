@@ -18,7 +18,9 @@ public static class ConfiguredSettings<RT>
     where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
 {
     /// <summary>The module states and General's document always; each other module's documents only while it's on.</summary>
-    public static Eff<RT, (ModuleStates Modules, ConfiguredSettings Settings)> Read(GuildId guild) =>
+    public static Eff<RT, (ModuleStates Modules, ConfiguredSettings Settings)> Read(
+        GuildId guild
+    ) =>
         from modules in Settings<RT>.Read<ModuleStates>(guild)
         from general in Settings<RT>.Read<GeneralConfig>(guild)
         from moderation in When<ModerationConfig>(guild, modules)
@@ -30,11 +32,20 @@ public static class ConfiguredSettings<RT>
         from leveling in When<LevelingConfig>(guild, modules)
         from rewards in When<LevelRewards>(guild, modules)
         from exclusions in When<XpExclusions>(guild, modules)
-        select (modules, new ConfiguredSettings(general, moderation, ignores,
-            messageLog.Bind(config => overrides.Map(channels => (config, channels))),
-            userLog,
-            leveling.Bind(config => rewards.Bind(roles => exclusions.Map(excluded => (config, roles, excluded)))),
-            spam));
+        select (
+            modules,
+            new ConfiguredSettings(
+                general,
+                moderation,
+                ignores,
+                messageLog.Bind(config => overrides.Map(channels => (config, channels))),
+                userLog,
+                leveling.Bind(config =>
+                    rewards.Bind(roles => exclusions.Map(excluded => (config, roles, excluded)))
+                ),
+                spam
+            )
+        );
 
     /// <summary>The module's document when its module is on; None, without reading it, when it's off.</summary>
     private static Eff<RT, Option<T>> When<T>(GuildId guild, ModuleStates modules)
@@ -52,4 +63,5 @@ public sealed record ConfiguredSettings(
     Option<(MessageLogConfig Config, MessageLogOverrides Overrides)> MessageLog,
     Option<UserLogConfig> UserLog,
     Option<(LevelingConfig Config, LevelRewards Rewards, XpExclusions Exclusions)> Leveling,
-    Option<SpamFilterOverrides> SpamFilter);
+    Option<SpamFilterOverrides> SpamFilter
+);

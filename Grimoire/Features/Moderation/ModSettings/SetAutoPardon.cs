@@ -5,18 +5,18 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using DSharpPlus.Commands.ArgumentModifiers;
 using DSharpPlus.Commands.Processors.SlashCommands.ArgumentModifiers;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
+using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
-using DSharpPlus.Commands.ArgumentModifiers;
-using Grimoire.Functional.Runtime;
 using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.ModSettings;
@@ -26,19 +26,30 @@ internal partial class ModSettingsCommands
     [UsedImplicitly]
     [Command("AutoPardon")]
     [ModuleGate(Module.Moderation)]
-    [Description("Updates how long till sins are automatically pardoned. 0 goes back to the default.")]
+    [Description(
+        "Updates how long till sins are automatically pardoned. 0 goes back to the default."
+    )]
     public Task AutoPardonAsync(
         CommandContext ctx,
-        [Parameter("duration_type")] [Description("Select whether the duration will be in days, months or years")]
-        PardonUnit durationType,
+        [Parameter("duration_type")]
+        [Description("Select whether the duration will be in days, months or years")]
+            PardonUnit durationType,
         [MinMaxValue(0, int.MaxValue)]
         [Parameter("duration_amount")]
-        [Description("The amount of time before sins are auto pardoned, or 0 for the default (30 years).")]
-        int durationAmount)
-        => runner.Run(ctx,
-            (invocation, call) => AutoPardonRequest.Validate(invocation,
-                new AutoPardonInput(call, durationType, durationAmount)),
-            SetAutoPardon<CommandRuntime>.Run);
+        [Description(
+            "The amount of time before sins are auto pardoned, or 0 for the default (30 years)."
+        )]
+            int durationAmount
+    ) =>
+        runner.Run(
+            ctx,
+            (invocation, call) =>
+                AutoPardonRequest.Validate(
+                    invocation,
+                    new AutoPardonInput(call, durationType, durationAmount)
+                ),
+            SetAutoPardon<CommandRuntime>.Run
+        );
 }
 
 public sealed record AutoPardonInput(ModeratorCallInput Call, PardonUnit Unit, int Amount);
@@ -46,9 +57,14 @@ public sealed record AutoPardonInput(ModeratorCallInput Call, PardonUnit Unit, i
 /// <summary>The unit an auto pardon length is given in.</summary>
 public enum PardonUnit
 {
-    [ChoiceDisplayName("Days")] Days,
-    [ChoiceDisplayName("Months")] Months,
-    [ChoiceDisplayName("Years")] Years
+    [ChoiceDisplayName("Days")]
+    Days,
+
+    [ChoiceDisplayName("Months")]
+    Months,
+
+    [ChoiceDisplayName("Years")]
+    Years,
 }
 
 /// <summary>An auto pardon change that may be made. Only <see cref="Validate" /> makes one.</summary>
@@ -65,10 +81,13 @@ public sealed record AutoPardonRequest
 
     /// <summary>Pure and applicative: the call, and the length within the window's limits.</summary>
     [Pure]
-    public static Validation<Error, AutoPardonRequest> Validate(Invocation invocation, AutoPardonInput input) =>
+    public static Validation<Error, AutoPardonRequest> Validate(
+        Invocation invocation,
+        AutoPardonInput input
+    ) =>
         (ModeratorCall.Of(invocation, input.Call), AutoPardonChange.Of(input.Unit, input.Amount))
-        .Apply((call, change) => new AutoPardonRequest(call, change))
-        .As();
+            .Apply((call, change) => new AutoPardonRequest(call, change))
+            .As();
 }
 
 /// <summary>An auto pardon change: back to the default, or a window.</summary>
@@ -81,9 +100,10 @@ public closed record AutoPardonChange
     [Pure]
     public static Validation<Error, AutoPardonChange> Of(PardonUnit unit, int amount) =>
         amount == 0 ? Success<Error, AutoPardonChange>(new Reset())
-        : PardonDays.Of(unit, amount) > AutoPardonWindow.MaxDays ? Fail<Error, AutoPardonChange>(
-            new Invalid(AutoPardonWindow.TooLong))
-        : AutoPardonWindow.Create(TimeSpan.FromDays(PardonDays.Of(unit, amount)))
+        : PardonDays.Of(unit, amount) > AutoPardonWindow.MaxDays
+            ? Fail<Error, AutoPardonChange>(new Invalid(AutoPardonWindow.TooLong))
+        : AutoPardonWindow
+            .Create(TimeSpan.FromDays(PardonDays.Of(unit, amount)))
             .Map(AutoPardonChange (window) => new To(window));
 
     public sealed record Reset : AutoPardonChange;
@@ -95,21 +115,24 @@ public closed record AutoPardonChange
 file static class PardonDays
 {
     [Pure]
-    public static long Of(PardonUnit unit, long amount) => unit switch
-    {
-        PardonUnit.Days => amount,
-        PardonUnit.Months => amount * 30,
-        PardonUnit.Years => amount * 365,
-        _ => throw new ArgumentOutOfRangeException(nameof(unit), unit, null)
-    };
+    public static long Of(PardonUnit unit, long amount) =>
+        unit switch
+        {
+            PardonUnit.Days => amount,
+            PardonUnit.Months => amount * 30,
+            PardonUnit.Years => amount * 365,
+            _ => throw new ArgumentOutOfRangeException(nameof(unit), unit, null),
+        };
 }
 
 public static class SetAutoPardon<RT>
     where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
 {
     public static Eff<RT, Reply> Run(AutoPardonRequest request) =>
-        Settings<RT>.Update<ModerationConfig>(request.Call,
-                moderation => Fin.Succ(moderation with { AutoPardonAfter = request.Change.Stored }))
+        Settings<RT>
+            .Update<ModerationConfig>(request.Call, moderation =>
+                Fin.Succ(moderation with { AutoPardonAfter = request.Change.Stored })
+            )
             .Map(write => SetAutoPardon.Render(request, write.Match(_ => true, () => false)));
 }
 
@@ -127,15 +150,26 @@ public static class SetAutoPardon
             AutoPardonChange.To to => (
                 $"Sins are now pardoned automatically after {AutoPardonText.Of(to.Window.Length)}.",
                 $"{moderator} set auto pardon to {AutoPardonText.Of(to.Window.Length)}.",
-                $"Auto pardon is already {AutoPardonText.Of(to.Window.Length)}."),
+                $"Auto pardon is already {AutoPardonText.Of(to.Window.Length)}."
+            ),
             AutoPardonChange.Reset => (
                 $"Auto pardon is back to its default, {Default}.",
                 $"{moderator} set auto pardon back to its default, {Default}.",
-                $"Auto pardon is already its default, {Default}.")
+                $"Auto pardon is already its default, {Default}."
+            ),
         };
         return changed
-            ? Reply.Of(GrimoireColor.Green, reply).Logged(GuildLogMessage.Text(request.Call.Guild,
-                GuildLogType.Moderation, request.Call.At, log, GrimoireColor.Purple))
+            ? Reply
+                .Of(GrimoireColor.Green, reply)
+                .Logged(
+                    GuildLogMessage.Text(
+                        request.Call.Guild,
+                        GuildLogType.Moderation,
+                        request.Call.At,
+                        log,
+                        GrimoireColor.Purple
+                    )
+                )
             : Reply.Of(GrimoireColor.Yellow, already);
     }
 }

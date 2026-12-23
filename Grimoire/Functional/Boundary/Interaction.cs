@@ -20,7 +20,8 @@ public sealed record InteractionRoute<RT>(
     string Name,
     Module Gate,
     DiscordPermission Requires,
-    Func<Interaction, ModeratorCall, Eff<RT, Answer>> Act);
+    Func<Interaction, ModeratorCall, Eff<RT, Answer>> Act
+);
 
 /// <summary>
 ///     What a route's core may know about one button press, menu choice or modal submit, copied from DSharpPlus by the
@@ -37,7 +38,8 @@ public sealed record Interaction(
     bool OnMessage,
     Seq<string> Values,
     HashMap<string, string> Fields,
-    Option<MemberSnapshot> Member)
+    Option<MemberSnapshot> Member
+)
 {
     /// <summary>The picked values that are roles, from the interaction's resolved data: a mentionable menu's roles.</summary>
     public Set<ulong> ResolvedRoles { get; init; }
@@ -66,7 +68,8 @@ public sealed record InteractionId(string Feature, string Action, string Token)
     /// </summary>
     [Pure]
     public static Option<InteractionId> Parse(string? customId) =>
-        customId?.Split(Separator, 3) is [{ Length: > 0 } feature, { Length: > 0 } action, { Length: > 0 } token]
+        customId?.Split(Separator, 3)
+            is [{ Length: > 0 } feature, { Length: > 0 } action, { Length: > 0 } token]
             ? Some(new InteractionId(feature, action, token))
             : None;
 }
@@ -78,7 +81,7 @@ public enum InteractionSource
     Component,
 
     /// <summary>A modal's submit.</summary>
-    Modal
+    Modal,
 }
 
 /// <summary>
@@ -95,11 +98,12 @@ public closed record Answer
 
     /// <summary>What a command's opening is as a button's answer: the same modal, or the message as a new one.</summary>
     [Pure]
-    public static Answer Of(Opening opening) => opening switch
-    {
-        Opening.Modal(var form) => new Modal(form),
-        Opening.Message(var content) => new Private(content)
-    };
+    public static Answer Of(Opening opening) =>
+        opening switch
+        {
+            Opening.Modal(var form) => new Modal(form),
+            Opening.Message(var content) => new Private(content),
+        };
 
     /// <summary>
     ///     The message the component sits on, redrawn: its text, embeds and components replaced with these. A

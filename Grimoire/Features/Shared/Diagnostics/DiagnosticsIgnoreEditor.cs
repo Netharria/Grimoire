@@ -30,51 +30,70 @@ internal sealed partial class DiagnosticsCommands
         [UsedImplicitly]
         [Command("Edit")]
         [Description("Choose the roles or members the diagnostics leave out.")]
-        public Task EditAsync(CommandContext ctx)
-            => runner.Open(ctx,
+        public Task EditAsync(CommandContext ctx) =>
+            runner.Open(
+                ctx,
                 (invocation, call) => ModeratorCall.Of(invocation, call),
                 call => OpenListEditor<CommandRuntime>.Run(DiagnosticsIgnoreEditor.List, call),
-                call => EditorLauncher.Of("Diagnostics ignore list",
-                    $"{MentionText.Of(call.Acting.Moderator)} asked to edit it.", DiagnosticsIgnoreEditor.List.Open,
-                    "✏️ Open the editor"));
+                call =>
+                    EditorLauncher.Of(
+                        "Diagnostics ignore list",
+                        $"{MentionText.Of(call.Acting.Moderator)} asked to edit it.",
+                        DiagnosticsIgnoreEditor.List.Open,
+                        "✏️ Open the editor"
+                    )
+            );
     }
 }
 
 /// <summary>The roles and members the diagnostics leave out, as a list editor.</summary>
 public static class DiagnosticsIgnoreEditor
 {
-    public static ListEditorSet<DiagnosticsIgnoreList> List { get; } = new(
-        "diag",
-        "diagnostics_ignores",
-        "Diagnostics · ignored roles and members",
-        "The diagnostics leave these out of Moderation's checks, e.g. moderators who may speak in locked channels. "
-        + "Administrator roles are always left out.",
-        "the diagnostics ignore list",
-        "*No roles or members are ignored.*",
-        "Ignore these roles or members…",
-        "Stop ignoring these roles or members…",
-        Module.Moderation,
-        DiscordPermission.ManageGuild,
-        Items,
-        (ignores, picked) => Changed(picked, ignores.Add(picked.Map(Of))),
-        (ignores, picked) => Changed(picked, ignores.Remove(picked.Map(Of))));
+    public static ListEditorSet<DiagnosticsIgnoreList> List { get; } =
+        new(
+            "diag",
+            "diagnostics_ignores",
+            "Diagnostics · ignored roles and members",
+            "The diagnostics leave these out of Moderation's checks, e.g. moderators who may speak in locked channels. "
+                + "Administrator roles are always left out.",
+            "the diagnostics ignore list",
+            "*No roles or members are ignored.*",
+            "Ignore these roles or members…",
+            "Stop ignoring these roles or members…",
+            Module.Moderation,
+            DiscordPermission.ManageGuild,
+            Items,
+            (ignores, picked) => Changed(picked, ignores.Add(picked.Map(Of))),
+            (ignores, picked) => Changed(picked, ignores.Remove(picked.Map(Of)))
+        );
 
     /// <summary>The ignored roles, then the ignored members, each by id.</summary>
     [System.Diagnostics.Contracts.Pure]
     public static Seq<ListTarget> Items(DiagnosticsIgnoreList ignores) =>
-        toSeq(ignores.Roles.OrderBy(role => role.Value)
-            .Select(ListTarget (role) => new ListTarget.Role(role)).ToArray())
-        + toSeq(ignores.Members.OrderBy(member => member.Value)
-            .Select(ListTarget (member) => new ListTarget.Member(member)).ToArray());
+        toSeq(
+            ignores
+                .Roles.OrderBy(role => role.Value)
+                .Select(ListTarget (role) => new ListTarget.Role(role))
+                .ToArray()
+        )
+        + toSeq(
+            ignores
+                .Members.OrderBy(member => member.Value)
+                .Select(ListTarget (member) => new ListTarget.Member(member))
+                .ToArray()
+        );
 
-    private static DiagnosticsTarget Of(ListTarget target) => target switch
-    {
-        ListTarget.Member member => new DiagnosticsTarget.Member(member.Id),
-        ListTarget.Role role => new DiagnosticsTarget.Role(role.Id)
-    };
+    private static DiagnosticsTarget Of(ListTarget target) =>
+        target switch
+        {
+            ListTarget.Member member => new DiagnosticsTarget.Member(member.Id),
+            ListTarget.Role role => new DiagnosticsTarget.Role(role.Id),
+        };
 
-    private static (DiagnosticsIgnoreList, Seq<ListTarget>) Changed(Seq<ListTarget> picked,
-        (DiagnosticsIgnoreList Document, IReadOnlyList<DiagnosticsTarget> Changed) result)
+    private static (DiagnosticsIgnoreList, Seq<ListTarget>) Changed(
+        Seq<ListTarget> picked,
+        (DiagnosticsIgnoreList Document, IReadOnlyList<DiagnosticsTarget> Changed) result
+    )
     {
         var changed = toHashSet(result.Changed);
         return (result.Document, picked.Filter(target => changed.Contains(Of(target))));
@@ -85,6 +104,11 @@ public static class DiagnosticsIgnoreEditor
 public sealed class DiagnosticsIgnoreEditorEvents(InteractionRunner runner)
     : IEventHandler<ComponentInteractionCreatedEventArgs>
 {
-    public Task HandleEventAsync(DiscordClient sender, ComponentInteractionCreatedEventArgs eventArgs) =>
-        runner.Run(eventArgs, (id, _) => ListEditorRoutes<GrimoireRuntime>.Of(DiagnosticsIgnoreEditor.List, id));
+    public Task HandleEventAsync(
+        DiscordClient sender,
+        ComponentInteractionCreatedEventArgs eventArgs
+    ) =>
+        runner.Run(eventArgs, (id, _) =>
+            ListEditorRoutes<GrimoireRuntime>.Of(DiagnosticsIgnoreEditor.List, id)
+        );
 }

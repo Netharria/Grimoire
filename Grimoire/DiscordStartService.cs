@@ -15,7 +15,8 @@ namespace Grimoire;
 internal sealed class DiscordStartService(
     DiscordClient discordClient,
     IDbContextFactory<GrimoireMigrationsDbContext> migrationsContextFactory,
-    ILogger<DiscordStartService> logger) : IHostedService
+    ILogger<DiscordStartService> logger
+) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -27,6 +28,6 @@ internal sealed class DiscordStartService(
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>Applies the one migration chain of both schemas before the bot connects.</summary>
-    private Task ApplyDatabaseMigrations(CancellationToken cancellationToken)
-        => MigrationRunner.ApplyPendingAsync(migrationsContextFactory, logger, cancellationToken);
+    private Task ApplyDatabaseMigrations(CancellationToken cancellationToken) =>
+        MigrationRunner.ApplyPendingAsync(migrationsContextFactory, logger, cancellationToken);
 }

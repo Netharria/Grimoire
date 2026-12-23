@@ -30,11 +30,15 @@ internal static class ModuleWording
 
     /// <summary>The whole View with only <paramref name="on" /> turned on.</summary>
     public static string View(params ModuleChoice[] on) =>
-        string.Join('\n', Enum.GetValues<ModuleChoice>()
-            .OrderBy(module => (int)SetModuleRequest.ModuleOf(module))
-            .Select(module => Line(module, on.Contains(module))));
+        string.Join(
+            '\n',
+            Enum.GetValues<ModuleChoice>()
+                .OrderBy(module => (int)SetModuleRequest.ModuleOf(module))
+                .Select(module => Line(module, on.Contains(module)))
+        );
 
-    private static string Name(ModuleChoice module) => SetModule.Name(SetModuleRequest.ModuleOf(module));
+    private static string Name(ModuleChoice module) =>
+        SetModule.Name(SetModuleRequest.ModuleOf(module));
 
     private static string State(bool on) => on ? "on" : "off";
 }

@@ -5,8 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Leveling;
 using System.Text.Json.Nodes;
+using Grimoire.Features.Leveling;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Domain.Values;
@@ -37,11 +37,18 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
 
     /// <summary>Starts the bot, or restarts it on the same database, with the leveling log at <c>#modlog</c>.</summary>
-    private async Task StartAsync(bool secondGuild = false, Action<FakeGuild>? configureGuild = null)
+    private async Task StartAsync(
+        bool secondGuild = false,
+        Action<FakeGuild>? configureGuild = null
+    )
     {
         if (this._bot is not null)
             await this._bot.DisposeAsync();
-        this._bot = await GrimoireTestBot.StartAsync(database, configureGuild, secondGuild: secondGuild);
+        this._bot = await GrimoireTestBot.StartAsync(
+            database,
+            configureGuild,
+            secondGuild: secondGuild
+        );
         await this._bot.ConfigureModerationAsync();
         await this._bot.SetModuleAsync(Module.Leveling, true);
         await this._bot.SetLogChannelAsync(GuildLogType.Leveling, Guild.LevelLog);
@@ -99,8 +106,9 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
 
         this._bot.SendMessage(Guild.User1, Guild.General, "big jump");
 
-        await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                       == $"{Guild.User1.Mention} has leveled to level 5.");
+        await this._bot.WaitForLevelLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>() == $"{Guild.User1.Mention} has leveled to level 5."
+        );
         await this._bot.SettleAsync();
         LevelUpPosts().Count().ShouldBe(1);
         (await WaitForEarnedAsync(Guild.User1, 1)).ShouldHaveSingleItem().Xp.ShouldBe(100);
@@ -116,9 +124,12 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         this._bot.SendMessage(Guild.User1, Guild.General, "level me");
 
         (await WaitForEarnedAsync(Guild.User1, 1)).Count.ShouldBe(1);
-        (await this._bot.SentAfterSettlingAsync(request => request.Method == HttpMethod.Post
-                                                           && request.Body?.Contains("has leveled",
-                                                               StringComparison.Ordinal) == true)).ShouldBeFalse();
+        (
+            await this._bot.SentAfterSettlingAsync(request =>
+                request.Method == HttpMethod.Post
+                && request.Body?.Contains("has leveled", StringComparison.Ordinal) == true
+            )
+        ).ShouldBeFalse();
     }
 
     /// <summary>Two members earn separately: one member's timeout doesn't hold back the other.</summary>
@@ -149,7 +160,8 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         this._bot.SendMessage(second.User1, second.General, "in B");
 
         (await WaitForEarnedAsync(second.User1, 1, new GuildId(second.Id))).Count.ShouldBe(1);
-        (await this._bot.AfterSettlingAsync(() => EarnedAsync(Guild.User1))).Sum(xp => xp.Xp)
+        (await this._bot.AfterSettlingAsync(() => EarnedAsync(Guild.User1)))
+            .Sum(xp => xp.Xp)
             .ShouldBe(XpGainAmount.Default.Value);
     }
 
@@ -171,7 +183,9 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
     [Fact]
     public async Task AChannelInAnIgnoredCategory_EarnsNothing()
     {
-        await StartAsync(configureGuild: guild => guild.SetParent(guild.Announcements, guild.Category));
+        await StartAsync(configureGuild: guild =>
+            guild.SetParent(guild.Announcements, guild.Category)
+        );
 
         await this._bot.XpChannelRuleAsync(Guild.Admin, "never", Guild.Category);
 
@@ -185,54 +199,77 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
     ///     Sends a <c>MESSAGE_CREATE</c> of a given Discord message type, such as 19 (reply) or 6 (pinned message),
     ///     optionally replying to <paramref name="replyTo" />.
     /// </summary>
-    private void DispatchMessage(FakeUser author, FakeChannel channel, string content, int type, ulong? replyTo = null)
-        => this._bot.Gateway.Dispatch("MESSAGE_CREATE", new JsonObject
-        {
-            ["id"] = FakeUser.Snowflake(this._bot.NextSnowflake()),
-            ["channel_id"] = FakeUser.Snowflake(channel.Id),
-            ["guild_id"] = FakeUser.Snowflake(Guild.Id),
-            ["author"] = author.ToJson(),
-            ["member"] = FakeGuild.MemberJson(Guild.GetMember(author), false),
-            ["content"] = content,
-            ["timestamp"] = DateTimeOffset.UtcNow.ToString("O"),
-            ["edited_timestamp"] = null,
-            ["tts"] = false,
-            ["mention_everyone"] = false,
-            ["mentions"] = new JsonArray(),
-            ["mention_roles"] = new JsonArray(),
-            ["attachments"] = new JsonArray(),
-            ["embeds"] = new JsonArray(),
-            ["components"] = new JsonArray(),
-            ["pinned"] = false,
-            ["type"] = type,
-            ["flags"] = 0,
-            ["message_reference"] = replyTo is { } id
-                ? new JsonObject
-                {
-                    ["message_id"] = FakeUser.Snowflake(id),
-                    ["channel_id"] = FakeUser.Snowflake(channel.Id),
-                    ["guild_id"] = FakeUser.Snowflake(Guild.Id)
-                }
-                : null
-        });
+    private void DispatchMessage(
+        FakeUser author,
+        FakeChannel channel,
+        string content,
+        int type,
+        ulong? replyTo = null
+    ) =>
+        this._bot.Gateway.Dispatch(
+            "MESSAGE_CREATE",
+            new JsonObject
+            {
+                ["id"] = FakeUser.Snowflake(this._bot.NextSnowflake()),
+                ["channel_id"] = FakeUser.Snowflake(channel.Id),
+                ["guild_id"] = FakeUser.Snowflake(Guild.Id),
+                ["author"] = author.ToJson(),
+                ["member"] = FakeGuild.MemberJson(Guild.GetMember(author), false),
+                ["content"] = content,
+                ["timestamp"] = DateTimeOffset.UtcNow.ToString("O"),
+                ["edited_timestamp"] = null,
+                ["tts"] = false,
+                ["mention_everyone"] = false,
+                ["mentions"] = new JsonArray(),
+                ["mention_roles"] = new JsonArray(),
+                ["attachments"] = new JsonArray(),
+                ["embeds"] = new JsonArray(),
+                ["components"] = new JsonArray(),
+                ["pinned"] = false,
+                ["type"] = type,
+                ["flags"] = 0,
+                ["message_reference"] = replyTo is { } id
+                    ? new JsonObject
+                    {
+                        ["message_id"] = FakeUser.Snowflake(id),
+                        ["channel_id"] = FakeUser.Snowflake(channel.Id),
+                        ["guild_id"] = FakeUser.Snowflake(Guild.Id),
+                    }
+                    : null,
+            }
+        );
 
-    private IEnumerable<RecordedRequest> LevelUpPosts()
-        => this._bot.Rest.Requests.Where(request => this._bot.IsLevelLogPost(request)
-                                                    && request.Body?.Contains("has leveled",
-                                                        StringComparison.Ordinal) == true);
+    private IEnumerable<RecordedRequest> LevelUpPosts() =>
+        this._bot.Rest.Requests.Where(request =>
+            this._bot.IsLevelLogPost(request)
+            && request.Body?.Contains("has leveled", StringComparison.Ordinal) == true
+        );
 
-    private Task SetAmountAsync(int amount)
-        => this._bot.SetLevelSettingAsync(LevelSettings.Amount, amount);
+    private Task SetAmountAsync(int amount) =>
+        this._bot.SetLevelSettingAsync(LevelSettings.Amount, amount);
 
-    private async Task IgnoreChannelAsync(FakeChannel channel)
-        => await this._bot.IgnoreXpAsync(new XpTarget.Channel(new ChannelId(channel.Id)));
+    private async Task IgnoreChannelAsync(FakeChannel channel) =>
+        await this._bot.IgnoreXpAsync(new XpTarget.Channel(new ChannelId(channel.Id)));
 
-    private Task<List<LevelingRows.StoredXp>> WaitForEarnedAsync(FakeUser user, int count, GuildId? guildId = null)
-        => GrimoireTestBot.EventuallyAsync(() => EarnedAsync(user, guildId), earned => earned.Count >= count);
+    private Task<List<LevelingRows.StoredXp>> WaitForEarnedAsync(
+        FakeUser user,
+        int count,
+        GuildId? guildId = null
+    ) =>
+        GrimoireTestBot.EventuallyAsync(
+            () => EarnedAsync(user, guildId),
+            earned => earned.Count >= count
+        );
 
-    private async Task<List<LevelingRows.StoredXp>> EarnedAsync(FakeUser user, GuildId? guildId = null)
+    private async Task<List<LevelingRows.StoredXp>> EarnedAsync(
+        FakeUser user,
+        GuildId? guildId = null
+    )
     {
         var guild = guildId ?? GuildId;
-        return [.. await database.Rows.EntriesAsync(guild, new UserId(user.Id), XpSql.Types.Earned)];
+        return
+        [
+            .. await database.Rows.EntriesAsync(guild, new UserId(user.Id), XpSql.Types.Earned),
+        ];
     }
 }

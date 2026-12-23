@@ -18,19 +18,41 @@ public static class SinEmbeds
 {
     /// <summary>A first pardon, or a reason added to an existing one.</summary>
     [Pure]
-    public static DiscordEmbed Pardoned(FoundSin found, ModeratorCall call, ModerationReason reason, bool first) =>
+    public static DiscordEmbed Pardoned(
+        FoundSin found,
+        ModeratorCall call,
+        ModerationReason reason,
+        bool first
+    ) =>
         first
             ? Action("Pardoned", found, call, reason).Build()
-            : WithPrevious(Action("Pardon reason updated", found, call, reason), found.Sin.Pardon.Bind(p => p.Reason))
+            : WithPrevious(
+                    Action("Pardon reason updated", found, call, reason),
+                    found.Sin.Pardon.Bind(p => p.Reason)
+                )
                 .Build();
 
-    public static DiscordEmbedBuilder Action(string title, FoundSin found, ModeratorCall call,
-        ModerationReason reason) =>
-        ModerationEmbeds.Action(title, found.Sin.User, found.Sin.Id, Some<ModerationActor>(call.Acting.Actor),
-            Some(reason), None, GrimoireColor.Green, call.At);
+    public static DiscordEmbedBuilder Action(
+        string title,
+        FoundSin found,
+        ModeratorCall call,
+        ModerationReason reason
+    ) =>
+        ModerationEmbeds.Action(
+            title,
+            found.Sin.User,
+            found.Sin.Id,
+            Some<ModerationActor>(call.Acting.Actor),
+            Some(reason),
+            None,
+            GrimoireColor.Green,
+            call.At
+        );
 
-    public static DiscordEmbedBuilder WithPrevious(DiscordEmbedBuilder embed, Option<ModerationReason> previous) =>
-        embed.AddField("Previous reason", ModerationEmbeds.ReasonText(previous));
+    public static DiscordEmbedBuilder WithPrevious(
+        DiscordEmbedBuilder embed,
+        Option<ModerationReason> previous
+    ) => embed.AddField("Previous reason", ModerationEmbeds.ReasonText(previous));
 
     /// <summary>"Warns", "Mutes", "Bans", "Kicks".</summary>
     public static string Plural(SinType type) => $"{type}s";

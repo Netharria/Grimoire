@@ -11,9 +11,11 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Shared;
 
-public static class BotDeletions<RT> where RT : Has<Eff<RT>, IBotDeletionIO>
+public static class BotDeletions<RT>
+    where RT : Has<Eff<RT>, IBotDeletionIO>
 {
-    public static Eff<RT, Unit> Expect(MessageId message, BotDeletion reason) => Expect([message], reason);
+    public static Eff<RT, Unit> Expect(MessageId message, BotDeletion reason) =>
+        Expect([message], reason);
 
     public static Eff<RT, Unit> Expect(Seq<MessageId> messages, BotDeletion reason) =>
         Trait.Bind(handoff => handoff.Expect(messages, reason).As());
@@ -71,15 +73,20 @@ public sealed class LiveBotDeletionIO(TimeProvider time) : IBotDeletionIO
     private readonly AtomHashMap<MessageId, (BotDeletion Reason, DateTimeOffset At)> _expected =
         AtomHashMap<MessageId, (BotDeletion, DateTimeOffset)>();
 
-    private readonly AtomHashMap<ReactionKey, DateTimeOffset> _reactions = AtomHashMap<ReactionKey, DateTimeOffset>();
+    private readonly AtomHashMap<ReactionKey, DateTimeOffset> _reactions = AtomHashMap<
+        ReactionKey,
+        DateTimeOffset
+    >();
 
     public IO<Unit> Expect(Seq<MessageId> messages, BotDeletion reason) =>
         IO.lift(() =>
         {
             var now = time.GetUtcNow();
-            this._expected.Swap(expected => messages.Fold(
-                expected.Filter(entry => now - entry.At < MaxAge),
-                (kept, message) => kept.AddOrUpdate(message, (reason, now))));
+            this._expected.Swap(expected =>
+                messages.Fold(expected.Filter(entry => now - entry.At < MaxAge), (kept, message) =>
+                    kept.AddOrUpdate(message, (reason, now))
+                )
+            );
             return unit;
         });
 
@@ -98,7 +105,9 @@ public sealed class LiveBotDeletionIO(TimeProvider time) : IBotDeletionIO
         IO.lift(() =>
         {
             var now = time.GetUtcNow();
-            this._reactions.Swap(expected => expected.Filter(at => now - at < MaxAge).AddOrUpdate(key, now));
+            this._reactions.Swap(expected =>
+                expected.Filter(at => now - at < MaxAge).AddOrUpdate(key, now)
+            );
             return unit;
         });
 

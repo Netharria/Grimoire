@@ -23,22 +23,29 @@ public sealed class DomainInvariantTests
     public void ModerationReason_WhitespaceInput_IsInvalidWithErrorCode()
     {
         var result = ModerationReason.Create("   ");
-        result.ShouldFail().ShouldBeOfType<Invalid>().Message
-            .ShouldBe("Reason must be 1\u20131000 non-whitespace characters.");
+        result
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("Reason must be 1\u20131000 non-whitespace characters.");
     }
 
     [Fact]
     public void ARewardBelowLevelOne_IsInvalidWithMessage()
     {
-        RewardEntry.Create(_roleId, 0, None).ShouldFail().ShouldBeOfType<Invalid>().Message
-            .ShouldBe("Level must be at least 1.");
+        RewardEntry
+            .Create(_roleId, 0, None)
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("Level must be at least 1.");
         RewardEntry.Create(_roleId, -1, None).ShouldFail().ShouldBeOfType<Invalid>();
     }
 
     /// <summary>The lowest reward level is 1.</summary>
     [Fact]
-    public void ARewardAtLevelOne_IsValid()
-        => RewardEntry.Create(_roleId, 1, None).ShouldSucceed()
+    public void ARewardAtLevelOne_IsValid() =>
+        RewardEntry
+            .Create(_roleId, 1, None)
+            .ShouldSucceed()
             .ShouldBe(new RewardEntry(_roleId, Level.FromDatabase(1), None));
 
     [Fact]
@@ -57,14 +64,21 @@ public sealed class DomainInvariantTests
 
         var order = new LockOrder(_guildId, _channelId, _modId, setAt, duration, reason);
 
-        (order.Guild, order.Channel, order.SetBy, order.Reason).ShouldBe((_guildId, _channelId, _modId,
-            Some(reason)));
+        (order.Guild, order.Channel, order.SetBy, order.Reason).ShouldBe(
+            (_guildId, _channelId, _modId, Some(reason))
+        );
         order.SetAt.ShouldBe(StoredTime.Of(setAt));
         order.EndTime.ShouldBe(StoredTime.Of(setAt) + TimeSpan.FromHours(2));
 
-        var channelLock = new NewChannelLock(order, new PreviouslyAllowedPermissions(1),
-            new PreviouslyDeniedPermissions(2));
-        (channelLock.PreviouslyAllowed.Permissions, channelLock.PreviouslyDenied.Permissions).ShouldBe((1L, 2L));
+        var channelLock = new NewChannelLock(
+            order,
+            new PreviouslyAllowedPermissions(1),
+            new PreviouslyDeniedPermissions(2)
+        );
+        (
+            channelLock.PreviouslyAllowed.Permissions,
+            channelLock.PreviouslyDenied.Permissions
+        ).ShouldBe((1L, 2L));
         new NewThreadLock(order).Order.ShouldBe(order);
     }
 }

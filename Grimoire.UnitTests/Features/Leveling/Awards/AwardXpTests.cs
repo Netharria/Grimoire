@@ -24,27 +24,35 @@ public sealed class AwardXpTests
     private readonly TestEnv _env = Seeded(new TestEnv());
 
     private Seq<string> Adjusted =>
-        this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.XpAdjusted)
+        this
+            ._env.Telemetry.Counts.Filter(count => count.Counter == Counter.XpAdjusted)
             .Map(count =>
-                $"{count.Tags.Find(LevelingTelemetry.XpAdjustment)} {count.Tags.Find(LevelingTelemetry.XpLevelUp)}");
+                $"{count.Tags.Find(LevelingTelemetry.XpAdjustment)} {count.Tags.Find(LevelingTelemetry.XpLevelUp)}"
+            );
 
     private static AwardRequest Request(long xp) =>
-        AwardRequest.Validate(Slash("Award"), new AwardInput(Call(), TheEarner, xp)).ShouldSucceed();
+        AwardRequest
+            .Validate(Slash("Award"), new AwardInput(Call(), TheEarner, xp))
+            .ShouldSucceed();
 
-    private Task<Fin<Reply>> Run(long xp) => this._env.Run(AwardXp<GrimoireRuntime>.Run(Request(xp)));
+    private Task<Fin<Reply>> Run(long xp) =>
+        this._env.Run(AwardXp<GrimoireRuntime>.Run(Request(xp)));
 
     private void TotalBefore(long before, bool recorded = true) =>
         this._env.Database.Returns(XpSql.AwardName, new XpSql.Awarding(before, recorded));
 
     private Seq<string> Posts(GuildLogType type) =>
-        this._env.GuildLog.Sent.Filter(post => post.Type == type)
+        this
+            ._env.GuildLog.Sent.Filter(post => post.Type == type)
             .Map(post => post.Message.Embeds.Single().Description ?? "");
 
     [Theory]
     [InlineData(0)]
     [InlineData(-5)]
-    public void ANonPositiveAmount_IsRefused(long xp)
-        => AwardRequest.Validate(Slash("Award"), new AwardInput(Call(), TheEarner, xp)).IsFail.ShouldBeTrue();
+    public void ANonPositiveAmount_IsRefused(long xp) =>
+        AwardRequest
+            .Validate(Slash("Award"), new AwardInput(Call(), TheEarner, xp))
+            .IsFail.ShouldBeTrue();
 
     [Fact]
     public void TheEntry_IsAnAward_ByTheModerator_AtTheCallsTime()
@@ -80,7 +88,8 @@ public sealed class AwardXpTests
         var reply = await Run(100).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe($"<@{Earner}> has been awarded 100 xp.\nNow level 5.");
-        reply.Log.Map(log => log.Message.Embeds.Single().Description ?? "")
+        reply
+            .Log.Map(log => log.Message.Embeds.Single().Description ?? "")
             .ShouldBe(Some($"<@{Earner}> has been awarded 100 xp by <@{Moderator}>."));
         Posts(GuildLogType.Leveling).ShouldBe([$"<@{Earner}> has leveled to level 5."]);
         this._env.Discord.RoleChanges.Single().Role.ShouldBe(Bronze);
@@ -110,7 +119,8 @@ public sealed class AwardXpTests
         var reply = await Run(100).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe(
-            $"<@{Earner}> has been awarded 100 xp.\nNow level 5.\nI couldn't give the reward roles <@&{Bronze}> <@&{Above}>.");
+            $"<@{Earner}> has been awarded 100 xp.\nNow level 5.\nI couldn't give the reward roles <@&{Bronze}> <@&{Above}>."
+        );
     }
 
     [Fact]
@@ -122,7 +132,8 @@ public sealed class AwardXpTests
         var reply = await Run(100).ShouldSucceed();
 
         reply.Embed.Description!.ShouldEndWith(
-            "Their rewards couldn't be checked; they'll get any that are due with their next earned XP.");
+            "Their rewards couldn't be checked; they'll get any that are due with their next earned XP."
+        );
         Posts(GuildLogType.Leveling).ShouldHaveSingleItem();
     }
 
@@ -132,7 +143,9 @@ public sealed class AwardXpTests
         this._env.GuildLog.Fails = Error.New("log down");
         TotalBefore(0);
 
-        (await Run(100).ShouldSucceed()).Embed.Description.ShouldStartWith($"<@{Earner}> has been awarded 100 xp.");
+        (await Run(100).ShouldSucceed()).Embed.Description.ShouldStartWith(
+            $"<@{Earner}> has been awarded 100 xp."
+        );
     }
 
     [Fact]
@@ -141,7 +154,10 @@ public sealed class AwardXpTests
         this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 2)));
         TotalBefore(0, false);
 
-        (await Run(100)).ShouldFail().ShouldBeOfType<Invalid>().Message.ShouldBe(AwardXp<GrimoireRuntime>.Collided);
+        (await Run(100))
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe(AwardXp<GrimoireRuntime>.Collided);
         this._env.GuildLog.Sent.ShouldBeEmpty();
         this._env.Discord.RoleChanges.ShouldBeEmpty();
         Adjusted.ShouldBeEmpty();
@@ -158,7 +174,8 @@ public sealed class AwardXpTests
 
         reply.Embed.Description!.ShouldEndWith($"I couldn't give the reward role <@&{Bronze}>.");
         this._env.Log.Entries.ShouldContain(entry =>
-            entry.Template == "Could not give reward role {RoleId} for an award: {Failure}");
+            entry.Template == "Could not give reward role {RoleId} for an award: {Failure}"
+        );
     }
 
     [Fact]
@@ -170,7 +187,8 @@ public sealed class AwardXpTests
         await Run(1).ShouldSucceed();
 
         this._env.Log.Entries.ShouldContain(entry =>
-            entry.Template == "Could not check the rewards of an award: {Failure}");
+            entry.Template == "Could not check the rewards of an award: {Failure}"
+        );
     }
 
     [Fact]
@@ -182,7 +200,8 @@ public sealed class AwardXpTests
         await Run(100).ShouldSucceed();
 
         this._env.Log.Entries.ShouldContain(entry =>
-            entry.Template == "Could not post the level-up of an award: {Failure}");
+            entry.Template == "Could not post the level-up of an award: {Failure}"
+        );
     }
 
     [Fact]

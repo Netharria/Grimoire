@@ -19,7 +19,9 @@ internal static class StronglyTypedIdConventions
     ///     Every id is stored as <c>bigint</c>; the cast keeps order and equality for snowflakes. A plain <c>ulong</c>
     ///     id (a Settings item's) is stored the same way.
     /// </summary>
-    public static ModelConfigurationBuilder ConfigureStronglyTypedIds(this ModelConfigurationBuilder builder)
+    public static ModelConfigurationBuilder ConfigureStronglyTypedIds(
+        this ModelConfigurationBuilder builder
+    )
     {
         builder.Properties<MessageId>().HaveConversion<MessageIdConverter>();
         builder.Properties<UserId>().HaveConversion<UserIdConverter>();
@@ -35,29 +37,49 @@ internal static class StronglyTypedIdConventions
 }
 
 internal sealed class MessageIdConverter()
-    : ValueConverter<MessageId, long>(id => unchecked((long)id.Value), value => new MessageId(unchecked((ulong)value)));
+    : ValueConverter<MessageId, long>(
+        id => unchecked((long)id.Value),
+        value => new MessageId(unchecked((ulong)value))
+    );
 
 internal sealed class UserIdConverter()
-    : ValueConverter<UserId, long>(id => unchecked((long)id.Value), value => new UserId(unchecked((ulong)value)));
+    : ValueConverter<UserId, long>(
+        id => unchecked((long)id.Value),
+        value => new UserId(unchecked((ulong)value))
+    );
 
 internal sealed class ModeratorIdConverter()
-    : ValueConverter<ModeratorId, long>(id => unchecked((long)id.Value),
-        value => new ModeratorId(unchecked((ulong)value)));
+    : ValueConverter<ModeratorId, long>(
+        id => unchecked((long)id.Value),
+        value => new ModeratorId(unchecked((ulong)value))
+    );
 
 internal sealed class GuildIdConverter()
-    : ValueConverter<GuildId, long>(id => unchecked((long)id.Value), value => new GuildId(unchecked((ulong)value)));
+    : ValueConverter<GuildId, long>(
+        id => unchecked((long)id.Value),
+        value => new GuildId(unchecked((ulong)value))
+    );
 
 internal sealed class ChannelIdConverter()
-    : ValueConverter<ChannelId, long>(id => unchecked((long)id.Value), value => new ChannelId(unchecked((ulong)value)));
+    : ValueConverter<ChannelId, long>(
+        id => unchecked((long)id.Value),
+        value => new ChannelId(unchecked((ulong)value))
+    );
 
 internal sealed class RoleIdConverter()
-    : ValueConverter<RoleId, long>(id => unchecked((long)id.Value), value => new RoleId(unchecked((ulong)value)));
+    : ValueConverter<RoleId, long>(
+        id => unchecked((long)id.Value),
+        value => new RoleId(unchecked((ulong)value))
+    );
 
-internal sealed class SinIdConverter() : ValueConverter<SinId, long>(id => id.Value, value => new SinId(value));
+internal sealed class SinIdConverter()
+    : ValueConverter<SinId, long>(id => id.Value, value => new SinId(value));
 
 internal sealed class AttachmentIdConverter()
-    : ValueConverter<AttachmentId, long>(id => unchecked((long)id.Value),
-        value => new AttachmentId(unchecked((ulong)value)));
+    : ValueConverter<AttachmentId, long>(
+        id => unchecked((long)id.Value),
+        value => new AttachmentId(unchecked((ulong)value))
+    );
 
 internal sealed class SnowflakeConverter()
     : ValueConverter<ulong, long>(id => unchecked((long)id), value => unchecked((ulong)value));

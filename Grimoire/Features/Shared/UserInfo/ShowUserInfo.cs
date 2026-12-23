@@ -28,21 +28,35 @@ internal sealed class UserInfoCommand(CommandRunner runner)
     [UsedImplicitly]
     [Command("UserInfo")]
     [Description("Get information about a user.")]
-    public Task GetUserInfo(CommandContext ctx,
-        [Parameter("user")] [Description("The user to get the information of.")]
-        DiscordUser user)
-        => runner.Run(ctx,
-            (invocation, call) => UserInfoRequest.Validate(invocation,
-                new UserInfoInput(call, UserSnapshot.From(user), Optional(user.BannerColor))),
-            ShowUserInfo<CommandRuntime>.Run);
+    public Task GetUserInfo(
+        CommandContext ctx,
+        [Parameter("user")] [Description("The user to get the information of.")] DiscordUser user
+    ) =>
+        runner.Run(
+            ctx,
+            (invocation, call) =>
+                UserInfoRequest.Validate(
+                    invocation,
+                    new UserInfoInput(call, UserSnapshot.From(user), Optional(user.BannerColor))
+                ),
+            ShowUserInfo<CommandRuntime>.Run
+        );
 }
 
 /// <summary>The banner colour is the profile's colour for someone who isn't in the server.</summary>
-public sealed record UserInfoInput(ModeratorCallInput Call, UserSnapshot Target, Option<DiscordColor> BannerColour);
+public sealed record UserInfoInput(
+    ModeratorCallInput Call,
+    UserSnapshot Target,
+    Option<DiscordColor> BannerColour
+);
 
 public sealed record UserInfoRequest
 {
-    private UserInfoRequest(ModeratorCall call, UserSnapshot target, Option<DiscordColor> bannerColour)
+    private UserInfoRequest(
+        ModeratorCall call,
+        UserSnapshot target,
+        Option<DiscordColor> bannerColour
+    )
     {
         Call = call;
         Target = target;
@@ -54,27 +68,41 @@ public sealed record UserInfoRequest
     public Option<DiscordColor> BannerColour { get; }
 
     [Pure]
-    public static Validation<Error, UserInfoRequest> Validate(Invocation invocation, UserInfoInput input) =>
-        ModeratorCall.Of(invocation, input.Call)
+    public static Validation<Error, UserInfoRequest> Validate(
+        Invocation invocation,
+        UserInfoInput input
+    ) =>
+        ModeratorCall
+            .Of(invocation, input.Call)
             .Map(call => new UserInfoRequest(call, input.Target, input.BannerColour));
 }
 
 /// <summary>The profile, then each module's part while it's on, in the parts' order.</summary>
 public static class ShowUserInfo<RT>
-    where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>,
-    Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ILogIO>
+    where RT : Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, ITimeIO>,
+        Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, ILogIO>
 {
     public static Eff<RT, Reply> Run(UserInfoRequest request) =>
         from member in Discord<RT>.FindMember(request.Call.Guild, request.Target.Id)
-        from fields in Parts(new UserInfoTarget(request.Call.Guild, request.Target, member, request.Call.At))
-        select Reply.Of(ShowUserInfo.Info(Profile.Of(request.Target, request.BannerColour, member), fields));
+        from fields in Parts(
+            new UserInfoTarget(request.Call.Guild, request.Target, member, request.Call.At)
+        )
+        select Reply.Of(
+            ShowUserInfo.Info(Profile.Of(request.Target, request.BannerColour, member), fields)
+        );
 
     private static Eff<RT, Seq<InfoField>> Parts(UserInfoTarget target) =>
-        UserInfoParts<RT>.All.Fold(Eff<RT, Seq<InfoField>>.Pure([]),
-            (sofar, part) => sofar.Bind(fields => Part(part, target).Map(more => fields + more)));
+        UserInfoParts<RT>.All.Fold(Eff<RT, Seq<InfoField>>.Pure([]), (sofar, part) =>
+            sofar.Bind(fields => Part(part, target).Map(more => fields + more))
+        );
 
     private static Eff<RT, Seq<InfoField>> Part(UserInfoPart<RT> part, UserInfoTarget target) =>
-        Settings<RT>.IsEnabled(target.Guild, part.Module)
+        Settings<RT>
+            .IsEnabled(target.Guild, part.Module)
             .Bind(enabled => enabled ? part.Fields(target) : Eff<RT, Seq<InfoField>>.Pure([]));
 }
 
@@ -87,7 +115,11 @@ public static class ShowUserInfo
         var embed = new DiscordEmbedBuilder()
             .WithColor(profile.Colour)
             .WithAuthor($"User info for {profile.Name}")
-            .AddField("Joined On", profile.JoinedAt.Match(at => Formatter.Timestamp(at), () => NotOnServer), true)
+            .AddField(
+                "Joined On",
+                profile.JoinedAt.Match(at => Formatter.Timestamp(at), () => NotOnServer),
+                true
+            )
             .WithThumbnail(profile.AvatarUrl);
         foreach (var field in fields)
             embed.AddField(field.Name, field.Value, true);
@@ -103,15 +135,32 @@ public sealed record Profile(
     string Name,
     string AvatarUrl,
     Option<DateTimeOffset> JoinedAt,
-    Seq<RoleId> Roles)
+    Seq<RoleId> Roles
+)
 {
     [Pure]
-    public static Profile Of(UserSnapshot user, Option<DiscordColor> bannerColour, Option<MemberSnapshot> member) =>
+    public static Profile Of(
+        UserSnapshot user,
+        Option<DiscordColor> bannerColour,
+        Option<MemberSnapshot> member
+    ) =>
         member.Match(
-            found => new Profile(found.Colour, found.DisplayName, AvatarOr(found.AvatarUrl, user),
-                found.JoinedAt, found.Roles),
-            () => new Profile(bannerColour.IfNone(DiscordColor.Blurple), user.Username.Value,
-                user.AvatarUrl, None, []));
+            found => new Profile(
+                found.Colour,
+                found.DisplayName,
+                AvatarOr(found.AvatarUrl, user),
+                found.JoinedAt,
+                found.Roles
+            ),
+            () =>
+                new Profile(
+                    bannerColour.IfNone(DiscordColor.Blurple),
+                    user.Username.Value,
+                    user.AvatarUrl,
+                    None,
+                    []
+                )
+        );
 
     private static string AvatarOr(string avatar, UserSnapshot user) =>
         string.IsNullOrEmpty(avatar) ? user.AvatarUrl : avatar;

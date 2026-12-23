@@ -9,15 +9,22 @@ using DSharpPlus.Commands.ContextChecks;
 
 namespace Grimoire.Features.Shared.Attributes;
 
-internal sealed class RequireUserGuildPermissionsCheck : IContextCheck<RequireUserGuildPermissionsAttribute>
+internal sealed class RequireUserGuildPermissionsCheck
+    : IContextCheck<RequireUserGuildPermissionsAttribute>
 {
-    public ValueTask<string?> ExecuteCheckAsync(RequireUserGuildPermissionsAttribute attribute, CommandContext context)
-        => ValueTask.FromResult<string?>(context.Member switch
-        {
-            null => "This command can only be used in a server.",
-            { Permissions: var permissions } when permissions.HasPermission(attribute.Permissions) => null,
-            _ => "You do not have the required permissions to use this command."
-        });
+    public ValueTask<string?> ExecuteCheckAsync(
+        RequireUserGuildPermissionsAttribute attribute,
+        CommandContext context
+    ) =>
+        ValueTask.FromResult<string?>(
+            context.Member switch
+            {
+                null => "This command can only be used in a server.",
+                { Permissions: var permissions }
+                    when permissions.HasPermission(attribute.Permissions) => null,
+                _ => "You do not have the required permissions to use this command.",
+            }
+        );
 }
 
 /// <summary>Restricts the command to members with the given guild permissions.</summary>

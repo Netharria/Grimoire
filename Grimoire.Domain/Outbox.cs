@@ -14,9 +14,14 @@ namespace Grimoire.Domain;
 ///     it), when it may next be tried, and what last went wrong. Reset when the item becomes Active. On an Expired item a
 ///     failure means the expiry gave up: it couldn't do its work.
 /// </summary>
-public sealed record OutboxRetry(int Attempts, Option<DateTimeOffset> NextAttempt, Option<ItemFailure> LastFailure)
+public sealed record OutboxRetry(
+    int Attempts,
+    Option<DateTimeOffset> NextAttempt,
+    Option<ItemFailure> LastFailure
+)
 {
-    public static OutboxRetry None { get; } = new(0, Option<DateTimeOffset>.None, Option<ItemFailure>.None);
+    public static OutboxRetry None { get; } =
+        new(0, Option<DateTimeOffset>.None, Option<ItemFailure>.None);
 }
 
 /// <summary>
@@ -38,7 +43,7 @@ public enum ItemFailure
     Defect,
 
     /// <summary>The bot wasn't in the server when the item ended, so its role or overwrite was never taken off.</summary>
-    BotRemoved
+    BotRemoved,
 }
 
 /// <summary>Which errors use up an outbox try, and as what. Pure.</summary>
@@ -49,13 +54,14 @@ public static class ItemFailures
     ///     target gone (a member who left, a deleted channel); a 403 a refusal; anything else a defect.
     /// </summary>
     [Pure]
-    public static Option<ItemFailure> Of(Error error) => error switch
-    {
-        Unavailable => None,
-        Forbidden => ItemFailure.Refused,
-        NotFound => ItemFailure.TargetGone,
-        _ => ItemFailure.Defect
-    };
+    public static Option<ItemFailure> Of(Error error) =>
+        error switch
+        {
+            Unavailable => None,
+            Forbidden => ItemFailure.Refused,
+            NotFound => ItemFailure.TargetGone,
+            _ => ItemFailure.Defect,
+        };
 }
 
 /// <summary>When the outbox tries an item again. Pure.</summary>
@@ -71,15 +77,19 @@ public static class OutboxSchedule
 
     /// <summary>After the first, second and third failure: 1, 4 and 10 minutes, so about 1, 5 and 15 minutes in all.</summary>
     private static readonly TimeSpan[] _delays =
-        [TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(4), TimeSpan.FromMinutes(10)];
+    [
+        TimeSpan.FromMinutes(1),
+        TimeSpan.FromMinutes(4),
+        TimeSpan.FromMinutes(10),
+    ];
 
     /// <summary>
     ///     After the <paramref name="failures" />-th failed lift (counting this one): 1, 4 and 10 minutes later, then
     ///     None, which means give up.
     /// </summary>
     [Pure]
-    public static Option<DateTimeOffset> NextLift(int failures, DateTimeOffset now)
-        => failures >= 1 && failures <= _delays.Length ? Some(now + _delays[failures - 1]) : None;
+    public static Option<DateTimeOffset> NextLift(int failures, DateTimeOffset now) =>
+        failures >= 1 && failures <= _delays.Length ? Some(now + _delays[failures - 1]) : None;
 
     /// <summary>
     ///     After the <paramref name="failures" />-th failed apply: 1, 4 and 10 minutes, then every hour. Never past the
@@ -88,12 +98,13 @@ public static class OutboxSchedule
     [Pure]
     public static DateTimeOffset NextApply(int failures, DateTimeOffset now, DateTimeOffset end)
     {
-        var next = now + (failures >= 1 && failures <= _delays.Length ? _delays[failures - 1] : ParkFor);
+        var next =
+            now + (failures >= 1 && failures <= _delays.Length ? _delays[failures - 1] : ParkFor);
         return next < end ? next : end;
     }
 
     /// <summary>An absent member's Pending mute: look again in an hour, or at the end if that's sooner.</summary>
     [Pure]
-    public static DateTimeOffset Parked(DateTimeOffset now, DateTimeOffset end)
-        => now + ParkFor < end ? now + ParkFor : end;
+    public static DateTimeOffset Parked(DateTimeOffset now, DateTimeOffset end) =>
+        now + ParkFor < end ? now + ParkFor : end;
 }

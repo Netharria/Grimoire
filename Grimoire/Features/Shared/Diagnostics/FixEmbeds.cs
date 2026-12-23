@@ -28,7 +28,9 @@ public static class FixEmbeds
     [Pure]
     public static string Reason(FixCaller caller, ModeratorCall call, Set<FixReason> purposes) =>
         $"{caller.Command}, run by {call.Acting.ModeratorName}: "
-        + purposes.Min.Map(purpose => purpose.AuditReason).IfNone(FixReasons.RefusedPermission.AuditReason);
+        + purposes
+            .Min.Map(purpose => purpose.AuditReason)
+            .IfNone(FixReasons.RefusedPermission.AuditReason);
 
     /// <summary>Who runs Fix: <c>/Diagnostics Fix</c>.</summary>
     public static FixCaller Fix { get; } = new(Title, FixCommand);
@@ -46,8 +48,15 @@ public static class FixEmbeds
     public static Reply Reply(FixOutcome outcome, FixExtras extras)
     {
         var body = Body(outcome, TextStyle.Markdown, extras);
-        return WithReport(Embed(Title, Colour(outcome, extras),
-            extras.StillToDo.Length > 0 ? $"{body}\n\n{extras.StillToDo}" : body), outcome, extras);
+        return WithReport(
+            Embed(
+                Title,
+                Colour(outcome, extras),
+                extras.StillToDo.Length > 0 ? $"{body}\n\n{extras.StillToDo}" : body
+            ),
+            outcome,
+            extras
+        );
     }
 
     /// <summary><c>/Diagnostics Fix</c>'s reply: the summary embed, with the whole report attached.</summary>
@@ -59,15 +68,19 @@ public static class FixEmbeds
     public static string Text(FixOutcome outcome, FixExtras extras)
     {
         var style = TextStyle.File(outcome.Before);
-        var text = new StringBuilder($"# {Title}\n\n").Append(Body(outcome, style, extras)).Append("\n\n");
+        var text = new StringBuilder($"# {Title}\n\n")
+            .Append(Body(outcome, style, extras))
+            .Append("\n\n");
         text.Append(Changed(outcome, style));
         text.Append(CouldNot(outcome, style));
         text.Append("## Still to do\n\n");
         foreach (var part in outcome.Left)
         {
             var still = part.Still(outcome.Still, TextStyle.File(outcome.After));
-            text.Append(DiagnosticsEmbeds.Heading(DiagnosticsEmbeds.Name(part.Module))).Append(still.Summary)
-                .Append("\n\n").Append(still.Details);
+            text.Append(DiagnosticsEmbeds.Heading(DiagnosticsEmbeds.Name(part.Module)))
+                .Append(still.Summary)
+                .Append("\n\n")
+                .Append(still.Details);
         }
 
         text.Append(extras.StillToDoFile);
@@ -91,9 +104,11 @@ public static class FixEmbeds
         new DiscordEmbedBuilder()
             .WithColor(colour)
             .WithTitle(title)
-            .WithDescription(description.Length <= DiagnosticsEmbeds.MaxDescriptionLength
-                ? description
-                : description[..(DiagnosticsEmbeds.MaxDescriptionLength - 3)] + "...")
+            .WithDescription(
+                description.Length <= DiagnosticsEmbeds.MaxDescriptionLength
+                    ? description
+                    : description[..(DiagnosticsEmbeds.MaxDescriptionLength - 3)] + "..."
+            )
             .Build();
 
     /// <summary>Green when nothing is left and nothing failed; yellow otherwise.</summary>
@@ -102,7 +117,9 @@ public static class FixEmbeds
 
     [Pure]
     public static DiscordColor Colour(FixOutcome outcome, FixExtras extras) =>
-        outcome.LeftProblems + extras.LeftAfter == 0 && outcome.Failures.IsEmpty && !outcome.StoppedByOutage
+        outcome.LeftProblems + extras.LeftAfter == 0
+        && outcome.Failures.IsEmpty
+        && !outcome.StoppedByOutage
             ? GrimoireColor.Green
             : GrimoireColor.Yellow;
 
@@ -111,7 +128,8 @@ public static class FixEmbeds
     ///     purpose, then what failed or stopped and what needs people.
     /// </summary>
     [Pure]
-    public static string Body(FixOutcome outcome, TextStyle style) => Body(outcome, style, FixExtras.None);
+    public static string Body(FixOutcome outcome, TextStyle style) =>
+        Body(outcome, style, FixExtras.None);
 
     /// <summary>The summary, counting the rest of the diagnostics' problems with the modules'.</summary>
     [Pure]
@@ -120,15 +138,21 @@ public static class FixEmbeds
         var done = Done(outcome, extras);
         var found = outcome.FoundProblems + extras.FoundBefore;
         var fixedCount = Math.Max(0, found - outcome.LeftProblems - extras.LeftAfter);
-        var head = outcome.Results.IsEmpty
-            ? outcome.Modules.Head.Map(module => module.NothingToChange).IfNone(NothingICanChange)
-            : outcome.ChannelsChanged == 0
-                ? "I couldn't update any channel."
-                : (found > 0
-                      ? style.Bold($"Fixed {fixedCount} of {DiagnosticsEmbeds.Count(found, "problem")}.") + " "
-                      : string.Empty)
-                  + $"I updated {DiagnosticsEmbeds.Count(outcome.ChannelsChanged, "channel")}{SoThat(outcome)}:\n"
-                  + string.Concat(done.Map(line => $"- {line}\n"));
+        var head =
+            outcome.Results.IsEmpty
+                ? outcome
+                    .Modules.Head.Map(module => module.NothingToChange)
+                    .IfNone(NothingICanChange)
+            : outcome.ChannelsChanged == 0 ? "I couldn't update any channel."
+            : (
+                found > 0
+                    ? style.Bold(
+                        $"Fixed {fixedCount} of {DiagnosticsEmbeds.Count(found, "problem")}."
+                    ) + " "
+                    : string.Empty
+            )
+                + $"I updated {DiagnosticsEmbeds.Count(outcome.ChannelsChanged, "channel")}{SoThat(outcome)}:\n"
+                + string.Concat(done.Map(line => $"- {line}\n"));
         var tail = Tail(outcome, style, extras, fixedCount);
         return (head.TrimEnd('\n') + (tail.Length > 0 ? "\n\n" + tail : string.Empty)).Trim();
     }
@@ -140,8 +164,11 @@ public static class FixEmbeds
     [Pure]
     public static string SoThat(FixOutcome outcome)
     {
-        var phrases = outcome.Results.Filter(result => result is StepResult.Done)
-            .Map(result => toSeq(result.Step.Purposes).Choose(purpose => purpose.KeepsWorking).Head);
+        var phrases = outcome
+            .Results.Filter(result => result is StepResult.Done)
+            .Map(result =>
+                toSeq(result.Step.Purposes).Choose(purpose => purpose.KeepsWorking).Head
+            );
         return phrases.ForAll(phrase => phrase.IsSome) && phrases.Somes().Distinct().Count == 1
             ? $" so {phrases.Somes().Head.IfNone(string.Empty)} keep working"
             : string.Empty;
@@ -149,26 +176,44 @@ public static class FixEmbeds
 
     /// <summary>What stopped or failed, and what's left to people.</summary>
     [Pure]
-    private static string Tail(FixOutcome outcome, TextStyle style, FixExtras extras, int fixedCount)
+    private static string Tail(
+        FixOutcome outcome,
+        TextStyle style,
+        FixExtras extras,
+        int fixedCount
+    )
     {
         var failed = outcome.Failures.Count;
         var byHand = ByHand(outcome) + extras.ByHandAfter;
-        var others = byHand == 1
-            ? fixedCount > 0 ? "The other problem needs you" : "1 problem needs you"
-            : fixedCount > 0
-                ? $"The other {byHand} problems need you"
-                : $"{byHand} problems need you";
+        var others =
+            byHand == 1
+                ? fixedCount > 0
+                    ? "The other problem needs you"
+                    : "1 problem needs you"
+                : fixedCount > 0
+                    ? $"The other {byHand} problems need you"
+                    : $"{byHand} problems need you";
         var stopped = outcome.StoppedByOutage
-            ? Some($"Discord stopped answering after I'd updated {outcome.ChannelsChanged} of "
-                   + $"{outcome.ChannelsPlanned} channels. Run {style.Code(FixCommand)} again later.")
+            ? Some(
+                $"Discord stopped answering after I'd updated {outcome.ChannelsChanged} of "
+                    + $"{outcome.ChannelsPlanned} channels. Run {style.Code(FixCommand)} again later."
+            )
             : None;
-        var couldNot = failed > 0 ? Some($"Couldn't update {DiagnosticsEmbeds.Count(failed, "channel")}.") : None;
+        var couldNot =
+            failed > 0
+                ? Some($"Couldn't update {DiagnosticsEmbeds.Count(failed, "channel")}.")
+                : None;
         var hand = byHand > 0 ? Some($"{others}.") : None;
         var parts = Seq(stopped, couldNot, hand).Somes();
         if (parts.IsEmpty)
             return string.Empty;
 
-        var where = parts.Count > 1 ? parts.Count == 2 ? "Both are" : "All are" : "It's";
+        var where =
+            parts.Count > 1
+                ? parts.Count == 2
+                    ? "Both are"
+                    : "All are"
+                : "It's";
         return string.Join(" ", parts) + $" {where} in the attached report.";
     }
 
@@ -176,19 +221,30 @@ public static class FixEmbeds
     [Pure]
     private static Seq<string> Done(FixOutcome outcome, FixExtras extras) =>
         outcome.Modules.Bind(module => module.Done(outcome))
-        + Repaired(extras.Logs, outcome.DoneFor(FixReasons.LogChannel),
-            outcome.DoneFor(FixReasons.RefusedPermission).Count, "make sure I can post", "give myself");
+        + Repaired(
+            extras.Logs,
+            outcome.DoneFor(FixReasons.LogChannel),
+            outcome.DoneFor(FixReasons.RefusedPermission).Count,
+            "make sure I can post",
+            "give myself"
+        );
 
     /// <summary>
     ///     The repairs' lines: "make sure I can post the delete log and the edit log in 2 channels", "give myself what
     ///     Discord refused me in 1 channel". The logs named are those whose channel is among <paramref name="logChannels" />.
     /// </summary>
     [Pure]
-    public static Seq<string> Repaired(Seq<(GuildLogType Type, ChannelId At)> logs, Seq<ChannelId> logChannels,
-        int refusedChannels, string post, string give)
+    public static Seq<string> Repaired(
+        Seq<(GuildLogType Type, ChannelId At)> logs,
+        Seq<ChannelId> logChannels,
+        int refusedChannels,
+        string post,
+        string give
+    )
     {
         var named = logs.Filter(log => logChannels.Exists(channel => channel == log.At))
-            .Map(log => LogNames.Of(log.Type)).Distinct();
+            .Map(log => LogNames.Of(log.Type))
+            .Distinct();
         var which = named.IsEmpty ? "the logs" : Remedies.And(named);
         return Seq(
                 logChannels.IsEmpty
@@ -196,7 +252,8 @@ public static class FixEmbeds
                     : $"{post} {which} in {DiagnosticsEmbeds.Count(logChannels.Count, "channel")}",
                 refusedChannels > 0
                     ? $"{give} what Discord refused me in {DiagnosticsEmbeds.Count(refusedChannels, "channel")}"
-                    : Option<string>.None)
+                    : Option<string>.None
+            )
             .Somes();
     }
 
@@ -209,18 +266,30 @@ public static class FixEmbeds
             return string.Empty;
 
         var text = new StringBuilder("## What I changed\n\n");
-        foreach (var purpose in done.Bind(result => toSeq(result.Step.Purposes)).Distinct().OrderBy(purpose => purpose.Order))
+        foreach (
+            var purpose in done.Bind(result => toSeq(result.Step.Purposes))
+                .Distinct()
+                .OrderBy(purpose => purpose.Order)
+        )
         {
-            var channels = toSeq(done.Filter(result => result.Step.Purposes.Contains(purpose))
-                .Map(result => result.Step.Channel)
-                .DistinctBy(channel => channel.Id));
+            var channels = toSeq(
+                done.Filter(result => result.Step.Purposes.Contains(purpose))
+                    .Map(result => result.Step.Channel)
+                    .DistinctBy(channel => channel.Id)
+            );
             if (channels.IsEmpty)
                 continue;
 
-            text.Append($"{style.Bold(purpose.Heading)} "
-                        + $"({DiagnosticsEmbeds.Count(channels.Count, "channel")})\n\n");
-            text.Append(MarkdownText.Table(channels.Map(channel => DiagnosticsEmbeds.Named(channel, style)),
-                    3))
+            text.Append(
+                $"{style.Bold(purpose.Heading)} "
+                    + $"({DiagnosticsEmbeds.Count(channels.Count, "channel")})\n\n"
+            );
+            text.Append(
+                    MarkdownText.Table(
+                        channels.Map(channel => DiagnosticsEmbeds.Named(channel, style)),
+                        3
+                    )
+                )
                 .Append('\n');
         }
 
@@ -232,42 +301,55 @@ public static class FixEmbeds
     private static string CouldNot(FixOutcome outcome, TextStyle style)
     {
         var failed = outcome.Failures.Map(failure =>
-            $"- {DiagnosticsEmbeds.Named(failure.Step.Channel, style)}: {Why(failure.Error, style)}");
+            $"- {DiagnosticsEmbeds.Named(failure.Step.Channel, style)}: {Why(failure.Error, style)}"
+        );
         var untried = outcome.Untried.Map(notTried =>
-            $"- {DiagnosticsEmbeds.Named(notTried.Step.Channel, style)}: {WhyNot(notTried, style)}");
-        var unsynced = outcome.Unsynced.Map(channel => channel.Parent.Match(
-            parent => $"- {style.Channel(channel.Id)} is no longer synced with {style.Channel(parent)}.",
-            () => string.Empty));
+            $"- {DiagnosticsEmbeds.Named(notTried.Step.Channel, style)}: {WhyNot(notTried, style)}"
+        );
+        var unsynced = outcome.Unsynced.Map(channel =>
+            channel.Parent.Match(
+                parent =>
+                    $"- {style.Channel(channel.Id)} is no longer synced with {style.Channel(parent)}.",
+                () => string.Empty
+            )
+        );
         var gone = outcome.Gone.IsEmpty
             ? Seq<string>()
-            : [$"Deleted while I worked: {string.Join(", ", outcome.Gone.Map(channel => style.Channel(channel.Id)))}."];
+            :
+            [
+                $"Deleted while I worked: {string.Join(", ", outcome.Gone.Map(channel => style.Channel(channel.Id)))}.",
+            ];
         var lines = failed + untried + unsynced.Filter(line => line.Length > 0);
         if (lines.IsEmpty && gone.IsEmpty)
             return string.Empty;
 
-        return "## What I couldn't change\n\n" + string.Concat(lines.Map(line => line + "\n"))
-                                               + (lines.IsEmpty ? string.Empty : "\n")
-                                               + string.Concat(gone.Map(line => line + "\n\n"));
+        return "## What I couldn't change\n\n"
+            + string.Concat(lines.Map(line => line + "\n"))
+            + (lines.IsEmpty ? string.Empty : "\n")
+            + string.Concat(gone.Map(line => line + "\n\n"));
     }
 
     [Pure]
-    private static string Why(Error error, TextStyle style) => error switch
-    {
-        Forbidden { Refusal.Case: BotRefusal refusal } => $"I need {style.Bold(refusal.Permission)} there.",
-        Forbidden => "Discord refused it.",
-        Unavailable => "Discord didn't answer.",
-        _ => error.Message
-    };
+    private static string Why(Error error, TextStyle style) =>
+        error switch
+        {
+            Forbidden { Refusal.Case: BotRefusal refusal } =>
+                $"I need {style.Bold(refusal.Permission)} there.",
+            Forbidden => "Discord refused it.",
+            Unavailable => "Discord didn't answer.",
+            _ => error.Message,
+        };
 
     [Pure]
-    private static string WhyNot(StepResult.NotTried notTried, TextStyle style) => notTried.Because switch
-    {
-        NotTriedBecause.Outage => "not tried: Discord stopped answering.",
-        NotTriedBecause.CategoryFailed =>
-            $"not tried: {style.Channel(notTried.Step.FixedAt)} couldn't be changed, so its synced channels were left "
-            + "as they are.",
-        _ => "not tried."
-    };
+    private static string WhyNot(StepResult.NotTried notTried, TextStyle style) =>
+        notTried.Because switch
+        {
+            NotTriedBecause.Outage => "not tried: Discord stopped answering.",
+            NotTriedBecause.CategoryFailed =>
+                $"not tried: {style.Channel(notTried.Step.FixedAt)} couldn't be changed, so its synced channels were left "
+                    + "as they are.",
+            _ => "not tried.",
+        };
 }
 
 /// <summary>
@@ -286,7 +368,8 @@ public sealed record FixExtras(
     int ByHandAfter,
     Seq<(GuildLogType Type, ChannelId At)> Logs,
     string StillToDo,
-    string StillToDoFile)
+    string StillToDoFile
+)
 {
     /// <summary><c>/Mutes Create</c>'s: the modules' own findings alone.</summary>
     public static FixExtras None { get; } = new(0, 0, 0, [], string.Empty, string.Empty);

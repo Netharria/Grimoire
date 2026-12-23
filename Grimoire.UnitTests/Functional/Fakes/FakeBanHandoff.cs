@@ -18,7 +18,9 @@ namespace Grimoire.UnitTests.Functional.Fakes;
 /// </summary>
 public sealed class FakeBanHandoff(Journal journal) : IBanHandoffIO
 {
-    private readonly Atom<HashMap<PendingBan, SinId>> _recorded = Atom(HashMap<PendingBan, SinId>());
+    private readonly Atom<HashMap<PendingBan, SinId>> _recorded = Atom(
+        HashMap<PendingBan, SinId>()
+    );
     private readonly Atom<Option<SinId>> _recordsWith = Atom(Option<SinId>.None);
     private readonly LiveBanHandoffIO _tables = new(TimeProvider.System);
 
@@ -28,17 +30,24 @@ public sealed class FakeBanHandoff(Journal journal) : IBanHandoffIO
     public IO<Option<PendingBan>> TakeBan(GuildId guild, UserId user) =>
         Logged("TakeBan", this._tables.TakeBan(guild, user));
 
-    public IO<Unit> CancelBan(GuildId guild, UserId user) => Logged("CancelBan", this._tables.CancelBan(guild, user));
+    public IO<Unit> CancelBan(GuildId guild, UserId user) =>
+        Logged("CancelBan", this._tables.CancelBan(guild, user));
 
     public IO<Unit> Recorded(PendingBan pending, SinId sin) =>
-        Logged("Recorded", IO.lift(() =>
-        {
-            this._recorded.Swap(recorded => recorded.AddOrUpdate(pending, sin));
-            return unit;
-        }));
+        Logged(
+            "Recorded",
+            IO.lift(() =>
+            {
+                this._recorded.Swap(recorded => recorded.AddOrUpdate(pending, sin));
+                return unit;
+            })
+        );
 
     public IO<Option<SinId>> AwaitRecorded(PendingBan pending, TimeSpan timeout) =>
-        Logged("AwaitRecorded", IO.lift(() => this._recorded.Value.Find(pending) || this._recordsWith.Value));
+        Logged(
+            "AwaitRecorded",
+            IO.lift(() => this._recorded.Value.Find(pending) || this._recordsWith.Value)
+        );
 
     public IO<Unit> ExpectUnban(GuildId guild, UserId user, ModeratorId moderator) =>
         Logged("ExpectUnban", this._tables.ExpectUnban(guild, user, moderator));

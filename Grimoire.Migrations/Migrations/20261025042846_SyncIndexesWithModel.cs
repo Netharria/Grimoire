@@ -17,369 +17,377 @@ namespace Grimoire.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropIndex(
-                name: "IX_Channels_GuildId",
-                table: "Channels");
+            migrationBuilder.DropIndex(name: "IX_Channels_GuildId", table: "Channels");
 
             migrationBuilder.DropIndex(
                 name: "IX_CustomCommandsRole_RoleId",
-                table: "CustomCommandsRole");
+                table: "CustomCommandsRole"
+            );
 
             migrationBuilder.DropIndex(
                 name: "IX_GuildLevelSettings_LevelChannelLogId",
-                table: "GuildLevelSettings");
+                table: "GuildLevelSettings"
+            );
 
             migrationBuilder.DropIndex(
                 name: "IX_GuildMessageLogSettings_BulkDeleteChannelLogId",
-                table: "GuildMessageLogSettings");
+                table: "GuildMessageLogSettings"
+            );
 
             migrationBuilder.DropIndex(
                 name: "IX_GuildMessageLogSettings_DeleteChannelLogId",
-                table: "GuildMessageLogSettings");
+                table: "GuildMessageLogSettings"
+            );
 
             migrationBuilder.DropIndex(
                 name: "IX_GuildMessageLogSettings_EditChannelLogId",
-                table: "GuildMessageLogSettings");
+                table: "GuildMessageLogSettings"
+            );
 
             migrationBuilder.DropIndex(
                 name: "IX_GuildUserLogSettings_AvatarChannelLogId",
-                table: "GuildUserLogSettings");
+                table: "GuildUserLogSettings"
+            );
 
             migrationBuilder.DropIndex(
                 name: "IX_GuildUserLogSettings_JoinChannelLogId",
-                table: "GuildUserLogSettings");
+                table: "GuildUserLogSettings"
+            );
 
             migrationBuilder.DropIndex(
                 name: "IX_GuildUserLogSettings_LeaveChannelLogId",
-                table: "GuildUserLogSettings");
+                table: "GuildUserLogSettings"
+            );
 
             migrationBuilder.DropIndex(
                 name: "IX_GuildUserLogSettings_NicknameChannelLogId",
-                table: "GuildUserLogSettings");
+                table: "GuildUserLogSettings"
+            );
 
             migrationBuilder.DropIndex(
                 name: "IX_GuildUserLogSettings_UsernameChannelLogId",
-                table: "GuildUserLogSettings");
+                table: "GuildUserLogSettings"
+            );
 
-            migrationBuilder.DropIndex(
-                name: "IX_Guilds_ModChannelLog",
-                table: "Guilds");
+            migrationBuilder.DropIndex(name: "IX_Guilds_ModChannelLog", table: "Guilds");
 
-            migrationBuilder.DropIndex(
-                name: "IX_Guilds_UserCommandChannelId",
-                table: "Guilds");
+            migrationBuilder.DropIndex(name: "IX_Guilds_UserCommandChannelId", table: "Guilds");
 
             migrationBuilder.DropIndex(
                 name: "IX_IgnoredChannels_GuildId",
-                table: "IgnoredChannels");
+                table: "IgnoredChannels"
+            );
 
-            migrationBuilder.DropIndex(
-                name: "IX_IgnoredMembers_GuildId",
-                table: "IgnoredMembers");
+            migrationBuilder.DropIndex(name: "IX_IgnoredMembers_GuildId", table: "IgnoredMembers");
 
-            migrationBuilder.DropIndex(
-                name: "IX_IgnoredRoles_GuildId",
-                table: "IgnoredRoles");
+            migrationBuilder.DropIndex(name: "IX_IgnoredRoles_GuildId", table: "IgnoredRoles");
 
-            migrationBuilder.DropIndex(
-                name: "IX_Locks_GuildId",
-                table: "Locks");
+            migrationBuilder.DropIndex(name: "IX_Locks_GuildId", table: "Locks");
 
-            migrationBuilder.DropIndex(
-                name: "IX_Locks_ModeratorId_GuildId",
-                table: "Locks");
+            migrationBuilder.DropIndex(name: "IX_Locks_ModeratorId_GuildId", table: "Locks");
 
             migrationBuilder.DropUniqueConstraint(
                 name: "AK_Members_GuildId_UserId",
-                table: "Members");
+                table: "Members"
+            );
 
             migrationBuilder.DropIndex(
                 name: "IX_MessageHistory_GuildId_DeletedByModeratorId",
-                table: "MessageHistory");
+                table: "MessageHistory"
+            );
 
             migrationBuilder.DropIndex(
                 name: "IX_MessagesLogChannelOverrides_GuildId",
-                table: "MessagesLogChannelOverrides");
+                table: "MessagesLogChannelOverrides"
+            );
 
-            migrationBuilder.DropIndex(
-                name: "IX_Messages_ChannelId",
-                table: "Messages");
+            migrationBuilder.DropIndex(name: "IX_Messages_ChannelId", table: "Messages");
 
-            migrationBuilder.DropIndex(
-                name: "IX_Messages_GuildId",
-                table: "Messages");
+            migrationBuilder.DropIndex(name: "IX_Messages_GuildId", table: "Messages");
 
-            migrationBuilder.DropIndex(
-                name: "IX_Messages_UserId_GuildId",
-                table: "Messages");
+            migrationBuilder.DropIndex(name: "IX_Messages_UserId_GuildId", table: "Messages");
 
-            migrationBuilder.DropIndex(
-                name: "IX_Mutes_GuildId",
-                table: "Mutes");
+            migrationBuilder.DropIndex(name: "IX_Mutes_GuildId", table: "Mutes");
 
-            migrationBuilder.DropIndex(
-                name: "IX_Mutes_UserId_GuildId",
-                table: "Mutes");
+            migrationBuilder.DropIndex(name: "IX_Mutes_UserId_GuildId", table: "Mutes");
 
             migrationBuilder.DropIndex(
                 name: "IX_NicknameHistory_GuildId",
-                table: "NicknameHistory");
+                table: "NicknameHistory"
+            );
 
             migrationBuilder.DropIndex(
                 name: "IX_OldLogMessages_ChannelId",
-                table: "OldLogMessages");
+                table: "OldLogMessages"
+            );
 
-            migrationBuilder.DropIndex(
-                name: "IX_OldLogMessages_GuildId",
-                table: "OldLogMessages");
+            migrationBuilder.DropIndex(name: "IX_OldLogMessages_GuildId", table: "OldLogMessages");
 
-            migrationBuilder.DropIndex(
-                name: "IX_Pardons_GuildId",
-                table: "Pardons");
+            migrationBuilder.DropIndex(name: "IX_Pardons_GuildId", table: "Pardons");
 
-            migrationBuilder.DropIndex(
-                name: "IX_Pardons_ModeratorId_GuildId",
-                table: "Pardons");
+            migrationBuilder.DropIndex(name: "IX_Pardons_ModeratorId_GuildId", table: "Pardons");
 
-            migrationBuilder.DropIndex(
-                name: "IX_Reaction_GuildId",
-                table: "Reaction");
+            migrationBuilder.DropIndex(name: "IX_Reaction_GuildId", table: "Reaction");
 
-            migrationBuilder.DropIndex(
-                name: "IX_Reaction_UserId_GuildId",
-                table: "Reaction");
+            migrationBuilder.DropIndex(name: "IX_Reaction_UserId_GuildId", table: "Reaction");
 
-            migrationBuilder.DropIndex(
-                name: "IX_Sins_GuildId",
-                table: "Sins");
+            migrationBuilder.DropIndex(name: "IX_Sins_GuildId", table: "Sins");
 
-            migrationBuilder.DropIndex(
-                name: "IX_Sins_ModeratorId_GuildId",
-                table: "Sins");
+            migrationBuilder.DropIndex(name: "IX_Sins_ModeratorId_GuildId", table: "Sins");
 
-            migrationBuilder.DropIndex(
-                name: "IX_Sins_UserId_GuildId",
-                table: "Sins");
+            migrationBuilder.DropIndex(name: "IX_Sins_UserId_GuildId", table: "Sins");
 
             migrationBuilder.DropIndex(
                 name: "IX_SpamFilterOverrides_GuildId",
-                table: "SpamFilterOverrides");
+                table: "SpamFilterOverrides"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_Sin_ModeratorId_GuildId_SinType",
                 table: "Sins",
-                columns: new[] { "ModeratorId", "GuildId", "SinType" });
+                columns: new[] { "ModeratorId", "GuildId", "SinType" }
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_Sin_UserId_GuildId_SinOn",
                 table: "Sins",
-                columns: new[] { "UserId", "GuildId", "SinOn" });
+                columns: new[] { "UserId", "GuildId", "SinOn" }
+            );
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropIndex(
-                name: "IX_Sin_UserId_GuildId_SinOn",
-                table: "Sins");
+            migrationBuilder.DropIndex(name: "IX_Sin_UserId_GuildId_SinOn", table: "Sins");
 
-            migrationBuilder.DropIndex(
-                name: "IX_Sin_ModeratorId_GuildId_SinType",
-                table: "Sins");
+            migrationBuilder.DropIndex(name: "IX_Sin_ModeratorId_GuildId_SinType", table: "Sins");
 
             migrationBuilder.CreateIndex(
                 name: "IX_SpamFilterOverrides_GuildId",
                 table: "SpamFilterOverrides",
-                column: "GuildId");
+                column: "GuildId"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_Sins_UserId_GuildId",
                 table: "Sins",
-                columns: new[] { "UserId", "GuildId" });
+                columns: new[] { "UserId", "GuildId" }
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_Sins_ModeratorId_GuildId",
                 table: "Sins",
-                columns: new[] { "ModeratorId", "GuildId" });
+                columns: new[] { "ModeratorId", "GuildId" }
+            );
 
-            migrationBuilder.CreateIndex(
-                name: "IX_Sins_GuildId",
-                table: "Sins",
-                column: "GuildId");
+            migrationBuilder.CreateIndex(name: "IX_Sins_GuildId", table: "Sins", column: "GuildId");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Reaction_UserId_GuildId",
                 table: "Reaction",
-                columns: new[] { "UserId", "GuildId" });
+                columns: new[] { "UserId", "GuildId" }
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_Reaction_GuildId",
                 table: "Reaction",
-                column: "GuildId");
+                column: "GuildId"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_Pardons_ModeratorId_GuildId",
                 table: "Pardons",
-                columns: new[] { "ModeratorId", "GuildId" });
+                columns: new[] { "ModeratorId", "GuildId" }
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_Pardons_GuildId",
                 table: "Pardons",
-                column: "GuildId");
+                column: "GuildId"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_OldLogMessages_GuildId",
                 table: "OldLogMessages",
-                column: "GuildId");
+                column: "GuildId"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_OldLogMessages_ChannelId",
                 table: "OldLogMessages",
-                column: "ChannelId");
+                column: "ChannelId"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_NicknameHistory_GuildId",
                 table: "NicknameHistory",
-                column: "GuildId");
+                column: "GuildId"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_Mutes_UserId_GuildId",
                 table: "Mutes",
                 columns: new[] { "UserId", "GuildId" },
-                unique: true);
+                unique: true
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_Mutes_GuildId",
                 table: "Mutes",
-                column: "GuildId");
+                column: "GuildId"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_Messages_UserId_GuildId",
                 table: "Messages",
-                columns: new[] { "UserId", "GuildId" });
+                columns: new[] { "UserId", "GuildId" }
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_Messages_GuildId",
                 table: "Messages",
-                column: "GuildId");
+                column: "GuildId"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_Messages_ChannelId",
                 table: "Messages",
-                column: "ChannelId");
+                column: "ChannelId"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_MessagesLogChannelOverrides_GuildId",
                 table: "MessagesLogChannelOverrides",
-                column: "GuildId");
+                column: "GuildId"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_MessageHistory_GuildId_DeletedByModeratorId",
                 table: "MessageHistory",
-                columns: new[] { "GuildId", "ModeratorId" });
+                columns: new[] { "GuildId", "ModeratorId" }
+            );
 
             migrationBuilder.AddUniqueConstraint(
                 name: "AK_Members_GuildId_UserId",
                 table: "Members",
-                columns: new[] { "GuildId", "UserId" });
+                columns: new[] { "GuildId", "UserId" }
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_Locks_ModeratorId_GuildId",
                 table: "Locks",
-                columns: new[] { "ModeratorId", "GuildId" });
+                columns: new[] { "ModeratorId", "GuildId" }
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_Locks_GuildId",
                 table: "Locks",
-                column: "GuildId");
+                column: "GuildId"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_IgnoredRoles_GuildId",
                 table: "IgnoredRoles",
-                column: "GuildId");
+                column: "GuildId"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_IgnoredMembers_GuildId",
                 table: "IgnoredMembers",
-                column: "GuildId");
+                column: "GuildId"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_IgnoredChannels_GuildId",
                 table: "IgnoredChannels",
-                column: "GuildId");
+                column: "GuildId"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_Guilds_UserCommandChannelId",
                 table: "Guilds",
-                column: "UserCommandChannelId");
+                column: "UserCommandChannelId"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_Guilds_ModChannelLog",
                 table: "Guilds",
-                column: "ModChannelLog");
+                column: "ModChannelLog"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_GuildUserLogSettings_UsernameChannelLogId",
                 table: "GuildUserLogSettings",
                 column: "UsernameChannelLogId",
-                unique: true);
+                unique: true
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_GuildUserLogSettings_NicknameChannelLogId",
                 table: "GuildUserLogSettings",
                 column: "NicknameChannelLogId",
-                unique: true);
+                unique: true
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_GuildUserLogSettings_LeaveChannelLogId",
                 table: "GuildUserLogSettings",
                 column: "LeaveChannelLogId",
-                unique: true);
+                unique: true
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_GuildUserLogSettings_JoinChannelLogId",
                 table: "GuildUserLogSettings",
                 column: "JoinChannelLogId",
-                unique: true);
+                unique: true
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_GuildUserLogSettings_AvatarChannelLogId",
                 table: "GuildUserLogSettings",
                 column: "AvatarChannelLogId",
-                unique: true);
+                unique: true
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_GuildMessageLogSettings_EditChannelLogId",
                 table: "GuildMessageLogSettings",
                 column: "EditChannelLogId",
-                unique: true);
+                unique: true
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_GuildMessageLogSettings_DeleteChannelLogId",
                 table: "GuildMessageLogSettings",
                 column: "DeleteChannelLogId",
-                unique: true);
+                unique: true
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_GuildMessageLogSettings_BulkDeleteChannelLogId",
                 table: "GuildMessageLogSettings",
                 column: "BulkDeleteChannelLogId",
-                unique: true);
+                unique: true
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_GuildLevelSettings_LevelChannelLogId",
                 table: "GuildLevelSettings",
-                column: "LevelChannelLogId");
+                column: "LevelChannelLogId"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_CustomCommandsRole_RoleId",
                 table: "CustomCommandsRole",
-                column: "RoleId");
+                column: "RoleId"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_Channels_GuildId",
                 table: "Channels",
-                column: "GuildId");
+                column: "GuildId"
+            );
         }
     }
 }

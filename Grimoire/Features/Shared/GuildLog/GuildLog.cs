@@ -26,11 +26,14 @@ public sealed class GuildLog(ISettingsIO settings)
 {
     private const int QueueCapacity = 1024;
 
-    private readonly Channel<QueuedLog> _channel =
-        Channel.CreateBounded<QueuedLog>(new BoundedChannelOptions(QueueCapacity)
+    private readonly Channel<QueuedLog> _channel = Channel.CreateBounded<QueuedLog>(
+        new BoundedChannelOptions(QueueCapacity)
         {
-            SingleReader = true, SingleWriter = false, FullMode = BoundedChannelFullMode.Wait
-        });
+            SingleReader = true,
+            SingleWriter = false,
+            FullMode = BoundedChannelFullMode.Wait,
+        }
+    );
 
     private int _pendingCount;
 
@@ -45,7 +48,10 @@ public sealed class GuildLog(ISettingsIO settings)
     /// <summary>
     ///     Queues a finished message with the context of the current span, which the publisher's span links to.
     /// </summary>
-    public async ValueTask EnqueueAsync(GuildLogMessage message, CancellationToken cancellationToken = default)
+    public async ValueTask EnqueueAsync(
+        GuildLogMessage message,
+        CancellationToken cancellationToken = default
+    )
     {
         var queued = new QueuedLog(message, Activity.Current?.Context);
         Interlocked.Increment(ref this._pendingCount);
@@ -69,9 +75,13 @@ public sealed class GuildLog(ISettingsIO settings)
     /// </summary>
     public IO<bool> IsLogged(GuildId guildId, GuildLogType type) =>
         IsEnabled(guildId, type.GetLogTypeModule())
-            .Bind(enabled => enabled
-                ? LogChannelDocument.Read(type, new SettingsReader(settings, guildId)).Map(channel => channel.IsSome)
-                : IO.pure(false))
+            .Bind(enabled =>
+                enabled
+                    ? LogChannelDocument
+                        .Read(type, new SettingsReader(settings, guildId))
+                        .Map(channel => channel.IsSome)
+                    : IO.pure(false)
+            )
             .Catch(error => !error.Is(Errors.Cancelled), _ => IO.pure(false))
             .As();
 
@@ -91,9 +101,11 @@ public sealed class GuildLog(ISettingsIO settings)
 internal readonly record struct QueuedLog(GuildLogMessage Message, ActivityContext? Origin);
 
 /// <summary>A log's channel straight from <see cref="ISettingsIO" />, for the queue's gate.</summary>
-file readonly struct SettingsReader(ISettingsIO settings, GuildId guild) : ILogChannelReader<IO<Option<ChannelId>>>
+file readonly struct SettingsReader(ISettingsIO settings, GuildId guild)
+    : ILogChannelReader<IO<Option<ChannelId>>>
 {
-    public IO<Option<ChannelId>> Read<T>(GuildLogType type) where T : class, ILogChannelDocument<T> =>
+    public IO<Option<ChannelId>> Read<T>(GuildLogType type)
+        where T : class, ILogChannelDocument<T> =>
         settings.Read<T>(guild).Map(document => Optional(document.LogChannel(type)));
 
     public IO<Option<ChannelId>> Fail(Error error) => IO.fail<Option<ChannelId>>(error);

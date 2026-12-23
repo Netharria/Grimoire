@@ -13,7 +13,8 @@ public sealed record LevelingSettingEntry(
     XpTimeoutPeriod XpTimeoutPeriod,
     LevelScalingModifier Modifier,
     LevelScalingBase Base,
-    XpGainAmount Amount)
+    XpGainAmount Amount
+)
 {
     /// <summary>The guild's level curve.</summary>
     public LevelCurve Curve => new(Base, Modifier);

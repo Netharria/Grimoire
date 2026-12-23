@@ -22,4 +22,5 @@ public sealed record WarningOccurrence(
     DateTimeOffset LastSeen,
     string Sample,
     Seq<GuildId> Guilds,
-    AlertState State);
+    AlertState State
+);

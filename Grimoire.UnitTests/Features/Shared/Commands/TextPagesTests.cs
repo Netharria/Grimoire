@@ -15,7 +15,9 @@ public sealed class TextPagesTests
     [Fact]
     public void Pages_HoldAtMost2048Characters_AndNeverSplitALine()
     {
-        var lines = toSeq(Enumerable.Range(0, 30).Select(i => new string((char)('a' + (i % 26)), 199) + "\n"));
+        var lines = toSeq(
+            Enumerable.Range(0, 30).Select(i => new string((char)('a' + (i % 26)), 199) + "\n")
+        );
 
         var pages = TextPages.Of(lines);
 
@@ -43,17 +45,19 @@ public sealed class TextPagesTests
     private const int Page = 4096;
 
     [Fact]
-    public void Joined_AShortList_IsOnePage()
-        => TextPages.Joined(["one", "two"], Page).ShouldBe(["one\ntwo"]);
+    public void Joined_AShortList_IsOnePage() =>
+        TextPages.Joined(["one", "two"], Page).ShouldBe(["one\ntwo"]);
 
     [Fact]
-    public void Joined_NoLines_IsNoPages()
-        => TextPages.Joined([], Page).ShouldBeEmpty();
+    public void Joined_NoLines_IsNoPages() => TextPages.Joined([], Page).ShouldBeEmpty();
 
     [Fact]
     public void Joined_BreaksOnlyBetweenLines_AndKeepsEveryLine()
     {
-        var lines = Enumerable.Range(0, 500).Select(i => $"line {i:D3} " + new string('x', 40)).ToArray();
+        var lines = Enumerable
+            .Range(0, 500)
+            .Select(i => $"line {i:D3} " + new string('x', 40))
+            .ToArray();
 
         var pages = TextPages.Joined(toSeq(lines), Page);
 

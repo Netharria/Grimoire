@@ -20,7 +20,10 @@ namespace Grimoire.Features.Shared.ChannelRules;
 ///     <c>page</c>, and the three menus. Each carries the setting's module and permission.
 /// </summary>
 public static class ChannelRuleRoutes<RT>
-    where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
+    where RT : Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ITimeIO>
 {
     /// <summary>The route for <paramref name="id" /> when it's one of <paramref name="set" />'s. Pure.</summary>
     [Pure]
@@ -30,29 +33,57 @@ public static class ChannelRuleRoutes<RT>
             ? None
             : from page in SettingsEditorIds.PageOf(id)
             from act in Act(set, id.Action, page)
-            select new InteractionRoute<RT>($"{set.Editor}.{id.Action}", set.Module, set.Permission, act);
+            select new InteractionRoute<RT>(
+                $"{set.Editor}.{id.Action}",
+                set.Module,
+                set.Permission,
+                act
+            );
 
-    private static Option<Func<Interaction, ModeratorCall, Eff<RT, Answer>>> Act<TDoc>(ChannelRuleSet<TDoc> set,
-        string action, int page) where TDoc : class, ISettingsDocument<TDoc> =>
+    private static Option<Func<Interaction, ModeratorCall, Eff<RT, Answer>>> Act<TDoc>(
+        ChannelRuleSet<TDoc> set,
+        string action,
+        int page
+    )
+        where TDoc : class, ISettingsDocument<TDoc> =>
         action switch
         {
-            SettingsEditorIds.Open => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>((_, call) =>
-                OpenChannelRules<RT>.View(set, call, 0, string.Empty)
-                    .Map(Answer (view) => new Answer.Private(view))),
-            SettingsEditorIds.Page => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>((_, call) =>
-                OpenChannelRules<RT>.View(set, call, page, string.Empty)
-                    .Map(Answer (view) => new Answer.Update(view))),
-            ChannelRuleIds.Never => Change(set, page, picked => new ChannelRuleChange.Set(picked, ChannelRule.Never)),
-            ChannelRuleIds.Always => Change(set, page,
-                picked => new ChannelRuleChange.Set(picked, ChannelRule.Always)),
-            ChannelRuleIds.Clear => Change(set, page, picked => new ChannelRuleChange.Clear(picked)),
-            _ => None
+            SettingsEditorIds.Open => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>(
+                (_, call) =>
+                    OpenChannelRules<RT>
+                        .View(set, call, 0, string.Empty)
+                        .Map(Answer (view) => new Answer.Private(view))
+            ),
+            SettingsEditorIds.Page => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>(
+                (_, call) =>
+                    OpenChannelRules<RT>
+                        .View(set, call, page, string.Empty)
+                        .Map(Answer (view) => new Answer.Update(view))
+            ),
+            ChannelRuleIds.Never => Change(set, page, picked => new ChannelRuleChange.Set(
+                picked,
+                ChannelRule.Never
+            )),
+            ChannelRuleIds.Always => Change(set, page, picked => new ChannelRuleChange.Set(
+                picked,
+                ChannelRule.Always
+            )),
+            ChannelRuleIds.Clear => Change(set, page, picked => new ChannelRuleChange.Clear(
+                picked
+            )),
+            _ => None,
         };
 
-    private static Option<Func<Interaction, ModeratorCall, Eff<RT, Answer>>> Change<TDoc>(ChannelRuleSet<TDoc> set,
-        int page, Func<Seq<ChannelId>, ChannelRuleChange> change) where TDoc : class, ISettingsDocument<TDoc> =>
-        Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>((interaction, call) =>
-            ApplyChannelRule<RT>.Run(set, change(Picked(interaction)), page, call));
+    private static Option<Func<Interaction, ModeratorCall, Eff<RT, Answer>>> Change<TDoc>(
+        ChannelRuleSet<TDoc> set,
+        int page,
+        Func<Seq<ChannelId>, ChannelRuleChange> change
+    )
+        where TDoc : class, ISettingsDocument<TDoc> =>
+        Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>(
+            (interaction, call) =>
+                ApplyChannelRule<RT>.Run(set, change(Picked(interaction)), page, call)
+        );
 
     /// <summary>A channel menu's picks as channel ids; anything that isn't an id is left out.</summary>
     [Pure]
@@ -60,5 +91,6 @@ public static class ChannelRuleRoutes<RT>
         interaction.Values.Choose(value =>
             ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
                 ? Some(new ChannelId(id))
-                : None);
+                : None
+        );
 }

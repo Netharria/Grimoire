@@ -19,13 +19,33 @@ public static class FixSteps
     /// </summary>
     [Pure]
     public static Seq<FixGroup> Of(FixPlan plan) =>
-        toSeq(plan.Edits
-            .Map(edit => new FixStep(edit.Channel, edit.FixedAt, edit.Target, edit.After, edit.Purposes))
-            .GroupBy(step => step.FixedAt)
-            .Select(group => new FixGroup(group.Key, toSeq(group
-                .GroupBy(step => step.Channel.Id)
-                .Select(channel => (channel.First().Channel,
-                    toSeq(channel.OrderBy(step => step.Target is OverwriteTarget.Member ? 0 : 1))))))));
+        toSeq(
+            plan.Edits.Map(edit => new FixStep(
+                    edit.Channel,
+                    edit.FixedAt,
+                    edit.Target,
+                    edit.After,
+                    edit.Purposes
+                ))
+                .GroupBy(step => step.FixedAt)
+                .Select(group => new FixGroup(
+                    group.Key,
+                    toSeq(
+                        group
+                            .GroupBy(step => step.Channel.Id)
+                            .Select(channel =>
+                                (
+                                    channel.First().Channel,
+                                    toSeq(
+                                        channel.OrderBy(step =>
+                                            step.Target is OverwriteTarget.Member ? 0 : 1
+                                        )
+                                    )
+                                )
+                            )
+                    )
+                ))
+        );
 
     /// <summary>The distinct channels with a write.</summary>
     [Pure]
@@ -64,13 +84,17 @@ public sealed record FixStep(
     ChannelId FixedAt,
     OverwriteTarget Target,
     Overwrite Value,
-    Set<FixReason> Purposes);
+    Set<FixReason> Purposes
+);
 
 /// <summary>
 ///     The writes where one fix is made: a channel alone, or a category then every channel synced with it, each
 ///     channel's writes together.
 /// </summary>
-public sealed record FixGroup(ChannelId FixedAt, Seq<(ChannelSnapshot Channel, Seq<FixStep> Steps)> Channels);
+public sealed record FixGroup(
+    ChannelId FixedAt,
+    Seq<(ChannelSnapshot Channel, Seq<FixStep> Steps)> Channels
+);
 
 /// <summary>What happened to one write.</summary>
 public closed record StepResult
@@ -78,14 +102,15 @@ public closed record StepResult
     public abstract FixStep Step { get; init; }
 
     /// <summary>The result's outcome as the counter tags it.</summary>
-    public string Outcome => this switch
-    {
-        Done => "done",
-        Failed { Error: Forbidden } => "forbidden",
-        Failed { Error: NotFound } => "not_found",
-        Failed => "unavailable",
-        NotTried => "not_tried"
-    };
+    public string Outcome =>
+        this switch
+        {
+            Done => "done",
+            Failed { Error: Forbidden } => "forbidden",
+            Failed { Error: NotFound } => "not_found",
+            Failed => "unavailable",
+            NotTried => "not_tried",
+        };
 
     public sealed record Done(FixStep Step) : StepResult;
 
@@ -105,7 +130,7 @@ public enum NotTriedBecause
     CategoryFailed,
 
     /// <summary>An earlier write in the same channel failed.</summary>
-    ChannelFailed
+    ChannelFailed,
 }
 
 /// <summary>A run of Fix: the server before, what was written, and the server after, as Fix worked it out.</summary>
@@ -121,46 +146,66 @@ public sealed record FixOutcome(
     Seq<StepResult> Results,
     GuildLayout After,
     Seq<PartFindings> Left,
-    FixPlan Still)
+    FixPlan Still
+)
 {
     /// <summary>The problems after that another Fix could resolve.</summary>
     public int LeftAutomatic => Left.Sum(part => part.Automatic);
 
     /// <summary>A write failed for an outage, so the rest weren't tried.</summary>
-    public bool StoppedByOutage => Results.Exists(result => result is StepResult.Failed { Error: Unavailable });
+    public bool StoppedByOutage =>
+        Results.Exists(result => result is StepResult.Failed { Error: Unavailable });
 
     /// <summary>The distinct channels with a write that succeeded.</summary>
     public int ChannelsChanged => ChangedChannels.Count;
 
     /// <summary>The channels with a write that succeeded, in the order they were written.</summary>
     public Seq<ChannelSnapshot> ChangedChannels =>
-        toSeq(Results.Filter(result => result is StepResult.Done).Map(result => result.Step.Channel)
-            .DistinctBy(channel => channel.Id));
+        toSeq(
+            Results
+                .Filter(result => result is StepResult.Done)
+                .Map(result => result.Step.Channel)
+                .DistinctBy(channel => channel.Id)
+        );
 
     /// <summary>The distinct channels Fix meant to write.</summary>
     public int ChannelsPlanned => Plan.Channels;
 
     /// <summary>The channels with a write that failed, but not those deleted while Fix worked.</summary>
     public Seq<StepResult.Failed> Failures =>
-        toSeq(Results.Choose(result => result is StepResult.Failed { Error: not NotFound } failed
-                ? Some(failed)
-                : None)
-            .DistinctBy(failed => failed.Step.Channel.Id));
+        toSeq(
+            Results
+                .Choose(result =>
+                    result is StepResult.Failed { Error: not NotFound } failed ? Some(failed) : None
+                )
+                .DistinctBy(failed => failed.Step.Channel.Id)
+        );
 
     /// <summary>The channels deleted while Fix worked: a write answered <c>NotFound</c>.</summary>
     public Seq<ChannelSnapshot> Gone =>
-        toSeq(Results.Filter(result => result is StepResult.Failed { Error: NotFound })
-            .Map(result => result.Step.Channel).DistinctBy(channel => channel.Id));
+        toSeq(
+            Results
+                .Filter(result => result is StepResult.Failed { Error: NotFound })
+                .Map(result => result.Step.Channel)
+                .DistinctBy(channel => channel.Id)
+        );
 
     /// <summary>The channels not tried at all, with why: none of their writes ran.</summary>
     public Seq<StepResult.NotTried> Untried =>
-        toSeq(Results.Choose(result => result is StepResult.NotTried notTried
-                                       && notTried.Because is not NotTriedBecause.ChannelFailed
-                                       && !Results.Exists(other => other is not StepResult.NotTried
-                                                                   && other.Step.Channel.Id == notTried.Step.Channel.Id)
-                ? Some(notTried)
-                : None)
-            .DistinctBy(notTried => notTried.Step.Channel.Id));
+        toSeq(
+            Results
+                .Choose(result =>
+                    result is StepResult.NotTried notTried
+                    && notTried.Because is not NotTriedBecause.ChannelFailed
+                    && !Results.Exists(other =>
+                        other is not StepResult.NotTried
+                        && other.Step.Channel.Id == notTried.Step.Channel.Id
+                    )
+                        ? Some(notTried)
+                        : None
+                )
+                .DistinctBy(notTried => notTried.Step.Channel.Id)
+        );
 
     /// <summary>The problems fixed: those found before and not after.</summary>
     public int Fixed => Math.Max(0, FoundProblems - LeftProblems);
@@ -175,9 +220,11 @@ public sealed record FixOutcome(
         {
             var before = Before.Groups();
             var after = After.Groups();
-            return Before.Channels
-                .Filter(channel => before.CategoryOf(channel).IsSome
-                                   && After.Channel(channel.Channel.Id).Exists(now => after.CategoryOf(now).IsNone))
+            return Before
+                .Channels.Filter(channel =>
+                    before.CategoryOf(channel).IsSome
+                    && After.Channel(channel.Channel.Id).Exists(now => after.CategoryOf(now).IsNone)
+                )
                 .Map(channel => channel.Channel);
         }
     }
@@ -188,12 +235,17 @@ public sealed record FixOutcome(
     /// <summary>The distinct channels with a write for <paramref name="reason" /> that succeeded.</summary>
     [Pure]
     public Seq<ChannelId> DoneFor(FixReason reason) =>
-        Results.Filter(result => result is StepResult.Done && result.Step.Purposes.Contains(reason))
-            .Map(result => result.Step.Channel.Id).Distinct();
+        Results
+            .Filter(result => result is StepResult.Done && result.Step.Purposes.Contains(reason))
+            .Map(result => result.Step.Channel.Id)
+            .Distinct();
 
     /// <summary>The writes that succeeded, as <c>GuildLayout.Apply</c> takes them.</summary>
     [Pure]
-    public static Seq<(ChannelId Channel, OverwriteTarget Target, Overwrite Value)> Written(Seq<StepResult> results) =>
-        results.Filter(result => result is StepResult.Done)
+    public static Seq<(ChannelId Channel, OverwriteTarget Target, Overwrite Value)> Written(
+        Seq<StepResult> results
+    ) =>
+        results
+            .Filter(result => result is StepResult.Done)
             .Map(result => (result.Step.Channel.Id, result.Step.Target, result.Step.Value));
 }

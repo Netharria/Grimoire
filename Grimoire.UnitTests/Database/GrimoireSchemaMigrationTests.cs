@@ -19,34 +19,52 @@ public sealed class GrimoireSchemaMigrationTests
 {
     /// <summary>Tables created after main, with bigint ids from the start: they are not converted.</summary>
     private static readonly string[] _createdAfterMain =
-        ["SinReasonHistory", "CustomCommandUsages", "PardonReasonHistory", "GuildIssues"];
+    [
+        "SinReasonHistory",
+        "CustomCommandUsages",
+        "PardonReasonHistory",
+        "GuildIssues",
+    ];
 
     /// <summary>Main's tables that are converted, then dropped by a later migration: no longer in the model.</summary>
     private static readonly string[] _droppedLater = ["OldLogMessages"];
 
     private static readonly Type[] _snowflakes =
     [
-        typeof(MessageId), typeof(UserId), typeof(ModeratorId), typeof(GuildId), typeof(ChannelId), typeof(RoleId),
-        typeof(AttachmentId), typeof(ModerationActor)
+        typeof(MessageId),
+        typeof(UserId),
+        typeof(ModeratorId),
+        typeof(GuildId),
+        typeof(ChannelId),
+        typeof(RoleId),
+        typeof(AttachmentId),
+        typeof(ModerationActor),
     ];
 
     [Fact]
     public void TheConvertedColumns_AreExactlyMainsSnowflakeColumns()
     {
         using var merged = new GrimoireMigrationsDbContext(
-            new DbContextOptionsBuilder<GrimoireMigrationsDbContext>().UseNpgsql("Host=unused")
-                .EnableServiceProviderCaching(false).Options);
+            new DbContextOptionsBuilder<GrimoireMigrationsDbContext>()
+                .UseNpgsql("Host=unused")
+                .EnableServiceProviderCaching(false)
+                .Options
+        );
         var model = merged.GetService<IDesignTimeModel>().Model.GetRelationalModel();
 
-        var expected = model.Tables
-            .Where(table => table.Schema is null && !_createdAfterMain.Contains(table.Name))
-            .SelectMany(table => table.Columns
-                .Where(column => column.PropertyMappings.Any(mapping => IsSnowflake(mapping.Property)))
-                .Select(column => $"{ByMainsName(table.Name)}.{column.Name}"))
+        var expected = model
+            .Tables.Where(table => table.Schema is null && !_createdAfterMain.Contains(table.Name))
+            .SelectMany(table =>
+                table
+                    .Columns.Where(column =>
+                        column.PropertyMappings.Any(mapping => IsSnowflake(mapping.Property))
+                    )
+                    .Select(column => $"{ByMainsName(table.Name)}.{column.Name}")
+            )
             .Order();
 
-        var converted = GrimoireSchema.BigintColumns
-            .Where(entry => !_droppedLater.Contains(entry.Table))
+        var converted = GrimoireSchema
+            .BigintColumns.Where(entry => !_droppedLater.Contains(entry.Table))
             .SelectMany(entry => entry.Columns.Select(column => $"{entry.Table}.{column}"))
             .Order();
 
@@ -58,20 +76,28 @@ public sealed class GrimoireSchemaMigrationTests
     public void NoColumnInEitherSchema_IsNumeric()
     {
         using var merged = new GrimoireMigrationsDbContext(
-            new DbContextOptionsBuilder<GrimoireMigrationsDbContext>().UseNpgsql("Host=unused")
-                .EnableServiceProviderCaching(false).Options);
+            new DbContextOptionsBuilder<GrimoireMigrationsDbContext>()
+                .UseNpgsql("Host=unused")
+                .EnableServiceProviderCaching(false)
+                .Options
+        );
         var model = merged.GetService<IDesignTimeModel>().Model.GetRelationalModel();
 
-        model.Tables
-            .SelectMany(table => table.Columns
-                .Where(column => column.StoreType.StartsWith("numeric", StringComparison.Ordinal))
-                .Select(column => $"{table.Schema}.{table.Name}.{column.Name}"))
+        model
+            .Tables.SelectMany(table =>
+                table
+                    .Columns.Where(column =>
+                        column.StoreType.StartsWith("numeric", StringComparison.Ordinal)
+                    )
+                    .Select(column => $"{table.Schema}.{table.Name}.{column.Name}")
+            )
             .ShouldBeEmpty();
     }
 
-    private static bool IsSnowflake(IProperty property)
-        => _snowflakes.Contains(Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType);
+    private static bool IsSnowflake(IProperty property) =>
+        _snowflakes.Contains(Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType);
 
     /// <summary>The table's name as main had it: the name the migration converts it under.</summary>
-    private static string ByMainsName(string table) => table == "ServerDisplayNameHistory" ? "NicknameHistory" : table;
+    private static string ByMainsName(string table) =>
+        table == "ServerDisplayNameHistory" ? "NicknameHistory" : table;
 }

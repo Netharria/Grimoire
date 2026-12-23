@@ -20,7 +20,8 @@ namespace Grimoire.Migrations
             migrationBuilder.RenameColumn(
                 name: "FileName",
                 table: "Attachments",
-                newName: "AttachmentUrl");
+                newName: "AttachmentUrl"
+            );
         }
 
         /// <inheritdoc />
@@ -29,7 +30,8 @@ namespace Grimoire.Migrations
             migrationBuilder.RenameColumn(
                 name: "AttachmentUrl",
                 table: "Attachments",
-                newName: "FileName");
+                newName: "FileName"
+            );
         }
     }
 }

@@ -13,8 +13,14 @@ namespace Grimoire.Domain;
 /// </summary>
 public sealed record NewSin
 {
-    private NewSin(SinType type, ModerationActor actor, UserId user, GuildId guild, DateTimeOffset at,
-        Option<ModerationReason> reason)
+    private NewSin(
+        SinType type,
+        ModerationActor actor,
+        UserId user,
+        GuildId guild,
+        DateTimeOffset at,
+        Option<ModerationReason> reason
+    )
     {
         Type = type;
         Actor = actor;
@@ -36,21 +42,37 @@ public sealed record NewSin
     public Option<ModerationReason> Reason { get; }
 
     /// <summary>A warn always has a reason.</summary>
-    public static NewSin Warn(ModerationActor actor, UserId user, GuildId guild, DateTimeOffset at,
-        ModerationReason reason)
-        => new(SinType.Warn, actor, user, guild, at, reason);
+    public static NewSin Warn(
+        ModerationActor actor,
+        UserId user,
+        GuildId guild,
+        DateTimeOffset at,
+        ModerationReason reason
+    ) => new(SinType.Warn, actor, user, guild, at, reason);
 
-    public static NewSin Mute(ModerationActor actor, UserId user, GuildId guild, DateTimeOffset at,
-        Option<ModerationReason> reason)
-        => new(SinType.Mute, actor, user, guild, at, reason);
+    public static NewSin Mute(
+        ModerationActor actor,
+        UserId user,
+        GuildId guild,
+        DateTimeOffset at,
+        Option<ModerationReason> reason
+    ) => new(SinType.Mute, actor, user, guild, at, reason);
 
-    public static NewSin Ban(ModerationActor actor, UserId user, GuildId guild, DateTimeOffset at,
-        Option<ModerationReason> reason)
-        => new(SinType.Ban, actor, user, guild, at, reason);
+    public static NewSin Ban(
+        ModerationActor actor,
+        UserId user,
+        GuildId guild,
+        DateTimeOffset at,
+        Option<ModerationReason> reason
+    ) => new(SinType.Ban, actor, user, guild, at, reason);
 
-    public static NewSin Kick(ModerationActor actor, UserId user, GuildId guild, DateTimeOffset at,
-        Option<ModerationReason> reason)
-        => new(SinType.Kick, actor, user, guild, at, reason);
+    public static NewSin Kick(
+        ModerationActor actor,
+        UserId user,
+        GuildId guild,
+        DateTimeOffset at,
+        Option<ModerationReason> reason
+    ) => new(SinType.Kick, actor, user, guild, at, reason);
 }
 
 public enum SinType
@@ -58,7 +80,7 @@ public enum SinType
     Warn,
     Mute,
     Ban,
-    Kick
+    Kick,
 }
 
 /// <summary>
@@ -73,7 +95,8 @@ public sealed record Sin(
     ModerationActor Actor,
     DateTimeOffset At,
     Option<ModerationReason> Reason,
-    Option<SinPardon> Pardon);
+    Option<SinPardon> Pardon
+);
 
 /// <summary>
 ///     A sin's pardon: who pardoned it and when are the first pardon's and never change; the reason is the newest one.

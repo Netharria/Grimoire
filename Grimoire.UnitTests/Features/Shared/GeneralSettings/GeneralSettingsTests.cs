@@ -30,13 +30,22 @@ public sealed class GeneralSettingsTests
     }
 
     private ChannelId? Stored =>
-        this._env.Settings.Versions<GeneralConfig>(Guild).Last.Map(version => version.Document.UserCommandChannel)
+        this
+            ._env.Settings.Versions<GeneralConfig>(Guild)
+            .Last.Map(version => version.Document.UserCommandChannel)
             .IfNone((ChannelId?)null);
 
     private Task<Fin<Reply>> Set(ChannelOption option, ChannelSnapshot? picked = null) =>
-        this._env.Run(SetUserCommandChannel<GrimoireRuntime>.Run(UserCommandChannelRequest.Validate(
-            Slash("GeneralSettings UserCommands"),
-            new LogChannelInput(Call(), new ChannelPick(option, None), Optional(picked))).ShouldSucceed()));
+        this._env.Run(
+            SetUserCommandChannel<GrimoireRuntime>.Run(
+                UserCommandChannelRequest
+                    .Validate(
+                        Slash("GeneralSettings UserCommands"),
+                        new LogChannelInput(Call(), new ChannelPick(option, None), Optional(picked))
+                    )
+                    .ShouldSucceed()
+            )
+        );
 
     private static ChannelSnapshot Channel(DiscordChannelType type = DiscordChannelType.Text) =>
         new(_bots, Guild, "bots", type, None);
@@ -54,14 +63,16 @@ public sealed class GeneralSettingsTests
     }
 
     [Fact]
-    public async Task ACategory_IsRefused()
-        => (await Set(ChannelOption.SelectChannel, Channel(DiscordChannelType.Category))).ShouldFail().Message
-            .ShouldBe($"<#{_bots}> can't hold messages. Pick a text channel.");
+    public async Task ACategory_IsRefused() =>
+        (await Set(ChannelOption.SelectChannel, Channel(DiscordChannelType.Category)))
+            .ShouldFail()
+            .Message.ShouldBe($"<#{_bots}> can't hold messages. Pick a text channel.");
 
     [Fact]
-    public async Task Off_WhenAlreadyOff_SaysSo()
-        => (await Set(ChannelOption.Off).ShouldSucceed()).Embed.Description
-            .ShouldBe("The user command channel is already off.");
+    public async Task Off_WhenAlreadyOff_SaysSo() =>
+        (await Set(ChannelOption.Off).ShouldSucceed()).Embed.Description.ShouldBe(
+            "The user command channel is already off."
+        );
 
     [Fact]
     public async Task TheView_ShowsBothChannels()
@@ -69,9 +80,16 @@ public sealed class GeneralSettingsTests
         this._env.Discord.Has(Channel());
         this._env.Settings.Has(Guild, new GeneralConfig { UserCommandChannel = _bots });
 
-        var reply = await this._env.Run(ViewGeneralSettings<GrimoireRuntime>
-            .Run(ModeratorCall.Of(Slash("GeneralSettings View"), Call()).ShouldSucceed())).ShouldSucceed();
+        var reply = await this
+            ._env.Run(
+                ViewGeneralSettings<GrimoireRuntime>.Run(
+                    ModeratorCall.Of(Slash("GeneralSettings View"), Call()).ShouldSucceed()
+                )
+            )
+            .ShouldSucceed();
 
-        reply.Embed.Description.ShouldBe($"**Moderation log:** Off\n**User command channel:** <#{_bots}>");
+        reply.Embed.Description.ShouldBe(
+            $"**Moderation log:** Off\n**User command channel:** <#{_bots}>"
+        );
     }
 }

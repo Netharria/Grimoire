@@ -7,5 +7,8 @@
 
 using System.Diagnostics.CodeAnalysis;
 
-[assembly:
-    SuppressMessage("Design", "DSP0007:Use \'DiscordChannel#ModifyAsync\'", Justification = "False Positive")]
+[assembly: SuppressMessage(
+    "Design",
+    "DSP0007:Use \'DiscordChannel#ModifyAsync\'",
+    Justification = "False Positive"
+)]

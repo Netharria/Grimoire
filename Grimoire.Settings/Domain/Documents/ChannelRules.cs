@@ -14,17 +14,22 @@ public static class ChannelRules
 {
     /// <summary>Sets the channel's rule, or with <c>None</c> clears it.</summary>
     [Pure]
-    public static Map<ChannelId, ChannelRule> With(Map<ChannelId, ChannelRule> rules, ChannelId channel,
-        Option<ChannelRule> rule)
-        => rule.Match(value => rules.AddOrUpdate(channel, value), () => rules.Remove(channel));
+    public static Map<ChannelId, ChannelRule> With(
+        Map<ChannelId, ChannelRule> rules,
+        ChannelId channel,
+        Option<ChannelRule> rule
+    ) => rule.Match(value => rules.AddOrUpdate(channel, value), () => rules.Remove(channel));
 
     /// <summary>
     ///     The rule nearest the channel, walking up through its parents. It stops after as many steps as there are
     ///     channels, so a loop in the parents can't hang it.
     /// </summary>
     [Pure]
-    public static Option<ChannelRule> Nearest(Map<ChannelId, ChannelRule> rules, ChannelId channel,
-        IReadOnlyDictionary<ChannelId, ChannelId?> parents)
+    public static Option<ChannelRule> Nearest(
+        Map<ChannelId, ChannelRule> rules,
+        ChannelId channel,
+        IReadOnlyDictionary<ChannelId, ChannelId?> parents
+    )
     {
         ChannelId? current = channel;
         for (var step = 0; current is { } id && step <= parents.Count; step++)
@@ -49,5 +54,5 @@ public enum ChannelRule
     Always,
 
     /// <summary>The setting doesn't apply here, whatever is above.</summary>
-    Never
+    Never,
 }

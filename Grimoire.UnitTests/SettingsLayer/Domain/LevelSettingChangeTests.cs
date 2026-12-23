@@ -18,7 +18,11 @@ public sealed class LevelSettingChangeTests
     [InlineData(LevelSettings.Base, 1, 500)]
     [InlineData(LevelSettings.Modifier, 1, 200)]
     [InlineData(LevelSettings.Amount, 1, 100)]
-    public void EachLimit_IsAccepted_AndOnePastIt_Refused(LevelSettings setting, int minimum, int maximum)
+    public void EachLimit_IsAccepted_AndOnePastIt_Refused(
+        LevelSettings setting,
+        int minimum,
+        int maximum
+    )
     {
         LevelSettingChange.Create(setting, minimum).IsSuccess.ShouldBeTrue();
         LevelSettingChange.Create(setting, maximum).IsSuccess.ShouldBeTrue();
@@ -27,16 +31,21 @@ public sealed class LevelSettingChangeTests
     }
 
     [Fact]
-    public void TheRefusal_IsTheValueTypesMessage()
-        => LevelSettingChange.Create(LevelSettings.XpTimeoutPeriod, 61).ShouldFail().Message
-            .ShouldBe("Xp timeout period must be a value between 1 and 60 in minutes.");
+    public void TheRefusal_IsTheValueTypesMessage() =>
+        LevelSettingChange
+            .Create(LevelSettings.XpTimeoutPeriod, 61)
+            .ShouldFail()
+            .Message.ShouldBe("Xp timeout period must be a value between 1 and 60 in minutes.");
 
     [Fact]
     public void Apply_ChangesOnlyItsSetting()
     {
         var start = new LevelingConfig { XpGainAmount = XpGainAmount.Create(7).ShouldSucceed() };
 
-        var changed = LevelSettingChange.Create(LevelSettings.Base, 30).ShouldSucceed().Apply(start);
+        var changed = LevelSettingChange
+            .Create(LevelSettings.Base, 30)
+            .ShouldSucceed()
+            .Apply(start);
 
         changed.LevelScalingBase.ShouldBe(LevelScalingBase.Create(30).ShouldSucceed());
         changed.XpGainAmount.ShouldBe(start.XpGainAmount);
@@ -45,7 +54,10 @@ public sealed class LevelSettingChangeTests
     }
 
     [Fact]
-    public void TheCooldown_IsSetInMinutes()
-        => LevelSettingChange.Create(LevelSettings.XpTimeoutPeriod, 10).ShouldSucceed()
-            .Apply(LevelingConfig.Empty).XpTimeout!.Value.Value.ShouldBe(TimeSpan.FromMinutes(10));
+    public void TheCooldown_IsSetInMinutes() =>
+        LevelSettingChange
+            .Create(LevelSettings.XpTimeoutPeriod, 10)
+            .ShouldSucceed()
+            .Apply(LevelingConfig.Empty)
+            .XpTimeout!.Value.Value.ShouldBe(TimeSpan.FromMinutes(10));
 }

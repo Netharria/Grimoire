@@ -58,13 +58,16 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
                 await Task.Delay(TimeSpan.FromMilliseconds(30), Token);
             }
 
-            await GrimoireTestBot.EventuallyAsync(() => Task.FromResult(this._bot.Logs.Errors.Count),
-                errors => errors > 0);
+            await GrimoireTestBot.EventuallyAsync(
+                () => Task.FromResult(this._bot.Logs.Errors.Count),
+                errors => errors > 0
+            );
         }
 
-        this._bot.Rest.Requests.ShouldNotContain(request => request.Method == HttpMethod.Put
-                                                            && request.Path.EndsWith($"/roles/{this._muteRoleId}",
-                                                                StringComparison.Ordinal));
+        this._bot.Rest.Requests.ShouldNotContain(request =>
+            request.Method == HttpMethod.Put
+            && request.Path.EndsWith($"/roles/{this._muteRoleId}", StringComparison.Ordinal)
+        );
         Guild.GetMember(Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
         (await database.Rows.CountsAsync()).Sins.ShouldBe(0);
     }
@@ -76,17 +79,26 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
     [Fact]
     public async Task Unmute_WhenTheMuteCannotBeCleared_TakesTheRoleOff_AndGivesTheGenericReply()
     {
-        await this._bot.SeedActiveMuteAsync(GuildId, new UserId(Guild.User1.Id),
-            new ModeratorId(Guild.Moderator.Id), new RoleId(this._muteRoleId));
+        await this._bot.SeedActiveMuteAsync(
+            GuildId,
+            new UserId(Guild.User1.Id),
+            new ModeratorId(Guild.Moderator.Id),
+            new RoleId(this._muteRoleId)
+        );
         this._bot.SetRolesByHand(Guild.User1, this._muteRoleId);
         await this._bot.SettleAsync();
 
         FakeReply reply;
         await using (await database.RefuseSettingsInsertsAsync(SettingsTable.Mutes))
-            reply = await this._bot.RunSlashCommandAndWaitAsync("unmute", Guild.Moderator,
-                SlashOption.User("user", Guild.User1));
+            reply = await this._bot.RunSlashCommandAndWaitAsync(
+                "unmute",
+                Guild.Moderator,
+                SlashOption.User("user", Guild.User1)
+            );
 
-        reply.Description.ShouldNotBeNull().ShouldStartWith("Something went wrong while running `/Unmute`.");
+        reply
+            .Description.ShouldNotBeNull()
+            .ShouldStartWith("Something went wrong while running `/Unmute`.");
         Guild.GetMember(Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }
@@ -94,18 +106,32 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
     [Fact]
     public async Task IgnoreAdd_WhenItCannotBeSaved_GivesTheGenericReplyPrivately_AndLogsNothing()
     {
-        var editor = await this._bot.OpenEditorAsync(Guild.Admin, "ignore", SlashOption.Subcommand("edit"));
-        editor = await this._bot.AnswerOfAsync(this._bot.ClickButton(Guild.Admin, editor,
-            GrimoireTestBot.ComponentIdOf(editor, "xpm", "page")));
+        var editor = await this._bot.OpenEditorAsync(
+            Guild.Admin,
+            "ignore",
+            SlashOption.Subcommand("edit")
+        );
+        editor = await this._bot.AnswerOfAsync(
+            this._bot.ClickButton(
+                Guild.Admin,
+                editor,
+                GrimoireTestBot.ComponentIdOf(editor, "xpm", "page")
+            )
+        );
         JsonNode answer;
         await using (await database.RefuseSettingsInsertsAsync(SettingsTable.Documents))
         {
-            var pick = this._bot.ChooseMentionables(Guild.Admin, editor,
-                GrimoireTestBot.ComponentIdOf(editor, "xpm", "add"), [Guild.User1]);
+            var pick = this._bot.ChooseMentionables(
+                Guild.Admin,
+                editor,
+                GrimoireTestBot.ComponentIdOf(editor, "xpm", "add"),
+                [Guild.User1]
+            );
             answer = (await this._bot.Rest.WaitForRequestAsync(pick.IsCallback)).Json!;
         }
 
-        answer["data"]!["embeds"]![0]!["description"]!.GetValue<string>()
+        answer["data"]!["embeds"]![0]!["description"]!
+            .GetValue<string>()
             .ShouldStartWith("Something went wrong. It's been reported.");
         ((int)answer["data"]!["flags"]!.GetValue<long>() & 64).ShouldBe(64);
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
@@ -116,8 +142,11 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
     {
         FakeReply reply;
         await using (await database.MakeSettingsTablesUnreadableAsync(SettingsTable.Documents))
-            reply = await this._bot.RunSlashCommandAndWaitAsync("user_info", Guild.Admin,
-                SlashOption.User("user", Guild.User1));
+            reply = await this._bot.RunSlashCommandAndWaitAsync(
+                "user_info",
+                Guild.Admin,
+                SlashOption.User("user", Guild.User1)
+            );
 
         Field(reply.Embed!, "Can Gain Xp").ShouldBe("Unknown");
     }
@@ -129,17 +158,27 @@ public sealed class SettingFailureCallerTests(GrimoireCoreFactory database) : IA
         await using (await database.MakeSettingsTablesUnreadableAsync(SettingsTable.Documents))
         {
             this._bot.SendMessage(Guild.User1, Guild.General, "hello");
-            await this._bot.Logs.WaitForAsync(logEvent => logEvent.RenderMessage().Contains(
-                "MessageCreated.xp", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
+            await this._bot.Logs.WaitForAsync(
+                logEvent =>
+                    logEvent
+                        .RenderMessage()
+                        .Contains("MessageCreated.xp", StringComparison.Ordinal),
+                TimeSpan.FromSeconds(10)
+            );
             await this._bot.SettleAsync();
         }
 
         (await database.Rows.EntriesAsync(GuildId)).ShouldBeEmpty();
-        this._bot.Logs.Events.ShouldNotContain(logEvent => logEvent.MessageTemplate.Text.StartsWith(
-            "Unhandled exception in event handler", StringComparison.Ordinal));
+        this._bot.Logs.Events.ShouldNotContain(logEvent =>
+            logEvent.MessageTemplate.Text.StartsWith(
+                "Unhandled exception in event handler",
+                StringComparison.Ordinal
+            )
+        );
     }
 
-    private static string Field(JsonNode embed, string name)
-        => embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)!["value"]!
-            .GetValue<string>();
+    private static string Field(JsonNode embed, string name) =>
+        embed["fields"]!.AsArray().Single(field => field!["name"]!.GetValue<string>() == name)![
+            "value"
+        ]!.GetValue<string>();
 }

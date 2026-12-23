@@ -32,14 +32,23 @@ public static class ModerationEmbeds
     ///     a missing sin when <paramref name="sinMissing" /> says what to show instead.
     /// </summary>
     [Pure]
-    public static DiscordEmbedBuilder Action(string title, UserId user, Option<SinId> sin,
-        Option<ModerationActor> moderator, Option<ModerationReason> reason, Option<DirectMessageOutcome> dm,
-        DiscordColor colour, DateTimeOffset at, Option<string> sinMissing = default)
+    public static DiscordEmbedBuilder Action(
+        string title,
+        UserId user,
+        Option<SinId> sin,
+        Option<ModerationActor> moderator,
+        Option<ModerationReason> reason,
+        Option<DirectMessageOutcome> dm,
+        DiscordColor colour,
+        DateTimeOffset at,
+        Option<string> sinMissing = default
+    )
     {
         var embed = new DiscordEmbedBuilder()
             .WithAuthor(title)
             .AddField("User", MentionText.Of(user), true);
-        sin.Map(id => $"**{id}**").Match(value => Some(value), () => sinMissing)
+        sin.Map(id => $"**{id}**")
+            .Match(value => Some(value), () => sinMissing)
             .IfSome(value => embed.AddField("Sin Id", value, true));
         moderator.Bind(MentionOf).IfSome(value => embed.AddField("Moderator", value, true));
         reason.IfSome(value => embed.AddField("Reason", value.Value));
@@ -59,22 +68,24 @@ public static class ModerationEmbeds
 
     /// <summary>Whether the member was told.</summary>
     [Pure]
-    public static string Notified(DirectMessageOutcome dm) => dm switch
-    {
-        DirectMessageOutcome.Sent => "By DM",
-        DirectMessageOutcome.NotInServer => "No: they aren't in the server",
-        DirectMessageOutcome.Bot => "No: bots can't receive DMs",
-        DirectMessageOutcome.Refused => "No: their DMs are closed",
-        DirectMessageOutcome.Failed => "No: the DM couldn't be sent"
-    };
+    public static string Notified(DirectMessageOutcome dm) =>
+        dm switch
+        {
+            DirectMessageOutcome.Sent => "By DM",
+            DirectMessageOutcome.NotInServer => "No: they aren't in the server",
+            DirectMessageOutcome.Bot => "No: bots can't receive DMs",
+            DirectMessageOutcome.Refused => "No: their DMs are closed",
+            DirectMessageOutcome.Failed => "No: the DM couldn't be sent",
+        };
 
     public const string NoReason = "No reason given";
 
     /// <summary>A moderator's mention; None for the system, which has nobody to name.</summary>
     [Pure]
-    public static Option<string> MentionOf(ModerationActor actor) => actor switch
-    {
-        ModerationActor.Moderator moderator => MentionText.Of(moderator.Id),
-        ModerationActor.System => None
-    };
+    public static Option<string> MentionOf(ModerationActor actor) =>
+        actor switch
+        {
+            ModerationActor.Moderator moderator => MentionText.Of(moderator.Id),
+            ModerationActor.System => None,
+        };
 }

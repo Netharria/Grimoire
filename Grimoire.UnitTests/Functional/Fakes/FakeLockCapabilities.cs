@@ -29,7 +29,8 @@ public sealed class FakeThreadLocks(Journal journal) : IThreadLockIO
     public IO<Unit> Add(GuildId guild, ChannelId thread, DateTimeOffset end) =>
         Logged("Add", this._index.Add(guild, thread, end));
 
-    public IO<Unit> Remove(GuildId guild, ChannelId thread) => Logged("Remove", this._index.Remove(guild, thread));
+    public IO<Unit> Remove(GuildId guild, ChannelId thread) =>
+        Logged("Remove", this._index.Remove(guild, thread));
 
     /// <summary>The guild as loaded, with these locks; nothing journalled.</summary>
     public FakeThreadLocks Has(GuildId guild, params (ChannelId Thread, DateTimeOffset End)[] locks)
@@ -54,14 +55,17 @@ public sealed class FakeBotDeletions(Journal journal, FakeClock clock) : IBotDel
     public IO<Unit> Expect(Seq<MessageId> messages, BotDeletion reason) =>
         Logged("Expect", this._handoff.Expect(messages, reason));
 
-    public IO<Option<BotDeletion>> Take(MessageId message) => Logged("Take", this._handoff.Take(message));
+    public IO<Option<BotDeletion>> Take(MessageId message) =>
+        Logged("Take", this._handoff.Take(message));
 
     public IO<Option<BotDeletion>> TakeAny(Seq<MessageId> messages) =>
         Logged("TakeAny", this._handoff.TakeAny(messages));
 
-    public IO<Unit> ExpectReaction(ReactionKey key) => Logged("ExpectReaction", this._handoff.ExpectReaction(key));
+    public IO<Unit> ExpectReaction(ReactionKey key) =>
+        Logged("ExpectReaction", this._handoff.ExpectReaction(key));
 
-    public IO<bool> TakeReaction(ReactionKey key) => Logged("TakeReaction", this._handoff.TakeReaction(key));
+    public IO<bool> TakeReaction(ReactionKey key) =>
+        Logged("TakeReaction", this._handoff.TakeReaction(key));
 
     private IO<A> Logged<A>(string name, IO<A> call) =>
         IO.lift(() => journal.Add($"deletions {name}")).Bind(_ => call);

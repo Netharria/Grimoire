@@ -24,7 +24,8 @@ public sealed record Mute(
     ModerationActor SetBy,
     DateTimeOffset SetAt,
     DateTimeOffset EndTime,
-    ItemState State)
+    ItemState State
+)
 {
     /// <summary>The outbox's progress on it. None for a mute nothing has had to retry.</summary>
     public OutboxRetry Retry { get; init; } = OutboxRetry.None;
@@ -45,8 +46,9 @@ public sealed record NewMute
     /// <summary>
     ///     Fails with <see cref="Invalid" /> only for a self-mute, which every command's validation refuses first.
     /// </summary>
-    public static Validation<Error, NewMute> Create(MuteOrder order, SinId sin)
-        => order.SetBy is ModerationActor.Moderator(var moderator) && moderator.Value == order.User.Value
+    public static Validation<Error, NewMute> Create(MuteOrder order, SinId sin) =>
+        order.SetBy is ModerationActor.Moderator(var moderator)
+        && moderator.Value == order.User.Value
             ? new Invalid("A moderator cannot mute themselves.")
             : Success<Error, NewMute>(new NewMute(order, sin));
 }
@@ -57,9 +59,14 @@ public sealed record NewMute
 /// </summary>
 public sealed record MuteOrder
 {
-    public MuteOrder(GuildId guild, UserId user, ModerationActor setBy, DateTimeOffset setAt,
+    public MuteOrder(
+        GuildId guild,
+        UserId user,
+        ModerationActor setBy,
+        DateTimeOffset setAt,
         ModerationDuration duration,
-        RoleId muteRole)
+        RoleId muteRole
+    )
     {
         Guild = guild;
         User = user;

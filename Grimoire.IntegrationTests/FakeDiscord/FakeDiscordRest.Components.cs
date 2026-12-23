@@ -53,8 +53,9 @@ public sealed partial class FakeDiscordRest
     public JsonObject? OriginalResponseOf(string token)
     {
         lock (this._lock)
-            return this._originalOfToken.TryGetValue(token, out var id) &&
-                   this._webhookMessages.TryGetValue(id, out var message)
+            return
+                this._originalOfToken.TryGetValue(token, out var id)
+                && this._webhookMessages.TryGetValue(id, out var message)
                 ? (JsonObject)message.DeepClone()
                 : null;
     }
@@ -63,7 +64,9 @@ public sealed partial class FakeDiscordRest
     public JsonObject? ModalOf(string token)
     {
         lock (this._lock)
-            return this._modalOfToken.TryGetValue(token, out var modal) ? (JsonObject)modal.DeepClone() : null;
+            return this._modalOfToken.TryGetValue(token, out var modal)
+                ? (JsonObject)modal.DeepClone()
+                : null;
     }
 
     /// <summary>A webhook message by id, such as a follow-up, as it stands now; null once deleted.</summary>
@@ -88,8 +91,11 @@ public sealed partial class FakeDiscordRest
                 this._modalOfToken[token] = (JsonObject)data.DeepClone();
             else if (type == ChannelMessageCallback)
                 this._originalOfToken[token] = StoreWebhookMessage(token, data);
-            else if (type == UpdateMessageCallback && this._originalOfToken.TryGetValue(token, out var id)
-                                                   && this._webhookMessages.TryGetValue(id, out var message))
+            else if (
+                type == UpdateMessageCallback
+                && this._originalOfToken.TryGetValue(token, out var id)
+                && this._webhookMessages.TryGetValue(id, out var message)
+            )
                 ApplyEdit(message, data);
 
         return new HttpResponseMessage(HttpStatusCode.NoContent);
@@ -102,16 +108,25 @@ public sealed partial class FakeDiscordRest
         var which = match.Groups[2].Value;
         lock (this._lock)
         {
-            ulong? id = which == "@original"
-                ? this._originalOfToken.TryGetValue(token, out var original) ? original : null
-                : ulong.Parse(which);
-            var stored = id is { } known && this._webhookMessages.TryGetValue(known, out var message) ? message : null;
+            ulong? id =
+                which == "@original"
+                    ? this._originalOfToken.TryGetValue(token, out var original)
+                        ? original
+                        : null
+                    : ulong.Parse(which);
+            var stored =
+                id is { } known && this._webhookMessages.TryGetValue(known, out var message)
+                    ? message
+                    : null;
 
             if (request.Method == HttpMethod.Patch)
             {
                 if (stored is null && which == "@original")
                 {
-                    this._originalOfToken[token] = StoreWebhookMessage(token, request.Json as JsonObject);
+                    this._originalOfToken[token] = StoreWebhookMessage(
+                        token,
+                        request.Json as JsonObject
+                    );
                     return Json(this._webhookMessages[this._originalOfToken[token]].DeepClone());
                 }
 
@@ -130,7 +145,9 @@ public sealed partial class FakeDiscordRest
                 return new HttpResponseMessage(HttpStatusCode.NoContent);
             }
 
-            return stored is null ? Error(HttpStatusCode.NotFound, 10008, "Unknown Message") : Json(stored.DeepClone());
+            return stored is null
+                ? Error(HttpStatusCode.NotFound, 10008, "Unknown Message")
+                : Json(stored.DeepClone());
         }
     }
 
@@ -138,17 +155,24 @@ public sealed partial class FakeDiscordRest
     {
         var token = FollowupMessage().Match(request.Path).Value.Split('/')[2];
         lock (this._lock)
-            return Json(this._webhookMessages[StoreWebhookMessage(token, request.Json as JsonObject)].DeepClone());
+            return Json(
+                this._webhookMessages[StoreWebhookMessage(token, request.Json as JsonObject)]
+                    .DeepClone()
+            );
     }
 
     /// <summary>Call under <c>_lock</c>.</summary>
     private ulong StoreWebhookMessage(string token, JsonObject? body)
     {
-        var channelId = this._channelOfToken.TryGetValue(token, out var channel) ? channel : Guild.General.Id;
+        var channelId = this._channelOfToken.TryGetValue(token, out var channel)
+            ? channel
+            : Guild.General.Id;
         var message = MessageJson(channelId, body);
-        message["flags"] = this._deferredFlagsOfToken.Remove(token, out var deferredFlags) && deferredFlags is not null
-            ? deferredFlags
-            : body?["flags"]?.DeepClone() ?? 0;
+        message["flags"] =
+            this._deferredFlagsOfToken.Remove(token, out var deferredFlags)
+            && deferredFlags is not null
+                ? deferredFlags
+                : body?["flags"]?.DeepClone() ?? 0;
         var id = ulong.Parse(message["id"]!.ToString());
         this._webhookMessages[id] = message;
         return id;

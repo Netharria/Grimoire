@@ -29,8 +29,8 @@ internal sealed class ModuleGateProbeCommands(CommandRunner runner)
 
     [Command("run")]
     [Description("Test probe for the module gate.")]
-    public Task RunAsync(CommandContext ctx)
-        => runner.Run(ctx, _ => Eff<CommandRuntime, Reply>.Pure(Reply.Of(GrimoireColor.Green, Ran)));
+    public Task RunAsync(CommandContext ctx) =>
+        runner.Run(ctx, _ => Eff<CommandRuntime, Reply>.Pure(Reply.Of(GrimoireColor.Green, Ran)));
 }
 
 /// <summary>The runner's module gate inside the real host.</summary>
@@ -44,7 +44,10 @@ public sealed class ModuleGateTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async ValueTask InitializeAsync()
     {
         await database.ResetDatabase();
-        this._bot = await GrimoireTestBot.StartAsync(database, unregisteredCommands: [typeof(ModuleGateProbeCommands)]);
+        this._bot = await GrimoireTestBot.StartAsync(
+            database,
+            unregisteredCommands: [typeof(ModuleGateProbeCommands)]
+        );
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -52,8 +55,11 @@ public sealed class ModuleGateTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task AModuleThatIsOff_IsRefusedEphemerally_InRed_AndTheCommandDoesNotRun()
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("gate_probe", Guild.User1,
-            SlashOption.Subcommand("run"));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "gate_probe",
+            Guild.User1,
+            SlashOption.Subcommand("run")
+        );
 
         reply.Description.ShouldBe("This module is disabled in this server.");
         reply.IsEphemeral.ShouldBeTrue();
@@ -65,8 +71,11 @@ public sealed class ModuleGateTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("gate_probe", Guild.User1,
-            SlashOption.Subcommand("run"));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "gate_probe",
+            Guild.User1,
+            SlashOption.Subcommand("run")
+        );
 
         reply.Description.ShouldBe(ModuleGateProbeCommands.Ran);
     }
@@ -76,10 +85,13 @@ public sealed class ModuleGateTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         this._bot.SendMessage(Guild.User1, Guild.General, "!gate_probe run");
 
-        var post = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
-                                                                       && request.Path ==
-                                                                       $"channels/{Guild.General.Id}/messages");
-        post.Json?["embeds"]?.AsArray().FirstOrDefault()?["description"]?.GetValue<string>()
+        var post = await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Post
+            && request.Path == $"channels/{Guild.General.Id}/messages"
+        );
+        post.Json?["embeds"]?.AsArray()
+            .FirstOrDefault()
+            ?["description"]?.GetValue<string>()
             .ShouldBe("This module is disabled in this server.");
     }
 
@@ -89,10 +101,13 @@ public sealed class ModuleGateTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this._bot.SetModuleAsync(Module.Leveling, true);
         this._bot.SendMessage(Guild.User1, Guild.General, "!gate_probe run");
 
-        var post = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
-                                                                       && request.Path ==
-                                                                       $"channels/{Guild.General.Id}/messages");
-        post.Json?["embeds"]?.AsArray().FirstOrDefault()?["description"]?.GetValue<string>()
+        var post = await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Post
+            && request.Path == $"channels/{Guild.General.Id}/messages"
+        );
+        post.Json?["embeds"]?.AsArray()
+            .FirstOrDefault()
+            ?["description"]?.GetValue<string>()
             .ShouldBe(ModuleGateProbeCommands.Ran);
     }
 }

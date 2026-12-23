@@ -19,17 +19,21 @@ namespace Grimoire.UnitTests.Features.Shared.Diagnostics;
 public sealed class MuteRoleStateTests
 {
     [Fact]
-    public void None_set_is_not_configured()
-        => MuteRoleState.Of(None, Guild([])).ShouldBeOfType<MuteRoleState.NotConfigured>();
+    public void None_set_is_not_configured() =>
+        MuteRoleState.Of(None, Guild([])).ShouldBeOfType<MuteRoleState.NotConfigured>();
 
     [Fact]
-    public void A_set_role_that_exists_is_present()
-        => MuteRoleState.Of(Some(MuteRole), Guild([])).ShouldBeOfType<MuteRoleState.Present>().Role.Id
-            .ShouldBe(MuteRole);
+    public void A_set_role_that_exists_is_present() =>
+        MuteRoleState
+            .Of(Some(MuteRole), Guild([]))
+            .ShouldBeOfType<MuteRoleState.Present>()
+            .Role.Id.ShouldBe(MuteRole);
 
     [Fact]
-    public void A_set_role_that_is_gone_is_missing()
-        => MuteRoleState.Of(Some(new RoleId(555)), Guild([])).ShouldBe(new MuteRoleState.Missing(new RoleId(555)));
+    public void A_set_role_that_is_gone_is_missing() =>
+        MuteRoleState
+            .Of(Some(new RoleId(555)), Guild([]))
+            .ShouldBe(new MuteRoleState.Missing(new RoleId(555)));
 }
 
 public sealed class FixPlanTests
@@ -40,92 +44,145 @@ public sealed class FixPlanTests
     private static readonly OverwriteTarget Mute = new OverwriteTarget.Role(MuteRole);
 
     private static FixPlan Plan(GuildLayout layout, bool muteRole = true) =>
-        FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(muteRole ? Some(MuteRole) : None, layout)));
+        FixPlan.Of(
+            layout,
+            ModerationChanges.Of(layout, MuteRoleState.Of(muteRole ? Some(MuteRole) : None, layout))
+        );
 
     [Fact]
-    public void A_channel_without_the_mute_deny_gets_one_with_its_set()
-        => Plan(Guild([Channel(DiscordChannelType.Voice)])).Edits.Filter(edit => edit.Target == Mute)
-            .ShouldHaveSingleItem().After.ShouldBe(new Overwrite(DiscordPermissions.None, VoiceSpeak));
+    public void A_channel_without_the_mute_deny_gets_one_with_its_set() =>
+        Plan(Guild([Channel(DiscordChannelType.Voice)]))
+            .Edits.Filter(edit => edit.Target == Mute)
+            .ShouldHaveSingleItem()
+            .After.ShouldBe(new Overwrite(DiscordPermissions.None, VoiceSpeak));
 
     [Fact]
-    public void A_category_gets_both_sets()
-        => Plan(Guild([Channel(Category, DiscordChannelType.Category, None)])).Edits.Filter(edit => edit.Target == Mute)
-            .ShouldHaveSingleItem().After.Denied.ShouldBe(Speak | VoiceSpeak);
+    public void A_category_gets_both_sets() =>
+        Plan(Guild([Channel(Category, DiscordChannelType.Category, None)]))
+            .Edits.Filter(edit => edit.Target == Mute)
+            .ShouldHaveSingleItem()
+            .After.Denied.ShouldBe(Speak | VoiceSpeak);
 
     [Fact]
-    public void A_channel_that_already_has_the_deny_gets_no_mute_edit()
-        => Plan(Guild([Channel(overwrites: MuteDeny)])).Edits.Filter(edit => edit.Target == Mute).ShouldBeEmpty();
+    public void A_channel_that_already_has_the_deny_gets_no_mute_edit() =>
+        Plan(Guild([Channel(overwrites: MuteDeny)]))
+            .Edits.Filter(edit => edit.Target == Mute)
+            .ShouldBeEmpty();
 
     [Fact]
-    public void The_mute_roles_allow_of_the_set_is_removed()
-        => Plan(Guild([Channel(overwrites: Role(MuteRole, Speak | See))])).Edits.Filter(edit => edit.Target == Mute)
-            .ShouldHaveSingleItem().After.ShouldBe(new Overwrite(See, Speak));
+    public void The_mute_roles_allow_of_the_set_is_removed() =>
+        Plan(Guild([Channel(overwrites: Role(MuteRole, Speak | See))]))
+            .Edits.Filter(edit => edit.Target == Mute)
+            .ShouldHaveSingleItem()
+            .After.ShouldBe(new Overwrite(See, Speak));
 
     [Fact]
     public void The_bots_overwrite_is_merged_and_keeps_its_other_bits()
     {
-        var edit = Plan(Guild([
-                Channel(overwrites:
-                    [MuteDeny, BotMember(Only(DiscordPermission.Connect), Only(DiscordPermission.SendMessages))])
-            ]))
+        var edit = Plan(
+            Guild([
+                Channel(
+                    overwrites:
+                    [
+                        MuteDeny,
+                        BotMember(
+                            Only(DiscordPermission.Connect),
+                            Only(DiscordPermission.SendMessages)
+                        ),
+                    ]
+                ),
+            ])
+        )
             .Edits.ShouldHaveSingleItem();
 
         edit.Purposes.ShouldBe([ModerationFixReasons.BotOverwrite]);
-        edit.After.ShouldBe(new Overwrite(Only(DiscordPermission.Connect) | BotOverwrite.Allows,
-            DiscordPermissions.None));
+        edit.After.ShouldBe(
+            new Overwrite(
+                Only(DiscordPermission.Connect) | BotOverwrite.Allows,
+                DiscordPermissions.None
+            )
+        );
     }
 
     [Fact]
-    public void Without_a_mute_role_only_the_bots_overwrite_is_planned()
-        => Plan(Guild([Channel()]), false).Edits.Map(edit => toSeq(edit.Purposes))
-            .ShouldBe([[ModerationFixReasons.BotOverwrite]]);
+    public void Without_a_mute_role_only_the_bots_overwrite_is_planned() =>
+        Plan(Guild([Channel()]), false)
+            .Edits.Map(edit => toSeq(edit.Purposes))
+            .ShouldBe([
+                [ModerationFixReasons.BotOverwrite],
+            ]);
 
     [Fact]
-    public void Nothing_to_change_is_an_empty_plan()
-        => Plan(Guild([Channel(overwrites: [MuteDeny, BotMember(BotOverwrite.Allows)])])).ShouldBe(FixPlan.Empty);
+    public void Nothing_to_change_is_an_empty_plan() =>
+        Plan(Guild([Channel(overwrites: [MuteDeny, BotMember(BotOverwrite.Allows)])]))
+            .ShouldBe(FixPlan.Empty);
 
     [Fact]
-    public void Announcement_channels_and_threads_are_not_planned()
-        => Plan(Guild([
-                Channel(DiscordChannelType.News), Channel(new ChannelId(300), DiscordChannelType.PublicThread, None)
-            ]))
+    public void Announcement_channels_and_threads_are_not_planned() =>
+        Plan(
+            Guild([
+                Channel(DiscordChannelType.News),
+                Channel(new ChannelId(300), DiscordChannelType.PublicThread, None),
+            ])
+        )
             .Edits.ShouldBeEmpty();
 
     [Fact]
     public void A_synced_group_is_planned_together_category_first_with_the_same_edits()
     {
-        var plan = Plan(Guild([
-            Channel(Inside, DiscordChannelType.Text, Some(Category)),
-            Channel(Category, DiscordChannelType.Category, None)
-        ]));
+        var plan = Plan(
+            Guild([
+                Channel(Inside, DiscordChannelType.Text, Some(Category)),
+                Channel(Category, DiscordChannelType.Category, None),
+            ])
+        );
 
         plan.Edits.Map(edit => edit.Channel.Id).Distinct().ShouldBe([Category, Inside]);
         plan.Edits.ForAll(edit => edit.FixedAt == Category).ShouldBeTrue();
-        plan.Edits.Filter(edit => edit.Target == Mute).Map(edit => edit.After).Distinct().ShouldHaveSingleItem();
+        plan.Edits.Filter(edit => edit.Target == Mute)
+            .Map(edit => edit.After)
+            .Distinct()
+            .ShouldHaveSingleItem();
     }
 
     [Fact]
     public void A_group_the_bot_cant_edit_is_blocked_whole()
     {
         var hidden = Role(BotRole, deny: Only(DiscordPermission.ManageRoles));
-        var plan = Plan(Guild([
-            Channel(Category, DiscordChannelType.Category, None, hidden),
-            Channel(Inside, DiscordChannelType.Text, Some(Category), hidden)
-        ], bot: Lockable));
+        var plan = Plan(
+            Guild(
+                [
+                    Channel(Category, DiscordChannelType.Category, None, hidden),
+                    Channel(Inside, DiscordChannelType.Text, Some(Category), hidden),
+                ],
+                bot: Lockable
+            )
+        );
 
         plan.Edits.ShouldBeEmpty();
         var remedy = new Remedy.GrantIn(Category, [DiscordPermission.ManageRoles]);
         plan.Blocked.ShouldBe([
-            new BlockedFix(Channel(Category, DiscordChannelType.Category, None).Channel, Category, remedy),
-            new BlockedFix(Channel(Inside, DiscordChannelType.Text, Some(Category)).Channel, Category, remedy)
+            new BlockedFix(
+                Channel(Category, DiscordChannelType.Category, None).Channel,
+                Category,
+                remedy
+            ),
+            new BlockedFix(
+                Channel(Inside, DiscordChannelType.Text, Some(Category)).Channel,
+                Category,
+                remedy
+            ),
         ]);
     }
 
     [Fact]
     public void A_deny_on_a_channel_nobody_muted_can_post_in_is_preventive()
     {
-        var layout = Guild([Channel(), Channel(new ChannelId(101), DiscordChannelType.Text, None)], Roles(See),
-            Lockable);
+        var layout = Guild(
+            [Channel(), Channel(new ChannelId(101), DiscordChannelType.Text, None)],
+            Roles(See),
+            Lockable
+        );
         var plan = Plan(layout);
 
         var leaking = Guild([Channel()], bot: Lockable);
@@ -149,19 +206,32 @@ public sealed class FixPlanTests
             var edited = toSet(plan.Edits.Map(edit => edit.Channel.Id));
             var blocked = toSet(plan.Blocked.Map(entry => entry.Channel.Id));
 
-            result.Channels.Filter(finding => finding.Remedy is Remedy.Automatic)
+            result
+                .Channels.Filter(finding => finding.Remedy is Remedy.Automatic)
                 .Filter(finding => !edited.Contains(finding.Channel.Id))
                 .ShouldBeEmpty($"seed {seed}");
-            result.Channels
-                .Filter(finding => blocked.Contains(finding.Channel.Id) && finding.Remedy is Remedy.Automatic)
+            result
+                .Channels.Filter(finding =>
+                    blocked.Contains(finding.Channel.Id) && finding.Remedy is Remedy.Automatic
+                )
                 .ShouldBeEmpty($"seed {seed}");
             var groups = layout.Groups();
             plan.Edits.Filter(edit =>
                 {
-                    var writable = BotWrites.CanWriteAll(plan.CategoriesApplied(layout), groups.For(layout
-                        .Channel(edit.Channel.Id)
-                        .IfNone(() => throw new InvalidOperationException("A planned channel is in the layout."))));
-                    return (BotWrites.Changed(edit.Before, edit.After) & ~writable) != DiscordPermissions.None;
+                    var writable = BotWrites.CanWriteAll(
+                        plan.CategoriesApplied(layout),
+                        groups.For(
+                            layout
+                                .Channel(edit.Channel.Id)
+                                .IfNone(() =>
+                                    throw new InvalidOperationException(
+                                        "A planned channel is in the layout."
+                                    )
+                                )
+                        )
+                    );
+                    return (BotWrites.Changed(edit.Before, edit.After) & ~writable)
+                        != DiscordPermissions.None;
                 })
                 .ShouldBeEmpty($"seed {seed}: every planned bit is writable");
         }
@@ -171,10 +241,18 @@ public sealed class FixPlanTests
     {
         Seq<OverwriteSnapshot> pool =
         [
-            MuteDeny, Role(MuteRole, deny: VoiceSpeak), Role(MuteRole, Speak), Role(MemberRole, Speak),
-            Role(BotRole, deny: Only(DiscordPermission.ManageRoles)), Role(BotRole, deny: See),
-            Role(BotRole, Speak | Only(DiscordPermission.EmbedLinks)), BotMember(Only(DiscordPermission.ManageRoles)),
-            BotMember(Speak), Role(Everyone, deny: See), Role(Everyone, deny: Speak), Member(999, Speak)
+            MuteDeny,
+            Role(MuteRole, deny: VoiceSpeak),
+            Role(MuteRole, Speak),
+            Role(MemberRole, Speak),
+            Role(BotRole, deny: Only(DiscordPermission.ManageRoles)),
+            Role(BotRole, deny: See),
+            Role(BotRole, Speak | Only(DiscordPermission.EmbedLinks)),
+            BotMember(Only(DiscordPermission.ManageRoles)),
+            BotMember(Speak),
+            Role(Everyone, deny: See),
+            Role(Everyone, deny: Speak),
+            Member(999, Speak),
         ];
 
         Seq<OverwriteSnapshot> Pick() =>
@@ -182,28 +260,57 @@ public sealed class FixPlanTests
 
         Seq<DiscordChannelType> types =
         [
-            DiscordChannelType.Text, DiscordChannelType.Voice, DiscordChannelType.Stage, DiscordChannelType.GuildForum,
-            DiscordChannelType.GuildMedia, DiscordChannelType.News
+            DiscordChannelType.Text,
+            DiscordChannelType.Voice,
+            DiscordChannelType.Stage,
+            DiscordChannelType.GuildForum,
+            DiscordChannelType.GuildMedia,
+            DiscordChannelType.News,
         ];
         Seq<DiscordPermissions> bots =
         [
-            Only(DiscordPermission.Administrator), Lockable, Lockable & ~Only(DiscordPermission.AddReactions),
-            Lockable & ~Only(DiscordPermission.ManageMessages), See | Only(DiscordPermission.ManageRoles),
-            Lockable & ~Only(DiscordPermission.SendTtsMessages, DiscordPermission.Connect)
+            Only(DiscordPermission.Administrator),
+            Lockable,
+            Lockable & ~Only(DiscordPermission.AddReactions),
+            Lockable & ~Only(DiscordPermission.ManageMessages),
+            See | Only(DiscordPermission.ManageRoles),
+            Lockable & ~Only(DiscordPermission.SendTtsMessages, DiscordPermission.Connect),
         ];
 
-        var categories = toSeq(Enumerable.Range(0, random.Next(3)).Select(index =>
-            Channel(new ChannelId(500 + (ulong)index), DiscordChannelType.Category, None, [.. Pick()])));
-        var channels = toSeq(Enumerable.Range(0, 1 + random.Next(6)).Select(index =>
-        {
-            var parent = categories.IsEmpty || random.Next(2) == 0
-                ? Option<ChannelLayout>.None
-                : categories[random.Next(categories.Count)];
-            var synced = parent.IsSome && random.Next(2) == 0;
-            return Channel(new ChannelId(600 + (ulong)index), types[random.Next(types.Count)],
-                parent.Map(category => category.Channel.Id),
-                [.. synced ? parent.Map(category => category.Overwrites).IfNone([]) : Pick()]);
-        }));
+        var categories = toSeq(
+            Enumerable
+                .Range(0, random.Next(3))
+                .Select(index =>
+                    Channel(
+                        new ChannelId(500 + (ulong)index),
+                        DiscordChannelType.Category,
+                        None,
+                        [.. Pick()]
+                    )
+                )
+        );
+        var channels = toSeq(
+            Enumerable
+                .Range(0, 1 + random.Next(6))
+                .Select(index =>
+                {
+                    var parent =
+                        categories.IsEmpty || random.Next(2) == 0
+                            ? Option<ChannelLayout>.None
+                            : categories[random.Next(categories.Count)];
+                    var synced = parent.IsSome && random.Next(2) == 0;
+                    return Channel(
+                        new ChannelId(600 + (ulong)index),
+                        types[random.Next(types.Count)],
+                        parent.Map(category => category.Channel.Id),
+                        [
+                            .. synced
+                                ? parent.Map(category => category.Overwrites).IfNone([])
+                                : Pick(),
+                        ]
+                    );
+                })
+        );
         return Guild(categories + channels, bot: bots[random.Next(bots.Count)]);
     }
 }

@@ -19,7 +19,12 @@ public static class FixReasons
 
     /// <summary>The bot's own member overwrite, allowing what Discord refused it there.</summary>
     public static FixReason RefusedPermission { get; } =
-        new("refused_permission", 30, "Give myself what Discord refused me", "so I can do what Discord refused here.");
+        new(
+            "refused_permission",
+            30,
+            "Give myself what Discord refused me",
+            "so I can do what Discord refused here."
+        );
 }
 
 /// <summary>Why <c>/Diagnostics Fix</c> changes an overwrite, worded by the module that asks for it.</summary>
@@ -27,7 +32,8 @@ public static class FixReasons
 /// <param name="Order">Where the reason comes in the reports and which audit log wording a write takes: lowest first.</param>
 /// <param name="Heading">The attached report's heading over the channels changed for it.</param>
 /// <param name="AuditReason">The audit log reason's end: "so I can post the logs here."</param>
-public sealed record FixReason(string Code, int Order, string Heading, string AuditReason) : IComparable<FixReason>
+public sealed record FixReason(string Code, int Order, string Heading, string AuditReason)
+    : IComparable<FixReason>
 {
     /// <summary>What a run whose every write is for this reason keeps working: "mutes and locks".</summary>
     public Option<string> KeepsWorking { get; init; }
@@ -66,27 +72,47 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
         var groups = layout.Groups();
         var byHead = changes
             .Choose(change =>
-                layout.Channel(change.Channel).Map(channel => (Group: groups.For(channel), Change: change)))
-            .Fold(HashMap<ChannelId, (Seq<ChannelLayout> Group, Seq<ChannelChange> Changes)>(), (all, entry) =>
-            {
-                var head = entry.Group.Head.Map(first => first.Channel.Id).IfNone(entry.Change.Channel);
-                return all.AddOrUpdate(head, all.Find(head)
-                    .Map(found => (found.Group, found.Changes.Add(entry.Change)))
-                    .IfNone((entry.Group, [entry.Change])));
-            });
-        var ordered = toSeq(layout.Channels
-                .Map(groups.For)
-                .DistinctBy(group => group.Head.Map(head => head.Channel.Id)))
+                layout
+                    .Channel(change.Channel)
+                    .Map(channel => (Group: groups.For(channel), Change: change))
+            )
+            .Fold(
+                HashMap<ChannelId, (Seq<ChannelLayout> Group, Seq<ChannelChange> Changes)>(),
+                (all, entry) =>
+                {
+                    var head = entry
+                        .Group.Head.Map(first => first.Channel.Id)
+                        .IfNone(entry.Change.Channel);
+                    return all.AddOrUpdate(
+                        head,
+                        all.Find(head)
+                            .Map(found => (found.Group, found.Changes.Add(entry.Change)))
+                            .IfNone((entry.Group, [entry.Change]))
+                    );
+                }
+            );
+        var ordered = toSeq(
+                layout
+                    .Channels.Map(groups.For)
+                    .DistinctBy(group => group.Head.Map(head => head.Channel.Id))
+            )
             .Choose(group => group.Head.Bind(head => byHead.Find(head.Channel.Id)));
-        var categories = ordered.Filter(entry => IsCategoryGroup(entry.Group))
+        var categories = ordered
+            .Filter(entry => IsCategoryGroup(entry.Group))
             .Map(entry => Group(layout, entry.Group, entry.Changes));
-        var withCategories = layout.Apply(categories.Bind(group => group.Edits)
-            .Map(edit => (edit.Channel.Id, edit.Target, edit.After)));
-        var planned = categories + ordered.Filter(entry => !IsCategoryGroup(entry.Group))
-            .Map(entry => Group(withCategories, entry.Group, entry.Changes));
+        var withCategories = layout.Apply(
+            categories
+                .Bind(group => group.Edits)
+                .Map(edit => (edit.Channel.Id, edit.Target, edit.After))
+        );
+        var planned =
+            categories
+            + ordered
+                .Filter(entry => !IsCategoryGroup(entry.Group))
+                .Map(entry => Group(withCategories, entry.Group, entry.Changes));
         return new FixPlan(planned.Bind(group => group.Edits), planned.Bind(group => group.Blocked))
         {
-            Trimmed = planned.Bind(group => group.Trimmed)
+            Trimmed = planned.Bind(group => group.Trimmed),
         };
     }
 
@@ -97,10 +123,16 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
     [Pure]
     public GuildLayout CategoriesApplied(GuildLayout layout)
     {
-        var categories = toSet(layout.Channels.Filter(channel => channel.Channel.Type is DiscordChannelType.Category)
-            .Map(channel => channel.Channel.Id));
-        return layout.Apply(Edits.Filter(edit => categories.Contains(edit.FixedAt))
-            .Map(edit => (edit.Channel.Id, edit.Target, edit.After)));
+        var categories = toSet(
+            layout
+                .Channels.Filter(channel => channel.Channel.Type is DiscordChannelType.Category)
+                .Map(channel => channel.Channel.Id)
+        );
+        return layout.Apply(
+            Edits
+                .Filter(edit => categories.Contains(edit.FixedAt))
+                .Map(edit => (edit.Channel.Id, edit.Target, edit.After))
+        );
     }
 
     [Pure]
@@ -114,7 +146,10 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
     /// <summary>The channels <see cref="ChannelsFor" /> counts.</summary>
     [Pure]
     public Seq<ChannelId> ChannelIdsFor(FixReason purpose) =>
-        Edits.Filter(edit => edit.Purposes.Contains(purpose)).Map(edit => edit.Channel.Id).Distinct();
+        Edits
+            .Filter(edit => edit.Purposes.Contains(purpose))
+            .Map(edit => edit.Channel.Id)
+            .Distinct();
 
     /// <summary>
     ///     The group's edits: the changes merged per target, then each channel's overwrite for that target with the
@@ -122,30 +157,65 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
     /// </summary>
     [Pure]
     private static (Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked, Seq<TrimmedBit> Trimmed) Group(
-        GuildLayout layout, Seq<ChannelLayout> group, Seq<ChannelChange> changes)
+        GuildLayout layout,
+        Seq<ChannelLayout> group,
+        Seq<ChannelChange> changes
+    )
     {
-        var head = group.Head.IfNone(() => throw new UnreachableException("A fix group always holds its channel."));
+        var head = group.Head.IfNone(() =>
+            throw new UnreachableException("A fix group always holds its channel.")
+        );
         var bot = new OverwriteTarget.Member(layout.Bot.User.Id);
-        var merged = toSeq(changes.GroupBy(change => change.Target)
-            .Select(byTarget => Merge(byTarget.Key, toSeq(byTarget)))
-            .OrderBy(change => change.Target == bot ? 0 : 1));
-        var edits = group.Bind(channel => merged.Map(change =>
-                Edit(channel, head.Channel.Id, change.Target, change.Allow, change.Deny, change.Purposes))
-            .Filter(edit => edit.After != edit.Before));
+        var merged = toSeq(
+            changes
+                .GroupBy(change => change.Target)
+                .Select(byTarget => Merge(byTarget.Key, toSeq(byTarget)))
+                .OrderBy(change => change.Target == bot ? 0 : 1)
+        );
+        var edits = group.Bind(channel =>
+            merged
+                .Map(change =>
+                    Edit(
+                        channel,
+                        head.Channel.Id,
+                        change.Target,
+                        change.Allow,
+                        change.Deny,
+                        change.Purposes
+                    )
+                )
+                .Filter(edit => edit.After != edit.Before)
+        );
         if (edits.IsEmpty)
             return ([], [], []);
 
-        var remedy = Remedies.ForBot(group.Map(channel =>
-            (channel.Channel, EffectivePermissions.OfBot(layout, channel))));
+        var remedy = Remedies.ForBot(
+            group.Map(channel => (channel.Channel, EffectivePermissions.OfBot(layout, channel)))
+        );
         if (remedy is not Remedy.Automatic)
-            return ([], group.Map(channel => new BlockedFix(channel.Channel, head.Channel.Id, remedy)), []);
+            return (
+                [],
+                group.Map(channel => new BlockedFix(channel.Channel, head.Channel.Id, remedy)),
+                []
+            );
 
         var writable = BotWrites.CanWriteAll(layout, group);
-        var trimmed = edits.Bind(edit => toSeq(BotWrites.Changed(edit.Before, edit.After) & ~writable)
-            .Map(bit => new TrimmedBit(edit.Channel, edit.FixedAt, bit)));
-        return (edits.Map(edit => edit with { After = BotWrites.Trim(edit.Before, edit.After, writable) })
+        var trimmed = edits.Bind(edit =>
+            toSeq(BotWrites.Changed(edit.Before, edit.After) & ~writable)
+                .Map(bit => new TrimmedBit(edit.Channel, edit.FixedAt, bit))
+        );
+        return (
+            edits
+                .Map(edit =>
+                    edit with
+                    {
+                        After = BotWrites.Trim(edit.Before, edit.After, writable),
+                    }
+                )
                 .Filter(edit => edit.After != edit.Before),
-            [], trimmed.Distinct());
+            [],
+            trimmed.Distinct()
+        );
     }
 
     /// <summary>
@@ -153,22 +223,41 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
     ///     allowed and denied is allowed.
     /// </summary>
     [Pure]
-    private static (OverwriteTarget Target, DiscordPermissions Allow, DiscordPermissions Deny, Set<FixReason> Purposes)
-        Merge(OverwriteTarget target, Seq<ChannelChange> changes)
+    private static (
+        OverwriteTarget Target,
+        DiscordPermissions Allow,
+        DiscordPermissions Deny,
+        Set<FixReason> Purposes
+    ) Merge(OverwriteTarget target, Seq<ChannelChange> changes)
     {
         var allow = changes.Fold(DiscordPermissions.None, (all, change) => all | change.Allow);
-        var deny = changes.Fold(DiscordPermissions.None, (all, change) => all | change.Deny) & ~allow;
+        var deny =
+            changes.Fold(DiscordPermissions.None, (all, change) => all | change.Deny) & ~allow;
         return (target, allow, deny, toSet(changes.Map(change => change.Purpose)));
     }
 
     [Pure]
-    private static PlannedEdit Edit(ChannelLayout channel, ChannelId fixedAt, OverwriteTarget target,
-        DiscordPermissions allow, DiscordPermissions deny, Set<FixReason> purposes)
+    private static PlannedEdit Edit(
+        ChannelLayout channel,
+        ChannelId fixedAt,
+        OverwriteTarget target,
+        DiscordPermissions allow,
+        DiscordPermissions deny,
+        Set<FixReason> purposes
+    )
     {
-        var before = channel.Overwrites.Find(entry => entry.Target == target).Map(entry => entry.Value)
+        var before = channel
+            .Overwrites.Find(entry => entry.Target == target)
+            .Map(entry => entry.Value)
             .IfNone(Overwrite.None);
-        return new PlannedEdit(channel.Channel, fixedAt, target, before,
-            new Overwrite((before.Allowed & ~deny) | allow, (before.Denied & ~allow) | deny), purposes);
+        return new PlannedEdit(
+            channel.Channel,
+            fixedAt,
+            target,
+            before,
+            new Overwrite((before.Allowed & ~deny) | allow, (before.Denied & ~allow) | deny),
+            purposes
+        );
     }
 }
 
@@ -177,7 +266,11 @@ public sealed record BlockedFix(ChannelSnapshot Channel, ChannelId FixedAt, Reme
 
 /// <summary>A bit Fix would write in a channel but may not, so it's left out of the channel's edit.</summary>
 /// <param name="FixedAt">Where the change would be made: the channel, or the category it's synced with.</param>
-public sealed record TrimmedBit(ChannelSnapshot Channel, ChannelId FixedAt, DiscordPermission Permission);
+public sealed record TrimmedBit(
+    ChannelSnapshot Channel,
+    ChannelId FixedAt,
+    DiscordPermission Permission
+);
 
 /// <summary>One overwrite Fix would write: from what the channel has now to what it should have.</summary>
 /// <param name="FixedAt">Where the change is made: the channel, or the category it's synced with.</param>
@@ -188,7 +281,8 @@ public sealed record PlannedEdit(
     OverwriteTarget Target,
     Overwrite Before,
     Overwrite After,
-    Set<FixReason> Purposes);
+    Set<FixReason> Purposes
+);
 
 /// <summary>
 ///     One overwrite change a module needs in a channel: what to allow and deny for one target, and why. A module
@@ -199,4 +293,5 @@ public sealed record ChannelChange(
     OverwriteTarget Target,
     DiscordPermissions Allow,
     DiscordPermissions Deny,
-    FixReason Purpose);
+    FixReason Purpose
+);

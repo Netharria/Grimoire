@@ -13,7 +13,8 @@ namespace Grimoire.Settings.Domain.Documents;
 ///     A document that belongs to a module: <c>Settings&lt;RT&gt;.WhenEnabled</c> reads it only while that module is
 ///     on. <c>ModuleStates</c> and <c>GeneralConfig</c> belong to no module.
 /// </summary>
-public interface IModuleDocument<TSelf> : ISettingsDocument<TSelf> where TSelf : class, IModuleDocument<TSelf>
+public interface IModuleDocument<TSelf> : ISettingsDocument<TSelf>
+    where TSelf : class, IModuleDocument<TSelf>
 {
     static abstract Module Module { get; }
 }
@@ -22,7 +23,8 @@ public interface IModuleDocument<TSelf> : ISettingsDocument<TSelf> where TSelf :
 ///     A guild settings document. Every field is optional: a missing document or field means the default, so
 ///     <see cref="Empty" /> is what a guild that never changed anything has.
 /// </summary>
-public interface ISettingsDocument<TSelf> where TSelf : class, ISettingsDocument<TSelf>
+public interface ISettingsDocument<TSelf>
+    where TSelf : class, ISettingsDocument<TSelf>
 {
     static abstract SettingsDocument Kind { get; }
 
@@ -46,7 +48,7 @@ public enum SettingsDocument
     XpExclusions,
     MessageLogOverrides,
     SpamFilterOverrides,
-    DiagnosticsIgnores
+    DiagnosticsIgnores,
 }
 
 /// <summary>A document that holds the channels of some guild logs. A null channel means the log is off.</summary>
@@ -63,21 +65,32 @@ public static class SettingsDocumentExtensions
     extension(GuildLogType guildLogType)
     {
         /// <summary>The document that holds this log's channel.</summary>
-        public SettingsDocument Document()
-            => guildLogType switch
+        public SettingsDocument Document() =>
+            guildLogType switch
             {
                 GuildLogType.Moderation => SettingsDocument.General,
                 GuildLogType.Leveling or GuildLogType.LevelRewards => SettingsDocument.Leveling,
-                GuildLogType.MessageEdited or GuildLogType.MessageDeleted or GuildLogType.BulkMessageDeleted
-                    or GuildLogType.ReactionRemoved => SettingsDocument.MessageLog,
-                GuildLogType.UserJoined or GuildLogType.UserLeft or GuildLogType.AvatarUpdated
-                    or GuildLogType.NicknameUpdated or GuildLogType.UsernameUpdated => SettingsDocument.UserLog,
+                GuildLogType.MessageEdited
+                or GuildLogType.MessageDeleted
+                or GuildLogType.BulkMessageDeleted
+                or GuildLogType.ReactionRemoved => SettingsDocument.MessageLog,
+                GuildLogType.UserJoined
+                or GuildLogType.UserLeft
+                or GuildLogType.AvatarUpdated
+                or GuildLogType.NicknameUpdated
+                or GuildLogType.UsernameUpdated => SettingsDocument.UserLog,
                 GuildLogType.PublicModeration => SettingsDocument.Moderation,
-                _ => throw new ArgumentOutOfRangeException(nameof(guildLogType), guildLogType, null)
+                _ => throw new ArgumentOutOfRangeException(
+                    nameof(guildLogType),
+                    guildLogType,
+                    null
+                ),
             };
     }
 
     /// <summary>A log type that the document doesn't hold: a bug in the caller's dispatch.</summary>
-    internal static InvariantViolationException NotIn(GuildLogType type, SettingsDocument document)
-        => new($"The {document} document holds no channel for the {type} log.");
+    internal static InvariantViolationException NotIn(
+        GuildLogType type,
+        SettingsDocument document
+    ) => new($"The {document} document holds no channel for the {type} log.");
 }

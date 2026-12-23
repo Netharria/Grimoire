@@ -18,7 +18,8 @@ internal sealed class PardonConfiguration : IEntityTypeConfiguration<Pardon>
     {
         builder.HasKey(e => e.SinId);
 
-        builder.HasOne(e => e.Sin)
+        builder
+            .HasOne(e => e.Sin)
             .WithOne(e => e.Pardon)
             .HasForeignKey<Pardon>(e => e.SinId)
             .OnDelete(DeleteBehavior.Cascade)
@@ -27,19 +28,22 @@ internal sealed class PardonConfiguration : IEntityTypeConfiguration<Pardon>
 }
 
 [ExcludeFromCodeCoverage]
-internal sealed class PardonReasonHistoryConfiguration : IEntityTypeConfiguration<PardonReasonHistory>
+internal sealed class PardonReasonHistoryConfiguration
+    : IEntityTypeConfiguration<PardonReasonHistory>
 {
     public void Configure(EntityTypeBuilder<PardonReasonHistory> builder)
     {
         builder.HasKey(e => new { e.SinId, e.SetAt });
 
-        builder.HasOne(e => e.Pardon)
+        builder
+            .HasOne(e => e.Pardon)
             .WithMany(e => e.ReasonHistory)
             .HasForeignKey(e => e.SinId)
             .OnDelete(DeleteBehavior.Cascade)
             .IsRequired();
 
-        builder.Property(e => e.Reason)
+        builder
+            .Property(e => e.Reason)
             .HasMaxLength(1000)
             .HasConversion(r => r.Value, v => ModerationReason.FromDatabase(v))
             .IsRequired();

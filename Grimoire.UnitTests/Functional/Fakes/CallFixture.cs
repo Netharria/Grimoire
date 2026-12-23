@@ -29,29 +29,56 @@ internal static class CallFixture
 
     /// <summary>Named "mod", so an audit-log reason in a test reads "Locked by mod".</summary>
     public static MemberSnapshot TheModerator =>
-        Member(Moderator, 20) with { User = User(Moderator) with { Username = Username.FromDiscord("mod") } };
+        Member(Moderator, 20) with
+        {
+            User = User(Moderator) with { Username = Username.FromDiscord("mod") },
+        };
 
     public static Invocation Slash(string command) =>
-        new(command, InvocationKind.Slash, Guild, new ChannelId(20), Moderator, DiscordPermissions.None, At);
+        new(
+            command,
+            InvocationKind.Slash,
+            Guild,
+            new ChannelId(20),
+            Moderator,
+            DiscordPermissions.None,
+            At
+        );
 
     public static UserSnapshot User(UserId id, bool bot = false) =>
         new(id, Username.FromDiscord("someone"), None, "https://cdn.test/a.png", bot);
 
     /// <summary>A member whose top role is at <paramref name="top" />, holding a role there, plus any others.</summary>
-    public static MemberSnapshot Member(UserId id, int top, bool bot = false, params (RoleId Role, int Position)[] more)
+    public static MemberSnapshot Member(
+        UserId id,
+        int top,
+        bool bot = false,
+        params (RoleId Role, int Position)[] more
+    )
     {
         var roles = top > 0 ? [.. more, (new RoleId((id.Value * 1000) + 1), top)] : more;
-        return new MemberSnapshot(Guild, User(id, bot), None, "https://cdn.test/a.png",
+        return new MemberSnapshot(
+            Guild,
+            User(id, bot),
+            None,
+            "https://cdn.test/a.png",
             toSeq(roles.Select(role => role.Role)),
             Math.Max(top, roles.Select(role => role.Position).DefaultIfEmpty(0).Max()),
-            DiscordPermissions.None, DateTimeOffset.UnixEpoch, None) { RolePositions = toHashMap(roles) };
+            DiscordPermissions.None,
+            DateTimeOffset.UnixEpoch,
+            None
+        )
+        {
+            RolePositions = toHashMap(roles),
+        };
     }
 
     public static ActingMembers Acting(MemberSnapshot? invoker = null) =>
         new(invoker ?? TheModerator, TheBot, Owner);
 
     /// <summary>What the runner reads: the moderator (or <paramref name="invoker" />) acting, in this guild.</summary>
-    public static ModeratorCallInput Call(MemberSnapshot? invoker = null) => new(Acting(invoker), GuildName);
+    public static ModeratorCallInput Call(MemberSnapshot? invoker = null) =>
+        new(Acting(invoker), GuildName);
 
     /// <summary>The guild, the moderator and the bot, for a test that reads them through Discord.</summary>
     public static FakeDiscord Seed(FakeDiscord discord) =>

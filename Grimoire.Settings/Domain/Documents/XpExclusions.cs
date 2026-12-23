@@ -23,8 +23,9 @@ public sealed record XpExclusions : IModuleDocument<XpExclusions>
 
     /// <summary>Every channel with a Never earn rule, member and role, as an unordered set.</summary>
     [JsonIgnore]
-    public IReadOnlySet<XpTarget> Targets
-        => NeverEarning().Select(XpTarget (id) => new XpTarget.Channel(id))
+    public IReadOnlySet<XpTarget> Targets =>
+        NeverEarning()
+            .Select(XpTarget (id) => new XpTarget.Channel(id))
             .Concat(Enumerable.Select(Members, XpTarget (id) => new XpTarget.Member(id)))
             .Concat(Enumerable.Select(Roles, XpTarget (id) => new XpTarget.Role(id)))
             .ToFrozenSet();
@@ -34,19 +35,22 @@ public sealed record XpExclusions : IModuleDocument<XpExclusions>
     public static Module Module => Module.Leveling;
 
     /// <summary>The channels with a Never earn rule, in id order.</summary>
-    public IEnumerable<ChannelId> NeverEarning()
-        => Channels.Pairs.Where(pair => pair.Value is ChannelRule.Never).Select(pair => pair.Key);
+    public IEnumerable<ChannelId> NeverEarning() =>
+        Channels.Pairs.Where(pair => pair.Value is ChannelRule.Never).Select(pair => pair.Key);
 
     /// <summary>Sets the channel's rule, or with <c>None</c> clears it.</summary>
-    public XpExclusions With(ChannelId channel, Option<ChannelRule> rule)
-        => this with { Channels = ChannelRules.With(Channels, channel, rule) };
+    public XpExclusions With(ChannelId channel, Option<ChannelRule> rule) =>
+        this with
+        {
+            Channels = ChannelRules.With(Channels, channel, rule),
+        };
 
-    public bool Excludes(XpTarget target)
-        => target switch
+    public bool Excludes(XpTarget target) =>
+        target switch
         {
             XpTarget.Channel channel => For(channel.Id) == ChannelRule.Never,
             XpTarget.Member member => Members.Contains(member.Id),
-            XpTarget.Role role => Roles.Contains(role.Id)
+            XpTarget.Role role => Roles.Contains(role.Id),
         };
 
     public Option<ChannelRule> For(ChannelId channel) => Channels.Find(channel);
@@ -56,21 +60,25 @@ public sealed record XpExclusions : IModuleDocument<XpExclusions>
     ///     category), its author, or one of their roles.
     /// </summary>
     /// <param name="parents">Each channel's parent, from the message's channel up.</param>
-    public bool ExcludesMessage(UserId member, IEnumerable<RoleId> roles, ChannelId channel,
-        IReadOnlyDictionary<ChannelId, ChannelId?> parents)
-        => ExcludesChannel(channel, parents) || ExcludesMember(member, roles);
+    public bool ExcludesMessage(
+        UserId member,
+        IEnumerable<RoleId> roles,
+        ChannelId channel,
+        IReadOnlyDictionary<ChannelId, ChannelId?> parents
+    ) => ExcludesChannel(channel, parents) || ExcludesMember(member, roles);
 
     /// <summary>
     ///     Whether the channel is left out: the first rule from the channel up through its parents decides, and with
     ///     none it earns. Stops as <see cref="ChannelRules.Nearest" /> does.
     /// </summary>
-    public bool ExcludesChannel(ChannelId channel, IReadOnlyDictionary<ChannelId, ChannelId?> parents)
-        => ChannelRules.Nearest(Channels, channel, parents)
-            .Exists(rule => rule is ChannelRule.Never);
+    public bool ExcludesChannel(
+        ChannelId channel,
+        IReadOnlyDictionary<ChannelId, ChannelId?> parents
+    ) => ChannelRules.Nearest(Channels, channel, parents).Exists(rule => rule is ChannelRule.Never);
 
     /// <summary>Whether a member, by themselves or one of their roles, is left out. Channels don't count.</summary>
-    public bool ExcludesMember(UserId member, IEnumerable<RoleId> roles)
-        => Members.Contains(member) || roles.Any(Roles.Contains);
+    public bool ExcludesMember(UserId member, IEnumerable<RoleId> roles) =>
+        Members.Contains(member) || roles.Any(Roles.Contains);
 
     /// <summary>Leaves the targets out. Returns only the ones that weren't already left out.</summary>
     public (XpExclusions Document, IReadOnlySet<XpTarget> Added) Add(IEnumerable<XpTarget> targets)
@@ -80,22 +88,32 @@ public sealed record XpExclusions : IModuleDocument<XpExclusions>
     }
 
     /// <summary>Lets the targets earn XP again. Returns only the ones that were left out.</summary>
-    public (XpExclusions Document, IReadOnlySet<XpTarget> Removed) Remove(IEnumerable<XpTarget> targets)
+    public (XpExclusions Document, IReadOnlySet<XpTarget> Removed) Remove(
+        IEnumerable<XpTarget> targets
+    )
     {
         var removed = targets.Where(Excludes).ToFrozenSet();
-        return (removed.Aggregate(this, (document, target) => document.With(target, false)), removed);
+        return (
+            removed.Aggregate(this, (document, target) => document.With(target, false)),
+            removed
+        );
     }
 
-    private XpExclusions With(XpTarget target, bool excluded)
-        => target switch
+    private XpExclusions With(XpTarget target, bool excluded) =>
+        target switch
         {
-            XpTarget.Channel channel => With(channel.Id,
-                excluded ? Some(ChannelRule.Never) : Option<ChannelRule>.None),
+            XpTarget.Channel channel => With(
+                channel.Id,
+                excluded ? Some(ChannelRule.Never) : Option<ChannelRule>.None
+            ),
             XpTarget.Member member => this with
             {
-                Members = excluded ? Members.AddOrUpdate(member.Id) : Members.Remove(member.Id)
+                Members = excluded ? Members.AddOrUpdate(member.Id) : Members.Remove(member.Id),
             },
-            XpTarget.Role role => this with { Roles = excluded ? Roles.AddOrUpdate(role.Id) : Roles.Remove(role.Id) }
+            XpTarget.Role role => this with
+            {
+                Roles = excluded ? Roles.AddOrUpdate(role.Id) : Roles.Remove(role.Id),
+            },
         };
 }
 

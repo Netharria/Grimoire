@@ -16,11 +16,19 @@ public static class SettingReferences
     /// <summary>Every log, in the order the settings commands list them.</summary>
     public static readonly Seq<GuildLogType> LogOrder =
     [
-        GuildLogType.Moderation, GuildLogType.PublicModeration,
-        GuildLogType.MessageDeleted, GuildLogType.BulkMessageDeleted, GuildLogType.MessageEdited,
+        GuildLogType.Moderation,
+        GuildLogType.PublicModeration,
+        GuildLogType.MessageDeleted,
+        GuildLogType.BulkMessageDeleted,
+        GuildLogType.MessageEdited,
         GuildLogType.ReactionRemoved,
-        GuildLogType.UserJoined, GuildLogType.UserLeft, GuildLogType.UsernameUpdated, GuildLogType.NicknameUpdated,
-        GuildLogType.AvatarUpdated, GuildLogType.Leveling, GuildLogType.LevelRewards
+        GuildLogType.UserJoined,
+        GuildLogType.UserLeft,
+        GuildLogType.UsernameUpdated,
+        GuildLogType.NicknameUpdated,
+        GuildLogType.AvatarUpdated,
+        GuildLogType.Leveling,
+        GuildLogType.LevelRewards,
     ];
 
     /// <summary>
@@ -30,45 +38,86 @@ public static class SettingReferences
     [Pure]
     public static Seq<SettingReference> Of(ConfiguredSettings settings) =>
         settings.Moderation.Map(Logs).IfNone([])
-        + settings.Ignores.Map(ignores => Entries(SettingsCollection.DiagnosticsIgnores, ignores.Roles)).IfNone([])
+        + settings
+            .Ignores.Map(ignores => Entries(SettingsCollection.DiagnosticsIgnores, ignores.Roles))
+            .IfNone([])
         + Logs(settings.General)
-        + (settings.General.UserCommandChannel is { } commands
-            ? Seq<SettingReference>(new SettingReference.UserCommandChannel(commands))
-            : [])
-        + settings.SpamFilter
-            .Map(spam => Entries(SettingsCollection.SpamFilterOverrides, spam.Channels.Keys)).IfNone([])
-        + settings.MessageLog.Map(log => Logs(log.Config)
-                                         + Entries(SettingsCollection.MessageLogOverrides, log.Overrides.Channels.Keys))
+        + (
+            settings.General.UserCommandChannel is { } commands
+                ? Seq<SettingReference>(new SettingReference.UserCommandChannel(commands))
+                : []
+        )
+        + settings
+            .SpamFilter.Map(spam =>
+                Entries(SettingsCollection.SpamFilterOverrides, spam.Channels.Keys)
+            )
+            .IfNone([])
+        + settings
+            .MessageLog.Map(log =>
+                Logs(log.Config)
+                + Entries(SettingsCollection.MessageLogOverrides, log.Overrides.Channels.Keys)
+            )
             .IfNone([])
         + settings.UserLog.Map(Logs).IfNone([])
-        + settings.Leveling.Map(leveling => Logs(leveling.Config)
-                                            + Rewards(leveling.Rewards)
-                                            + Entries(SettingsCollection.XpExclusions,
-                                                leveling.Exclusions.Channels.Keys)
-                                            + Entries(SettingsCollection.XpExclusions, leveling.Exclusions.Roles))
+        + settings
+            .Leveling.Map(leveling =>
+                Logs(leveling.Config)
+                + Rewards(leveling.Rewards)
+                + Entries(SettingsCollection.XpExclusions, leveling.Exclusions.Channels.Keys)
+                + Entries(SettingsCollection.XpExclusions, leveling.Exclusions.Roles)
+            )
             .IfNone([]);
 
-    private static Seq<SettingReference> Logs<T>(T document) where T : class, ILogChannelDocument<T> =>
-        LogTypes<T>().Choose(type => Optional(document.LogChannel(type))
-            .Map(SettingReference (channel) => new SettingReference.Log(type, channel)));
+    private static Seq<SettingReference> Logs<T>(T document)
+        where T : class, ILogChannelDocument<T> =>
+        LogTypes<T>()
+            .Choose(type =>
+                Optional(document.LogChannel(type))
+                    .Map(SettingReference (channel) => new SettingReference.Log(type, channel))
+            );
 
     /// <summary>The log types a document holds the channels of, in <see cref="LogOrder" />.</summary>
     [Pure]
-    public static Seq<GuildLogType> LogTypes<T>() where T : class, ILogChannelDocument<T> =>
+    public static Seq<GuildLogType> LogTypes<T>()
+        where T : class, ILogChannelDocument<T> =>
         LogOrder.Filter(type => type.Document() == T.Kind);
 
-    private static Seq<SettingReference> Entries(SettingsCollection collection, IEnumerable<ChannelId> channels) =>
-        toSeq(channels.Order().Select(SettingReference (channel) =>
-            new SettingReference.Entry(collection, new EntryTarget.Channel(channel))));
+    private static Seq<SettingReference> Entries(
+        SettingsCollection collection,
+        IEnumerable<ChannelId> channels
+    ) =>
+        toSeq(
+            channels
+                .Order()
+                .Select(
+                    SettingReference (channel) =>
+                        new SettingReference.Entry(collection, new EntryTarget.Channel(channel))
+                )
+        );
 
-    private static Seq<SettingReference> Entries(SettingsCollection collection, IEnumerable<RoleId> roles) =>
-        toSeq(roles.Order().Select(SettingReference (role) =>
-            new SettingReference.Entry(collection, new EntryTarget.Role(role))));
+    private static Seq<SettingReference> Entries(
+        SettingsCollection collection,
+        IEnumerable<RoleId> roles
+    ) =>
+        toSeq(
+            roles
+                .Order()
+                .Select(
+                    SettingReference (role) =>
+                        new SettingReference.Entry(collection, new EntryTarget.Role(role))
+                )
+        );
 
     private static Seq<SettingReference> Rewards(LevelRewards rewards) =>
-        toSeq(rewards.Roles.Pairs
-            .OrderBy(pair => pair.Value.Level).ThenBy(pair => pair.Key.Value)
-            .Select(SettingReference (pair) => new SettingReference.Reward(pair.Key, pair.Value.Level.Value)));
+        toSeq(
+            rewards
+                .Roles.Pairs.OrderBy(pair => pair.Value.Level)
+                .ThenBy(pair => pair.Key.Value)
+                .Select(
+                    SettingReference (pair) =>
+                        new SettingReference.Reward(pair.Key, pair.Value.Level.Value)
+                )
+        );
 }
 
 /// <summary>A settings collection whose entries name channels or roles.</summary>
@@ -77,31 +126,33 @@ public enum SettingsCollection
     MessageLogOverrides,
     SpamFilterOverrides,
     XpExclusions,
-    DiagnosticsIgnores
+    DiagnosticsIgnores,
 }
 
 /// <summary>One place a guild's settings point at a channel or role, and so what it needs from it.</summary>
 public closed record SettingReference
 {
     /// <summary>The module it belongs to, which is its report section.</summary>
-    public Module Module => this switch
-    {
-        Log log => log.Type.GetLogTypeModule(),
-        UserCommandChannel => Module.General,
-        Reward => Module.Leveling,
-        Entry entry => ModuleOf(entry.Collection)
-    };
+    public Module Module =>
+        this switch
+        {
+            Log log => log.Type.GetLogTypeModule(),
+            UserCommandChannel => Module.General,
+            Reward => Module.Leveling,
+            Entry entry => ModuleOf(entry.Collection),
+        };
 
     /// <summary>The module whose documents hold the collection.</summary>
     [Pure]
-    public static Module ModuleOf(SettingsCollection collection) => collection switch
-    {
-        SettingsCollection.MessageLogOverrides => Module.MessageLog,
-        SettingsCollection.SpamFilterOverrides => Module.AntiSpam,
-        SettingsCollection.XpExclusions => Module.Leveling,
-        SettingsCollection.DiagnosticsIgnores => Module.Moderation,
-        _ => throw new ArgumentOutOfRangeException(nameof(collection), collection, null)
-    };
+    public static Module ModuleOf(SettingsCollection collection) =>
+        collection switch
+        {
+            SettingsCollection.MessageLogOverrides => Module.MessageLog,
+            SettingsCollection.SpamFilterOverrides => Module.AntiSpam,
+            SettingsCollection.XpExclusions => Module.Leveling,
+            SettingsCollection.DiagnosticsIgnores => Module.Moderation,
+            _ => throw new ArgumentOutOfRangeException(nameof(collection), collection, null),
+        };
 
     /// <summary>A log channel: the bot posts embeds there, and files for some logs.</summary>
     public sealed record Log(GuildLogType Type, ChannelId Channel) : SettingReference;
@@ -113,7 +164,8 @@ public closed record SettingReference
     public sealed record Reward(RoleId Role, int Level) : SettingReference;
 
     /// <summary>A collection entry. It does nothing once its channel or role is gone.</summary>
-    public sealed record Entry(SettingsCollection Collection, EntryTarget Target) : SettingReference;
+    public sealed record Entry(SettingsCollection Collection, EntryTarget Target)
+        : SettingReference;
 }
 
 /// <summary>A channel or role a collection entry names. Members aren't here: a member who left can come back.</summary>

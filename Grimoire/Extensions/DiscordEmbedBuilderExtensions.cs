@@ -17,19 +17,25 @@ public static partial class DiscordEmbedBuilderExtensions
 
     extension(DiscordEmbedBuilder embedBuilder)
     {
-        public DiscordEmbedBuilder AddMessageTextToFields(string contentType,
-            string? content, bool addBlankField = true)
+        public DiscordEmbedBuilder AddMessageTextToFields(
+            string contentType,
+            string? content,
+            bool addBlankField = true
+        )
         {
             if (string.IsNullOrWhiteSpace(content) && addBlankField)
                 return embedBuilder.AddField(contentType, "`blank`");
-            if (string.IsNullOrWhiteSpace(content)) return embedBuilder;
+            if (string.IsNullOrWhiteSpace(content))
+                return embedBuilder;
             var splitContent = SplitText().Matches(content).Select(x => x.Value).ToList();
 
             if (splitContent.Sum(x => x.Length) != content.Length)
             {
                 Log.Logger.Warning(
                     "Defaulting to crude embed field splitter because the regex return left off some characters. Original Length: ({ContentLength}), Regex Length: ({RegexLength})",
-                    content.Length, splitContent.Sum(x => x.Length));
+                    content.Length,
+                    splitContent.Sum(x => x.Length)
+                );
                 splitContent = [.. content.Chunk(1024).Select(x => string.Concat(x))];
             }
 
@@ -37,7 +43,7 @@ public static partial class DiscordEmbedBuilderExtensions
             [
                 .. splitContent
                     .Select(x => x.Length > 1024 ? x.TrimEnd() : x)
-                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Where(x => !string.IsNullOrWhiteSpace(x)),
             ];
 
             if (splitContent.Count > 0)
@@ -51,7 +57,7 @@ public static partial class DiscordEmbedBuilderExtensions
             return embedBuilder;
         }
 
-        public DiscordEmbedBuilder WithThumbnail(AvatarUrl avatarFileName)
-            => embedBuilder.WithThumbnail(avatarFileName.Value);
+        public DiscordEmbedBuilder WithThumbnail(AvatarUrl avatarFileName) =>
+            embedBuilder.WithThumbnail(avatarFileName.Value);
     }
 }

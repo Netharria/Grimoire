@@ -9,10 +9,10 @@ using Grimoire.Features.Shared.Commands;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
+using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 using LanguageExt.Traits;
-using Grimoire.Functional.Runtime;
 using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Shared.GeneralSettings;
@@ -23,15 +23,20 @@ internal partial class GeneralSettingsCommands
     [Command("View")]
     [Description("View the current general settings for this server.")]
     [PrivateReply]
-    public Task ViewAsync(CommandContext ctx)
-        => runner.Run(ctx,
+    public Task ViewAsync(CommandContext ctx) =>
+        runner.Run(
+            ctx,
             (invocation, call) => ModeratorCall.Of(invocation, call),
-            ViewGeneralSettings<CommandRuntime>.Run);
+            ViewGeneralSettings<CommandRuntime>.Run
+        );
 }
 
 /// <summary><c>/GeneralSettings View</c>: the moderation log and the user command channel.</summary>
 public static class ViewGeneralSettings<RT>
-    where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
+    where RT : Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ITimeIO>
 {
     public static Eff<RT, Reply> Run(ModeratorCall call) =>
         from general in Settings<RT>.Read<GeneralConfig>(call.Guild)
@@ -44,9 +49,11 @@ public static class ViewGeneralSettings
 {
     [Pure]
     public static Reply Render(ChannelLine modLog, ChannelLine commands) =>
-        Reply.Of(GrimoireColor.Purple,
+        Reply.Of(
+            GrimoireColor.Purple,
             $"**Moderation log:** {ChannelLine.Text(modLog)}\n**User command channel:** {ChannelLine.Text(commands)}",
-            Title);
+            Title
+        );
 
     public const string Title = "General settings";
 }

@@ -43,7 +43,9 @@ public sealed class LinkedEnvIOTests
             return 1;
         });
 
-        await Should.ThrowAsync<OperationCanceledException>(async () => await slow.RunAsync(linked.Env));
+        await Should.ThrowAsync<OperationCanceledException>(async () =>
+            await slow.RunAsync(linked.Env)
+        );
     }
 
     /// <summary>
@@ -58,11 +60,14 @@ public sealed class LinkedEnvIOTests
             using var parent = new CancellationTokenSource();
             var linked = LinkedEnvIO.To(parent.Token);
             using var go = new Barrier(2);
-            var disposer = Task.Run(() =>
-            {
-                go.SignalAndWait(token);
-                linked.Dispose();
-            }, token);
+            var disposer = Task.Run(
+                () =>
+                {
+                    go.SignalAndWait(token);
+                    linked.Dispose();
+                },
+                token
+            );
 
             go.SignalAndWait(token);
             Should.NotThrow(() => parent.Cancel());

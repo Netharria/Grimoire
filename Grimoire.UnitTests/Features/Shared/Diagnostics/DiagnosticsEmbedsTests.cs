@@ -21,75 +21,145 @@ public sealed class RemediesTests
 {
     private static readonly ChannelId Category = new(200);
 
-    private static readonly DiscordPermissions
-        Edits = new(DiscordPermission.ViewChannel, DiscordPermission.ManageRoles);
+    private static readonly DiscordPermissions Edits = new(
+        DiscordPermission.ViewChannel,
+        DiscordPermission.ManageRoles
+    );
 
-    private static readonly ChannelSnapshot Inside = new(new ChannelId(201), Some(TestGuild), "inside",
-        DiscordChannelType.Text, Some(Category));
+    private static readonly ChannelSnapshot Inside = new(
+        new ChannelId(201),
+        Some(TestGuild),
+        "inside",
+        DiscordChannelType.Text,
+        Some(Category)
+    );
 
-    private static readonly ChannelSnapshot Text = new(General, Some(TestGuild), "general", DiscordChannelType.Text,
-        None);
+    private static readonly ChannelSnapshot Text = new(
+        General,
+        Some(TestGuild),
+        "general",
+        DiscordChannelType.Text,
+        None
+    );
 
-    private static readonly ChannelSnapshot Head = new(Category, Some(TestGuild), "staff", DiscordChannelType.Category,
-        None);
+    private static readonly ChannelSnapshot Head = new(
+        Category,
+        Some(TestGuild),
+        "staff",
+        DiscordChannelType.Category,
+        None
+    );
 
-    private static readonly ChannelSnapshot Voice = new(new ChannelId(300), Some(TestGuild), "voice",
-        DiscordChannelType.Voice, None);
+    private static readonly ChannelSnapshot Voice = new(
+        new ChannelId(300),
+        Some(TestGuild),
+        "voice",
+        DiscordChannelType.Voice,
+        None
+    );
 
     [Fact]
-    public void View_and_manage_roles_in_every_channel_is_automatic_whatever_else_is_missing()
-        => Remedies.ForBot([(Text, Edits), (Head, Edits)]).ShouldBe(new Remedy.Automatic());
+    public void View_and_manage_roles_in_every_channel_is_automatic_whatever_else_is_missing() =>
+        Remedies.ForBot([(Text, Edits), (Head, Edits)]).ShouldBe(new Remedy.Automatic());
 
     [Fact]
-    public void Without_view_channel_it_must_be_granted_there()
-        => Remedies.ForBot([(Text, Only(DiscordPermission.ManageRoles))])
+    public void Without_view_channel_it_must_be_granted_there() =>
+        Remedies
+            .ForBot([(Text, Only(DiscordPermission.ManageRoles))])
             .ShouldBe(new Remedy.GrantIn(General, [DiscordPermission.ViewChannel]));
 
     [Fact]
-    public void With_view_but_without_manage_roles_that_must_be_granted()
-        => Remedies.ForBot([(Text, See)]).ShouldBe(new Remedy.GrantIn(General, [DiscordPermission.ManageRoles]));
+    public void With_view_but_without_manage_roles_that_must_be_granted() =>
+        Remedies
+            .ForBot([(Text, See)])
+            .ShouldBe(new Remedy.GrantIn(General, [DiscordPermission.ManageRoles]));
 
     [Fact]
-    public void Over_a_group_the_first_place_lacking_is_named_category_first()
-        => Remedies.ForBot([(Head, See), (Text, DiscordPermissions.None)])
+    public void Over_a_group_the_first_place_lacking_is_named_category_first() =>
+        Remedies
+            .ForBot([(Head, See), (Text, DiscordPermissions.None)])
             .ShouldBe(new Remedy.GrantIn(Category, [DiscordPermission.ManageRoles]));
 
     [Fact]
     public void A_voice_channel_also_needs_connect_before_manage_roles()
     {
-        Remedies.ForBot([(Voice, See)]).ShouldBe(new Remedy.GrantIn(Voice.Id, [DiscordPermission.Connect]));
-        Remedies.ForBot([(Voice, Edits | Only(DiscordPermission.Connect))]).ShouldBe(new Remedy.Automatic());
+        Remedies
+            .ForBot([(Voice, See)])
+            .ShouldBe(new Remedy.GrantIn(Voice.Id, [DiscordPermission.Connect]));
+        Remedies
+            .ForBot([(Voice, Edits | Only(DiscordPermission.Connect))])
+            .ShouldBe(new Remedy.Automatic());
         Remedies.ForBot([(Text, Edits)]).ShouldBe(new Remedy.Automatic());
     }
 
     [Fact]
     public void A_server_grant_names_both_fixes_the_servers_and_the_channels()
     {
-        Remedies.Text(new Remedy.GrantInServer(Inside.Id, DiscordPermission.Speak), Some(Inside), TextStyle.Markdown)
-            .ShouldBe("give my role **Speak** in Server Settings > Roles, which covers every channel; or give my role "
-                      + "**Manage Permissions** in this channel's permissions.");
-        Remedies.Text(new Remedy.GrantInServer(Category, DiscordPermission.Speak), Some(Inside), TextStyle.Markdown)
-            .ShouldBe("give my role **Speak** in Server Settings > Roles, which covers every channel; or give my role "
-                      + "**Manage Permissions** in <#200>'s permissions. This channel is synced with it.");
+        Remedies
+            .Text(
+                new Remedy.GrantInServer(Inside.Id, DiscordPermission.Speak),
+                Some(Inside),
+                TextStyle.Markdown
+            )
+            .ShouldBe(
+                "give my role **Speak** in Server Settings > Roles, which covers every channel; or give my role "
+                    + "**Manage Permissions** in this channel's permissions."
+            );
+        Remedies
+            .Text(
+                new Remedy.GrantInServer(Category, DiscordPermission.Speak),
+                Some(Inside),
+                TextStyle.Markdown
+            )
+            .ShouldBe(
+                "give my role **Speak** in Server Settings > Roles, which covers every channel; or give my role "
+                    + "**Manage Permissions** in <#200>'s permissions. This channel is synced with it."
+            );
     }
 
     [Fact]
     public void The_fix_text_for_each_remedy()
     {
         var subject = Some(Inside);
-        Remedies.Text(new Remedy.Automatic(), subject, TextStyle.Markdown).ShouldBe("run `/Diagnostics Fix`.");
-        Remedies.Text(new Remedy.GrantIn(Inside.Id, [DiscordPermission.ManageRoles]), subject, TextStyle.Markdown)
+        Remedies
+            .Text(new Remedy.Automatic(), subject, TextStyle.Markdown)
+            .ShouldBe("run `/Diagnostics Fix`.");
+        Remedies
+            .Text(
+                new Remedy.GrantIn(Inside.Id, [DiscordPermission.ManageRoles]),
+                subject,
+                TextStyle.Markdown
+            )
             .ShouldBe(
-                "give my role **Manage Roles** in this channel's permissions, or remove the deny that takes it away.");
-        Remedies.Text(new Remedy.GrantIn(Category, [DiscordPermission.ViewChannel]), subject, TextStyle.Markdown)
-            .ShouldBe("give my role **View Channel** in <#200>'s permissions, or remove the deny that takes it away. "
-                      + "This channel is synced with it.");
-        Remedies.Text(new Remedy.GrantIn(General, [DiscordPermission.ViewChannel]), subject, TextStyle.Markdown)
+                "give my role **Manage Roles** in this channel's permissions, or remove the deny that takes it away."
+            );
+        Remedies
+            .Text(
+                new Remedy.GrantIn(Category, [DiscordPermission.ViewChannel]),
+                subject,
+                TextStyle.Markdown
+            )
+            .ShouldBe(
+                "give my role **View Channel** in <#200>'s permissions, or remove the deny that takes it away. "
+                    + "This channel is synced with it."
+            );
+        Remedies
+            .Text(
+                new Remedy.GrantIn(General, [DiscordPermission.ViewChannel]),
+                subject,
+                TextStyle.Markdown
+            )
             .ShouldEndWith("It's synced with this channel's category, so I'd change it too.");
-        Remedies.Text(new Remedy.AllowOrIgnore(Inside.Id), subject, TextStyle.Markdown)
-            .ShouldBe("remove the allow for those roles in this channel, or ignore the roles if that is intended.");
-        Remedies.Text(new Remedy.AllowOrIgnore(Category), subject, TextStyle.Markdown, LeakOf.Members)
-            .ShouldBe("remove their overwrite in <#200>, or ignore them. This channel is synced with it.");
+        Remedies
+            .Text(new Remedy.AllowOrIgnore(Inside.Id), subject, TextStyle.Markdown)
+            .ShouldBe(
+                "remove the allow for those roles in this channel, or ignore the roles if that is intended."
+            );
+        Remedies
+            .Text(new Remedy.AllowOrIgnore(Category), subject, TextStyle.Markdown, LeakOf.Members)
+            .ShouldBe(
+                "remove their overwrite in <#200>, or ignore them. This channel is synced with it."
+            );
     }
 }
 
@@ -98,27 +168,52 @@ public sealed class DiagnosticsEmbedsTests
     private static readonly Seq<string> TwoChanges =
     [
         "block muted members from posting in 7 channels",
-        "make sure I can lock all 15 channels and still reply in them once they're locked"
+        "make sure I can lock all 15 channels and still reply in them once they're locked",
     ];
 
-    private static DiagnosticsSection Section(int problems, int automatic, string summary = "No problems found.") =>
-        new(Module.Moderation, problems, automatic, [], summary, "Details\n");
+    private static DiagnosticsSection Section(
+        int problems,
+        int automatic,
+        string summary = "No problems found."
+    ) => new(Module.Moderation, problems, automatic, [], summary, "Details\n");
 
     private static Diagnosis Of(params DiagnosticsSection[] sections) => Of(sections[0], 0);
 
     /// <summary>A report of one section, with a plan that changes <paramref name="channels" /> channels.</summary>
     private static Diagnosis Of(DiagnosticsSection section, int channels) =>
-        new(Guild([]), [new ModuleDiagnosis(section, section)], [], new FixPlan(toSeq(Enumerable.Range(0, channels)
-            .Select(index => new PlannedEdit(
-                new ChannelSnapshot(new ChannelId(1000 + (ulong)index), Some(TestGuild), $"c{index}",
-                    DiscordChannelType.Text, None),
-                new ChannelId(1000 + (ulong)index), new OverwriteTarget.Member(BotUser), Overwrite.None,
-                Overwrite.None, [ModerationFixReasons.BotOverwrite]))), []));
+        new(
+            Guild([]),
+            [new ModuleDiagnosis(section, section)],
+            [],
+            new FixPlan(
+                toSeq(
+                    Enumerable
+                        .Range(0, channels)
+                        .Select(index => new PlannedEdit(
+                            new ChannelSnapshot(
+                                new ChannelId(1000 + (ulong)index),
+                                Some(TestGuild),
+                                $"c{index}",
+                                DiscordChannelType.Text,
+                                None
+                            ),
+                            new ChannelId(1000 + (ulong)index),
+                            new OverwriteTarget.Member(BotUser),
+                            Overwrite.None,
+                            Overwrite.None,
+                            [ModerationFixReasons.BotOverwrite]
+                        ))
+                ),
+                []
+            )
+        );
 
     [Fact]
     public void The_progress_wording()
     {
-        GuildDiagnostics.Checking(512, 87).ShouldBe("Step 2 of 3: checking 512 channels and 87 roles…");
+        GuildDiagnostics
+            .Checking(512, 87)
+            .ShouldBe("Step 2 of 3: checking 512 channels and 87 roles…");
         GuildDiagnostics.Checking(1, 1).ShouldBe("Step 2 of 3: checking 1 channel and 1 role…");
         DiagnosticsParts.Checked(200, 512).ShouldBe("Checked 200 of 512 channels…");
     }
@@ -134,46 +229,60 @@ public sealed class DiagnosticsEmbedsTests
     }
 
     [Fact]
-    public void A_healthy_report_says_what_fix_would_still_update_as_a_list()
-        => CheckDiagnostics.Summary(Of(Section(0, 0) with { FixChanges = TwoChanges }, 15))
-            .Description.ShouldBe("### Moderation\nNo problems found.\n\n`/Diagnostics Fix` would still update 15 "
-                                  + "channels, so mutes and locks keep working if permissions change later:\n"
-                                  + "- block muted members from posting in 7 channels\n"
-                                  + "- make sure I can lock all 15 channels and still reply in them once they're locked");
+    public void A_healthy_report_says_what_fix_would_still_update_as_a_list() =>
+        CheckDiagnostics
+            .Summary(Of(Section(0, 0) with { FixChanges = TwoChanges }, 15))
+            .Description.ShouldBe(
+                "### Moderation\nNo problems found.\n\n`/Diagnostics Fix` would still update 15 "
+                    + "channels, so mutes and locks keep working if permissions change later:\n"
+                    + "- block muted members from posting in 7 channels\n"
+                    + "- make sure I can lock all 15 channels and still reply in them once they're locked"
+            );
 
     [Fact]
     public void Problems_make_it_yellow_and_say_what_fix_fixes_then_what_it_would_update_then_what_is_left()
     {
-        var embed = CheckDiagnostics.Summary(Of(Section(3, 1, "lines") with { FixChanges = TwoChanges }, 15));
+        var embed = CheckDiagnostics.Summary(
+            Of(Section(3, 1, "lines") with { FixChanges = TwoChanges }, 15)
+        );
 
         embed.Color!.Value.ShouldBe(GrimoireColor.Yellow);
-        embed.Description.ShouldBe("### Moderation\nlines\n\n**`/Diagnostics Fix` can fix 1 of 3 problems.** It would "
-                                   + "update 15 channels so mutes and locks keep working:\n"
-                                   + "- block muted members from posting in 7 channels\n"
-                                   + "- make sure I can lock all 15 channels and still reply in them once they're locked\n"
-                                   + "\nThe other 2 need you: see the attached report.");
+        embed.Description.ShouldBe(
+            "### Moderation\nlines\n\n**`/Diagnostics Fix` can fix 1 of 3 problems.** It would "
+                + "update 15 channels so mutes and locks keep working:\n"
+                + "- block muted members from posting in 7 channels\n"
+                + "- make sure I can lock all 15 channels and still reply in them once they're locked\n"
+                + "\nThe other 2 need you: see the attached report."
+        );
     }
 
     [Fact]
-    public void Problems_fix_resolves_entirely_point_at_the_report_for_the_channels()
-        => CheckDiagnostics.Summary(Of(Section(1, 1, "lines") with { FixChanges = TwoChanges }, 15))
+    public void Problems_fix_resolves_entirely_point_at_the_report_for_the_channels() =>
+        CheckDiagnostics
+            .Summary(Of(Section(1, 1, "lines") with { FixChanges = TwoChanges }, 15))
             .Description.ShouldEndWith("\nThe attached report lists every channel.");
 
     [Fact]
-    public void Problems_fix_cant_resolve_still_list_what_it_would_update()
-        => CheckDiagnostics.Summary(Of(Section(2, 0, "lines") with { FixChanges = TwoChanges }, 15))
+    public void Problems_fix_cant_resolve_still_list_what_it_would_update() =>
+        CheckDiagnostics
+            .Summary(Of(Section(2, 0, "lines") with { FixChanges = TwoChanges }, 15))
             .Description.ShouldStartWith(
                 "### Moderation\nlines\n\n`/Diagnostics Fix` can't fix these problems. It would "
-                + "update 15 channels so mutes and locks keep working:\n");
+                    + "update 15 channels so mutes and locks keep working:\n"
+            );
 
     [Fact]
-    public void Problems_only_by_hand_with_nothing_for_fix_say_so()
-        => CheckDiagnostics.Summary(Of(Section(2, 0, "lines"))).Description
-            .ShouldBe("### Moderation\nlines\n\nThey need you: see the attached report.");
+    public void Problems_only_by_hand_with_nothing_for_fix_say_so() =>
+        CheckDiagnostics
+            .Summary(Of(Section(2, 0, "lines")))
+            .Description.ShouldBe(
+                "### Moderation\nlines\n\nThey need you: see the attached report."
+            );
 
     [Fact]
-    public void A_summary_of_exactly_the_limit_is_not_cut()
-        => CheckDiagnostics.Summary(Of(Section(0, 0, new string('x', 4000 - "### Moderation\n".Length))))
+    public void A_summary_of_exactly_the_limit_is_not_cut() =>
+        CheckDiagnostics
+            .Summary(Of(Section(0, 0, new string('x', 4000 - "### Moderation\n".Length))))
             .Description!.ShouldNotEndWith("...");
 
     [Fact]
@@ -181,44 +290,69 @@ public sealed class DiagnosticsEmbedsTests
     {
         var diagnosis = new Diagnosis(Guild([]), [], [Module.Moderation], FixPlan.Empty);
 
-        CheckDiagnostics.Summary(diagnosis).Description!.ShouldBe("Moderation is off, so its checks were skipped.");
+        CheckDiagnostics
+            .Summary(diagnosis)
+            .Description!.ShouldBe("Moderation is off, so its checks were skipped.");
         CheckDiagnostics.Summary(diagnosis).Color!.Value.ShouldBe(GrimoireColor.Green);
     }
 
     [Fact]
-    public void The_markdown_file_has_the_summary_then_the_details()
-        => CheckDiagnostics.Report(Of(Section(1, 0, "lines"))).File.ShouldBeSome()
-            .ShouldBe(new ReplyFile("server-diagnostics.md",
-                "# Server diagnostics\n\n## Moderation\nlines\n\nThey need you: see the attached report.\n\nDetails\n"));
+    public void The_markdown_file_has_the_summary_then_the_details() =>
+        CheckDiagnostics
+            .Report(Of(Section(1, 0, "lines")))
+            .File.ShouldBeSome()
+            .ShouldBe(
+                new ReplyFile(
+                    "server-diagnostics.md",
+                    "# Server diagnostics\n\n## Moderation\nlines\n\nThey need you: see the attached report.\n\nDetails\n"
+                )
+            );
 
     [Fact]
-    public void A_long_summary_is_cut()
-        => CheckDiagnostics.Summary(Of(Section(1, 0, new string('x', 5000)))).Description!.Length.ShouldBe(4000);
+    public void A_long_summary_is_cut() =>
+        CheckDiagnostics
+            .Summary(Of(Section(1, 0, new string('x', 5000))))
+            .Description!.Length.ShouldBe(4000);
 
     [Fact]
     public void An_empty_list_shows_none_for_both()
     {
         var embed = ViewDiagnosticsIgnores.View([], []).Embed;
 
-        embed.Fields!.Select(field => (field.Name, field.Value)).ShouldBe([("Roles", "None"), ("Members", "None")]);
+        embed
+            .Fields!.Select(field => (field.Name, field.Value))
+            .ShouldBe([("Roles", "None"), ("Members", "None")]);
     }
 
     [Fact]
     public void A_long_list_splits_between_mentions_into_continued_fields_and_pages()
     {
         var reply = ViewDiagnosticsIgnores.View(
-            toSeq(Enumerable.Range(0, 400).Select(index => new RoleId(100_000_000_000_000_000 + (ulong)index))), []);
+            toSeq(
+                Enumerable
+                    .Range(0, 400)
+                    .Select(index => new RoleId(100_000_000_000_000_000 + (ulong)index))
+            ),
+            []
+        );
         var fields = reply.Embed.Cons(reply.FollowUps).Bind(embed => toSeq(embed.Fields!)).ToSeq();
 
         fields.Head.Map(field => field.Name ?? "").ShouldBe(Some("Roles"));
         fields.Exists(field => field.Name == "Roles (continued)").ShouldBeTrue();
         fields.ForAll(field => field.Value!.Length <= 1024).ShouldBeTrue();
         reply.FollowUps.IsEmpty.ShouldBeFalse();
-        reply.Embed.Cons(reply.FollowUps).ForAll(embed =>
-                embed.Fields!.Sum(field => field.Name!.Length + field.Value!.Length) <= 5500)
+        reply
+            .Embed.Cons(reply.FollowUps)
+            .ForAll(embed =>
+                embed.Fields!.Sum(field => field.Name!.Length + field.Value!.Length) <= 5500
+            )
             .ShouldBeTrue();
-        reply.Embed.Fields!.Sum(field => field.Name!.Length + field.Value!.Length).ShouldBeGreaterThan(4000);
-        fields.Filter(field => field.Name!.StartsWith("Roles", StringComparison.Ordinal))
-            .Fold(0, (count, field) => count + field.Value!.Split(' ').Length).ShouldBe(400);
+        reply
+            .Embed.Fields!.Sum(field => field.Name!.Length + field.Value!.Length)
+            .ShouldBeGreaterThan(4000);
+        fields
+            .Filter(field => field.Name!.StartsWith("Roles", StringComparison.Ordinal))
+            .Fold(0, (count, field) => count + field.Value!.Split(' ').Length)
+            .ShouldBe(400);
     }
 }

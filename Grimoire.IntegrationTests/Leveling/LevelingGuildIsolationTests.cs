@@ -40,13 +40,27 @@ public sealed class LevelingGuildIsolationTests(GrimoireCoreFactory database) : 
     [Fact]
     public async Task RewardsInB_DoNotShowInA()
     {
-        (await this._bot.RunSlashCommandAndWaitAsync(B.General, "rewards", B.Admin,
-                SlashOption.Subcommand("add", SlashOption.Role("role", B.KickerRoleId),
-                    SlashOption.Integer("level", 2))))
-            .Description.ShouldBe($"<@&{B.KickerRoleId}> is now a reward at level 2.");
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                B.General,
+                "rewards",
+                B.Admin,
+                SlashOption.Subcommand(
+                    "add",
+                    SlashOption.Role("role", B.KickerRoleId),
+                    SlashOption.Integer("level", 2)
+                )
+            )
+        ).Description.ShouldBe($"<@&{B.KickerRoleId}> is now a reward at level 2.");
 
-        (await this._bot.RunSlashCommandAndWaitAsync(A.General, "rewards", A.Admin, SlashOption.Subcommand("view")))
-            .Description.ShouldBe("This server does not have any rewards.");
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                A.General,
+                "rewards",
+                A.Admin,
+                SlashOption.Subcommand("view")
+            )
+        ).Description.ShouldBe("This server does not have any rewards.");
     }
 
     /// <summary>A member ignored in A still earns in B.</summary>
@@ -69,20 +83,31 @@ public sealed class LevelingGuildIsolationTests(GrimoireCoreFactory database) : 
         await database.Rows.EarnAsync(new GuildId(A.Id), new UserId(A.User1.Id), 20);
         await database.Rows.EarnAsync(new GuildId(B.Id), new UserId(A.User1.Id), 50);
 
-        (await this._bot.RunSlashCommandAndWaitAsync(A.General, "reclaim", A.Moderator,
-                SlashOption.User("user", A.User1), SlashOption.Enum("option", XpOption.All)))
-            .Description.ShouldBe($"20 xp has been taken from {A.User1.Mention}.");
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                A.General,
+                "reclaim",
+                A.Moderator,
+                SlashOption.User("user", A.User1),
+                SlashOption.Enum("option", XpOption.All)
+            )
+        ).Description.ShouldBe($"20 xp has been taken from {A.User1.Mention}.");
 
         (await database.Rows.EntriesAsync(new GuildId(A.Id))).Sum(xp => xp.Xp).ShouldBe(0);
         (await database.Rows.EntriesAsync(new GuildId(B.Id))).Sum(xp => xp.Xp).ShouldBe(50);
     }
 
-    private Task<int> WaitForEarnedRowsAsync(FakeGuild guild, Func<int, bool> isDone)
-        => GrimoireTestBot.EventuallyAsync(() => EarnedRowsAsync(guild), isDone);
+    private Task<int> WaitForEarnedRowsAsync(FakeGuild guild, Func<int, bool> isDone) =>
+        GrimoireTestBot.EventuallyAsync(() => EarnedRowsAsync(guild), isDone);
 
     private async Task<int> EarnedRowsAsync(FakeGuild guild)
     {
-        return (await database.Rows.EntriesAsync(new GuildId(guild.Id), new UserId(A.User1.Id), XpSql.Types.Earned))
-            .Count;
+        return (
+            await database.Rows.EntriesAsync(
+                new GuildId(guild.Id),
+                new UserId(A.User1.Id),
+                XpSql.Types.Earned
+            )
+        ).Count;
     }
 }

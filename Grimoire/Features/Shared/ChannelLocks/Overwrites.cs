@@ -16,18 +16,26 @@ public static class Overwrites
     /// <summary>@everyone's overwrite (the role whose id is the guild's); None/None when the channel has none.</summary>
     [Pure]
     public static Overwrite Everyone(Seq<OverwriteSnapshot> overwrites, GuildId guild) =>
-        overwrites.Find(entry => entry.Target is OverwriteTarget.Role(var role) && role.Value == guild.Value)
+        overwrites
+            .Find(entry =>
+                entry.Target is OverwriteTarget.Role(var role) && role.Value == guild.Value
+            )
             .Map(entry => entry.Value)
             .IfNone(Overwrite.None);
 
     /// <summary>What the bot's own overwrites allow: its member's and its roles'.</summary>
     [Pure]
-    public static DiscordPermissions BotAllows(Seq<OverwriteSnapshot> overwrites, MemberSnapshot bot) =>
+    public static DiscordPermissions BotAllows(
+        Seq<OverwriteSnapshot> overwrites,
+        MemberSnapshot bot
+    ) =>
         overwrites
-            .Filter(entry => entry.Target switch
-            {
-                OverwriteTarget.Member(var user) => user == bot.User.Id,
-                OverwriteTarget.Role(var role) => bot.Roles.Exists(held => held == role)
-            })
+            .Filter(entry =>
+                entry.Target switch
+                {
+                    OverwriteTarget.Member(var user) => user == bot.User.Id,
+                    OverwriteTarget.Role(var role) => bot.Roles.Exists(held => held == role),
+                }
+            )
             .Fold(DiscordPermissions.None, (allows, entry) => allows | entry.Value.Allowed);
 }

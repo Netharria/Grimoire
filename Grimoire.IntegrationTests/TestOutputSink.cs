@@ -22,7 +22,9 @@ namespace Grimoire.IntegrationTests;
 public sealed class TestOutputSink : ILogEventSink
 {
     private readonly MessageTemplateTextFormatter _formatter = new(
-        "[{Level:u3}] {SourceContext}: {Message:lj}{NewLine}{Exception}", CultureInfo.InvariantCulture);
+        "[{Level:u3}] {SourceContext}: {Message:lj}{NewLine}{Exception}",
+        CultureInfo.InvariantCulture
+    );
 
     public void Emit(LogEvent logEvent)
     {
@@ -34,8 +36,6 @@ public sealed class TestOutputSink : ILogEventSink
         {
             output.Write(writer.ToString());
         }
-        catch (InvalidOperationException)
-        {
-        }
+        catch (InvalidOperationException) { }
     }
 }

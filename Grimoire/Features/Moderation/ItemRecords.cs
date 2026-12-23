@@ -16,37 +16,56 @@ namespace Grimoire.Features.Moderation;
 public static class ItemRecords
 {
     [Pure]
-    public static ItemState State(string state, DateTimeOffset? activatedAt, DateTimeOffset? endedAt, long? removedBy,
-        string? removeReason, string table) => state switch
-    {
-        nameof(ItemState.Pending) => new ItemState.Pending(),
-        nameof(ItemState.Active) => new ItemState.Active(Required(activatedAt, table)),
-        nameof(ItemState.Expired) => new ItemState.Expired(Required(endedAt, table)),
-        nameof(ItemState.Removed) => new ItemState.Removed(Required(endedAt, table),
-            new ModeratorId(unchecked((ulong)Required(removedBy, table))), Reason(removeReason)),
-        _ => throw new InvariantViolationException($"A stored row of {table} has an unknown state, {state}.")
-    };
+    public static ItemState State(
+        string state,
+        DateTimeOffset? activatedAt,
+        DateTimeOffset? endedAt,
+        long? removedBy,
+        string? removeReason,
+        string table
+    ) =>
+        state switch
+        {
+            nameof(ItemState.Pending) => new ItemState.Pending(),
+            nameof(ItemState.Active) => new ItemState.Active(Required(activatedAt, table)),
+            nameof(ItemState.Expired) => new ItemState.Expired(Required(endedAt, table)),
+            nameof(ItemState.Removed) => new ItemState.Removed(
+                Required(endedAt, table),
+                new ModeratorId(unchecked((ulong)Required(removedBy, table))),
+                Reason(removeReason)
+            ),
+            _ => throw new InvariantViolationException(
+                $"A stored row of {table} has an unknown state, {state}."
+            ),
+        };
 
     /// <summary>The state's name, as the <c>State</c> column stores it.</summary>
     [Pure]
-    public static string StateName(ItemState state) => state switch
-    {
-        ItemState.Pending => nameof(ItemState.Pending),
-        ItemState.Active => nameof(ItemState.Active),
-        ItemState.Expired => nameof(ItemState.Expired),
-        ItemState.Removed => nameof(ItemState.Removed)
-    };
+    public static string StateName(ItemState state) =>
+        state switch
+        {
+            ItemState.Pending => nameof(ItemState.Pending),
+            ItemState.Active => nameof(ItemState.Active),
+            ItemState.Expired => nameof(ItemState.Expired),
+            ItemState.Removed => nameof(ItemState.Removed),
+        };
 
     [Pure]
-    public static OutboxRetry Retry(int attempts, DateTimeOffset? nextAttemptAt, string? lastFailure) =>
-        new(attempts, Optional(nextAttemptAt), Optional(lastFailure).Map(Enum.Parse<ItemFailure>));
+    public static OutboxRetry Retry(
+        int attempts,
+        DateTimeOffset? nextAttemptAt,
+        string? lastFailure
+    ) => new(attempts, Optional(nextAttemptAt), Optional(lastFailure).Map(Enum.Parse<ItemFailure>));
 
     /// <summary>A stored reason; one that fails the check reads as no reason.</summary>
     [Pure]
     public static Option<ModerationReason> Reason(string? stored) =>
         ModerationReason.CreateIfNotBlank(stored).ToFin().IfFail(None);
 
-    private static T Required<T>(T? value, string table) where T : struct =>
-        value ?? throw new InvariantViolationException(
-            $"A stored row of {table} is missing a field its state requires.");
+    private static T Required<T>(T? value, string table)
+        where T : struct =>
+        value
+        ?? throw new InvariantViolationException(
+            $"A stored row of {table} is missing a field its state requires."
+        );
 }

@@ -10,7 +10,8 @@ using LanguageExt.Traits;
 
 namespace Grimoire.Features.Moderation.SpamFilter;
 
-public static class SpamTracker<RT> where RT : Has<Eff<RT>, ISpamTrackerIO>
+public static class SpamTracker<RT>
+    where RT : Has<Eff<RT>, ISpamTrackerIO>
 {
     public static Eff<RT, SpamVerdict> Score(SpamKey key, MessageFacts facts) =>
         Trait.Bind(tracker => tracker.Score(key, facts).As());
@@ -42,8 +43,9 @@ public sealed class LiveSpamTrackerIO : ISpamTrackerIO
     /// <summary>The least time between two prunes of the whole map.</summary>
     public static readonly TimeSpan PruneEvery = TimeSpan.FromMinutes(1);
 
-    private readonly Atom<TrackedStates> _tracked =
-        Atom(new TrackedStates(HashMap<SpamKey, SpamState>(), DateTimeOffset.MinValue));
+    private readonly Atom<TrackedStates> _tracked = Atom(
+        new TrackedStates(HashMap<SpamKey, SpamState>(), DateTimeOffset.MinValue)
+    );
 
     /// <summary>How many members it holds points for, for the <c>grimoire.spam.tracked</c> gauge.</summary>
     public int Tracked => this._tracked.Value.States.Count;
@@ -60,7 +62,13 @@ public sealed class LiveSpamTrackerIO : ISpamTrackerIO
             {
                 var (next, scored) = SpamScore.Next(tracked.States.Find(key), facts);
                 verdict = scored;
-                return Pruned(tracked with { States = tracked.States.AddOrUpdate(key, next) }, facts.SentAt);
+                return Pruned(
+                    tracked with
+                    {
+                        States = tracked.States.AddOrUpdate(key, next),
+                    },
+                    facts.SentAt
+                );
             });
             return verdict;
         });
@@ -72,7 +80,10 @@ public sealed class LiveSpamTrackerIO : ISpamTrackerIO
             ? tracked
             : new TrackedStates(tracked.States.Filter(state => now - state.At < IdleFor), now);
 
-    internal sealed record TrackedStates(HashMap<SpamKey, SpamState> States, DateTimeOffset PrunedAt);
+    internal sealed record TrackedStates(
+        HashMap<SpamKey, SpamState> States,
+        DateTimeOffset PrunedAt
+    );
 }
 
 /// <summary>Points are kept per guild and member.</summary>

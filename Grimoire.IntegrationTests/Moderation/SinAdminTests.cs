@@ -42,18 +42,24 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
         var reply = await PardonAsync(sin.Id, "forgiven");
 
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Pardoned");
-        Fields(reply.Embed!).ShouldBe([
-            ("User", Guild.User1.Mention), ("Sin Id", $"**{sin.Id}**"),
-            ("Moderator", Guild.Moderator.Mention), ("Reason", "forgiven")
-        ]);
-        var pardon = (await database.Rows.Query<ModerationRows.StoredPardon>(ModerationRows.Pardons))
-            .ShouldHaveSingleItem();
+        Fields(reply.Embed!)
+            .ShouldBe([
+                ("User", Guild.User1.Mention),
+                ("Sin Id", $"**{sin.Id}**"),
+                ("Moderator", Guild.Moderator.Mention),
+                ("Reason", "forgiven"),
+            ]);
+        var pardon = (
+            await database.Rows.Query<ModerationRows.StoredPardon>(ModerationRows.Pardons)
+        ).ShouldHaveSingleItem();
         new SinId(pardon.SinId).ShouldBe(sin.Id);
         pardon.Moderator.ShouldBe(new ModeratorId(Guild.Moderator.Id));
-        (await database.Rows.Query<ModerationRows.StoredReason>(ModerationRows.PardonReasons)).ShouldHaveSingleItem()
+        (await database.Rows.Query<ModerationRows.StoredReason>(ModerationRows.PardonReasons))
+            .ShouldHaveSingleItem()
             .Reason.ShouldBe("forgiven");
-        var logged =
-            await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Pardoned");
+        var logged = await this._bot.WaitForModLogEmbedAsync(e =>
+            e["author"]?["name"]?.GetValue<string>() == "Pardoned"
+        );
         Fields(logged).ShouldBe(Fields(reply.Embed!));
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -61,9 +67,11 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
 
     /// <summary>Discord requires the reason option.</summary>
     [Fact]
-    public void Pardon_RequiresAReason()
-        => this._bot.Rest.RegisteredCommands["pardon"]["options"]!.AsArray()
-            .Single(option => option!["name"]!.GetValue<string>() == "reason")!["required"]!.GetValue<bool>()
+    public void Pardon_RequiresAReason() =>
+        this._bot.Rest.RegisteredCommands["pardon"]["options"]!
+            .AsArray()
+            .Single(option => option!["name"]!.GetValue<string>() == "reason")!["required"]!
+            .GetValue<bool>()
             .ShouldBeTrue();
 
     /// <summary>A reason of only spaces, which Discord's length limit accepts, is refused.</summary>
@@ -111,16 +119,20 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         await PardonAsync(sin.Id, "first");
         var firstAt = StoredTime.Of(DateTimeOffset.UtcNow.AddHours(-1));
-        await database.Rows.Execute(ModerationRows.SetFirstPardon(sin.Id, new ModeratorId(Guild.Admin.Id), firstAt));
+        await database.Rows.Execute(
+            ModerationRows.SetFirstPardon(sin.Id, new ModeratorId(Guild.Admin.Id), firstAt)
+        );
 
         await PardonAsync(sin.Id, "second");
 
-        var pardon = (await database.Rows.Query<ModerationRows.StoredPardon>(ModerationRows.Pardons))
-            .ShouldHaveSingleItem();
+        var pardon = (
+            await database.Rows.Query<ModerationRows.StoredPardon>(ModerationRows.Pardons)
+        ).ShouldHaveSingleItem();
         pardon.Moderator.ShouldBe(new ModeratorId(Guild.Admin.Id));
         pardon.SetAt.ShouldBe(firstAt, TimeSpan.FromMilliseconds(1));
         (await database.Rows.Query<ModerationRows.StoredReason>(ModerationRows.PardonReasons))
-            .Map(reason => reason.Reason).ShouldBe(["first", "second"]);
+            .Map(reason => reason.Reason)
+            .ShouldBe(["first", "second"]);
     }
 
     /// <summary>An id that isn't a positive number is rejected before anything happens.</summary>
@@ -129,8 +141,12 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
     [InlineData(-1)]
     public async Task Pardon_WithAnInvalidId_IsRejected(long sinId)
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("pardon", Guild.Moderator,
-            SlashOption.Integer("sin_id", sinId), SlashOption.String("reason", "x"));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "pardon",
+            Guild.Moderator,
+            SlashOption.Integer("sin_id", sinId),
+            SlashOption.String("reason", "x")
+        );
 
         reply.Embed!["author"]?["name"]?.GetValue<string>().ShouldNotBe("Pardoned");
         (await database.Rows.CountsAsync()).Pardons.ShouldBe(0);
@@ -149,16 +165,22 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
         var sin = await SeedWarnAsync(Guild.User1);
         if (missing == "module")
             await this._bot.SetModuleAsync(Module.Moderation, false);
-        SlashOption[] options = command == "forget"
-            ? [SlashOption.Integer("sin_id", sin.Id.Value)]
-            : [SlashOption.Integer("sin_id", sin.Id.Value), SlashOption.String("reason", "x")];
+        SlashOption[] options =
+            command == "forget"
+                ? [SlashOption.Integer("sin_id", sin.Id.Value)]
+                : [SlashOption.Integer("sin_id", sin.Id.Value), SlashOption.String("reason", "x")];
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync(command,
-            missing == "module" ? Guild.Moderator : Guild.User1, options);
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            command,
+            missing == "module" ? Guild.Moderator : Guild.User1,
+            options
+        );
 
-        reply.Description.ShouldBe(missing == "module"
-            ? "This module is disabled in this server."
-            : "You do not have the required permissions to use this command.");
+        reply.Description.ShouldBe(
+            missing == "module"
+                ? "This module is disabled in this server."
+                : "You do not have the required permissions to use this command."
+        );
         var counts = await database.Rows.CountsAsync();
         (counts.Sins, counts.Pardons).ShouldBe((1, 0));
     }
@@ -167,9 +189,11 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Theory]
     [InlineData("pardon")]
     [InlineData("reason")]
-    public void Reasons_AreRegisteredWithAThousandCharacterLimit(string command)
-        => this._bot.Rest.RegisteredCommands[command]["options"]!.AsArray()
-            .Single(option => option!["name"]!.GetValue<string>() == "reason")!["max_length"]!.GetValue<int>()
+    public void Reasons_AreRegisteredWithAThousandCharacterLimit(string command) =>
+        this._bot.Rest.RegisteredCommands[command]["options"]!
+            .AsArray()
+            .Single(option => option!["name"]!.GetValue<string>() == "reason")!["max_length"]!
+            .GetValue<int>()
             .ShouldBe(1000);
 
     /// <summary>
@@ -182,16 +206,20 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
     [InlineData("publish")]
     public void SinIds_AreRegisteredAsIntegersFromOne(string command)
     {
-        static IEnumerable<JsonNode> SinIdOptions(JsonNode node)
-            => node["options"]?.AsArray().OfType<JsonNode>()
-                   .SelectMany(option =>
-                       option["name"]!.GetValue<string>() == "sin_id" ? [option] : SinIdOptions(option))
-               ?? [];
+        static IEnumerable<JsonNode> SinIdOptions(JsonNode node) =>
+            node["options"]
+                ?.AsArray()
+                .OfType<JsonNode>()
+                .SelectMany(option =>
+                    option["name"]!.GetValue<string>() == "sin_id" ? [option] : SinIdOptions(option)
+                )
+            ?? [];
 
         var sinIds = SinIdOptions(this._bot.Rest.RegisteredCommands[command]).ToList();
         sinIds.ShouldNotBeEmpty();
         sinIds.ShouldAllBe(option =>
-            option["type"]!.GetValue<int>() == 4 && option["min_value"]!.GetValue<long>() == 1);
+            option["type"]!.GetValue<int>() == 4 && option["min_value"]!.GetValue<long>() == 1
+        );
     }
 
     /// <summary>The sin goes, with its reasons and pardons, and the mod log is told.</summary>
@@ -200,21 +228,31 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         var sin = await SeedWarnAsync(Guild.User1);
         await PardonAsync(sin.Id, "forgiven");
-        await this._bot.RunSlashCommandAndWaitAsync("reason", Guild.Moderator,
-            SlashOption.Integer("sin_id", sin.Id.Value), SlashOption.String("reason", "changed"));
+        await this._bot.RunSlashCommandAndWaitAsync(
+            "reason",
+            Guild.Moderator,
+            SlashOption.Integer("sin_id", sin.Id.Value),
+            SlashOption.String("reason", "changed")
+        );
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("forget", Guild.Moderator,
-            SlashOption.Integer("sin_id", sin.Id.Value));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "forget",
+            Guild.Moderator,
+            SlashOption.Integer("sin_id", sin.Id.Value)
+        );
 
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Sin forgotten");
-        Fields(reply.Embed!).ShouldBe([
-            ("User", Guild.User1.Mention), ("Sin Id", $"**{sin.Id}**"),
-            ("Moderator", Guild.Moderator.Mention)
-        ]);
+        Fields(reply.Embed!)
+            .ShouldBe([
+                ("User", Guild.User1.Mention),
+                ("Sin Id", $"**{sin.Id}**"),
+                ("Moderator", Guild.Moderator.Mention),
+            ]);
         var counts = await database.Rows.CountsAsync();
         (counts.Sins, counts.Pardons, counts.SinReasons).ShouldBe((0, 0, 0));
-        var logged =
-            await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Sin forgotten");
+        var logged = await this._bot.WaitForModLogEmbedAsync(e =>
+            e["author"]?["name"]?.GetValue<string>() == "Sin forgotten"
+        );
         Fields(logged).ShouldBe(Fields(reply.Embed!));
     }
 
@@ -227,20 +265,28 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
         var stranger = new FakeUser(1_100_000_000_000_000_096, "stranger");
         var sin = await SeedWarnAsync(stranger, withUsername: false);
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("forget", Guild.Moderator,
-            SlashOption.Integer("sin_id", sin.Id.Value));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "forget",
+            Guild.Moderator,
+            SlashOption.Integer("sin_id", sin.Id.Value)
+        );
 
         Fields(reply.Embed!)[0].ShouldBe(("User", stranger.Mention));
-        var logged =
-            await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Sin forgotten");
+        var logged = await this._bot.WaitForModLogEmbedAsync(e =>
+            e["author"]?["name"]?.GetValue<string>() == "Sin forgotten"
+        );
         Fields(logged)[0].ShouldBe(("User", stranger.Mention));
     }
 
     [Fact]
-    public async Task Forget_OfAnUnknownSin_IsNotFound()
-        => (await this._bot.RunSlashCommandAndWaitAsync("forget", Guild.Moderator,
-                SlashOption.Integer("sin_id", 999999)))
-            .Description.ShouldBe(NotFound);
+    public async Task Forget_OfAnUnknownSin_IsNotFound() =>
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "forget",
+                Guild.Moderator,
+                SlashOption.Integer("sin_id", 999999)
+            )
+        ).Description.ShouldBe(NotFound);
 
     /// <summary>A new reason is recorded, shown, and is what /SinLog uses from then on.</summary>
     [Fact]
@@ -248,38 +294,69 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         var sin = await SeedWarnAsync(Guild.User1);
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("reason", Guild.Moderator,
-            SlashOption.Integer("sin_id", sin.Id.Value), SlashOption.String("reason", "updated"));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "reason",
+            Guild.Moderator,
+            SlashOption.Integer("sin_id", sin.Id.Value),
+            SlashOption.String("reason", "updated")
+        );
 
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Reason updated");
-        Fields(reply.Embed!).ShouldBe([
-            ("User", Guild.User1.Mention), ("Sin Id", $"**{sin.Id}**"),
-            ("Moderator", Guild.Moderator.Mention), ("Reason", "updated"), ("Previous reason", "No reason given")
-        ]);
-        var history = (await database.Rows.Query<ModerationRows.StoredReason>(ModerationRows.SinReasons))
-            .ShouldHaveSingleItem();
+        Fields(reply.Embed!)
+            .ShouldBe([
+                ("User", Guild.User1.Mention),
+                ("Sin Id", $"**{sin.Id}**"),
+                ("Moderator", Guild.Moderator.Mention),
+                ("Reason", "updated"),
+                ("Previous reason", "No reason given"),
+            ]);
+        var history = (
+            await database.Rows.Query<ModerationRows.StoredReason>(ModerationRows.SinReasons)
+        ).ShouldHaveSingleItem();
         history.Reason.ShouldBe("updated");
         history.Actor.ShouldBe(new ModerationActor.Moderator(new ModeratorId(Guild.Moderator.Id)));
-        await this._bot.WaitForModLogEmbedAsync(e => e["author"]?["name"]?.GetValue<string>() == "Reason updated");
-        (await this._bot.RunSlashCommandAndWaitAsync("sin_log", Guild.Moderator,
-                SlashOption.Integer("type", 4), SlashOption.User("user", Guild.User1)))
-            .Description.ShouldNotBeNull().ShouldContain("Reason: updated");
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["author"]?["name"]?.GetValue<string>() == "Reason updated"
+        );
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "sin_log",
+                Guild.Moderator,
+                SlashOption.Integer("type", 4),
+                SlashOption.User("user", Guild.User1)
+            )
+        )
+            .Description.ShouldNotBeNull()
+            .ShouldContain("Reason: updated");
     }
 
     [Fact]
-    public async Task Reason_ForAnUnknownSin_IsNotFound()
-        => (await this._bot.RunSlashCommandAndWaitAsync("reason", Guild.Moderator,
-                SlashOption.Integer("sin_id", 999999), SlashOption.String("reason", "x")))
-            .Description.ShouldBe(NotFound);
+    public async Task Reason_ForAnUnknownSin_IsNotFound() =>
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "reason",
+                Guild.Moderator,
+                SlashOption.Integer("sin_id", 999999),
+                SlashOption.String("reason", "x")
+            )
+        ).Description.ShouldBe(NotFound);
 
     [Fact]
     public async Task Reason_ForAUserWithNoUsernameHistory_StillUpdates()
     {
-        var sin = await SeedWarnAsync(new FakeUser(1_100_000_000_000_000_095, "stranger"), withUsername: false);
+        var sin = await SeedWarnAsync(
+            new FakeUser(1_100_000_000_000_000_095, "stranger"),
+            withUsername: false
+        );
 
-        (await this._bot.RunSlashCommandAndWaitAsync("reason", Guild.Moderator,
-                SlashOption.Integer("sin_id", sin.Id.Value), SlashOption.String("reason", "x")))
-            .Description.ShouldNotBe(NotFound);
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "reason",
+                Guild.Moderator,
+                SlashOption.Integer("sin_id", sin.Id.Value),
+                SlashOption.String("reason", "x")
+            )
+        ).Description.ShouldNotBe(NotFound);
     }
 
     /// <summary>As text, the reason is the whole rest of the message.</summary>
@@ -290,19 +367,29 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         var sin = await SeedWarnAsync(Guild.User1);
 
-        this._bot.SendMessage(Guild.Moderator, Guild.General, $"!{command} {sin.Id} they apologised in modmail");
+        this._bot.SendMessage(
+            Guild.Moderator,
+            Guild.General,
+            $"!{command} {sin.Id} they apologised in modmail"
+        );
 
         var post = await this._bot.Rest.WaitForRequestAsync(request =>
-            request.Method == HttpMethod.Post && request.Path == $"channels/{Guild.General.Id}/messages"
-                                              && request.Json?["embeds"]?[0]?["author"]?["name"] is not null);
+            request.Method == HttpMethod.Post
+            && request.Path == $"channels/{Guild.General.Id}/messages"
+            && request.Json?["embeds"]?[0]?["author"]?["name"] is not null
+        );
         var embed = post.Json!["embeds"]![0]!;
         embed["author"]!["name"]!.GetValue<string>().ShouldBe(title, post.Body);
         Fields(embed).ShouldContain(("Reason", "they apologised in modmail"));
     }
 
-    private Task<FakeReply> PardonAsync(SinId sinId, string reason)
-        => this._bot.RunSlashCommandAndWaitAsync("pardon", Guild.Moderator,
-            SlashOption.Integer("sin_id", sinId.Value), SlashOption.String("reason", reason));
+    private Task<FakeReply> PardonAsync(SinId sinId, string reason) =>
+        this._bot.RunSlashCommandAndWaitAsync(
+            "pardon",
+            Guild.Moderator,
+            SlashOption.Integer("sin_id", sinId.Value),
+            SlashOption.String("reason", reason)
+        );
 
     /// <summary>A blank reason is refused.</summary>
     [Fact]
@@ -310,30 +397,48 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         var sin = await SeedWarnAsync(Guild.User1);
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("reason", Guild.Moderator,
-            SlashOption.Integer("sin_id", sin.Id.Value), SlashOption.String("reason", "   "));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "reason",
+            Guild.Moderator,
+            SlashOption.Integer("sin_id", sin.Id.Value),
+            SlashOption.String("reason", "   ")
+        );
 
         reply.Description.ShouldBe("The reason can't be empty.");
         (await database.Rows.CountsAsync()).SinReasons.ShouldBe(0);
     }
 
     /// <summary>Seeds a warn and, unless told not to, a username newer than the startup sync's.</summary>
-    private async Task<ModerationRows.SeededSin> SeedWarnAsync(FakeUser user, GuildId? guildId = null,
-        bool withUsername = true)
+    private async Task<ModerationRows.SeededSin> SeedWarnAsync(
+        FakeUser user,
+        GuildId? guildId = null,
+        bool withUsername = true
+    )
     {
-        var sin = await database.Rows.SeedSinAsync(SinType.Warn,
-            new ModerationActor.Moderator(new ModeratorId(Guild.Admin.Id)), new UserId(user.Id), guildId ?? GuildId,
-            DateTimeOffset.UtcNow.AddMinutes(-10));
+        var sin = await database.Rows.SeedSinAsync(
+            SinType.Warn,
+            new ModerationActor.Moderator(new ModeratorId(Guild.Admin.Id)),
+            new UserId(user.Id),
+            guildId ?? GuildId,
+            DateTimeOffset.UtcNow.AddMinutes(-10)
+        );
         if (withUsername)
-            await database.Rows.Execute(UserLogSql.RecordUsername(new UserId(user.Id), Username.FromDiscord(user.Username),
-                DateTimeOffset.UtcNow.AddMinutes(1)));
+            await database.Rows.Execute(
+                UserLogSql.RecordUsername(
+                    new UserId(user.Id),
+                    Username.FromDiscord(user.Username),
+                    DateTimeOffset.UtcNow.AddMinutes(1)
+                )
+            );
         return sin;
     }
 
-    private static (string, string)[] Fields(JsonNode embed)
-        =>
+    private static (string, string)[] Fields(JsonNode embed) =>
         [
-            .. embed["fields"]!.AsArray()
-                .Select(field => (field!["name"]!.GetValue<string>(), field["value"]!.GetValue<string>()))
+            .. embed["fields"]!
+                .AsArray()
+                .Select(field =>
+                    (field!["name"]!.GetValue<string>(), field["value"]!.GetValue<string>())
+                ),
         ];
 }

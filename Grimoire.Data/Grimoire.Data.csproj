@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -9,17 +8,16 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Dapper" Version="2.1.100"/>
-    <PackageReference Include="Npgsql" Version="11.0.0"/>
+    <PackageReference Include="Dapper" Version="2.1.100" />
+    <PackageReference Include="Npgsql" Version="11.0.0" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Grimoire.Domain\Grimoire.Domain.csproj"/>
+    <ProjectReference Include="..\Grimoire.Domain\Grimoire.Domain.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Grimoire.UnitTests"/>
-    <InternalsVisibleTo Include="Grimoire.IntegrationTests"/>
+    <InternalsVisibleTo Include="Grimoire.UnitTests" />
+    <InternalsVisibleTo Include="Grimoire.IntegrationTests" />
   </ItemGroup>
-
 </Project>

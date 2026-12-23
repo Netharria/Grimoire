@@ -22,25 +22,31 @@ public sealed record DiagnosticsIgnoreList : IModuleDocument<DiagnosticsIgnoreLi
 
     /// <summary>Every ignored role and member, as an unordered set.</summary>
     [JsonIgnore]
-    public IReadOnlySet<DiagnosticsTarget> Targets
-        => Enumerable.Select(Roles, DiagnosticsTarget (id) => new DiagnosticsTarget.Role(id))
-            .Concat(Enumerable.Select(Members, DiagnosticsTarget (id) => new DiagnosticsTarget.Member(id)))
+    public IReadOnlySet<DiagnosticsTarget> Targets =>
+        Enumerable
+            .Select(Roles, DiagnosticsTarget (id) => new DiagnosticsTarget.Role(id))
+            .Concat(
+                Enumerable.Select(Members, DiagnosticsTarget (id) =>
+                    new DiagnosticsTarget.Member(id)
+                )
+            )
             .ToFrozenSet();
 
     public static SettingsDocument Kind => SettingsDocument.DiagnosticsIgnores;
     public static DiagnosticsIgnoreList Empty { get; } = new();
     public static Module Module => Module.Moderation;
 
-    public bool Ignores(DiagnosticsTarget target)
-        => target switch
+    public bool Ignores(DiagnosticsTarget target) =>
+        target switch
         {
             DiagnosticsTarget.Role role => Roles.Contains(role.Id),
-            DiagnosticsTarget.Member member => Members.Contains(member.Id)
+            DiagnosticsTarget.Member member => Members.Contains(member.Id),
         };
 
     /// <summary>Ignores the targets. Returns only the ones that weren't ignored yet, in the order given.</summary>
     public (DiagnosticsIgnoreList Document, IReadOnlyList<DiagnosticsTarget> Added) Add(
-        IEnumerable<DiagnosticsTarget> targets)
+        IEnumerable<DiagnosticsTarget> targets
+    )
     {
         var added = targets.Distinct().Where(target => !Ignores(target)).ToList();
         return (added.Aggregate(this, (document, target) => document.With(target, true)), added);
@@ -48,23 +54,27 @@ public sealed record DiagnosticsIgnoreList : IModuleDocument<DiagnosticsIgnoreLi
 
     /// <summary>Stops ignoring the targets. Returns only the ones that were ignored, in the order given.</summary>
     public (DiagnosticsIgnoreList Document, IReadOnlyList<DiagnosticsTarget> Removed) Remove(
-        IEnumerable<DiagnosticsTarget> targets)
+        IEnumerable<DiagnosticsTarget> targets
+    )
     {
         var removed = targets.Distinct().Where(Ignores).ToList();
-        return (removed.Aggregate(this, (document, target) => document.With(target, false)), removed);
+        return (
+            removed.Aggregate(this, (document, target) => document.With(target, false)),
+            removed
+        );
     }
 
-    private DiagnosticsIgnoreList With(DiagnosticsTarget target, bool ignored)
-        => target switch
+    private DiagnosticsIgnoreList With(DiagnosticsTarget target, bool ignored) =>
+        target switch
         {
             DiagnosticsTarget.Role role => this with
             {
-                Roles = ignored ? Roles.AddOrUpdate(role.Id) : Roles.Remove(role.Id)
+                Roles = ignored ? Roles.AddOrUpdate(role.Id) : Roles.Remove(role.Id),
             },
             DiagnosticsTarget.Member member => this with
             {
-                Members = ignored ? Members.AddOrUpdate(member.Id) : Members.Remove(member.Id)
-            }
+                Members = ignored ? Members.AddOrUpdate(member.Id) : Members.Remove(member.Id),
+            },
         };
 }
 

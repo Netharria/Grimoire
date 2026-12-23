@@ -21,8 +21,8 @@ public sealed class IssueThrottleTests
     private static readonly DateTimeOffset _now = new(2026, 12, 21, 9, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void The_first_report_claims_a_post()
-        => IssueThrottle.Empty.Claim(_guild, "code", _now).Claim.ShouldBe(new IssueClaim.Post(0));
+    public void The_first_report_claims_a_post() =>
+        IssueThrottle.Empty.Claim(_guild, "code", _now).Claim.ShouldBe(new IssueClaim.Post(0));
 
     [Fact]
     public void A_post_in_flight_holds_every_other_report_and_counts_it()
@@ -38,7 +38,9 @@ public sealed class IssueThrottleTests
     [Fact]
     public void Shown_holds_it_for_a_day_then_posts_with_the_repeats()
     {
-        var shown = IssueThrottle.Empty.Claim(_guild, "code", _now).Throttle.Shown(_guild, "code", _now);
+        var shown = IssueThrottle
+            .Empty.Claim(_guild, "code", _now)
+            .Throttle.Shown(_guild, "code", _now);
         var (held, claim) = shown.Claim(_guild, "code", _now.AddHours(23));
         claim.ShouldBe(new IssueClaim.Hold());
 
@@ -48,7 +50,9 @@ public sealed class IssueThrottleTests
     [Fact]
     public void Release_gives_the_claim_back_and_keeps_the_report_as_a_repeat()
     {
-        var released = IssueThrottle.Empty.Claim(_guild, "code", _now).Throttle.Release(_guild, "code");
+        var released = IssueThrottle
+            .Empty.Claim(_guild, "code", _now)
+            .Throttle.Release(_guild, "code");
 
         released.Claim(_guild, "code", _now).Claim.ShouldBe(new IssueClaim.Post(1));
     }
@@ -56,7 +60,9 @@ public sealed class IssueThrottleTests
     [Fact]
     public void Other_guilds_and_problems_are_throttled_separately()
     {
-        var shown = IssueThrottle.Empty.Claim(_guild, "code", _now).Throttle.Shown(_guild, "code", _now);
+        var shown = IssueThrottle
+            .Empty.Claim(_guild, "code", _now)
+            .Throttle.Shown(_guild, "code", _now);
 
         shown.Claim(new GuildId(2), "code", _now).Claim.ShouldBe(new IssueClaim.Post(0));
         shown.Claim(_guild, "other", _now).Claim.ShouldBe(new IssueClaim.Post(0));
@@ -65,12 +71,19 @@ public sealed class IssueThrottleTests
     [Fact]
     public void At_a_thousand_issues_a_post_drops_the_ones_shown_over_a_day_ago()
     {
-        var entries = toHashMap(Enumerable.Range(0, IssueThrottle.PruneThreshold - 3).Select(i =>
-            ((_guild, $"old {i}"), new IssueShown(Some(_now.AddDays(-2)), 0, false))));
-        var throttle = new IssueThrottle(entries
-            .Add((_guild, "edge"), new IssueShown(Some(_now - IssueThrottle.Window), 0, false))
-            .Add((_guild, "recent"), new IssueShown(Some(_now.AddHours(-1)), 0, false))
-            .Add((_guild, "posting"), new IssueShown(None, 0, true)));
+        var entries = toHashMap(
+            Enumerable
+                .Range(0, IssueThrottle.PruneThreshold - 3)
+                .Select(i =>
+                    ((_guild, $"old {i}"), new IssueShown(Some(_now.AddDays(-2)), 0, false))
+                )
+        );
+        var throttle = new IssueThrottle(
+            entries
+                .Add((_guild, "edge"), new IssueShown(Some(_now - IssueThrottle.Window), 0, false))
+                .Add((_guild, "recent"), new IssueShown(Some(_now.AddHours(-1)), 0, false))
+                .Add((_guild, "posting"), new IssueShown(None, 0, true))
+        );
 
         var shown = throttle.Shown(_guild, "code", _now);
 
@@ -80,10 +93,17 @@ public sealed class IssueThrottleTests
     [Fact]
     public void Below_a_thousand_issues_nothing_is_dropped()
     {
-        var entries = toHashMap(Enumerable.Range(0, IssueThrottle.PruneThreshold - 1).Select(i =>
-            ((_guild, $"old {i}"), new IssueShown(Some(_now.AddDays(-2)), 0, false))));
+        var entries = toHashMap(
+            Enumerable
+                .Range(0, IssueThrottle.PruneThreshold - 1)
+                .Select(i =>
+                    ((_guild, $"old {i}"), new IssueShown(Some(_now.AddDays(-2)), 0, false))
+                )
+        );
 
-        new IssueThrottle(entries).Shown(_guild, "code", _now).Entries.Count.ShouldBe(IssueThrottle.PruneThreshold);
+        new IssueThrottle(entries)
+            .Shown(_guild, "code", _now)
+            .Entries.Count.ShouldBe(IssueThrottle.PruneThreshold);
     }
 }
 
@@ -99,8 +119,8 @@ public sealed class ReportIssueTests
         this._env.Settings.Has(_guild, GeneralConfig.Empty with { ModerationLogChannel = _modLog });
     }
 
-    private Task<Fin<IssuePost>> Report(GuildIssue issue)
-        => this._env.Run(ReportIssue<GrimoireRuntime>.Traced(issue, None));
+    private Task<Fin<IssuePost>> Report(GuildIssue issue) =>
+        this._env.Run(ReportIssue<GrimoireRuntime>.Traced(issue, None));
 
     [Fact]
     public async Task An_issue_is_recorded_counted_and_posted_to_the_mod_log()
@@ -118,8 +138,9 @@ public sealed class ReportIssueTests
         channel.ShouldBe(_modLog);
         message.Embeds.ShouldHaveSingleItem().Description.ShouldStartWith(issue.Summary);
         this._env.Telemetry.Spans.ShouldContain(span => span.Operation.SpanName == "guild issue");
-        this._env.Telemetry.Counts.ShouldContain((Counter.GuildIssuePosts,
-            Tags.Of((GuildIssueTelemetry.IssuePostTag, "posted"))));
+        this._env.Telemetry.Counts.ShouldContain(
+            (Counter.GuildIssuePosts, Tags.Of((GuildIssueTelemetry.IssuePostTag, "posted")))
+        );
     }
 
     [Fact]
@@ -135,8 +156,9 @@ public sealed class ReportIssueTests
         this._env.Database.Calls.Count.ShouldBe(3);
         this._env.Alerts.Sent.Count.ShouldBe(3);
         this._env.Discord.Sent.Count.ShouldBe(2);
-        this._env.Discord.Sent[1].Message.Embeds.ShouldHaveSingleItem().Description
-            .ShouldEndWith("\nThis happened 1 more time since it was last shown.");
+        this._env.Discord.Sent[1]
+            .Message.Embeds.ShouldHaveSingleItem()
+            .Description.ShouldEndWith("\nThis happened 1 more time since it was last shown.");
     }
 
     [Fact]
@@ -171,7 +193,9 @@ public sealed class ReportIssueTests
     {
         this._env.Discord.Fails("Discord.SendMessage", new Forbidden("Missing Access"));
 
-        (await Report(GuildIssueCatalog.MuteRoleMissing(_guild))).ShouldSucceed().ShouldBe(IssuePost.Refused);
+        (await Report(GuildIssueCatalog.MuteRoleMissing(_guild)))
+            .ShouldSucceed()
+            .ShouldBe(IssuePost.Refused);
 
         this._env.Alerts.Sent[1].Discriminator.ShouldBe(Some("log.cannot-post:Moderation"));
     }
@@ -190,7 +214,11 @@ public sealed class ReportIssueTests
     [Fact]
     public async Task Any_other_failure_releases_the_claim_and_is_logged()
     {
-        this._env.Discord.Fails("Discord.SendMessage", FakeDiscord.Outage("Discord.SendMessage"), 1);
+        this._env.Discord.Fails(
+            "Discord.SendMessage",
+            FakeDiscord.Outage("Discord.SendMessage"),
+            1
+        );
         var issue = GuildIssueCatalog.CannotReadAuditLog(_guild);
 
         (await Report(issue)).ShouldSucceed().ShouldBe(IssuePost.Failed);
@@ -212,10 +240,16 @@ public sealed class ReportIssueTests
     {
         this._env.Database.Fails(GuildIssueSql.RecordName, Error.New("database down"));
 
-        (await Report(GuildIssueCatalog.CannotReadAuditLog(_guild))).ShouldSucceed().ShouldBe(IssuePost.Posted);
+        (await Report(GuildIssueCatalog.CannotReadAuditLog(_guild)))
+            .ShouldSucceed()
+            .ShouldBe(IssuePost.Posted);
 
-        this._env.Telemetry.Counts.ShouldContain((Counter.GuildIssuesRecorded,
-            Tags.Of((GuildIssueTelemetry.GuildIssueOutcome, "failed"))));
+        this._env.Telemetry.Counts.ShouldContain(
+            (
+                Counter.GuildIssuesRecorded,
+                Tags.Of((GuildIssueTelemetry.GuildIssueOutcome, "failed"))
+            )
+        );
     }
 
     [Fact]
@@ -225,15 +259,15 @@ public sealed class ReportIssueTests
 
         await Report(issue);
 
-        this._env.Database.Calls.ShouldHaveSingleItem().Parameters
-            .ShouldBe(GuildIssueSql.Record(issue, TestEnv.Start).Parameters);
+        this._env.Database.Calls.ShouldHaveSingleItem()
+            .Parameters.ShouldBe(GuildIssueSql.Record(issue, TestEnv.Start).Parameters);
     }
 
     [Theory]
     [InlineData("log.cannot-post:Moderation", "log.cannot-post")]
     [InlineData("audit-log.forbidden", "audit-log.forbidden")]
-    public void The_code_tag_drops_the_suffix(string code, string tag)
-        => GuildIssueTelemetry.Code(code).ShouldBe(tag);
+    public void The_code_tag_drops_the_suffix(string code, string tag) =>
+        GuildIssueTelemetry.Code(code).ShouldBe(tag);
 
     [Fact]
     public void Each_issue_post_has_its_label()
@@ -251,9 +285,15 @@ public sealed class ReportIssueTests
     {
         await Report(GuildIssueCatalog.CannotReadAuditLog(_guild));
 
-        this._env.Log.Entries.ShouldContain(entry => entry.Template == "Guild {GuildId} has a setup problem: {Code}");
-        this._env.Telemetry.Counts.ShouldContain((Counter.GuildIssuesRecorded,
-            Tags.Of((GuildIssueTelemetry.GuildIssueOutcome, "recorded"))));
+        this._env.Log.Entries.ShouldContain(entry =>
+            entry.Template == "Guild {GuildId} has a setup problem: {Code}"
+        );
+        this._env.Telemetry.Counts.ShouldContain(
+            (
+                Counter.GuildIssuesRecorded,
+                Tags.Of((GuildIssueTelemetry.GuildIssueOutcome, "recorded"))
+            )
+        );
     }
 
     [Fact]
@@ -264,10 +304,14 @@ public sealed class ReportIssueTests
 
         await Report(GuildIssueCatalog.CannotReadAuditLog(_guild));
 
-        this._env.Log.Entries.Map(entry => entry.Template).ShouldContain(
-            "Could not record setup problem {Code} for guild {GuildId}; posting it anyway: {Reason}");
-        this._env.Log.Entries.Map(entry => entry.Template).ShouldContain(
-            "Could not post setup problem {Code} for guild {GuildId} to its moderation log: {Reason}");
+        this._env.Log.Entries.Map(entry => entry.Template)
+            .ShouldContain(
+                "Could not record setup problem {Code} for guild {GuildId}; posting it anyway: {Reason}"
+            );
+        this._env.Log.Entries.Map(entry => entry.Template)
+            .ShouldContain(
+                "Could not post setup problem {Code} for guild {GuildId} to its moderation log: {Reason}"
+            );
     }
 
     [Theory]
@@ -275,10 +319,17 @@ public sealed class ReportIssueTests
     [InlineData("VIEW Channel first.", "VIEW Channel first.")]
     [InlineData("G", "G")]
     [InlineData("already lower.", "already lower.")]
-    public void The_diagnostics_fix_line_lowercases_only_a_capitalised_word(string fix, string shown)
-        => ReportIssue.FixLine(GuildIssueCatalog.CannotReadAuditLog(_guild) with
-            {
-                Fix = IssueFix.DiagnosticsFix, SuggestedFix = fix
-            })
+    public void The_diagnostics_fix_line_lowercases_only_a_capitalised_word(
+        string fix,
+        string shown
+    ) =>
+        ReportIssue
+            .FixLine(
+                GuildIssueCatalog.CannotReadAuditLog(_guild) with
+                {
+                    Fix = IssueFix.DiagnosticsFix,
+                    SuggestedFix = fix,
+                }
+            )
             .ShouldEndWith("or do it by hand: " + shown, Case.Sensitive);
 }

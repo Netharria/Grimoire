@@ -19,10 +19,12 @@ public sealed class ItemStateTests
     private static readonly ModeratorId _moderator = new(5);
 
     public static TheoryData<string> AllStates =>
-    [
-        nameof(ItemState.Pending), nameof(ItemState.Active),
-        nameof(ItemState.Expired), nameof(ItemState.Removed)
-    ];
+        [
+            nameof(ItemState.Pending),
+            nameof(ItemState.Active),
+            nameof(ItemState.Expired),
+            nameof(ItemState.Removed),
+        ];
 
     private static ItemState Pending => new ItemState.Pending();
     private static ItemState Active => new ItemState.Active(_at.AddMinutes(-10));
@@ -47,12 +49,18 @@ public sealed class ItemStateTests
         if (state.InForce)
         {
             state.Expire(_at).ShouldSucceed().ShouldBe(new ItemState.Expired(_at));
-            state.Remove(_moderator, None, _at).ShouldSucceed().ShouldBe(new ItemState.Removed(_at, _moderator, None));
+            state
+                .Remove(_moderator, None, _at)
+                .ShouldSucceed()
+                .ShouldBe(new ItemState.Removed(_at, _moderator, None));
         }
         else
         {
-            state.Expire(_at).ShouldFail().ShouldBeOfType<Invalid>().Message
-                .ShouldBe($"An item that is {name} can't be expired.");
+            state
+                .Expire(_at)
+                .ShouldFail()
+                .ShouldBeOfType<Invalid>()
+                .Message.ShouldBe($"An item that is {name} can't be expired.");
             state.Remove(_moderator, None, _at).ShouldFail().ShouldBeOfType<Invalid>();
         }
     }
@@ -60,27 +68,33 @@ public sealed class ItemStateTests
     [Fact]
     public void ARefusal_SaysWhatCannotHappen()
     {
-        Active.Activate(_at).ShouldFail().Message.ShouldBe("An item that is Active can't be activated.");
-        Expired.Remove(_moderator, None, _at).ShouldFail().Message
-            .ShouldBe("An item that is Expired can't be removed.");
+        Active
+            .Activate(_at)
+            .ShouldFail()
+            .Message.ShouldBe("An item that is Active can't be activated.");
+        Expired
+            .Remove(_moderator, None, _at)
+            .ShouldFail()
+            .Message.ShouldBe("An item that is Expired can't be removed.");
     }
 
     [Theory]
     [MemberData(nameof(AllStates))]
-    public void InForce_IsPendingOrActive(string name)
-        => StateNamed(name).InForce.ShouldBe(name is nameof(ItemState.Pending) or nameof(ItemState.Active));
+    public void InForce_IsPendingOrActive(string name) =>
+        StateNamed(name)
+            .InForce.ShouldBe(name is nameof(ItemState.Pending) or nameof(ItemState.Active));
 
     [Theory]
     [MemberData(nameof(AllStates))]
-    public void TheStoredName_IsTheStatesName(string name)
-        => ItemRecords.StateName(StateNamed(name)).ShouldBe(name);
+    public void TheStoredName_IsTheStatesName(string name) =>
+        ItemRecords.StateName(StateNamed(name)).ShouldBe(name);
 
-    private static ItemState StateNamed(string name)
-        => name switch
+    private static ItemState StateNamed(string name) =>
+        name switch
         {
             nameof(ItemState.Pending) => Pending,
             nameof(ItemState.Active) => Active,
             nameof(ItemState.Expired) => Expired,
-            _ => Removed
+            _ => Removed,
         };
 }

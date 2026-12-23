@@ -30,20 +30,33 @@ internal sealed partial class ModSettingsCommands(CommandRunner runner)
     public Task BanLogAsync(
         CommandContext ctx,
         [Parameter("option")]
-        [Description("Select whether to turn log off, use the current channel, or specify a channel.")]
+        [Description(
+            "Select whether to turn log off, use the current channel, or specify a channel."
+        )]
         [SlashChoiceProvider<ChannelPickChoices>]
-        ChannelPick option,
-        [Parameter("channel")] [Description("The channel to send the logs to.")]
-        DiscordChannel? channel = null)
-        => runner.Run(ctx,
-            (invocation, call) => LogChannelRequest.Validate(invocation,
-                new LogChannelInput(call, option, Optional(channel).Map(ChannelSnapshot.From)),
-                ModerationLogs.PublicBan),
-            LogChannelSetting<CommandRuntime>.Set<ModerationConfig>);
+            ChannelPick option,
+        [Parameter("channel")]
+        [Description("The channel to send the logs to.")]
+            DiscordChannel? channel = null
+    ) =>
+        runner.Run(
+            ctx,
+            (invocation, call) =>
+                LogChannelRequest.Validate(
+                    invocation,
+                    new LogChannelInput(call, option, Optional(channel).Map(ChannelSnapshot.From)),
+                    ModerationLogs.PublicBan
+                ),
+            LogChannelSetting<CommandRuntime>.Set<ModerationConfig>
+        );
 }
 
 file static class ModerationLogs
 {
     public static LogChannelKind PublicBan { get; } =
-        LogChannelKind.For(GuildLogType.PublicModeration, "the public ban log", GrimoireColor.Purple);
+        LogChannelKind.For(
+            GuildLogType.PublicModeration,
+            "the public ban log",
+            GrimoireColor.Purple
+        );
 }

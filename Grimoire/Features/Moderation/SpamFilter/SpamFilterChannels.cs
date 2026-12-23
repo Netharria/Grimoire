@@ -33,42 +33,61 @@ internal sealed partial class SpamFilterCommands(CommandRunner runner)
     [Command("Channels")]
     [Description("Choose the channels the spam filter always or never checks.")]
     [RequireUserGuildPermissions(DiscordPermission.ManageChannels)]
-    public Task ChannelsAsync(CommandContext ctx)
-        => runner.Open(ctx,
+    public Task ChannelsAsync(CommandContext ctx) =>
+        runner.Open(
+            ctx,
             (invocation, call) => ModeratorCall.Of(invocation, call),
             call => OpenChannelRules<CommandRuntime>.Run(SpamFilterChannels.Rules, call),
-            call => EditorLauncher.Of("Spam filter channels",
-                $"{MentionText.Of(call.Acting.Moderator)} asked to edit them.", SpamFilterChannels.Rules.Open,
-                "✏️ Open the editor"));
+            call =>
+                EditorLauncher.Of(
+                    "Spam filter channels",
+                    $"{MentionText.Of(call.Acting.Moderator)} asked to edit them.",
+                    SpamFilterChannels.Rules.Open,
+                    "✏️ Open the editor"
+                )
+        );
 }
 
 /// <summary>The spam filter's channel rules: Never filter and Always filter.</summary>
 public static class SpamFilterChannels
 {
-    public static ChannelRuleSet<SpamFilterOverrides> Rules { get; } = new(
-        "spam",
-        "spam_channels",
-        "Spam filter · channels",
-        "Messages are checked for spam everywhere unless a rule below says otherwise.",
-        new RuleWords("spam filter", "✖ Never filter", "✔ Always filter", "filtered", "not filtered",
-            "✖ Never filter these channels…", "✔ Always filter these channels…"),
-        Module.AntiSpam,
-        DiscordPermission.ManageChannels,
-        overrides => overrides.Channels,
-        (overrides, channel, rule) => overrides.With(channel, rule));
-
+    public static ChannelRuleSet<SpamFilterOverrides> Rules { get; } =
+        new(
+            "spam",
+            "spam_channels",
+            "Spam filter · channels",
+            "Messages are checked for spam everywhere unless a rule below says otherwise.",
+            new RuleWords(
+                "spam filter",
+                "✖ Never filter",
+                "✔ Always filter",
+                "filtered",
+                "not filtered",
+                "✖ Never filter these channels…",
+                "✔ Always filter these channels…"
+            ),
+            Module.AntiSpam,
+            DiscordPermission.ManageChannels,
+            overrides => overrides.Channels,
+            (overrides, channel, rule) => overrides.With(channel, rule)
+        );
 }
 
 /// <summary>Answers the spam filter's channel rules editor.</summary>
 public sealed class SpamFilterEditorEvents(InteractionRunner runner)
     : IEventHandler<ComponentInteractionCreatedEventArgs>
 {
-    public Task HandleEventAsync(DiscordClient sender, ComponentInteractionCreatedEventArgs eventArgs) =>
-        runner.Run(eventArgs, (id, _) => SpamFilterRoutes<GrimoireRuntime>.Of(id));
+    public Task HandleEventAsync(
+        DiscordClient sender,
+        ComponentInteractionCreatedEventArgs eventArgs
+    ) => runner.Run(eventArgs, (id, _) => SpamFilterRoutes<GrimoireRuntime>.Of(id));
 }
 
 public static class SpamFilterRoutes<RT>
-    where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
+    where RT : Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ITimeIO>
 {
     [System.Diagnostics.Contracts.Pure]
     public static Option<InteractionRoute<RT>> Of(InteractionId id) =>

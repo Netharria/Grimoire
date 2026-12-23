@@ -23,14 +23,21 @@ public static class BulkDump
     ///     versions are left out, longest histories first, and the heading says so.
     /// </summary>
     [Pure]
-    public static string Markdown(Seq<StoredMessage> messages, int maxBytes = MaxBytes,
-        Seq<StoredReaction> reactions = default)
+    public static string Markdown(
+        Seq<StoredMessage> messages,
+        int maxBytes = MaxBytes,
+        Seq<StoredReaction> reactions = default
+    )
     {
         var withHistory = toHashSet(messages.Map(message => message.Id));
         var text = Render(messages, withHistory, reactions);
-        var longestFirst = toSeq(messages
-            .Filter(message => Earlier(message).Count > 0)
-            .OrderByDescending(message => Earlier(message).Sum(version => version.Content.Value.Length)));
+        var longestFirst = toSeq(
+            messages
+                .Filter(message => Earlier(message).Count > 0)
+                .OrderByDescending(message =>
+                    Earlier(message).Sum(version => version.Content.Value.Length)
+                )
+        );
         foreach (var message in longestFirst)
         {
             if (Encoding.UTF8.GetByteCount(text) <= maxBytes)
@@ -42,22 +49,32 @@ public static class BulkDump
         return text;
     }
 
-    private static string Render(Seq<StoredMessage> messages, LanguageExt.HashSet<MessageId> withHistory,
-        Seq<StoredReaction> reactions)
+    private static string Render(
+        Seq<StoredMessage> messages,
+        LanguageExt.HashSet<MessageId> withHistory,
+        Seq<StoredReaction> reactions
+    )
     {
-        var trimmed = messages.Exists(message => Earlier(message).Count > 0 && !withHistory.Contains(message.Id));
+        var trimmed = messages.Exists(message =>
+            Earlier(message).Count > 0 && !withHistory.Contains(message.Id)
+        );
         var text = new StringBuilder("# Bulk message delete\n\n")
-            .Append(messages.Count).Append(messages.Count == 1 ? " message\n\n" : " messages\n\n");
+            .Append(messages.Count)
+            .Append(messages.Count == 1 ? " message\n\n" : " messages\n\n");
         if (trimmed)
-            text.Append("Some earlier versions of edited messages are left out to keep the file under 10 MiB.\n\n");
+            text.Append(
+                "Some earlier versions of edited messages are left out to keep the file under 10 MiB.\n\n"
+            );
         foreach (var message in messages)
         {
             text.Append(Heading(message)).Append("\n\n").Append(MarkdownText.Fence(Last(message)));
             if (!message.Attachments.IsEmpty)
                 text.Append("\nAttachments:\n\n")
                     .AppendJoin(string.Empty, message.Attachments.Map(url => $"- <{url}>\n"));
-            if (ReactionLines.Of(reactions.Filter(reaction => reaction.Message == message.Id)) is
-                { IsEmpty: false } lines)
+            if (
+                ReactionLines.Of(reactions.Filter(reaction => reaction.Message == message.Id)) is
+                { IsEmpty: false } lines
+            )
                 text.Append('\n').Append(Reactions(lines));
             if (withHistory.Contains(message.Id) && Earlier(message) is { Count: > 0 } earlier)
                 text.Append('\n').Append(History(earlier));
@@ -72,12 +89,22 @@ public static class BulkDump
     {
         var text = new StringBuilder();
         if (!lines.Present.IsEmpty)
-            text.Append("Reactions: ").AppendJoin(" · ", lines.Present.Map(line =>
-                    $"{Emoji(line.Emoji)} {line.Members.Count} ({string.Join(", ", line.Members.Map(Name))})"))
+            text.Append("Reactions: ")
+                .AppendJoin(
+                    " · ",
+                    lines.Present.Map(line =>
+                        $"{Emoji(line.Emoji)} {line.Members.Count} ({string.Join(", ", line.Members.Map(Name))})"
+                    )
+                )
                 .Append('\n');
         if (!lines.Removed.IsEmpty)
-            text.Append("Removed: ").AppendJoin(", ", lines.Removed.Map(removed =>
-                    $"{Emoji(removed.Emoji)} {Name(removed.Member)} (up {MessageLogEmbeds.UpTime(removed.Up)})"))
+            text.Append("Removed: ")
+                .AppendJoin(
+                    ", ",
+                    lines.Removed.Map(removed =>
+                        $"{Emoji(removed.Emoji)} {Name(removed.Member)} (up {MessageLogEmbeds.UpTime(removed.Up)})"
+                    )
+                )
                 .Append('\n');
         return text.ToString();
     }
@@ -86,26 +113,37 @@ public static class BulkDump
         member.Username.Map(name => MarkdownText.Escape(name.Value)).IfNone(member.Id.ToString());
 
     /// <summary>A custom emoji's markup doesn't render in a file, so it's shown by name.</summary>
-    private static string Emoji(ReactionEmoji emoji) => emoji switch
-    {
-        ReactionEmoji.Custom { Name.IsSome: true } custom => $":{custom.Name.IfNone(default(EmojiName))}:",
-        ReactionEmoji.Custom or ReactionEmoji.Standard => emoji.Display
-    };
+    private static string Emoji(ReactionEmoji emoji) =>
+        emoji switch
+        {
+            ReactionEmoji.Custom { Name.IsSome: true } custom =>
+                $":{custom.Name.IfNone(default(EmojiName))}:",
+            ReactionEmoji.Custom or ReactionEmoji.Standard => emoji.Display,
+        };
 
     private static string Heading(StoredMessage message)
     {
-        var name = MarkdownText.Escape(message.Username.Map(username => username.Value).IfNone("Unknown User"));
-        var via = message.Proxy.Map(proxy =>
-                $" via PluralKit (system `{proxy.SystemId.Value}`, member `{proxy.MemberId.Value}`)")
+        var name = MarkdownText.Escape(
+            message.Username.Map(username => username.Value).IfNone("Unknown User")
+        );
+        var via = message
+            .Proxy.Map(proxy =>
+                $" via PluralKit (system `{proxy.SystemId.Value}`, member `{proxy.MemberId.Value}`)"
+            )
             .IfNone(string.Empty);
         return $"**{name}** (`{message.ShownAuthor}`){via} · message `{message.Id}`";
     }
 
     private static string Last(StoredMessage message) =>
-        MessageState.Versions(message.History).Last.Map(version => version.Content.Value).IfNone(string.Empty);
+        MessageState
+            .Versions(message.History)
+            .Last.Map(version => version.Content.Value)
+            .IfNone(string.Empty);
 
     /// <summary>Every version before the last, oldest first.</summary>
-    private static Seq<(DateTimeOffset At, MessageContent Content)> Earlier(StoredMessage message) =>
+    private static Seq<(DateTimeOffset At, MessageContent Content)> Earlier(
+        StoredMessage message
+    ) =>
         MessageState.Versions(message.History) is var versions && versions.Count > 1
             ? versions.Take(versions.Count - 1)
             : [];
@@ -113,12 +151,16 @@ public static class BulkDump
     private static string History(Seq<(DateTimeOffset At, MessageContent Content)> earlier)
     {
         var text = new StringBuilder("<details>\n<summary>Edited ")
-            .Append(earlier.Count).Append(earlier.Count == 1 ? " time" : " times")
+            .Append(earlier.Count)
+            .Append(earlier.Count == 1 ? " time" : " times")
             .Append(": earlier versions</summary>\n\n");
         foreach (var (version, index) in earlier.Select((version, index) => (version, index)))
-            text.Append(version.At.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss")).Append(" UTC")
-                .Append(index == 0 ? " (original)" : string.Empty).Append("\n\n")
-                .Append(MarkdownText.Fence(version.Content.Value)).Append('\n');
+            text.Append(version.At.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss"))
+                .Append(" UTC")
+                .Append(index == 0 ? " (original)" : string.Empty)
+                .Append("\n\n")
+                .Append(MarkdownText.Fence(version.Content.Value))
+                .Append('\n');
         return text.Append("</details>\n").ToString();
     }
 }
@@ -137,22 +179,36 @@ public sealed record ReactionLines(Seq<PresentReaction> Present, Seq<RemovedReac
     [Pure]
     public static ReactionLines Of(Seq<StoredReaction> reactions)
     {
-        var present = toSeq(reactions.Filter(reaction => reaction.State is ReactionState.Present)
-            .OrderBy(reaction => reaction.ReactedAt).ThenBy(reaction => reaction.User.Value));
+        var present = toSeq(
+            reactions
+                .Filter(reaction => reaction.State is ReactionState.Present)
+                .OrderBy(reaction => reaction.ReactedAt)
+                .ThenBy(reaction => reaction.User.Value)
+        );
         var byEmoji = toSeq(present.Map(reaction => reaction.Emoji).Distinct())
-            .Map(emoji => new PresentReaction(emoji,
-                present.Filter(reaction => reaction.Emoji == emoji)
-                    .Map(reaction => new ReactingMember(reaction.User, reaction.Username))));
-        var removed = toSeq(reactions
-            .Choose(reaction => reaction.State is ReactionState.Removed(var at)
-                ? Some((Reaction: reaction, At: at))
-                : None)
-            .OrderBy(pair => pair.At).ThenBy(pair => pair.Reaction.User.Value)
-            .Select(pair => new RemovedReactionLine(pair.Reaction.Emoji,
-                new ReactingMember(pair.Reaction.User, pair.Reaction.Username),
-                pair.At - pair.Reaction.ReactedAt < TimeSpan.Zero
-                    ? TimeSpan.Zero
-                    : pair.At - pair.Reaction.ReactedAt)));
+            .Map(emoji => new PresentReaction(
+                emoji,
+                present
+                    .Filter(reaction => reaction.Emoji == emoji)
+                    .Map(reaction => new ReactingMember(reaction.User, reaction.Username))
+            ));
+        var removed = toSeq(
+            reactions
+                .Choose(reaction =>
+                    reaction.State is ReactionState.Removed(var at)
+                        ? Some((Reaction: reaction, At: at))
+                        : None
+                )
+                .OrderBy(pair => pair.At)
+                .ThenBy(pair => pair.Reaction.User.Value)
+                .Select(pair => new RemovedReactionLine(
+                    pair.Reaction.Emoji,
+                    new ReactingMember(pair.Reaction.User, pair.Reaction.Username),
+                    pair.At - pair.Reaction.ReactedAt < TimeSpan.Zero
+                        ? TimeSpan.Zero
+                        : pair.At - pair.Reaction.ReactedAt
+                ))
+        );
         return new ReactionLines(byEmoji, removed);
     }
 }
@@ -181,17 +237,28 @@ public static class MessageLogEmbeds
     /// <summary>The characters Discord counts against <see cref="EmbedTextLimit" />.</summary>
     [Pure]
     public static int TextLength(DiscordEmbedBuilder embed) =>
-        (embed.Title?.Length ?? 0) + (embed.Description?.Length ?? 0) + (embed.Author?.Name?.Length ?? 0)
-        + (embed.Footer?.Text?.Length ?? 0) +
-        embed.Fields.Sum(field => (field.Name?.Length ?? 0) + (field.Value?.Length ?? 0));
+        (embed.Title?.Length ?? 0)
+        + (embed.Description?.Length ?? 0)
+        + (embed.Author?.Name?.Length ?? 0)
+        + (embed.Footer?.Text?.Length ?? 0)
+        + embed.Fields.Sum(field => (field.Name?.Length ?? 0) + (field.Value?.Length ?? 0));
 
     /// <summary>The edit log: one embed, or two when the texts together reach <see cref="EditSplitLength" />.</summary>
     [Pure]
-    public static Seq<DiscordEmbedBuilder> Edited(StoredMessage stored, EditedMessage edit,
+    public static Seq<DiscordEmbedBuilder> Edited(
+        StoredMessage stored,
+        EditedMessage edit,
         Option<MessageContent> before,
-        MessageContent after)
+        MessageContent after
+    )
     {
-        var lead = Lead(stored, $"Message edited in #{edit.ChannelName}", edit.Channel, edit.Message, edit.At)
+        var lead = Lead(
+                stored,
+                $"Message edited in #{edit.ChannelName}",
+                edit.Channel,
+                edit.Message,
+                edit.At
+            )
             .WithDescription($"**[Jump Url]({JumpLink(edit.Guild, edit.Channel, edit.Message)})**")
             .WithColor(GrimoireColor.Yellow);
         var beforeText = before.Map(content => content.Value).IfNone(string.Empty);
@@ -206,19 +273,41 @@ public static class MessageLogEmbeds
     ///     only the room left after <paramref name="reserved" /> characters for the attachments' lists.
     /// </summary>
     [Pure]
-    public static DiscordEmbedBuilder Deleted(StoredMessage stored, DeletedMessage deleted, Deleter deleter, UserId bot,
-        DateTimeOffset at, ReactionLines? reactions = null, int reserved = 0)
+    public static DiscordEmbedBuilder Deleted(
+        StoredMessage stored,
+        DeletedMessage deleted,
+        Deleter deleter,
+        UserId bot,
+        DateTimeOffset at,
+        ReactionLines? reactions = null,
+        int reserved = 0
+    )
     {
-        var embed = Lead(stored, $"Message deleted in #{deleted.ChannelName}", deleted.Channel, deleted.Message, at)
+        var embed = Lead(
+                stored,
+                $"Message deleted in #{deleted.ChannelName}",
+                deleted.Channel,
+                deleted.Message,
+                at
+            )
             .WithColor(GrimoireColor.Red);
         DeletedBy(deleter, bot).IfSome(text => embed.AddField("Deleted By", text, true));
-        stored.ReplyTo.IfSome(reply => embed.WithDescription(
-            $"**[Reply To]({JumpLink(deleted.Guild, deleted.Channel, reply)})**"));
-        var content = stored.State is MessageState.Live(var text) ? text.Map(found => found.Value) : None;
+        stored.ReplyTo.IfSome(reply =>
+            embed.WithDescription(
+                $"**[Reply To]({JumpLink(deleted.Guild, deleted.Channel, reply)})**"
+            )
+        );
+        var content = stored.State is MessageState.Live(var text)
+            ? text.Map(found => found.Value)
+            : None;
         embed.AddMessageTextToFields("**Content**", content.IfNone(string.Empty), false);
         const string name = "Reactions";
-        var room = Math.Min(FieldLimit, EmbedTextLimit - TextLength(embed) - reserved - name.Length);
-        Reactions(reactions ?? ReactionLines.Empty, room).IfSome(text => embed.AddField(name, text));
+        var room = Math.Min(
+            FieldLimit,
+            EmbedTextLimit - TextLength(embed) - reserved - name.Length
+        );
+        Reactions(reactions ?? ReactionLines.Empty, room)
+            .IfSome(text => embed.AddField(name, text));
         return embed;
     }
 
@@ -232,30 +321,39 @@ public static class MessageLogEmbeds
     {
         if (reactions.IsEmpty)
             return None;
-        var lines = reactions.Present.Map(line => new FitLine(
-                        $"{line.Emoji.Display} {line.Members.Count}:",
-                        line.Members.Map(member => MentionText.Of(member.Id)),
-                        " "))
-                    + (reactions.Removed.IsEmpty
-                        ? Seq<FitLine>()
-                        :
-                        [
-                            new FitLine("Removed:", reactions.Removed.Map(removed =>
-                                    $"{removed.Emoji.Display} {MentionText.Of(removed.Member.Id)} (up {UpTime(removed.Up)})"),
-                                ", ")
-                        ]);
+        var lines =
+            reactions.Present.Map(line => new FitLine(
+                $"{line.Emoji.Display} {line.Members.Count}:",
+                line.Members.Map(member => MentionText.Of(member.Id)),
+                " "
+            ))
+            + (
+                reactions.Removed.IsEmpty
+                    ? Seq<FitLine>()
+                    :
+                    [
+                        new FitLine(
+                            "Removed:",
+                            reactions.Removed.Map(removed =>
+                                $"{removed.Emoji.Display} {MentionText.Of(removed.Member.Id)} (up {UpTime(removed.Up)})"
+                            ),
+                            ", "
+                        ),
+                    ]
+            );
         return Fit(lines, room);
     }
 
     /// <summary>How long something lasted, in its largest whole unit: 2 s, 4 min, 3 h, 2 d.</summary>
     [Pure]
-    public static string UpTime(TimeSpan up) => up switch
-    {
-        { TotalDays: >= 1 } => $"{(int)up.TotalDays} d",
-        { TotalHours: >= 1 } => $"{(int)up.TotalHours} h",
-        { TotalMinutes: >= 1 } => $"{(int)up.TotalMinutes} min",
-        _ => $"{Math.Max(0, (int)up.TotalSeconds)} s"
-    };
+    public static string UpTime(TimeSpan up) =>
+        up switch
+        {
+            { TotalDays: >= 1 } => $"{(int)up.TotalDays} d",
+            { TotalHours: >= 1 } => $"{(int)up.TotalHours} h",
+            { TotalMinutes: >= 1 } => $"{(int)up.TotalMinutes} min",
+            _ => $"{Math.Max(0, (int)up.TotalSeconds)} s",
+        };
 
     private static DiscordEmbedBuilder Before(DiscordEmbedBuilder embed, string text) =>
         embed.AddMessageTextToFields("Before", text);
@@ -275,7 +373,9 @@ public static class MessageLogEmbeds
         {
             var reserve = Enumerable.Sum(minimal.Skip(index + 1)) + (lines.Count - index - 1);
             var budget = room - used - reserve - (index > 0 ? 1 : 0);
-            var taken = Enumerable.Range(0, line.Items.Count + 1).Reverse()
+            var taken = Enumerable
+                .Range(0, line.Items.Count + 1)
+                .Reverse()
                 .First(count => count == 0 || Line(line, count).Length <= budget);
             var rendered = Line(line, taken);
             if (index > 0)
@@ -291,8 +391,9 @@ public static class MessageLogEmbeds
     {
         var shown = string.Join(line.Separator, line.Items.Take(taken));
         var more = line.Items.Count - taken;
-        return line.Head + (shown.Length > 0 ? " " + shown : string.Empty) +
-               (more > 0 ? $" +{more} more" : string.Empty);
+        return line.Head
+            + (shown.Length > 0 ? " " + shown : string.Empty)
+            + (more > 0 ? $" +{more} more" : string.Empty);
     }
 
     /// <summary>
@@ -300,22 +401,29 @@ public static class MessageLogEmbeds
     ///     deleted through an audit-logged command is shown as the bot.
     /// </summary>
     [Pure]
-    public static Option<string> DeletedBy(Deleter deleter, UserId bot) => deleter switch
-    {
-        Deleter.Bot(var reason) => $"{MentionText.Of(bot)} ({BotDeletionWording(reason)})",
-        Deleter.Moderator(var id, _) => MentionText.Of(id),
-        Deleter.Unknown => None
-    };
+    public static Option<string> DeletedBy(Deleter deleter, UserId bot) =>
+        deleter switch
+        {
+            Deleter.Bot(var reason) => $"{MentionText.Of(bot)} ({BotDeletionWording(reason)})",
+            Deleter.Moderator(var id, _) => MentionText.Of(id),
+            Deleter.Unknown => None,
+        };
 
-    private static string BotDeletionWording(BotDeletion reason) => reason switch
-    {
-        BotDeletion.ThreadLocked => "thread locked",
-        BotDeletion.Spam => "spam",
-        BotDeletion.Purged(var by) => $"purged by {MentionText.Of(by)}"
-    };
+    private static string BotDeletionWording(BotDeletion reason) =>
+        reason switch
+        {
+            BotDeletion.ThreadLocked => "thread locked",
+            BotDeletion.Spam => "spam",
+            BotDeletion.Purged(var by) => $"purged by {MentionText.Of(by)}",
+        };
 
-    private static DiscordEmbedBuilder Lead(StoredMessage stored, string title, ChannelId channel, MessageId message,
-        DateTimeOffset at)
+    private static DiscordEmbedBuilder Lead(
+        StoredMessage stored,
+        string title,
+        ChannelId channel,
+        MessageId message,
+        DateTimeOffset at
+    )
     {
         var embed = new DiscordEmbedBuilder()
             .WithAuthor(title)
@@ -324,10 +432,13 @@ public static class MessageLogEmbeds
             .WithTimestamp(at);
         stored.Avatar.IfSome(avatar => embed.WithThumbnail(avatar));
         return stored.Proxy.Match(
-            proxy => embed.AddField("Original Author", MentionText.Of(proxy.OriginalUserId), true)
-                .AddField("System Id", proxy.SystemId.Value, true)
-                .AddField("Member Id", proxy.MemberId.Value, true),
-            () => embed.AddField("Author", MentionText.Of(stored.Author), true));
+            proxy =>
+                embed
+                    .AddField("Original Author", MentionText.Of(proxy.OriginalUserId), true)
+                    .AddField("System Id", proxy.SystemId.Value, true)
+                    .AddField("Member Id", proxy.MemberId.Value, true),
+            () => embed.AddField("Author", MentionText.Of(stored.Author), true)
+        );
     }
 
     private static DiscordEmbedBuilder After(DiscordEmbedBuilder embed, string text) =>

@@ -12,16 +12,17 @@ public static class ToggleableModuleExtensions
     extension(ToggleableModule module)
     {
         /// <summary>The module as the gate names it.</summary>
-        public Module Module => module switch
-        {
-            ToggleableModule.Leveling => Module.Leveling,
-            ToggleableModule.UserLog => Module.UserLog,
-            ToggleableModule.Moderation => Module.Moderation,
-            ToggleableModule.MessageLog => Module.MessageLog,
-            ToggleableModule.Commands => Module.Commands,
-            ToggleableModule.AntiSpam => Module.AntiSpam,
-            _ => throw new ArgumentOutOfRangeException(nameof(module), module, null)
-        };
+        public Module Module =>
+            module switch
+            {
+                ToggleableModule.Leveling => Module.Leveling,
+                ToggleableModule.UserLog => Module.UserLog,
+                ToggleableModule.Moderation => Module.Moderation,
+                ToggleableModule.MessageLog => Module.MessageLog,
+                ToggleableModule.Commands => Module.Commands,
+                ToggleableModule.AntiSpam => Module.AntiSpam,
+                _ => throw new ArgumentOutOfRangeException(nameof(module), module, null),
+            };
     }
 }
 
@@ -33,5 +34,5 @@ public enum ToggleableModule
     Moderation,
     MessageLog,
     Commands,
-    AntiSpam
+    AntiSpam,
 }

@@ -24,11 +24,16 @@ public readonly record struct QuickRemovalWindow
     internal long TotalSeconds => (long)Value.TotalSeconds;
 
     /// <summary>Wraps a stored window, in whole seconds, without checking today's limits.</summary>
-    internal static QuickRemovalWindow FromDatabase(long seconds) => new(TimeSpan.FromSeconds(seconds));
+    internal static QuickRemovalWindow FromDatabase(long seconds) =>
+        new(TimeSpan.FromSeconds(seconds));
 
     /// <summary>A new window in seconds, which must be within today's limits.</summary>
-    public static Validation<Error, QuickRemovalWindow> Create(int seconds)
-        => seconds is >= MinSeconds and <= MaxSeconds
-            ? Success<Error, QuickRemovalWindow>(new QuickRemovalWindow(TimeSpan.FromSeconds(seconds)))
-            : new Invalid($"The reaction removal window must be between {MinSeconds} and {MaxSeconds} seconds.");
+    public static Validation<Error, QuickRemovalWindow> Create(int seconds) =>
+        seconds is >= MinSeconds and <= MaxSeconds
+            ? Success<Error, QuickRemovalWindow>(
+                new QuickRemovalWindow(TimeSpan.FromSeconds(seconds))
+            )
+            : new Invalid(
+                $"The reaction removal window must be between {MinSeconds} and {MaxSeconds} seconds."
+            );
 }

@@ -86,7 +86,7 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
             "ignored member" => new XpTarget.Member(new UserId(author.Id)),
             "ignored role" => new XpTarget.Role(new RoleId(Guild.ModeratorRoleId)),
             "ignored channel" => new XpTarget.Channel(new ChannelId(Guild.General.Id)),
-            _ => null
+            _ => null,
         };
         if (ignored is not null)
             await this._bot.IgnoreXpAsync(ignored);
@@ -116,9 +116,9 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.SendMessage(Guild.User1, Guild.General, "level me");
 
-        var embed = await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                                   ==
-                                                                   $"{Guild.User1.Mention} has leveled to level 2.");
+        var embed = await this._bot.WaitForLevelLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>() == $"{Guild.User1.Mention} has leveled to level 2."
+        );
         embed["footer"]!["text"]!.GetValue<string>().ShouldBe(Guild.User1.Id.ToString());
     }
 
@@ -140,13 +140,15 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.SendMessage(Guild.User1, Guild.General, "level me");
 
-        await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                       ==
-                                                       $"{Guild.User1.Mention} has earned <@&{Guild.KickerRoleId}>");
+        await this._bot.WaitForLevelLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>()
+            == $"{Guild.User1.Mention} has earned <@&{Guild.KickerRoleId}>"
+        );
         Guild.GetMember(Guild.User1).RoleIds.ShouldContain(Guild.KickerRoleId);
-        var dm = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
-                                                                     && request.Path ==
-                                                                     $"channels/{Guild.User1.Id + 1000}/messages");
+        var dm = await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Post
+            && request.Path == $"channels/{Guild.User1.Id + 1000}/messages"
+        );
         dm.Json!["embeds"]![0]!["description"]!.GetValue<string>().ShouldBe("well done");
     }
 
@@ -157,14 +159,20 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task ARewardMessageWithBackslashes_IsSentAsWritten_ExceptForLineBreaks()
     {
         await SetAmountAsync(15);
-        await AddRewardAsync(Guild.KickerRoleId, 2, """well done \o/ \*really\* in C:\dir\nsee you""");
+        await AddRewardAsync(
+            Guild.KickerRoleId,
+            2,
+            """well done \o/ \*really\* in C:\dir\nsee you"""
+        );
 
         this._bot.SendMessage(Guild.User1, Guild.General, "level me");
 
-        var dm = await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Post
-                                                                     && request.Path ==
-                                                                     $"channels/{Guild.User1.Id + 1000}/messages");
-        dm.Json!["embeds"]![0]!["description"]!.GetValue<string>()
+        var dm = await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Post
+            && request.Path == $"channels/{Guild.User1.Id + 1000}/messages"
+        );
+        dm.Json!["embeds"]![0]!["description"]!
+            .GetValue<string>()
             .ShouldBe("well done \\o/ \\*really\\* in C:\\dir\nsee you");
     }
 
@@ -177,8 +185,10 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.SendMessage(Guild.User1, Guild.General, "level me");
         await this._bot.WaitForLevelLogEmbedAsync(e =>
-            e["description"]?.GetValue<string>()?.EndsWith("has leveled to level 2.", StringComparison.Ordinal) ==
-            true);
+            e["description"]
+                ?.GetValue<string>()
+                ?.EndsWith("has leveled to level 2.", StringComparison.Ordinal) == true
+        );
 
         (await this._bot.SentAfterSettlingAsync(IsLog("has earned"))).ShouldBeFalse();
         Guild.GetMember(Guild.User1).RoleIds.ShouldNotContain(Guild.KickerRoleId);
@@ -193,9 +203,14 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.SendMessage(Guild.User1, Guild.General, "level me");
 
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith(
-            $"I could not give these level reward roles:\n- <@&{Guild.HigherRoleId}> is at or above my highest role.",
-            StringComparison.Ordinal) == true);
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["description"]
+                ?.GetValue<string>()
+                ?.StartsWith(
+                    $"I could not give these level reward roles:\n- <@&{Guild.HigherRoleId}> is at or above my highest role.",
+                    StringComparison.Ordinal
+                ) == true
+        );
         Guild.GetMember(Guild.User1).RoleIds.ShouldNotContain(Guild.HigherRoleId);
     }
 
@@ -208,7 +223,10 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.SendMessage(Guild.User1, Guild.General, "level me");
         await this._bot.WaitForModLogEmbedAsync(e =>
-            e["description"]?.GetValue<string>()?.StartsWith("I could not give", StringComparison.Ordinal) == true);
+            e["description"]
+                ?.GetValue<string>()
+                ?.StartsWith("I could not give", StringComparison.Ordinal) == true
+        );
 
         (await this._bot.SentAfterSettlingAsync(IsLog("has earned"))).ShouldBeFalse();
     }
@@ -230,9 +248,10 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.SendMessage(Guild.User1, Guild.General, "level me");
 
-        await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                       ==
-                                                       $"{Guild.User1.Mention} has earned <@&{Guild.KickerRoleId}>");
+        await this._bot.WaitForLevelLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>()
+            == $"{Guild.User1.Mention} has earned <@&{Guild.KickerRoleId}>"
+        );
         Guild.GetMember(Guild.User1).RoleIds.ShouldBe([booster, Guild.KickerRoleId], true);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -247,12 +266,18 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.SendMessage(Guild.User1, Guild.General, "level me");
 
-        await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                       ==
-                                                       $"{Guild.User1.Mention} has earned <@&{Guild.KickerRoleId}>");
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.Contains(
-            $"I could not give these level reward roles:\n- <@&{Guild.HigherRoleId}> is at or above my highest role.",
-            StringComparison.Ordinal) == true);
+        await this._bot.WaitForLevelLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>()
+            == $"{Guild.User1.Mention} has earned <@&{Guild.KickerRoleId}>"
+        );
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["description"]
+                ?.GetValue<string>()
+                ?.Contains(
+                    $"I could not give these level reward roles:\n- <@&{Guild.HigherRoleId}> is at or above my highest role.",
+                    StringComparison.Ordinal
+                ) == true
+        );
         Guild.GetMember(Guild.User1).RoleIds.ShouldBe([Guild.KickerRoleId]);
     }
 
@@ -279,8 +304,10 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.SendMessage(Guild.User1, Guild.General, "level me");
 
-        await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                       == $"{Guild.User1.Mention} has earned <@&{Guild.KickerRoleId}>");
+        await this._bot.WaitForLevelLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>()
+            == $"{Guild.User1.Mention} has earned <@&{Guild.KickerRoleId}>"
+        );
         (await this._bot.SentAfterSettlingAsync(IsLog("has leveled"))).ShouldBeFalse();
     }
 
@@ -294,32 +321,34 @@ public sealed class GainXpTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         this._bot.SendMessage(Guild.User1, Guild.General, "level me");
 
-        await this._bot.WaitForLevelLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                       == $"{Guild.User1.Mention} has leveled to level 2.");
+        await this._bot.WaitForLevelLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>() == $"{Guild.User1.Mention} has leveled to level 2."
+        );
         var earned = await this._bot.Rest.WaitForRequestAsync(request =>
-            request.Method == HttpMethod.Post && request.Path == $"channels/{Guild.General.Id}/messages"
-                                              && request.Body?.Contains("has earned", StringComparison.Ordinal) ==
-                                              true);
+            request.Method == HttpMethod.Post
+            && request.Path == $"channels/{Guild.General.Id}/messages"
+            && request.Body?.Contains("has earned", StringComparison.Ordinal) == true
+        );
         earned.ShouldNotBeNull();
         (await this._bot.SentAfterSettlingAsync(IsLog("has earned"))).ShouldBeFalse();
     }
 
-    private Task SetAmountAsync(int amount)
-        => this._bot.SetLevelSettingAsync(LevelSettings.Amount, amount);
+    private Task SetAmountAsync(int amount) =>
+        this._bot.SetLevelSettingAsync(LevelSettings.Amount, amount);
 
-    private Task AddRewardAsync(ulong roleId, int level, string? message)
-        => this._bot.AddRewardAsync(roleId, level, message);
+    private Task AddRewardAsync(ulong roleId, int level, string? message) =>
+        this._bot.AddRewardAsync(roleId, level, message);
 
-    private Task<List<LevelingRows.StoredXp>> WaitForEarnedAsync(FakeUser user, int count)
-        => GrimoireTestBot.EventuallyAsync(() => EarnedAsync(user), earned => earned.Count >= count);
+    private Task<List<LevelingRows.StoredXp>> WaitForEarnedAsync(FakeUser user, int count) =>
+        GrimoireTestBot.EventuallyAsync(() => EarnedAsync(user), earned => earned.Count >= count);
 
     private async Task<List<LevelingRows.StoredXp>> EarnedAsync(FakeUser user) =>
-    [
-        .. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpSql.Types.Earned)
-    ];
+        [.. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpSql.Types.Earned)];
 
-    private Func<RecordedRequest, bool> IsLog(string text)
-        => request => this._bot.IsLevelLogPost(request)
-                      && request.Json?["embeds"]?[0]?["description"]?.ToString()
-                          .Contains(text, StringComparison.Ordinal) == true;
+    private Func<RecordedRequest, bool> IsLog(string text) =>
+        request =>
+            this._bot.IsLevelLogPost(request)
+            && request
+                .Json?["embeds"]?[0]?["description"]?.ToString()
+                .Contains(text, StringComparison.Ordinal) == true;
 }

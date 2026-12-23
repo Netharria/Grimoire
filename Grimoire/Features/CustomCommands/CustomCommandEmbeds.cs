@@ -21,7 +21,12 @@ public static class CustomCommandEmbeds
     public static string NotFound(CustomCommandName name) => $"No command named `{name}` exists.";
 
     public static string Lines(Seq<CustomCommandSql.RankingRow> rows) =>
-        string.Join("\n", rows.Select((row, index) =>
-            $"**{index + 1}.** {MemberName.Of(Optional(row.DisplayName), Optional(row.Username), row.User).Text} "
-            + $"— {row.Uses} uses"));
+        string.Join(
+            "\n",
+            rows.Select(
+                (row, index) =>
+                    $"**{index + 1}.** {MemberName.Of(Optional(row.DisplayName), Optional(row.Username), row.User).Text} "
+                    + $"— {row.Uses} uses"
+            )
+        );
 }

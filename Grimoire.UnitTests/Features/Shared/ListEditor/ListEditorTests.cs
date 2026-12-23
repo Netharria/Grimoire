@@ -29,18 +29,30 @@ public sealed class ListEditorTests
 
     private readonly TestEnv _env = new();
 
-    private static ModeratorCall TheCall => ModeratorCall.Of(Slash("interaction"), Call()).ShouldSucceed();
+    private static ModeratorCall TheCall =>
+        ModeratorCall.Of(Slash("interaction"), Call()).ShouldSucceed();
 
     private static string Text(DiscordInteractionResponseBuilder message, int index) =>
         message.Components.OfType<DiscordTextDisplayComponent>().ElementAt(index).Content;
 
     private static Interaction Picked(Seq<string> values, params ulong[] roles) =>
-        new(Slash("interaction"), new InteractionId("diag", "add", "0"), InteractionSource.Component, true, values,
-            [], None) { ResolvedRoles = toSet(roles) };
+        new(
+            Slash("interaction"),
+            new InteractionId("diag", "add", "0"),
+            InteractionSource.Component,
+            true,
+            values,
+            [],
+            None
+        )
+        {
+            ResolvedRoles = toSet(roles),
+        };
 
     [Fact]
-    public void APick_IsARoleWhenResolvedAsOne_ElseAMember_WithoutEveryone()
-        => Editor.Picked(Picked(["401", "77", Guild.Value.ToString(), "401"], 401), Guild)
+    public void APick_IsARoleWhenResolvedAsOne_ElseAMember_WithoutEveryone() =>
+        Editor
+            .Picked(Picked(["401", "77", Guild.Value.ToString(), "401"], 401), Guild)
             .ShouldBe([Helpers, Someone]);
 
     [Fact]
@@ -49,11 +61,12 @@ public sealed class ListEditorTests
         var view = ListEditorView.Of(Set, [Helpers, Someone], 0, "", At);
 
         Text(view, 1).ShouldBe("<@&401>\n<@77>");
-        view.Components.OfType<DiscordActionRowComponent>().SelectMany(row => row.Components)
+        view.Components.OfType<DiscordActionRowComponent>()
+            .SelectMany(row => row.Components)
             .Select(component => (component.CustomId, component.GetType()))
             .ShouldBe([
                 ("diag:add:0.0", typeof(DiscordMentionableSelectComponent)),
-                ("diag:remove:0.0", typeof(DiscordMentionableSelectComponent))
+                ("diag:remove:0.0", typeof(DiscordMentionableSelectComponent)),
             ]);
     }
 
@@ -62,7 +75,10 @@ public sealed class ListEditorTests
     {
         Text(ListEditorView.Of(Set, [], 0, "", At), 1).ShouldBe(Set.Empty);
         var many = toSeq(
-            Enumerable.Range(1, 30).Select(ListTarget (id) => new ListTarget.Member(new UserId((ulong)id))));
+            Enumerable
+                .Range(1, 30)
+                .Select(ListTarget (id) => new ListTarget.Member(new UserId((ulong)id)))
+        );
 
         var second = ListEditorView.Of(Set, many, 1, "", At);
 
@@ -73,9 +89,11 @@ public sealed class ListEditorTests
     [Fact]
     public void TheStatus_NamesWhatChanged_AndWhatDidnt()
     {
-        Editor.Status(ListChange.Add, [Helpers, Someone], [Helpers])
+        Editor
+            .Status(ListChange.Add, [Helpers, Someone], [Helpers])
             .ShouldBe("Added <@&401>.\n<@77> was already on the list.");
-        Editor.Status(ListChange.Remove, [Helpers, Someone], [])
+        Editor
+            .Status(ListChange.Remove, [Helpers, Someone], [])
             .ShouldBe("<@&401>, <@77> weren't on the list.");
         Editor.Status(ListChange.Add, [], []).ShouldBe(Editor.Everyone);
     }
@@ -83,24 +101,41 @@ public sealed class ListEditorTests
     [Fact]
     public async Task Add_WritesOnce_RedrawsAndLogsWhatItAdded()
     {
-        this._env.Settings.Has(Guild,
-            DiagnosticsIgnoreList.Empty.Add([new DiagnosticsTarget.Member(new UserId(77))]).Document);
+        this._env.Settings.Has(
+            Guild,
+            DiagnosticsIgnoreList.Empty.Add([new DiagnosticsTarget.Member(new UserId(77))]).Document
+        );
 
-        var answer = await this._env.Run(ApplyListChange<GrimoireRuntime>.Run(Set, ListChange.Add, [Helpers, Someone], 0,
-            TheCall)).ShouldSucceed();
+        var answer = await this
+            ._env.Run(
+                ApplyListChange<GrimoireRuntime>.Run(
+                    Set,
+                    ListChange.Add,
+                    [Helpers, Someone],
+                    0,
+                    TheCall
+                )
+            )
+            .ShouldSucceed();
 
-        this._env.Settings.Versions<DiagnosticsIgnoreList>(Guild).Last.ShouldBeSome().Document.Roles
-            .ShouldBe(Set(new RoleId(401)));
+        this._env.Settings.Versions<DiagnosticsIgnoreList>(Guild)
+            .Last.ShouldBeSome()
+            .Document.Roles.ShouldBe(Set(new RoleId(401)));
         Text(answer.ShouldBeOfType<Answer.Update>().Message, 1).ShouldBe("<@&401>\n<@77>");
-        answer.Log.ShouldBeSome().Message.Embeds.Single().Description
-            .ShouldBe($"<@{Moderator}> added <@&401> to the diagnostics ignore list.");
+        answer
+            .Log.ShouldBeSome()
+            .Message.Embeds.Single()
+            .Description.ShouldBe($"<@{Moderator}> added <@&401> to the diagnostics ignore list.");
     }
 
     [Fact]
     public async Task ARemoveThatChangesNothing_LogsNothing()
     {
-        var answer = await this._env.Run(ApplyListChange<GrimoireRuntime>.Run(Set, ListChange.Remove, [Helpers], 0,
-            TheCall)).ShouldSucceed();
+        var answer = await this
+            ._env.Run(
+                ApplyListChange<GrimoireRuntime>.Run(Set, ListChange.Remove, [Helpers], 0, TheCall)
+            )
+            .ShouldSucceed();
 
         answer.Log.IsNone.ShouldBeTrue();
         this._env.Settings.Versions<DiagnosticsIgnoreList>(Guild).IsEmpty.ShouldBeTrue();
@@ -109,10 +144,14 @@ public sealed class ListEditorTests
     [Fact]
     public void TheRoutes_CarryTheListsModuleAndPermission()
     {
-        var route = ListEditorRoutes<GrimoireRuntime>.Of(Set, new InteractionId("diag", "remove", "0")).ShouldBeSome();
+        var route = ListEditorRoutes<GrimoireRuntime>
+            .Of(Set, new InteractionId("diag", "remove", "0"))
+            .ShouldBeSome();
 
         route.Name.ShouldBe("diagnostics_ignores.remove");
         route.Requires.ShouldBe(DiscordPermission.ManageGuild);
-        ListEditorRoutes<GrimoireRuntime>.Of(Set, new InteractionId("diag", "never", "0")).IsNone.ShouldBeTrue();
+        ListEditorRoutes<GrimoireRuntime>
+            .Of(Set, new InteractionId("diag", "never", "0"))
+            .IsNone.ShouldBeTrue();
     }
 }

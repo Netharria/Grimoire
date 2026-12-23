@@ -32,15 +32,20 @@ internal sealed class AwardXpCommand(CommandRunner runner)
     [Command("Award")]
     [Description("Awards a user some xp.")]
     [RequireUserGuildPermissions(DiscordPermission.ManageMessages)]
-    public Task AwardAsync(CommandContext ctx,
-        [Parameter("user")] [Description("The user to award xp.")]
-        DiscordMember user,
-        [MinMaxValue(1)] [Parameter("xp")] [Description("The amount of xp to grant.")]
-        int xpToAward)
-        => runner.Run(ctx,
-            (invocation, call) => AwardRequest.Validate(invocation,
-                new AwardInput(call, MemberSnapshot.From(user), xpToAward)),
-            AwardXp<CommandRuntime>.Run);
+    public Task AwardAsync(
+        CommandContext ctx,
+        [Parameter("user")] [Description("The user to award xp.")] DiscordMember user,
+        [MinMaxValue(1)] [Parameter("xp")] [Description("The amount of xp to grant.")] int xpToAward
+    ) =>
+        runner.Run(
+            ctx,
+            (invocation, call) =>
+                AwardRequest.Validate(
+                    invocation,
+                    new AwardInput(call, MemberSnapshot.From(user), xpToAward)
+                ),
+            AwardXp<CommandRuntime>.Run
+        );
 }
 
 /// <summary>The command's arguments, as the shell copied them. Unchecked.</summary>
@@ -60,12 +65,21 @@ public sealed record AwardRequest
     public MemberSnapshot Member { get; }
     public PositiveXpAmount Xp { get; }
 
-    public XpEntry.Awarded Entry => new(Call.Guild, Member.User.Id, Call.At, Xp, Call.Acting.Moderator);
+    public XpEntry.Awarded Entry =>
+        new(Call.Guild, Member.User.Id, Call.At, Xp, Call.Acting.Moderator);
 
     [Pure]
-    public static Validation<Error, AwardRequest> Validate(Invocation invocation, AwardInput input) =>
-        ModeratorCall.Of(invocation, input.Call).Bind(call =>
-            PositiveXpAmount.Create(input.Xp).Map(xp => new AwardRequest(call, input.Member, xp)));
+    public static Validation<Error, AwardRequest> Validate(
+        Invocation invocation,
+        AwardInput input
+    ) =>
+        ModeratorCall
+            .Of(invocation, input.Call)
+            .Bind(call =>
+                PositiveXpAmount
+                    .Create(input.Xp)
+                    .Map(xp => new AwardRequest(call, input.Member, xp))
+            );
 }
 
 /// <summary>
@@ -73,9 +87,14 @@ public sealed record AwardRequest
 ///     Once the XP is recorded nothing fails the command: a reward that can't be given is named in the reply.
 /// </summary>
 public static class AwardXp<RT>
-    where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>,
-    Has<Eff<RT>, ILogIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IGuildLogIO>,
-    Has<Eff<RT>, IGuildIssueIO>
+    where RT : Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ILogIO>,
+        Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, ITimeIO>,
+        Has<Eff<RT>, IGuildLogIO>,
+        Has<Eff<RT>, IGuildIssueIO>
 {
     public const string Collided =
         "Another XP entry was recorded for them at the same moment, so nothing was awarded. Run the command again.";
@@ -96,26 +115,60 @@ public static class AwardXp<RT>
 
     /// <summary>The level-up post; a failure is logged, never the command's.</summary>
     private static Func<Level, Eff<RT, Unit>> Announced(AwardRequest request) =>
-        level => Boundary<RT>.Attempt(AnnounceLevel<RT>.Run(request.Member, level, request.Call.At))
-            .Bind(posted => posted.Match(
-                _ => Effect.Done<RT>(),
-                error => Log<RT>.Warning(nameof(AwardXp<RT>), None,
-                    "Could not post the level-up of an award: {Failure}", error.Message)));
+        level =>
+            Boundary<RT>
+                .Attempt(AnnounceLevel<RT>.Run(request.Member, level, request.Call.At))
+                .Bind(posted =>
+                    posted.Match(
+                        _ => Effect.Done<RT>(),
+                        error =>
+                            Log<RT>.Warning(
+                                nameof(AwardXp<RT>),
+                                None,
+                                "Could not post the level-up of an award: {Failure}",
+                                error.Message
+                            )
+                    )
+                );
 
     /// <summary>What came of each due reward; None when the rewards couldn't be checked at all.</summary>
     private static Eff<RT, Option<Seq<RewardGiven>>> Rewards(AwardRequest request, Level level) =>
-        Boundary<RT>.Attempt(GrantRewards<RT>.Give(request.Member, request.Call.GuildName, level, request.Call.At))
-            .Bind(given => given.Match(
-                results => Failures(results).Map(_ => Some(results)),
-                error => Log<RT>.Warning(nameof(AwardXp<RT>), None,
-                        "Could not check the rewards of an award: {Failure}", error.Message)
-                    .Map(_ => Option<Seq<RewardGiven>>.None)));
+        Boundary<RT>
+            .Attempt(
+                GrantRewards<RT>.Give(
+                    request.Member,
+                    request.Call.GuildName,
+                    level,
+                    request.Call.At
+                )
+            )
+            .Bind(given =>
+                given.Match(
+                    results => Failures(results).Map(_ => Some(results)),
+                    error =>
+                        Log<RT>
+                            .Warning(
+                                nameof(AwardXp<RT>),
+                                None,
+                                "Could not check the rewards of an award: {Failure}",
+                                error.Message
+                            )
+                            .Map(_ => Option<Seq<RewardGiven>>.None)
+                )
+            );
 
     private static Eff<RT, Unit> Failures(Seq<RewardGiven> results) =>
-        results.Choose(result => result is RewardGiven.Failed failed ? Some(failed) : None)
-            .Traverse(failed => Log<RT>.Warning(nameof(AwardXp<RT>), None,
-                "Could not give reward role {RoleId} for an award: {Failure}", failed.Reward.RoleId,
-                failed.Error.Message))
+        results
+            .Choose(result => result is RewardGiven.Failed failed ? Some(failed) : None)
+            .Traverse(failed =>
+                Log<RT>.Warning(
+                    nameof(AwardXp<RT>),
+                    None,
+                    "Could not give reward role {RoleId} for an award: {Failure}",
+                    failed.Reward.RoleId,
+                    failed.Error.Message
+                )
+            )
             .As()
             .Map(_ => unit);
 }
@@ -124,30 +177,52 @@ public static class AwardXp<RT>
 public static class AwardXp
 {
     [Pure]
-    public static Reply Render(AwardRequest request, Option<Level> reached, Option<Seq<RewardGiven>> given)
+    public static Reply Render(
+        AwardRequest request,
+        Option<Level> reached,
+        Option<Seq<RewardGiven>> given
+    )
     {
         var member = MentionText.Of(request.Member.User.Id);
-        var lines = Seq($"{member} has been awarded {request.Xp.Value} xp.")
-                    + reached.Map(level => $"Now level {level}.").ToSeq()
-                    + given.Match(NotGiven, () => Seq("Their rewards couldn't be checked; they'll get any that are due "
-                                                      + "with their next earned XP."));
-        return Reply.Of(GrimoireColor.DarkPurple, string.Join('\n', lines))
-            .Logged(GuildLogMessage.Text(request.Call.Guild, GuildLogType.Moderation, request.Call.At,
-                $"{member} has been awarded {request.Xp.Value} xp by "
-                + $"{MentionText.Of(request.Call.Acting.Moderator)}.",
-                GrimoireColor.Purple));
+        var lines =
+            Seq($"{member} has been awarded {request.Xp.Value} xp.")
+            + reached.Map(level => $"Now level {level}.").ToSeq()
+            + given.Match(NotGiven, () =>
+                Seq(
+                    "Their rewards couldn't be checked; they'll get any that are due "
+                        + "with their next earned XP."
+                )
+            );
+        return Reply
+            .Of(GrimoireColor.DarkPurple, string.Join('\n', lines))
+            .Logged(
+                GuildLogMessage.Text(
+                    request.Call.Guild,
+                    GuildLogType.Moderation,
+                    request.Call.At,
+                    $"{member} has been awarded {request.Xp.Value} xp by "
+                        + $"{MentionText.Of(request.Call.Acting.Moderator)}.",
+                    GrimoireColor.Purple
+                )
+            );
     }
 
     /// <summary>One line naming the reward roles that weren't given, if any.</summary>
     [Pure]
     private static Seq<string> NotGiven(Seq<RewardGiven> given) =>
-        given.Choose(result => result switch
-        {
-            RewardGiven.Refused refused => Some(refused.Reward.RoleId),
-            RewardGiven.Failed failed => Some(failed.Reward.RoleId),
-            RewardGiven.Granted or RewardGiven.Missing => None
-        }) is var roles && roles.IsEmpty
+        given.Choose(result =>
+            result switch
+            {
+                RewardGiven.Refused refused => Some(refused.Reward.RoleId),
+                RewardGiven.Failed failed => Some(failed.Reward.RoleId),
+                RewardGiven.Granted or RewardGiven.Missing => None,
+            }
+        )
+            is var roles
+        && roles.IsEmpty
             ? []
-            : Seq($"I couldn't give the reward {(roles.Count == 1 ? "role" : "roles")} "
-                  + $"{string.Join(' ', roles.Map(MentionText.Of))}.");
+            : Seq(
+                $"I couldn't give the reward {(roles.Count == 1 ? "role" : "roles")} "
+                    + $"{string.Join(' ', roles.Map(MentionText.Of))}."
+            );
 }

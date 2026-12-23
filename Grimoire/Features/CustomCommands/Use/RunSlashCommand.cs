@@ -33,22 +33,34 @@ internal sealed class CommandCommand(CommandRunner runner)
         [SlashAutoCompleteProvider<CommandNameChoices>]
         [Parameter("command_name")]
         [Description("The name of the command to call.")]
-        CustomCommandName name,
-        [Parameter("mention")] [Description("The person to mention if the command has one.")]
-        SnowflakeObject? mention = null,
-        [Parameter("message")] [Description("The custom message to add if the command has one.")]
-        string message = "")
-        => runner.Run(ctx, CustomCommandPrivacy<CommandRuntime>.Of,
-            invocation => SlashUse.Validate(invocation, Optional(ctx.Member).Map(MemberSnapshot.From), name,
-                new CommandArguments(MentionOf(mention), message)),
-            RunSlashCommand<CommandRuntime>.Run);
+            CustomCommandName name,
+        [Parameter("mention")]
+        [Description("The person to mention if the command has one.")]
+            SnowflakeObject? mention = null,
+        [Parameter("message")]
+        [Description("The custom message to add if the command has one.")]
+            string message = ""
+    ) =>
+        runner.Run(
+            ctx,
+            CustomCommandPrivacy<CommandRuntime>.Of,
+            invocation =>
+                SlashUse.Validate(
+                    invocation,
+                    Optional(ctx.Member).Map(MemberSnapshot.From),
+                    name,
+                    new CommandArguments(MentionOf(mention), message)
+                ),
+            RunSlashCommand<CommandRuntime>.Run
+        );
 
-    private static Option<MentionTarget> MentionOf(SnowflakeObject? mention) => mention switch
-    {
-        DiscordUser user => new MentionTarget.User(user.GetUserId()),
-        DiscordRole role => new MentionTarget.Role(role.GetRoleId()),
-        _ => None
-    };
+    private static Option<MentionTarget> MentionOf(SnowflakeObject? mention) =>
+        mention switch
+        {
+            DiscordUser user => new MentionTarget.User(user.GetUserId()),
+            DiscordRole role => new MentionTarget.Role(role.GetRoleId()),
+            _ => None,
+        };
 }
 
 /// <summary>
@@ -56,23 +68,33 @@ internal sealed class CommandCommand(CommandRunner runner)
 ///     everyone otherwise.
 /// </summary>
 public static class CustomCommandPrivacy<RT>
-    where RT : Has<Eff<RT>, IThreadLockIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>,
-    Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>
+    where RT : Has<Eff<RT>, IThreadLockIO>,
+        Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, ITimeIO>,
+        Has<Eff<RT>, ILogIO>
 {
     public static Eff<RT, Privacy> Of(Invocation invocation) =>
         invocation.Guild.Match(
             guild => In(guild, invocation),
-            () => Eff<RT, Privacy>.Pure(Privacy.Public));
+            () => Eff<RT, Privacy>.Pure(Privacy.Public)
+        );
 
     private static Eff<RT, Privacy> In(GuildId guild, Invocation invocation) =>
         from lockOn in LocksInForce<RT>.At(guild, invocation.Channel, invocation.CreatedAt)
         from privacy in Decided(guild, invocation, lockOn)
         select privacy;
 
-    private static Eff<RT, Privacy> Decided(GuildId guild, Invocation invocation, ChannelLockKind lockOn) =>
+    private static Eff<RT, Privacy> Decided(
+        GuildId guild,
+        Invocation invocation,
+        ChannelLockKind lockOn
+    ) =>
         lockOn is ChannelLockKind.None
             ? Eff<RT, Privacy>.Pure(Privacy.Public)
-            : Discord<RT>.PermissionsIn(guild, invocation.Channel, invocation.User)
+            : Discord<RT>
+                .PermissionsIn(guild, invocation.Channel, invocation.User)
                 .Map(permissions => CustomCommandPrivacy.Decide(lockOn, permissions));
 }
 
@@ -88,8 +110,13 @@ public static class CustomCommandPrivacy
 /// <summary>A member's <c>/Command</c>: the command's name and what fills it.</summary>
 public sealed record SlashUse
 {
-    private SlashUse(GuildId guild, MemberSnapshot member, CustomCommandName name, CommandArguments arguments,
-        DateTimeOffset at)
+    private SlashUse(
+        GuildId guild,
+        MemberSnapshot member,
+        CustomCommandName name,
+        CommandArguments arguments,
+        DateTimeOffset at
+    )
     {
         Guild = guild;
         Member = member;
@@ -105,18 +132,25 @@ public sealed record SlashUse
     public DateTimeOffset At { get; }
 
     [Pure]
-    public static Validation<Error, SlashUse> Validate(Invocation invocation, Option<MemberSnapshot> member,
-        CustomCommandName name, CommandArguments arguments) =>
-        (from guild in invocation.Guild
+    public static Validation<Error, SlashUse> Validate(
+        Invocation invocation,
+        Option<MemberSnapshot> member,
+        CustomCommandName name,
+        CommandArguments arguments
+    ) =>
+        (
+            from guild in invocation.Guild
             from invoker in member
-            select new SlashUse(guild, invoker, name, arguments, invocation.CreatedAt))
-        .ToValidation<Error>(new Invalid("This command only works in a server."));
+            select new SlashUse(guild, invoker, name, arguments, invocation.CreatedAt)
+        ).ToValidation<Error>(new Invalid("This command only works in a server."));
 }
 
 /// <summary><c>/Command</c>: the command the member may use, built, as the reply; then the use is counted.</summary>
 public static class RunSlashCommand<RT>
-    where RT : Has<Eff<RT>, ICommandCatalogIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>,
-    Has<Eff<RT>, ILogIO>
+    where RT : Has<Eff<RT>, ICommandCatalogIO>,
+        Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ILogIO>
 {
     public static Eff<RT, Reply> Run(SlashUse use) =>
         from found in CommandCatalog<RT>.Find(use.Guild, use.Name)
@@ -124,25 +158,49 @@ public static class RunSlashCommand<RT>
         from built in Built(command, use)
         from _ in CustomCommandTelemetry<RT>.Used(CommandTrigger.Slash, CommandUse.Ran)
         from __ in Boundary<RT>.Quietly(
-            Db<RT>.Execute(CustomCommandSql.RecordUse(new UsageKey(use.Guild, use.Name, use.Member.User.Id), use.At))
+            Db<RT>
+                .Execute(
+                    CustomCommandSql.RecordUse(
+                        new UsageKey(use.Guild, use.Name, use.Member.User.Id),
+                        use.At
+                    )
+                )
                 .Map(_ => unit),
-            Category, "Could not count a use of a custom command in guild {GuildId}", use.Guild.Value)
+            Category,
+            "Could not count a use of a custom command in guild {GuildId}",
+            use.Guild.Value
+        )
         select Reply.Message(CommandMessage.ToReply(built));
 
     private static Eff<RT, LearnedCommand> Usable(Option<LearnedCommand> found, SlashUse use) =>
-        found.Filter(command => command.Access.Allows(use.Member.Roles)).Match(
-            Eff<RT, LearnedCommand>.Pure,
-            () => CustomCommandTelemetry<RT>.Used(CommandTrigger.Slash,
-                    found.IsSome ? CommandUse.NotAllowed : CommandUse.Unknown)
-                .Bind(_ => Eff<RT, LearnedCommand>.Fail(
-                    new NotFound($"No command named `{use.Name}` that you can use."))));
+        found
+            .Filter(command => command.Access.Allows(use.Member.Roles))
+            .Match(Eff<RT, LearnedCommand>.Pure, () =>
+                CustomCommandTelemetry<RT>
+                    .Used(
+                        CommandTrigger.Slash,
+                        found.IsSome ? CommandUse.NotAllowed : CommandUse.Unknown
+                    )
+                    .Bind(_ =>
+                        Eff<RT, LearnedCommand>.Fail(
+                            new NotFound($"No command named `{use.Name}` that you can use.")
+                        )
+                    )
+            );
 
     private static Eff<RT, BuiltMessage> Built(LearnedCommand command, SlashUse use) =>
         CommandMessage.Build(command, use.Arguments, use.Guild) switch
         {
-            BuiltMessage.Empty => CustomCommandTelemetry<RT>.Used(CommandTrigger.Slash, CommandUse.Empty)
-                .Bind(_ => Eff<RT, BuiltMessage>.Fail(new Invalid("This command needs a mention or a message."))),
-            (BuiltMessage.Text or BuiltMessage.Embed) and var built => Eff<RT, BuiltMessage>.Pure(built)
+            BuiltMessage.Empty => CustomCommandTelemetry<RT>
+                .Used(CommandTrigger.Slash, CommandUse.Empty)
+                .Bind(_ =>
+                    Eff<RT, BuiltMessage>.Fail(
+                        new Invalid("This command needs a mention or a message.")
+                    )
+                ),
+            (BuiltMessage.Text or BuiltMessage.Embed) and var built => Eff<RT, BuiltMessage>.Pure(
+                built
+            ),
         };
 
     private const string Category = "Grimoire.CustomCommands";

@@ -35,8 +35,10 @@ public sealed class SettingsServiceTests(GrimoireCoreFactory database) : IAsyncL
     private async Task<Fin<A>> RunEffect<A>(Eff<GrimoireRuntime, A> effect)
     {
         using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
-        return await effect.RunAsync(new GrimoireRuntime(this._bot.Services.GetRequiredService<GrimoireEnv>()),
-            linked.Env);
+        return await effect.RunAsync(
+            new GrimoireRuntime(this._bot.Services.GetRequiredService<GrimoireEnv>()),
+            linked.Env
+        );
     }
 
     [Fact]
@@ -44,12 +46,24 @@ public sealed class SettingsServiceTests(GrimoireCoreFactory database) : IAsyncL
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
         foreach (var (setting, value) in new[] { (Option.Amount, 10), (Option.Amount, 12) })
-            await this._bot.RunSlashCommandAndWaitAsync("level_settings", Guild.Admin,
-                SlashOption.Subcommand("set", SlashOption.Enum("setting", setting),
-                    SlashOption.Integer("value", value)));
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "level_settings",
+                Guild.Admin,
+                SlashOption.Subcommand(
+                    "set",
+                    SlashOption.Enum("setting", setting),
+                    SlashOption.Integer("value", value)
+                )
+            );
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("settings", Guild.Admin,
-            SlashOption.Subcommand("history", SlashOption.Enum("setting", SettingsHistoryChoice.Leveling)));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "settings",
+            Guild.Admin,
+            SlashOption.Subcommand(
+                "history",
+                SlashOption.Enum("setting", SettingsHistoryChoice.Leveling)
+            )
+        );
 
         reply.IsEphemeral.ShouldBeTrue();
         var page = reply.Description.ShouldNotBeNull();
@@ -62,8 +76,14 @@ public sealed class SettingsServiceTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task History_OfAnUntouchedDocument_SaysNothingChanged()
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("settings", Guild.Admin,
-            SlashOption.Subcommand("history", SlashOption.Enum("setting", SettingsHistoryChoice.Rewards)));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "settings",
+            Guild.Admin,
+            SlashOption.Subcommand(
+                "history",
+                SlashOption.Enum("setting", SettingsHistoryChoice.Rewards)
+            )
+        );
 
         reply.Description.ShouldBe("Nothing has been changed in the reward settings yet.");
     }

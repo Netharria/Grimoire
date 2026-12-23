@@ -39,13 +39,22 @@ public sealed class RewardCommandGapTests(GrimoireCoreFactory database) : IAsync
     [Fact]
     public async Task Add_AtLevelZero_IsRefused()
     {
-        var level = this._bot.Rest.RegisteredCommands["rewards"]["options"]!.AsArray()
-            .Single(option => option!["name"]!.GetValue<string>() == "add")!["options"]!.AsArray()
+        var level = this._bot.Rest.RegisteredCommands["rewards"]["options"]!
+            .AsArray()
+            .Single(option => option!["name"]!.GetValue<string>() == "add")!["options"]!
+            .AsArray()
             .Single(option => option!["name"]!.GetValue<string>() == "level")!;
         level["min_value"]!.GetValue<int>().ShouldBe(1);
 
-        (await AddAsync("add", SlashOption.Role("role", Guild.KickerRoleId), SlashOption.Integer("level", 0)))
-            .Description.ShouldNotBeNull().ShouldNotContain("is now a reward");
+        (
+            await AddAsync(
+                "add",
+                SlashOption.Role("role", Guild.KickerRoleId),
+                SlashOption.Integer("level", 0)
+            )
+        )
+            .Description.ShouldNotBeNull()
+            .ShouldNotContain("is now a reward");
 
         (await this._bot.RewardsAsync()).ShouldBeEmpty();
     }
@@ -54,14 +63,22 @@ public sealed class RewardCommandGapTests(GrimoireCoreFactory database) : IAsync
     [Fact]
     public async Task Add_WithABlankMessage_IsRefused()
     {
-        (await AddAsync("add", SlashOption.Role("role", Guild.KickerRoleId), SlashOption.Integer("level", 2),
-                SlashOption.String("message", "   ")))
-            .Description.ShouldBe("Reward message must be 1–4096 non-whitespace characters.");
+        (
+            await AddAsync(
+                "add",
+                SlashOption.Role("role", Guild.KickerRoleId),
+                SlashOption.Integer("level", 2),
+                SlashOption.String("message", "   ")
+            )
+        ).Description.ShouldBe("Reward message must be 1–4096 non-whitespace characters.");
 
-        (await this._bot.RewardsAsync())
-            .ShouldBeEmpty();
+        (await this._bot.RewardsAsync()).ShouldBeEmpty();
     }
 
-    private Task<FakeReply> AddAsync(string subcommand, params SlashOption[] options)
-        => this._bot.RunSlashCommandAndWaitAsync("rewards", Guild.Admin, SlashOption.Subcommand(subcommand, options));
+    private Task<FakeReply> AddAsync(string subcommand, params SlashOption[] options) =>
+        this._bot.RunSlashCommandAndWaitAsync(
+            "rewards",
+            Guild.Admin,
+            SlashOption.Subcommand(subcommand, options)
+        );
 }

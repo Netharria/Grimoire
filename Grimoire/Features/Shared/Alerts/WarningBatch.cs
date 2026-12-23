@@ -29,11 +29,19 @@ public sealed record WarningBatch(HashMap<AlertKey, PendingWarning> Pending)
     public (WarningBatch Batch, bool Kept) Add(Alert alert, DateTimeOffset now)
     {
         var incoming = PendingWarning.From(alert, now);
-        return Pending.Find(incoming.Key).Match(
-            existing => (new WarningBatch(Pending.SetItem(incoming.Key, existing.Merge(incoming))), true),
-            () => Pending.Count >= MaxKinds
-                ? (this, false)
-                : (new WarningBatch(Pending.Add(incoming.Key, incoming)), true));
+        return Pending
+            .Find(incoming.Key)
+            .Match(
+                existing =>
+                    (
+                        new WarningBatch(Pending.SetItem(incoming.Key, existing.Merge(incoming))),
+                        true
+                    ),
+                () =>
+                    Pending.Count >= MaxKinds
+                        ? (this, false)
+                        : (new WarningBatch(Pending.Add(incoming.Key, incoming)), true)
+            );
     }
 
     /// <summary>
@@ -42,9 +50,11 @@ public sealed record WarningBatch(HashMap<AlertKey, PendingWarning> Pending)
     /// </summary>
     [Pure]
     public WarningBatch Restore(Seq<PendingWarning> failed) =>
-        new(failed.Fold(Pending, (pending, warning) => pending.AddOrUpdate(warning.Key,
-            arrived => warning.Merge(arrived),
-            warning)));
+        new(
+            failed.Fold(Pending, (pending, warning) =>
+                pending.AddOrUpdate(warning.Key, arrived => warning.Merge(arrived), warning)
+            )
+        );
 }
 
 /// <summary>
@@ -60,21 +70,28 @@ public sealed record PendingWarning(
     OccurrenceCount Count,
     DateTimeOffset FirstSeen,
     DateTimeOffset LastSeen,
-    Seq<GuildId> Guilds)
+    Seq<GuildId> Guilds
+)
 {
     [Pure]
-    public static PendingWarning From(Alert alert, DateTimeOffset now) => new(
-        alert.Key,
-        alert.Type,
-        alert.Discriminator.Map(discriminator => discriminator.Length > MaxDiscriminatorLength
-            ? discriminator[..MaxDiscriminatorLength]
-            : discriminator),
-        alert.Exception.Map(ExceptionTypeName.Of),
-        alert.Message.Length > MaxSampleLength ? alert.Message[..MaxSampleLength] : alert.Message,
-        OccurrenceCount.One,
-        now,
-        now,
-        alert.Guild.ToSeq());
+    public static PendingWarning From(Alert alert, DateTimeOffset now) =>
+        new(
+            alert.Key,
+            alert.Type,
+            alert.Discriminator.Map(discriminator =>
+                discriminator.Length > MaxDiscriminatorLength
+                    ? discriminator[..MaxDiscriminatorLength]
+                    : discriminator
+            ),
+            alert.Exception.Map(ExceptionTypeName.Of),
+            alert.Message.Length > MaxSampleLength
+                ? alert.Message[..MaxSampleLength]
+                : alert.Message,
+            OccurrenceCount.One,
+            now,
+            now,
+            alert.Guild.ToSeq()
+        );
 
     public const int MaxGuilds = 20;
     public const int MaxSampleLength = 1000;
@@ -82,13 +99,14 @@ public sealed record PendingWarning(
 
     /// <summary>Counts add, the earlier first time and later last time win, this sample is kept, guilds join.</summary>
     [Pure]
-    public PendingWarning Merge(PendingWarning other) => this with
-    {
-        Count = Count + other.Count,
-        FirstSeen = FirstSeen < other.FirstSeen ? FirstSeen : other.FirstSeen,
-        LastSeen = LastSeen > other.LastSeen ? LastSeen : other.LastSeen,
-        Guilds = MergeGuilds(Guilds, other.Guilds)
-    };
+    public PendingWarning Merge(PendingWarning other) =>
+        this with
+        {
+            Count = Count + other.Count,
+            FirstSeen = FirstSeen < other.FirstSeen ? FirstSeen : other.FirstSeen,
+            LastSeen = LastSeen > other.LastSeen ? LastSeen : other.LastSeen,
+            Guilds = MergeGuilds(Guilds, other.Guilds),
+        };
 
     /// <summary>The first list's guilds, then the second's new ones, up to 20.</summary>
     [Pure]
@@ -97,7 +115,8 @@ public sealed record PendingWarning(
 }
 
 /// <summary>The batched warnings, as effects.</summary>
-public static class Warnings<RT> where RT : Has<Eff<RT>, IWarningsIO>
+public static class Warnings<RT>
+    where RT : Has<Eff<RT>, IWarningsIO>
 {
     public static Eff<RT, Seq<PendingWarning>> Drain => Trait.Bind(warnings => warnings.Drain);
 

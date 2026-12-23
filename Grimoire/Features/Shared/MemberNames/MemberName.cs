@@ -21,8 +21,11 @@ public static class MemberName
     ///     account; the mention with neither. Markdown in names is escaped.
     /// </summary>
     [Pure]
-    public static (string Text, MemberNameKind Kind) Of(Option<string> displayName, Option<string> username,
-        UserId user)
+    public static (string Text, MemberNameKind Kind) Of(
+        Option<string> displayName,
+        Option<string> username,
+        UserId user
+    )
     {
         var display = displayName.Filter(name => !string.IsNullOrWhiteSpace(name));
         var name = username.Filter(stored => !string.IsNullOrWhiteSpace(stored));
@@ -32,13 +35,18 @@ public static class MemberName
 
         return (display.Case, name.Case) switch
         {
-            (string shown, string stored) when string.Equals(shown, stored, StringComparison.Ordinal) =>
-                (Formatter.Sanitize(stored), MemberNameKind.DisplayAndUsername),
-            (string shown, string stored) =>
-                ($"{Formatter.Sanitize(shown)} ({Formatter.Sanitize(stored)})", MemberNameKind.DisplayAndUsername),
+            (string shown, string stored)
+                when string.Equals(shown, stored, StringComparison.Ordinal) => (
+                Formatter.Sanitize(stored),
+                MemberNameKind.DisplayAndUsername
+            ),
+            (string shown, string stored) => (
+                $"{Formatter.Sanitize(shown)} ({Formatter.Sanitize(stored)})",
+                MemberNameKind.DisplayAndUsername
+            ),
             (string shown, _) => (Formatter.Sanitize(shown), MemberNameKind.Display),
             (_, string stored) => (Formatter.Sanitize(stored), MemberNameKind.Username),
-            _ => (MentionText.Of(user), MemberNameKind.Mention)
+            _ => (MentionText.Of(user), MemberNameKind.Mention),
         };
     }
 }
@@ -50,5 +58,5 @@ public enum MemberNameKind
     Display,
     Username,
     Deleted,
-    Mention
+    Mention,
 }

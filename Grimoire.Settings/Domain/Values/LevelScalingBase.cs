@@ -31,8 +31,8 @@ public readonly record struct LevelScalingBase
     internal static LevelScalingBase FromDatabase(int value) => new(value);
 
     /// <summary>A new value, which must be within today's limits.</summary>
-    public static Validation<Error, LevelScalingBase> Create(int input)
-        => input is >= MinValue and <= MaxValue
+    public static Validation<Error, LevelScalingBase> Create(int input) =>
+        input is >= MinValue and <= MaxValue
             ? Success<Error, LevelScalingBase>(new LevelScalingBase(input))
             : new Invalid("Level scaling base must be a value between 1 and 500.");
 }

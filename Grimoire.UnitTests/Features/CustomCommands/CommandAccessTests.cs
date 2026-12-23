@@ -11,7 +11,9 @@ namespace Grimoire.UnitTests.Features.CustomCommands;
 
 public sealed class CommandAccessTests
 {
-    private static readonly RoleId _allow = new(10UL), _deny = new(20UL), _unrelated = new(30UL);
+    private static readonly RoleId _allow = new(10UL),
+        _deny = new(20UL),
+        _unrelated = new(30UL);
 
     /// <summary>Every combination of the allow and deny lists against a member's roles.</summary>
     [Theory]
@@ -24,21 +26,31 @@ public sealed class CommandAccessTests
     [InlineData(true, true, true, true, false)]
     [InlineData(true, true, false, false, false)]
     [InlineData(true, true, false, true, false)]
-    public void Allows_FollowsTheRolePolicy(bool allowConfigured, bool denyConfigured, bool hasAllowRole,
-        bool hasDenyRole, bool expected)
+    public void Allows_FollowsTheRolePolicy(
+        bool allowConfigured,
+        bool denyConfigured,
+        bool hasAllowRole,
+        bool hasDenyRole,
+        bool expected
+    )
     {
         RoleId[] memberRoles =
         [
-            _unrelated, .. hasAllowRole ? [_allow] : Array.Empty<RoleId>(),
-            .. hasDenyRole ? [_deny] : Array.Empty<RoleId>()
+            _unrelated,
+            .. hasAllowRole ? [_allow] : Array.Empty<RoleId>(),
+            .. hasDenyRole ? [_deny] : Array.Empty<RoleId>(),
         ];
-        var access = new CommandAccess(allowConfigured ? [_allow] : [], denyConfigured ? [_deny] : []);
+        var access = new CommandAccess(
+            allowConfigured ? [_allow] : [],
+            denyConfigured ? [_deny] : []
+        );
 
         access.Allows(memberRoles).ShouldBe(expected);
     }
 
     [Fact]
-    public void Everyone_AllowsAMemberWithNoRoles() => CommandAccess.Everyone.Allows([]).ShouldBeTrue();
+    public void Everyone_AllowsAMemberWithNoRoles() =>
+        CommandAccess.Everyone.Allows([]).ShouldBeTrue();
 
     [Fact]
     public void ARoleInBothLists_IsDenied() =>

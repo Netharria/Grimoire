@@ -13,7 +13,8 @@ namespace Grimoire.UnitTests.Features.Moderation;
 /// <summary>The slash <c>duration</c> box's suggestions.</summary>
 public sealed class DurationSuggestionsTests
 {
-    private static Seq<string> Names(string? typed) => DurationSuggestions.For(typed).Map(choice => choice.Name);
+    private static Seq<string> Names(string? typed) =>
+        DurationSuggestions.For(typed).Map(choice => choice.Name);
 
     [Theory]
     [InlineData(null)]
@@ -25,7 +26,8 @@ public sealed class DurationSuggestionsTests
     [Theory]
     [InlineData("5")]
     [InlineData(" 5 ")]
-    public void ANumber_IsOfferedInEachUnit(string typed) => Names(typed).ShouldBe(["5 Minutes", "5 Hours", "5 Days"]);
+    public void ANumber_IsOfferedInEachUnit(string typed) =>
+        Names(typed).ShouldBe(["5 Minutes", "5 Hours", "5 Days"]);
 
     [Theory]
     [InlineData("5m", "5 Minutes")]
@@ -37,7 +39,8 @@ public sealed class DurationSuggestionsTests
     [InlineData("5 hrs", "5 Hours")]
     [InlineData("1d", "1 Day")]
     [InlineData("1 day", "1 Day")]
-    public void TheStartOfAUnit_NarrowsIt(string typed, string name) => Names(typed).ShouldBe([name]);
+    public void TheStartOfAUnit_NarrowsIt(string typed, string name) =>
+        Names(typed).ShouldBe([name]);
 
     [Fact]
     public void EachValue_IsALengthTheParserAccepts()

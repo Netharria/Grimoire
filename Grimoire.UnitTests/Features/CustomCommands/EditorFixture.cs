@@ -19,42 +19,104 @@ internal static class EditorFixture
     public static readonly RoleId Muted = new(501);
 
     public static ModeratorCall Call(TimeSpan? after = null) =>
-        ModeratorCall.Of(
-            CallFixture.Slash("Commands Learn") with { CreatedAt = CallFixture.At + (after ?? TimeSpan.Zero) },
-            CallFixture.Call()).ShouldSucceed();
+        ModeratorCall
+            .Of(
+                CallFixture.Slash("Commands Learn") with
+                {
+                    CreatedAt = CallFixture.At + (after ?? TimeSpan.Zero),
+                },
+                CallFixture.Call()
+            )
+            .ShouldSucceed();
 
-    public static LearnedCommand Command(string name, string content, CommandFormat? format = null,
-        CommandAccess? access = null, DateTimeOffset? createdAt = null) =>
-        new(CustomCommandFixture.Name(name), format ?? CommandFormat.PlainText,
-            CustomCommandContent.Create(content,
-                format is CommandFormat.Embed ? ContentLimit.Embed : ContentLimit.Plain).ShouldSucceed(),
-            access ?? CommandAccess.Everyone, new ModerationActor.Moderator(new ModeratorId(7UL)),
-            createdAt ?? CustomCommandFixture.Created);
+    public static LearnedCommand Command(
+        string name,
+        string content,
+        CommandFormat? format = null,
+        CommandAccess? access = null,
+        DateTimeOffset? createdAt = null
+    ) =>
+        new(
+            CustomCommandFixture.Name(name),
+            format ?? CommandFormat.PlainText,
+            CustomCommandContent
+                .Create(
+                    content,
+                    format is CommandFormat.Embed ? ContentLimit.Embed : ContentLimit.Plain
+                )
+                .ShouldSucceed(),
+            access ?? CommandAccess.Everyone,
+            new ModerationActor.Moderator(new ModeratorId(7UL)),
+            createdAt ?? CustomCommandFixture.Created
+        );
 
-    public static CommandDraft Draft(Option<LearnedCommand> current = default, string name = "hello") =>
-        CommandDraft.New(FakeCommandDrafts.Token(1), Call(), CustomCommandFixture.Name(name), current, _ => true);
+    public static CommandDraft Draft(
+        Option<LearnedCommand> current = default,
+        string name = "hello"
+    ) =>
+        CommandDraft.New(
+            FakeCommandDrafts.Token(1),
+            Call(),
+            CustomCommandFixture.Name(name),
+            current,
+            _ => true
+        );
 
-    public static CommandDraft Draft(string text, string colour = "", DraftFormat format = DraftFormat.Plain) =>
-        Draft().Apply(new DraftChange.Text(text), CallFixture.At).Apply(new DraftChange.Colour(colour), CallFixture.At)
+    public static CommandDraft Draft(
+        string text,
+        string colour = "",
+        DraftFormat format = DraftFormat.Plain
+    ) =>
+        Draft()
+            .Apply(new DraftChange.Text(text), CallFixture.At)
+            .Apply(new DraftChange.Colour(colour), CallFixture.At)
             .Apply(new DraftChange.Format(format), CallFixture.At);
 
     public static Interaction Pressed(string action, DraftToken token, params string[] values) =>
-        new(CallFixture.Slash($"interaction {action}") with { Permissions = DiscordPermissions.All },
-            new InteractionId(EditorIds.Feature, action, token.Value), InteractionSource.Component, true,
-            toSeq(values), [], Some(CallFixture.TheModerator));
+        new(
+            CallFixture.Slash($"interaction {action}") with
+            {
+                Permissions = DiscordPermissions.All,
+            },
+            new InteractionId(EditorIds.Feature, action, token.Value),
+            InteractionSource.Component,
+            true,
+            toSeq(values),
+            [],
+            Some(CallFixture.TheModerator)
+        );
 
     public static Interaction Submitted(DraftToken token, string text, bool onMessage = true) =>
-        new(CallFixture.Slash("interaction submit") with { Permissions = DiscordPermissions.All },
-            new InteractionId(EditorIds.Feature, EditorIds.Submit, token.Value), InteractionSource.Modal, onMessage,
-            [], HashMap((EditorView.TextField, text)), Some(CallFixture.TheModerator));
+        new(
+            CallFixture.Slash("interaction submit") with
+            {
+                Permissions = DiscordPermissions.All,
+            },
+            new InteractionId(EditorIds.Feature, EditorIds.Submit, token.Value),
+            InteractionSource.Modal,
+            onMessage,
+            [],
+            HashMap((EditorView.TextField, text)),
+            Some(CallFixture.TheModerator)
+        );
 
     public static Interaction ColourSubmitted(DraftToken token, string colour) =>
-        new(CallFixture.Slash("interaction colour_submit") with { Permissions = DiscordPermissions.All },
-            new InteractionId(EditorIds.Feature, EditorIds.ColourSubmit, token.Value), InteractionSource.Modal, true,
-            [], HashMap((EditorView.ColourField, colour)), Some(CallFixture.TheModerator));
+        new(
+            CallFixture.Slash("interaction colour_submit") with
+            {
+                Permissions = DiscordPermissions.All,
+            },
+            new InteractionId(EditorIds.Feature, EditorIds.ColourSubmit, token.Value),
+            InteractionSource.Modal,
+            true,
+            [],
+            HashMap((EditorView.ColourField, colour)),
+            Some(CallFixture.TheModerator)
+        );
 
-    public static IEnumerable<DiscordComponent> Components(DiscordInteractionResponseBuilder message) =>
-        message.Components.OfType<DiscordActionRowComponent>().SelectMany(row => row.Components);
+    public static IEnumerable<DiscordComponent> Components(
+        DiscordInteractionResponseBuilder message
+    ) => message.Components.OfType<DiscordActionRowComponent>().SelectMany(row => row.Components);
 
     public static IReadOnlyList<string?> ComponentIds(DiscordInteractionResponseBuilder message) =>
         [.. Components(message).Select(component => component.CustomId)];
@@ -69,16 +131,21 @@ internal static class EditorFixture
 
     /// <summary>The preview: the component above the divider, after a heading if there is one.</summary>
     public static DiscordComponent Preview(DiscordInteractionResponseBuilder message) =>
-        message.Components.TakeWhile(component => component is not DiscordSeparatorComponent)
+        message
+            .Components.TakeWhile(component => component is not DiscordSeparatorComponent)
             .Last();
 
     /// <summary>The preview's text, whether shown as text or in an embed's box.</summary>
-    public static string PreviewText(DiscordInteractionResponseBuilder message) => Preview(message) switch
-    {
-        DiscordContainerComponent box => box.Components.OfType<DiscordTextDisplayComponent>().Single().Content,
-        DiscordTextDisplayComponent text => text.Content,
-        var other => throw new InvalidOperationException($"No preview: {other.GetType().Name}")
-    };
+    public static string PreviewText(DiscordInteractionResponseBuilder message) =>
+        Preview(message) switch
+        {
+            DiscordContainerComponent box => box
+                .Components.OfType<DiscordTextDisplayComponent>()
+                .Single()
+                .Content,
+            DiscordTextDisplayComponent text => text.Content,
+            var other => throw new InvalidOperationException($"No preview: {other.GetType().Name}"),
+        };
 
     /// <summary>Whether the message has a divider: whether it shows a preview.</summary>
     public static bool HasPreview(DiscordInteractionResponseBuilder message) =>

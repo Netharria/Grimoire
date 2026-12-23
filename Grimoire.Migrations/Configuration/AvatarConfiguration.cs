@@ -14,15 +14,21 @@ internal sealed class AvatarConfiguration : IEntityTypeConfiguration<Avatar>
 {
     public void Configure(EntityTypeBuilder<Avatar> builder)
     {
-        builder.HasKey(x => new { x.UserId, x.GuildId, x.Timestamp });
-        builder.Property(e => e.FileName)
+        builder.HasKey(x => new
+        {
+            x.UserId,
+            x.GuildId,
+            x.Timestamp,
+        });
+        builder
+            .Property(e => e.FileName)
             .HasMaxLength(2048)
             .HasConversion(
                 avatarFileName => avatarFileName.ToString(),
-                value => AvatarUrl.FromDatabase(value))
+                value => AvatarUrl.FromDatabase(value)
+            )
             .IsRequired();
 
-        builder.Property(x => x.Timestamp)
-            .HasDefaultValueSql("now()");
+        builder.Property(x => x.Timestamp).HasDefaultValueSql("now()");
     }
 }

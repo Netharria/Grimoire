@@ -21,7 +21,9 @@ public sealed record CommandViewer(Seq<RoleId> Roles, bool ManagesServer)
     /// <summary>The invoker, with Manage Server (or Administrator) from the invocation's permissions.</summary>
     [Pure]
     public static CommandViewer Of(Invocation invocation, MemberSnapshot member) =>
-        new(member.Roles,
+        new(
+            member.Roles,
             invocation.Permissions.HasPermission(DiscordPermission.ManageGuild)
-            || invocation.Permissions.HasPermission(DiscordPermission.Administrator));
+                || invocation.Permissions.HasPermission(DiscordPermission.Administrator)
+        );
 }

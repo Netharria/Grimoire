@@ -16,11 +16,13 @@ public sealed class SinTests
     [Theory]
     [InlineData(null)]
     [InlineData("   ")]
-    public void CreateIfNotBlank_TreatsNothingOrWhitespaceAsNoReason(string? input)
-        => ModerationReason.CreateIfNotBlank(input).ShouldSucceed().IsNone.ShouldBeTrue();
+    public void CreateIfNotBlank_TreatsNothingOrWhitespaceAsNoReason(string? input) =>
+        ModerationReason.CreateIfNotBlank(input).ShouldSucceed().IsNone.ShouldBeTrue();
 
     [Fact]
-    public void CreateIfNotBlank_KeepsARealReason_Trimmed()
-        => ModerationReason.CreateIfNotBlank("  rude  ").ShouldSucceed()
+    public void CreateIfNotBlank_KeepsARealReason_Trimmed() =>
+        ModerationReason
+            .CreateIfNotBlank("  rude  ")
+            .ShouldSucceed()
             .ShouldBe(ModerationReason.Create("rude").ShouldSucceed());
 }

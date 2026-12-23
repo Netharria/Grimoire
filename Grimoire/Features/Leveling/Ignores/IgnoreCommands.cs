@@ -28,12 +28,21 @@ internal sealed partial class IgnoreCommands(CommandRunner runner)
 {
     [UsedImplicitly]
     [Command("Edit")]
-    [Description("Choose the channels where XP is earned or not, and the members and roles that earn none.")]
+    [Description(
+        "Choose the channels where XP is earned or not, and the members and roles that earn none."
+    )]
     [RequireUserGuildPermissions(DiscordPermission.ManageGuild)]
-    public Task EditAsync(CommandContext ctx)
-        => runner.Open(ctx,
+    public Task EditAsync(CommandContext ctx) =>
+        runner.Open(
+            ctx,
             (invocation, call) => ModeratorCall.Of(invocation, call),
             call => OpenChannelRules<CommandRuntime>.Run(XpIgnoreEditors.Channels, call),
-            call => EditorLauncher.Of("XP ignores", $"{MentionText.Of(call.Acting.Moderator)} asked to edit them.",
-                XpIgnoreEditors.Channels.Open, "✏️ Open the editor"));
+            call =>
+                EditorLauncher.Of(
+                    "XP ignores",
+                    $"{MentionText.Of(call.Acting.Moderator)} asked to edit them.",
+                    XpIgnoreEditors.Channels.Open,
+                    "✏️ Open the editor"
+                )
+        );
 }

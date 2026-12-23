@@ -30,7 +30,8 @@ public sealed record ChannelRuleSet<TDoc>(
     Module Module,
     DiscordPermission Permission,
     Func<TDoc, Map<ChannelId, ChannelRule>> Rules,
-    Func<TDoc, ChannelId, Option<ChannelRule>, TDoc> With)
+    Func<TDoc, ChannelId, Option<ChannelRule>, TDoc> With
+)
     where TDoc : class, ISettingsDocument<TDoc>
 {
     /// <summary>Buttons beside the pager: another view of the same editor.</summary>
@@ -57,7 +58,8 @@ public sealed record RuleWords(
     string Applies,
     string Skipped,
     string NeverMenu,
-    string AlwaysMenu)
+    string AlwaysMenu
+)
 {
     [Pure]
     public string Label(ChannelRule option) => option is ChannelRule.Always ? Always : Never;
@@ -78,26 +80,37 @@ public static class ChannelRuleIds
 public closed record ChannelRuleChange
 {
     /// <summary>The channels picked, in the order picked.</summary>
-    public Seq<ChannelId> Picked => this switch
-    {
-        Set set => set.Channels,
-        Clear clear => clear.Channels
-    };
+    public Seq<ChannelId> Picked =>
+        this switch
+        {
+            Set set => set.Channels,
+            Clear clear => clear.Channels,
+        };
 
     /// <summary>
     ///     The rules after the change, and the channels it changed, in the order picked: a Set changes a channel
     ///     whose rule differs, a Clear one that has a rule.
     /// </summary>
     [Pure]
-    public (Map<ChannelId, ChannelRule> Rules, Seq<ChannelId> Changed) Apply(Map<ChannelId, ChannelRule> rules) =>
-        Picked.Distinct().Fold((Rules: rules, Changed: Seq<ChannelId>()), (state, channel) =>
-            (this, state.Rules.Find(channel)) switch
-            {
-                (Set set, var current) when current != Some(set.Option) =>
-                    (state.Rules.AddOrUpdate(channel, set.Option), state.Changed.Add(channel)),
-                (Clear, { IsSome: true }) => (state.Rules.Remove(channel), state.Changed.Add(channel)),
-                (Set or Clear, _) => state
-            });
+    public (Map<ChannelId, ChannelRule> Rules, Seq<ChannelId> Changed) Apply(
+        Map<ChannelId, ChannelRule> rules
+    ) =>
+        Picked
+            .Distinct()
+            .Fold((Rules: rules, Changed: Seq<ChannelId>()), (state, channel) =>
+                (this, state.Rules.Find(channel)) switch
+                {
+                    (Set set, var current) when current != Some(set.Option) => (
+                        state.Rules.AddOrUpdate(channel, set.Option),
+                        state.Changed.Add(channel)
+                    ),
+                    (Clear, { IsSome: true }) => (
+                        state.Rules.Remove(channel),
+                        state.Changed.Add(channel)
+                    ),
+                    (Set or Clear, _) => state,
+                }
+            );
 
     /// <summary>Gives each channel the rule.</summary>
     public sealed record Set(Seq<ChannelId> Channels, ChannelRule Option) : ChannelRuleChange;

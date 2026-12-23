@@ -22,27 +22,43 @@ public sealed class XpIgnoresTests(SettingsTestsFactory factory) : IAsyncLifetim
     private static readonly ChannelId _channelId = new(200UL);
 
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
-    private Task<Fin<Write<IReadOnlySet<XpTarget>>>> Ignore(ModeratorId by, params XpTarget[] targets)
-        => LiveSettingsFactory.Create(factory.ConnectionString)
-            .Change<XpExclusions, IReadOnlySet<XpTarget>>(_guildId, by, exclusions => exclusions.Add(targets));
+    private Task<Fin<Write<IReadOnlySet<XpTarget>>>> Ignore(
+        ModeratorId by,
+        params XpTarget[] targets
+    ) =>
+        LiveSettingsFactory
+            .Create(factory.ConnectionString)
+            .Change<XpExclusions, IReadOnlySet<XpTarget>>(_guildId, by, exclusions =>
+                exclusions.Add(targets)
+            );
 
     /// <summary>History is the document's versions, each with who and when.</summary>
     [Fact]
     public async Task EachChange_IsAVersion_WithWhoMadeIt()
     {
         (await Ignore(_modId, new XpTarget.Channel(_channelId))).ShouldBeSaved();
-        (await LiveSettingsFactory.Create(factory.ConnectionString)
-            .Change<XpExclusions, IReadOnlySet<XpTarget>>(_guildId, new ModeratorId(5UL),
-                exclusions => exclusions.Remove([new XpTarget.Channel(_channelId)]))).ShouldBeSaved();
+        (
+            await LiveSettingsFactory
+                .Create(factory.ConnectionString)
+                .Change<XpExclusions, IReadOnlySet<XpTarget>>(
+                    _guildId,
+                    new ModeratorId(5UL),
+                    exclusions => exclusions.Remove([new XpTarget.Channel(_channelId)])
+                )
+        ).ShouldBeSaved();
 
         var versions = await factory.Rows.Query<SettingsRows.StoredDocument>(
-            SettingsRows.Versions(_guildId, SettingsDocument.XpExclusions));
-        versions.Select(row => (row.Version, row.SetBy, row.Value)).ShouldBe([
-            (1, _modId, """{"Channels": {"200": "Never"}}"""),
-            (2, new ModeratorId(5UL), "{}")
-        ]);
+            SettingsRows.Versions(_guildId, SettingsDocument.XpExclusions)
+        );
+        versions
+            .Select(row => (row.Version, row.SetBy, row.Value))
+            .ShouldBe([
+                (1, _modId, """{"Channels": {"200": "Never"}}"""),
+                (2, new ModeratorId(5UL), "{}"),
+            ]);
     }
 
     /// <summary>
@@ -52,13 +68,20 @@ public sealed class XpIgnoresTests(SettingsTestsFactory factory) : IAsyncLifetim
     [Fact]
     public async Task ConcurrentIgnores_BothLand_AndEachReportsOnlyItsOwn()
     {
-        var members = Enumerable.Range(0, 2).Select(index => new XpTarget.Member(new UserId(500UL + (ulong)index)))
+        var members = Enumerable
+            .Range(0, 2)
+            .Select(index => new XpTarget.Member(new UserId(500UL + (ulong)index)))
             .ToArray();
 
         var results = await Task.WhenAll(members.Select(member => Ignore(_modId, member)));
 
-        results.Select(result => result.ShouldBeSaved().ShouldHaveSingleItem()).ShouldBe(members, true);
-        (await LiveSettingsFactory.Create(factory.ConnectionString).ReadAsync<XpExclusions>(_guildId)).Targets
+        results
+            .Select(result => result.ShouldBeSaved().ShouldHaveSingleItem())
             .ShouldBe(members, true);
+        (
+            await LiveSettingsFactory
+                .Create(factory.ConnectionString)
+                .ReadAsync<XpExclusions>(_guildId)
+        ).Targets.ShouldBe(members, true);
     }
 }

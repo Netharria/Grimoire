@@ -1,5 +1,4 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
-
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -7,7 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Grimoire.Domain\Grimoire.Domain.csproj"/>
+    <ProjectReference Include="..\Grimoire.Domain\Grimoire.Domain.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -18,5 +17,4 @@
       <_Parameter1>Grimoire.IntegrationTests</_Parameter1>
     </AssemblyAttribute>
   </ItemGroup>
-
 </Project>

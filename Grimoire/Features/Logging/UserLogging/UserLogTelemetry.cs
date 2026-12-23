@@ -14,17 +14,24 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Logging.UserLogging;
 
-public static class UserLogTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
+public static class UserLogTelemetry<RT>
+    where RT : Has<Eff<RT>, ITelemetryIO>
 {
     /// <summary>The logged changes (<c>none</c> without any) and the quietly recorded ones, on the root.</summary>
     public static Eff<RT, Unit> Changes(Seq<ProfileChange> changes)
     {
-        var logged = changes.Filter(change => change is not ProfileChange.Silent).Map(change => change.Field);
-        var silent = changes.Filter(change => change is ProfileChange.Silent).Map(change => change.Field);
+        var logged = changes
+            .Filter(change => change is not ProfileChange.Silent)
+            .Map(change => change.Field);
+        var silent = changes
+            .Filter(change => change is ProfileChange.Silent)
+            .Map(change => change.Field);
         var tags = silent.IsEmpty
             ? Tags.Of((UserLogTelemetry.UserChanges, UserLogTelemetry.TagOf(logged)))
-            : Tags.Of((UserLogTelemetry.UserChanges, UserLogTelemetry.TagOf(logged)),
-                (UserLogTelemetry.UserSilent, UserLogTelemetry.TagOf(silent)));
+            : Tags.Of(
+                (UserLogTelemetry.UserChanges, UserLogTelemetry.TagOf(logged)),
+                (UserLogTelemetry.UserSilent, UserLogTelemetry.TagOf(silent))
+            );
         return Telemetry<RT>.Tag(tags);
     }
 
@@ -33,35 +40,53 @@ public static class UserLogTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
     {
         var value = hit ? "hit" : "miss";
         return from _ in Telemetry<RT>.Tag(Tags.Of((UserLogTelemetry.UserCache, value)))
-            from __ in Telemetry<RT>.Count(Counter.UserProfileCache, Tags.Of((UserLogTelemetry.UserCache, value)))
+            from __ in Telemetry<RT>.Count(
+                Counter.UserProfileCache,
+                Tags.Of((UserLogTelemetry.UserCache, value))
+            )
             select unit;
     }
 
     /// <summary>Counts one user the username backfill asked Discord about, by what came of it.</summary>
     public static Eff<RT, Unit> Backfilled(BackfillOutcome outcome) =>
-        Telemetry<RT>.Count(Counter.UsernameBackfill,
-            Tags.Of((UserLogTelemetry.BackfillOutcomeTag, UserLogTelemetry.TagOf(outcome))));
+        Telemetry<RT>.Count(
+            Counter.UsernameBackfill,
+            Tags.Of((UserLogTelemetry.BackfillOutcomeTag, UserLogTelemetry.TagOf(outcome)))
+        );
 
     public static Eff<RT, Unit> Synced(int members, UserLogSql.RecordedCounts written) =>
-        Telemetry<RT>.Tag(Tags.Of((UserLogTelemetry.SyncMembers, members),
-            (UserLogTelemetry.SyncUsernames, written.Usernames),
-            (UserLogTelemetry.SyncDisplayNames, written.DisplayNames),
-            (UserLogTelemetry.SyncAvatars, written.Avatars)));
+        Telemetry<RT>.Tag(
+            Tags.Of(
+                (UserLogTelemetry.SyncMembers, members),
+                (UserLogTelemetry.SyncUsernames, written.Usernames),
+                (UserLogTelemetry.SyncDisplayNames, written.DisplayNames),
+                (UserLogTelemetry.SyncAvatars, written.Avatars)
+            )
+        );
 
     public static Eff<RT, Unit> Invite(InviteUsed invite) =>
         Telemetry<RT>.Tag(Tags.Of((UserLogTelemetry.JoinInvite, invite.Tag)));
 
     public static Eff<RT, Unit> InviteSync(InviteSyncOutcome outcome) =>
-        Telemetry<RT>.Tag(Tags.Of((UserLogTelemetry.InviteSync, outcome switch
-        {
-            InviteSyncOutcome.Tracked => "tracked",
-            InviteSyncOutcome.CannotSee => "cannot_see",
-            _ => "gone"
-        })));
+        Telemetry<RT>.Tag(
+            Tags.Of(
+                (
+                    UserLogTelemetry.InviteSync,
+                    outcome switch
+                    {
+                        InviteSyncOutcome.Tracked => "tracked",
+                        InviteSyncOutcome.CannotSee => "cannot_see",
+                        _ => "gone",
+                    }
+                )
+            )
+        );
 
     /// <summary>Whether a tracked invite was marked gone.</summary>
     public static Eff<RT, Unit> InviteDeleted(bool marked) =>
-        Telemetry<RT>.Tag(Tags.Of((UserLogTelemetry.InviteDeleted, marked ? "tracked" : "untracked")));
+        Telemetry<RT>.Tag(
+            Tags.Of((UserLogTelemetry.InviteDeleted, marked ? "tracked" : "untracked"))
+        );
 }
 
 /// <summary>Tag values. Pure.</summary>
@@ -85,21 +110,23 @@ public static class UserLogTelemetry
         fields.IsEmpty ? "none" : string.Join(",", fields.Map(TagOf));
 
     [Pure]
-    public static string TagOf(ProfileField field) => field switch
-    {
-        ProfileField.Username => "username",
-        ProfileField.DisplayName => "display_name",
-        _ => "avatar"
-    };
+    public static string TagOf(ProfileField field) =>
+        field switch
+        {
+            ProfileField.Username => "username",
+            ProfileField.DisplayName => "display_name",
+            _ => "avatar",
+        };
 
     /// <summary>The backfill outcome's tag value, in snake case.</summary>
     [Pure]
-    public static string TagOf(BackfillOutcome outcome) => outcome switch
-    {
-        BackfillOutcome.Recorded => "recorded",
-        BackfillOutcome.Deleted => "deleted",
-        BackfillOutcome.Unchanged => "unchanged",
-        BackfillOutcome.Unknown => "unknown",
-        _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, null)
-    };
+    public static string TagOf(BackfillOutcome outcome) =>
+        outcome switch
+        {
+            BackfillOutcome.Recorded => "recorded",
+            BackfillOutcome.Deleted => "deleted",
+            BackfillOutcome.Unchanged => "unchanged",
+            BackfillOutcome.Unknown => "unknown",
+            _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, null),
+        };
 }

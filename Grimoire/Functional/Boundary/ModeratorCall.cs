@@ -28,22 +28,35 @@ public static class ModeratorCallRead<RT>
     ///     makes unreachable, and with <see cref="NotFound" /> (<see cref="InvokerGone" />) when the looked-up invoker
     ///     isn't a member any more.
     /// </summary>
-    public static Eff<RT, ModeratorCallInput> Of(Invocation invocation, Option<MemberSnapshot> carried) =>
+    public static Eff<RT, ModeratorCallInput> Of(
+        Invocation invocation,
+        Option<MemberSnapshot> carried
+    ) =>
         invocation.Guild.Match(
             guild => Read(guild, invocation.User, carried),
-            () => Eff<RT, ModeratorCallInput>.Fail(new Invalid(ModeratorCall.NotInAGuild)));
+            () => Eff<RT, ModeratorCallInput>.Fail(new Invalid(ModeratorCall.NotInAGuild))
+        );
 
-    private static Eff<RT, ModeratorCallInput> Read(GuildId guild, UserId user, Option<MemberSnapshot> carried) =>
+    private static Eff<RT, ModeratorCallInput> Read(
+        GuildId guild,
+        UserId user,
+        Option<MemberSnapshot> carried
+    ) =>
         from server in Discord<RT>.GetGuild(guild)
         from invoker in Invoker(guild, user, carried)
         from bot in Discord<RT>.GetBotMember(guild)
         select ModeratorCallInput.Of(server, invoker, bot);
 
-    private static Eff<RT, MemberSnapshot> Invoker(GuildId guild, UserId user, Option<MemberSnapshot> carried) =>
-        carried.Match(
-            Eff<RT, MemberSnapshot>.Pure,
-            () => Discord<RT>.FindMember(guild, user).Bind(found => Effect.Require<RT, MemberSnapshot>(found,
-                new NotFound(InvokerGone))));
+    private static Eff<RT, MemberSnapshot> Invoker(
+        GuildId guild,
+        UserId user,
+        Option<MemberSnapshot> carried
+    ) =>
+        carried.Match(Eff<RT, MemberSnapshot>.Pure, () =>
+            Discord<RT>
+                .FindMember(guild, user)
+                .Bind(found => Effect.Require<RT, MemberSnapshot>(found, new NotFound(InvokerGone)))
+        );
 
     /// <summary>What a refusal says when the invoker left the server before the command ran.</summary>
     public const string InvokerGone = "You're no longer in this server.";
@@ -61,11 +74,22 @@ public sealed record ModeratorCall
     ///     a guild, which <c>[RequireGuild]</c> makes unreachable.
     /// </summary>
     [Pure]
-    public static Validation<Error, ModeratorCall> Of(Invocation invocation, ModeratorCallInput input) =>
+    public static Validation<Error, ModeratorCall> Of(
+        Invocation invocation,
+        ModeratorCallInput input
+    ) =>
         invocation.Guild.Match(
-            guild => Success<Error, ModeratorCall>(new ModeratorCall(guild, input.GuildName, input.Acting,
-                StoredTime.Of(invocation.CreatedAt))),
-            () => Fail<Error, ModeratorCall>(new Invalid(NotInAGuild)));
+            guild =>
+                Success<Error, ModeratorCall>(
+                    new ModeratorCall(
+                        guild,
+                        input.GuildName,
+                        input.Acting,
+                        StoredTime.Of(invocation.CreatedAt)
+                    )
+                ),
+            () => Fail<Error, ModeratorCall>(new Invalid(NotInAGuild))
+        );
 
     private ModeratorCall(GuildId guild, string guildName, ActingMembers acting, DateTimeOffset at)
     {
@@ -95,8 +119,11 @@ public sealed record ModeratorCallInput(ActingMembers Acting, string GuildName)
 {
     /// <summary>The acting members and the server's name, from what was read.</summary>
     [Pure]
-    public static ModeratorCallInput Of(GuildSnapshot guild, MemberSnapshot invoker, MemberSnapshot bot) =>
-        new(new ActingMembers(invoker, bot, guild.Owner), guild.Name);
+    public static ModeratorCallInput Of(
+        GuildSnapshot guild,
+        MemberSnapshot invoker,
+        MemberSnapshot bot
+    ) => new(new ActingMembers(invoker, bot, guild.Owner), guild.Name);
 }
 
 /// <summary>Who is acting, as the runner read it: the invoker and the bot as members, and the guild's owner.</summary>

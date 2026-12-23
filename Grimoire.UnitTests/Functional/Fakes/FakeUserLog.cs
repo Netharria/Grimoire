@@ -22,8 +22,14 @@ public sealed class FakeKnownProfiles(Journal journal) : IKnownProfilesIO
     public IO<Option<StoredProfile>> Find(GuildId guild, UserId user) =>
         IO.lift(() => journal.Add("profiles Find")).Bind(_ => this._profiles.Find(guild, user));
 
-    public IO<bool> Claim(GuildId guild, UserId user, Option<StoredProfile> expected, StoredProfile recorded) =>
-        IO.lift(() => journal.Add("profiles Claim")).Bind(_ => this._profiles.Claim(guild, user, expected, recorded));
+    public IO<bool> Claim(
+        GuildId guild,
+        UserId user,
+        Option<StoredProfile> expected,
+        StoredProfile recorded
+    ) =>
+        IO.lift(() => journal.Add("profiles Claim"))
+            .Bind(_ => this._profiles.Claim(guild, user, expected, recorded));
 
     public IO<Unit> Fill(GuildId guild, Seq<(UserId User, StoredProfile Profile)> recorded) =>
         IO.lift(() => journal.Add("profiles Fill")).Bind(_ => this._profiles.Fill(guild, recorded));
@@ -32,10 +38,12 @@ public sealed class FakeKnownProfiles(Journal journal) : IKnownProfilesIO
         IO.lift(() => journal.Add("profiles Forget")).Bind(_ => this._profiles.Forget(guild, user));
 
     public IO<Unit> ForgetGuild(GuildId guild) =>
-        IO.lift(() => journal.Add("profiles ForgetGuild")).Bind(_ => this._profiles.ForgetGuild(guild));
+        IO.lift(() => journal.Add("profiles ForgetGuild"))
+            .Bind(_ => this._profiles.ForgetGuild(guild));
 
     /// <summary>The entry as it is now, without a journal line.</summary>
-    public Option<StoredProfile> Peek(GuildId guild, UserId user) => this._profiles.Find(guild, user).Run();
+    public Option<StoredProfile> Peek(GuildId guild, UserId user) =>
+        this._profiles.Find(guild, user).Run();
 }
 
 /// <summary>Answers every join with <see cref="Answer" />, journaled.</summary>
@@ -44,16 +52,20 @@ public sealed class FakeInvites(Journal journal) : IInviteTrackerIO
     private readonly LiveInviteTrackerIO _tracker = new();
 
     public IO<Unit> Track(GuildId guild, InviteListing listing, DateTimeOffset at) =>
-        IO.lift(() => journal.Add("invites Track")).Bind(_ => this._tracker.Track(guild, listing, at));
+        IO.lift(() => journal.Add("invites Track"))
+            .Bind(_ => this._tracker.Track(guild, listing, at));
 
     public IO<InviteMatch> Listed(GuildId guild, InviteListing listing, DateTimeOffset at) =>
-        IO.lift(() => journal.Add("invites Listed")).Bind(_ => this._tracker.Listed(guild, listing, at));
+        IO.lift(() => journal.Add("invites Listed"))
+            .Bind(_ => this._tracker.Listed(guild, listing, at));
 
     public IO<Unit> Created(GuildId guild, InviteSnapshot invite) =>
-        IO.lift(() => journal.Add("invites Created")).Bind(_ => this._tracker.Created(guild, invite));
+        IO.lift(() => journal.Add("invites Created"))
+            .Bind(_ => this._tracker.Created(guild, invite));
 
     public IO<bool> Deleted(GuildId guild, InviteCode code, DateTimeOffset at) =>
-        IO.lift(() => journal.Add("invites Deleted")).Bind(_ => this._tracker.Deleted(guild, code, at));
+        IO.lift(() => journal.Add("invites Deleted"))
+            .Bind(_ => this._tracker.Deleted(guild, code, at));
 
     public IO<Unit> Forget(GuildId guild) =>
         IO.lift(() => journal.Add("invites Forget")).Bind(_ => this._tracker.Forget(guild));

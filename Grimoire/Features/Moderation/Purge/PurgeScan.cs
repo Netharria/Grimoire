@@ -37,7 +37,8 @@ public sealed record PurgeScan(
     Seq<MessageId> Found,
     int Scanned,
     Option<MessageId> Before,
-    Option<PurgeStop> Stop)
+    Option<PurgeStop> Stop
+)
 {
     /// <summary>How many messages a user's purge reads at most.</summary>
     public const int UserScanLimit = 1000;
@@ -49,7 +50,8 @@ public sealed record PurgeScan(
     public Option<(Option<MessageId> Before, int Limit)> NextPage =>
         Stop.IsSome ? None : Some((Before, Limit));
 
-    private int Limit => Target is PurgeTarget.Everyone ? Math.Min(PageSize, Count.Value - Found.Count) : PageSize;
+    private int Limit =>
+        Target is PurgeTarget.Everyone ? Math.Min(PageSize, Count.Value - Found.Count) : PageSize;
 
     /// <summary>The most messages one page holds.</summary>
     public const int PageSize = 100;
@@ -70,8 +72,15 @@ public sealed record PurgeScan(
         if (scan.Stop.IsSome)
             return scan;
 
-        var read = page.Fold(scan, (state, message) => state.Stop.IsSome ? state : state.Read(message, cutoff));
-        return read.Stop.IsNone && page.Count < scan.Limit ? read with { Stop = PurgeStop.End } : read;
+        var read = page.Fold(scan, (state, message) =>
+            state.Stop.IsSome ? state : state.Read(message, cutoff)
+        );
+        return read.Stop.IsNone && page.Count < scan.Limit
+            ? read with
+            {
+                Stop = PurgeStop.End,
+            }
+            : read;
     }
 
     private PurgeScan Read(MessageSnapshot message, DateTimeOffset cutoff)
@@ -81,7 +90,8 @@ public sealed record PurgeScan(
 
         var found = Target.Matches(message) ? Found.Add(message.Id) : Found;
         var scanned = Scanned + 1;
-        var stop = found.Count >= Count.Value ? Some(PurgeStop.Count)
+        var stop =
+            found.Count >= Count.Value ? Some(PurgeStop.Count)
             : Target is PurgeTarget.Author && scanned >= UserScanLimit ? Some(PurgeStop.ScanLimit)
             : None;
         return this with { Found = found, Scanned = scanned, Before = message.Id, Stop = stop };
@@ -121,7 +131,7 @@ public enum PurgeStop
     Age,
 
     /// <summary>A user's purge read <see cref="PurgeScan.UserScanLimit" /> messages.</summary>
-    ScanLimit
+    ScanLimit,
 }
 
 /// <summary>How many messages a purge deletes at most: 1 to 1000.</summary>
@@ -154,9 +164,16 @@ public static class PurgeBatches
     /// </summary>
     [Pure]
     public static Seq<PurgeBatch> Of(Seq<MessageId> found, Option<MessageId> commandMessage) =>
-        toSeq((commandMessage.ToSeq() + found).Chunk(BulkLimit).Select(PurgeBatch (chunk) => chunk.Length == 1
-            ? new PurgeBatch.Single(chunk[0])
-            : new PurgeBatch.Bulk(toSeq(chunk))));
+        toSeq(
+            (commandMessage.ToSeq() + found)
+                .Chunk(BulkLimit)
+                .Select(
+                    PurgeBatch (chunk) =>
+                        chunk.Length == 1
+                            ? new PurgeBatch.Single(chunk[0])
+                            : new PurgeBatch.Bulk(toSeq(chunk))
+                )
+        );
 
     /// <summary>The most messages one bulk delete takes.</summary>
     public const int BulkLimit = 100;

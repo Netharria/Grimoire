@@ -30,26 +30,44 @@ public sealed class CommandBoundaryTests
     private static readonly GuildId _guild = new(10);
     private static readonly DateTimeOffset _ranAt = new(2026, 11, 15, 12, 0, 0, TimeSpan.Zero);
 
-    private static readonly Reply _done =
-        Reply.Of(GrimoireColor.Purple, "done").Logged(_guild, GuildLogType.Moderation, _ranAt);
+    private static readonly Reply _done = Reply
+        .Of(GrimoireColor.Purple, "done")
+        .Logged(_guild, GuildLogType.Moderation, _ranAt);
 
     private readonly TestEnv _env = new();
     private bool _acted;
 
-    private static Invocation Slash { get; } = new("Probe", InvocationKind.Slash, _guild, new ChannelId(20),
-        new UserId(30), DiscordPermissions.None, TestEnv.Start);
+    private static Invocation Slash { get; } =
+        new(
+            "Probe",
+            InvocationKind.Slash,
+            _guild,
+            new ChannelId(20),
+            new UserId(30),
+            DiscordPermissions.None,
+            TestEnv.Start
+        );
 
     private static Invocation Text { get; } = Slash with { Kind = InvocationKind.Text };
 
     private static Validation<Error, int> Valid => Success<Error, int>(1);
 
-    private Task<Fin<CommandOutcome>> Run(Invocation invocation, Privacy privacy,
-        Validation<Error, int> input, Func<int, Eff<CommandRuntime, Reply>>? act = null) =>
-        Run(invocation, Eff<CommandRuntime, Privacy>.Pure(privacy), _ => input, act);
+    private Task<Fin<CommandOutcome>> Run(
+        Invocation invocation,
+        Privacy privacy,
+        Validation<Error, int> input,
+        Func<int, Eff<CommandRuntime, Reply>>? act = null
+    ) => Run(invocation, Eff<CommandRuntime, Privacy>.Pure(privacy), _ => input, act);
 
-    private Task<Fin<CommandOutcome>> Run(Invocation invocation, Eff<CommandRuntime, Privacy> privacy,
-        Func<Invocation, Validation<Error, int>> input, Func<int, Eff<CommandRuntime, Reply>>? act = null) =>
-        this._env.Run(CommandBoundary<CommandRuntime>.Run(invocation, privacy, input, act ?? Succeeds));
+    private Task<Fin<CommandOutcome>> Run(
+        Invocation invocation,
+        Eff<CommandRuntime, Privacy> privacy,
+        Func<Invocation, Validation<Error, int>> input,
+        Func<int, Eff<CommandRuntime, Reply>>? act = null
+    ) =>
+        this._env.Run(
+            CommandBoundary<CommandRuntime>.Run(invocation, privacy, input, act ?? Succeeds)
+        );
 
     private Eff<CommandRuntime, Reply> Succeeds(int _) =>
         Eff<CommandRuntime, Reply>.Lift(() =>
@@ -59,11 +77,12 @@ public sealed class CommandBoundaryTests
         });
 
     private Func<int, Eff<CommandRuntime, Reply>> Fails(Error error) =>
-        _ => Eff<CommandRuntime, Reply>.Lift(() =>
-        {
-            this._acted = true;
-            return Fin.Fail<Reply>(error);
-        });
+        _ =>
+            Eff<CommandRuntime, Reply>.Lift(() =>
+            {
+                this._acted = true;
+                return Fin.Fail<Reply>(error);
+            });
 
     [Fact]
     public async Task Success_DefersThenRepliesThenPostsTheLog()
@@ -71,9 +90,15 @@ public sealed class CommandBoundaryTests
         (await Run(Slash, Privacy.Public, Valid)).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
         this._env.Command.Calls.ShouldBe([
-            new Deferred(Delivery.Public), new Replied(Delivery.Public, _done.Embed, [])
+            new Deferred(Delivery.Public),
+            new Replied(Delivery.Public, _done.Embed, []),
         ]);
-        this._env.Journal.Entries.ShouldBe(["deferred", "replied", "guild log gate Moderation", "guild log"]);
+        this._env.Journal.Entries.ShouldBe([
+            "deferred",
+            "replied",
+            "guild log gate Moderation",
+            "guild log",
+        ]);
         this._env.Alerts.Sent.ShouldBeEmpty();
     }
 
@@ -108,7 +133,9 @@ public sealed class CommandBoundaryTests
         this._acted.ShouldBeFalse();
         this._env.Alerts.Sent.ShouldBeEmpty();
         this._env.Log.Entries.ShouldContain(entry =>
-            entry.Level == LogLevel.Information && entry.Template.StartsWith("Command {Command} rejected"));
+            entry.Level == LogLevel.Information
+            && entry.Template.StartsWith("Command {Command} rejected")
+        );
     }
 
     [Fact]
@@ -116,7 +143,9 @@ public sealed class CommandBoundaryTests
     {
         await Run(Slash, Privacy.Public, new Invalid("a") + new Invalid("b"));
 
-        this._env.Command.Calls.ShouldHaveSingleItem().ShouldBeOfType<Refused>().Embed.Description.ShouldBe("a\nb");
+        this._env.Command.Calls.ShouldHaveSingleItem()
+            .ShouldBeOfType<Refused>()
+            .Embed.Description.ShouldBe("a\nb");
     }
 
     [Fact]
@@ -124,7 +153,9 @@ public sealed class CommandBoundaryTests
     {
         await Run(Text, Privacy.Public, new Invalid("x"));
 
-        this._env.Command.Calls.ShouldHaveSingleItem().ShouldBeOfType<Refused>().Delivery.ShouldBe(Delivery.Public);
+        this._env.Command.Calls.ShouldHaveSingleItem()
+            .ShouldBeOfType<Refused>()
+            .Delivery.ShouldBe(Delivery.Public);
     }
 
     [Fact]
@@ -149,7 +180,9 @@ public sealed class CommandBoundaryTests
     {
         this._env.Command.ReactFails = new NotFound("message deleted");
 
-        (await Run(Text, Privacy.Private, Valid)).ShouldSucceed().ShouldBe(CommandOutcome.PrivateOnText);
+        (await Run(Text, Privacy.Private, Valid))
+            .ShouldSucceed()
+            .ShouldBe(CommandOutcome.PrivateOnText);
 
         this._env.Alerts.Sent.ShouldBeEmpty();
         this._env.Log.Entries.ShouldContain(entry => entry.Level == LogLevel.Warning);
@@ -161,7 +194,8 @@ public sealed class CommandBoundaryTests
         await Run(Text, Privacy.PrivateByDirectMessage, Valid);
 
         this._env.Command.Calls.ShouldBe([
-            new Deferred(Delivery.DirectMessage), new Replied(Delivery.DirectMessage, _done.Embed, [])
+            new Deferred(Delivery.DirectMessage),
+            new Replied(Delivery.DirectMessage, _done.Embed, []),
         ]);
     }
 
@@ -170,8 +204,9 @@ public sealed class CommandBoundaryTests
     {
         await Run(Text, Privacy.PrivateByDirectMessage, new Invalid("x"));
 
-        this._env.Command.Calls.ShouldHaveSingleItem().ShouldBeOfType<Refused>().Delivery
-            .ShouldBe(Delivery.DirectMessage);
+        this._env.Command.Calls.ShouldHaveSingleItem()
+            .ShouldBeOfType<Refused>()
+            .Delivery.ShouldBe(Delivery.DirectMessage);
     }
 
     [Fact]
@@ -213,11 +248,15 @@ public sealed class CommandBoundaryTests
     [InlineData(false)]
     public async Task ARefusalFromTheAct_ComesAfterTheDefer(bool notFound)
     {
-        Error error = notFound ? new NotFound("No such sin.") : new Forbidden("Missing Ban Members.");
+        Error error = notFound
+            ? new NotFound("No such sin.")
+            : new Forbidden("Missing Ban Members.");
 
         var outcome = await Run(Slash, Privacy.Public, Valid, Fails(error));
 
-        outcome.ShouldSucceed().ShouldBe(notFound ? CommandOutcome.NotFound : CommandOutcome.Forbidden);
+        outcome
+            .ShouldSucceed()
+            .ShouldBe(notFound ? CommandOutcome.NotFound : CommandOutcome.Forbidden);
         this._env.Command.Calls[0].ShouldBe(new Deferred(Delivery.Public));
         var refused = this._env.Command.Calls[1].ShouldBeOfType<Refused>();
         refused.Delivery.ShouldBe(Delivery.Ephemeral);
@@ -230,8 +269,12 @@ public sealed class CommandBoundaryTests
     [Fact]
     public async Task AnOutage_IsLoggedAndAlerted_BeforeTheGenericReply()
     {
-        var outcome = await Run(Slash, Privacy.Public, Valid,
-            Fails(Unavailable.From("Settings database down.", new TimeoutException("db"))));
+        var outcome = await Run(
+            Slash,
+            Privacy.Public,
+            Valid,
+            Fails(Unavailable.From("Settings database down.", new TimeoutException("db")))
+        );
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Unavailable);
         this._env.Journal.Entries.ShouldBe(["deferred", "alert Unavailable", "refused"]);
@@ -240,20 +283,29 @@ public sealed class CommandBoundaryTests
         alert.Discriminator.ShouldBe("Probe");
         alert.Guild.ShouldBe(Some(_guild));
         alert.Message.ShouldBe(
-            $"Probe could not reach a dependency [Id `{FakeTelemetry.Id}`]: Settings database down.");
+            $"Probe could not reach a dependency [Id `{FakeTelemetry.Id}`]: Settings database down."
+        );
         alert.Exception.ShouldBeSome().ShouldBeOfType<TimeoutException>();
-        this._env.Command.Calls[1].ShouldBeOfType<Refused>().Embed.Description
-            .ShouldBe(Replies.Generic("Probe", FakeTelemetry.Id).Description);
+        this._env.Command.Calls[1]
+            .ShouldBeOfType<Refused>()
+            .Embed.Description.ShouldBe(Replies.Generic("Probe", FakeTelemetry.Id).Description);
         this._env.Log.Entries.ShouldContain(entry =>
-            entry.Level == LogLevel.Error && entry.Args.Exists(arg => Equals(arg, FakeTelemetry.Id)));
+            entry.Level == LogLevel.Error && entry.Args.Exists(arg => Equals(arg, FakeTelemetry.Id))
+        );
     }
 
     [Fact]
     public async Task AnOutage_NeverShowsItsMessage_EvenMixedWithARefusal()
     {
-        await Run(Slash, Privacy.Public, Valid, Fails(new Invalid("shown?") + new Unavailable("secret")));
+        await Run(
+            Slash,
+            Privacy.Public,
+            Valid,
+            Fails(new Invalid("shown?") + new Unavailable("secret"))
+        );
 
-        var reply = this._env.Command.Calls[1].ShouldBeOfType<Refused>().Embed.Description ?? string.Empty;
+        var reply = this._env.Command.Calls[1].ShouldBeOfType<Refused>().Embed.Description
+            ?? string.Empty;
         reply.ShouldNotContain("shown?");
         reply.ShouldNotContain("secret");
     }
@@ -261,14 +313,17 @@ public sealed class CommandBoundaryTests
     [Fact]
     public async Task AnExceptionInTheAct_IsADefect()
     {
-        var outcome = await Run(Slash, Privacy.Public, Valid,
-            _ => Eff<CommandRuntime, Reply>.Lift(() => throw new InvalidOperationException("bug")));
+        var outcome = await Run(Slash, Privacy.Public, Valid, _ =>
+            Eff<CommandRuntime, Reply>.Lift(() => throw new InvalidOperationException("bug"))
+        );
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Defect);
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
         alert.Type.ShouldBe(AlertType.UnhandledException);
         alert.Severity.ShouldBe(AlertSeverity.Urgent);
-        alert.Message.ShouldBe($"Encountered exception while executing Probe [Id `{FakeTelemetry.Id}`]");
+        alert.Message.ShouldBe(
+            $"Encountered exception while executing Probe [Id `{FakeTelemetry.Id}`]"
+        );
         alert.Exception.ShouldBeSome().ShouldBeOfType<InvalidOperationException>();
         this._env.Command.Calls[^1].ShouldBeOfType<Refused>();
     }
@@ -276,8 +331,9 @@ public sealed class CommandBoundaryTests
     [Fact]
     public async Task AThrowWhileBuildingTheAct_IsADefect()
     {
-        var outcome = await Run(Slash, Privacy.Public, Valid,
-            _ => throw new InvariantViolationException("needs [RequireGuild]"));
+        var outcome = await Run(Slash, Privacy.Public, Valid, _ =>
+            throw new InvariantViolationException("needs [RequireGuild]")
+        );
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Defect);
         this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe(AlertType.UnhandledException);
@@ -286,21 +342,24 @@ public sealed class CommandBoundaryTests
     [Fact]
     public async Task AThrowWhileBuildingTheInput_IsADefect_RepliedBeforeAnyDefer()
     {
-        var outcome = await Run(Slash, Eff<CommandRuntime, Privacy>.Pure(Privacy.Public),
-            _ => throw new InvariantViolationException("no guild"));
+        var outcome = await Run(Slash, Eff<CommandRuntime, Privacy>.Pure(Privacy.Public), _ =>
+            throw new InvariantViolationException("no guild")
+        );
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Defect);
-        this._env.Command.Calls.ShouldHaveSingleItem().ShouldBeOfType<Refused>().Delivery
-            .ShouldBe(Delivery.Ephemeral);
+        this._env.Command.Calls.ShouldHaveSingleItem()
+            .ShouldBeOfType<Refused>()
+            .Delivery.ShouldBe(Delivery.Ephemeral);
         this._acted.ShouldBeFalse();
     }
 
     [Fact]
     public async Task AnOptionBoundWithoutACase_IsADefect()
     {
-        var outcome = await Run(Slash, Privacy.Public, Valid,
-            _ => from missing in Eff<CommandRuntime, int>.Lift(() => Option<int>.None.ToFin())
-                select _done);
+        var outcome = await Run(Slash, Privacy.Public, Valid, _ =>
+            from missing in Eff<CommandRuntime, int>.Lift(() => Option<int>.None.ToFin())
+            select _done
+        );
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Defect);
     }
@@ -308,9 +367,13 @@ public sealed class CommandBoundaryTests
     [Fact]
     public async Task EffectRequire_TurnsAnAbsentValueIntoItsCase()
     {
-        var outcome = await Run(Slash, Privacy.Public, Valid,
-            _ => from member in Effect.Require<CommandRuntime, int>(None, new NotFound("That member left."))
-                select _done);
+        var outcome = await Run(Slash, Privacy.Public, Valid, _ =>
+            from member in Effect.Require<CommandRuntime, int>(
+                None,
+                new NotFound("That member left.")
+            )
+            select _done
+        );
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.NotFound);
     }
@@ -357,7 +420,10 @@ public sealed class CommandBoundaryTests
     [Fact]
     public async Task AFailedLogPost_KeepsTheReply()
     {
-        this._env.GuildLog.Fails = Unavailable.From("queue closed", new InvalidOperationException());
+        this._env.GuildLog.Fails = Unavailable.From(
+            "queue closed",
+            new InvalidOperationException()
+        );
 
         (await Run(Slash, Privacy.Public, Valid)).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
@@ -370,7 +436,9 @@ public sealed class CommandBoundaryTests
     {
         this._env.Command.RefuseFails = new NotFound("interaction expired");
 
-        (await Run(Slash, Privacy.Public, new Invalid("x"))).ShouldSucceed().ShouldBe(CommandOutcome.Invalid);
+        (await Run(Slash, Privacy.Public, new Invalid("x")))
+            .ShouldSucceed()
+            .ShouldBe(CommandOutcome.Invalid);
 
         this._env.Alerts.Sent.ShouldBeEmpty();
         this._env.Log.Entries.ShouldContain(entry => entry.Level == LogLevel.Warning);
@@ -389,13 +457,24 @@ public sealed class CommandBoundaryTests
     [Theory]
     [InlineData(InvocationKind.Slash, Delivery.Ephemeral)]
     [InlineData(InvocationKind.Text, Delivery.Public)]
-    public async Task AFailedPrivacyRead_GetsTheGenericReply_BeforeAnyDefer(InvocationKind kind, Delivery expected)
+    public async Task AFailedPrivacyRead_GetsTheGenericReply_BeforeAnyDefer(
+        InvocationKind kind,
+        Delivery expected
+    )
     {
-        var outcome = await Run(Slash with { Kind = kind },
-            Eff<CommandRuntime, Privacy>.Fail(new Unavailable("settings down")), _ => Valid);
+        var outcome = await Run(
+            Slash with
+            {
+                Kind = kind,
+            },
+            Eff<CommandRuntime, Privacy>.Fail(new Unavailable("settings down")),
+            _ => Valid
+        );
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Unavailable);
-        this._env.Command.Calls.ShouldHaveSingleItem().ShouldBeOfType<Refused>().Delivery.ShouldBe(expected);
+        this._env.Command.Calls.ShouldHaveSingleItem()
+            .ShouldBeOfType<Refused>()
+            .Delivery.ShouldBe(expected);
         this._acted.ShouldBeFalse();
     }
 
@@ -404,7 +483,8 @@ public sealed class CommandBoundaryTests
     {
         var order = Seq<string>();
 
-        await Run(Slash,
+        await Run(
+            Slash,
             Eff<CommandRuntime, Privacy>.Lift(() =>
             {
                 order = order.Add("privacy");
@@ -414,7 +494,8 @@ public sealed class CommandBoundaryTests
             {
                 order = order.Add("input");
                 return Valid;
-            });
+            }
+        );
 
         order.ShouldBe(["privacy", "input"]);
         this._env.Command.Calls[0].ShouldBe(new Deferred(Delivery.Ephemeral));
@@ -434,7 +515,8 @@ public sealed class CommandBoundaryTests
     {
         await Run(Slash, Privacy.Public, Valid);
 
-        this._env.GuildLog.Sent.ShouldHaveSingleItem().ShouldBe(_done.Log.Case.ShouldBeOfType<GuildLogMessage>());
+        this._env.GuildLog.Sent.ShouldHaveSingleItem()
+            .ShouldBe(_done.Log.Case.ShouldBeOfType<GuildLogMessage>());
     }
 
     [Fact]
@@ -444,11 +526,20 @@ public sealed class CommandBoundaryTests
 
         await Run(invocation, Privacy.Public, Valid);
 
-        this._env.Log.Spans.Filter(entry => entry.Template == FinishedTemplate).ShouldHaveSingleItem()
+        this._env.Log.Spans.Filter(entry => entry.Template == FinishedTemplate)
+            .ShouldHaveSingleItem()
             .Span.ShouldBe(Some("command Probe"));
-        var finished = this._env.Log.Entries.Filter(entry => entry.Template == FinishedTemplate).Single();
+        var finished = this
+            ._env.Log.Entries.Filter(entry => entry.Template == FinishedTemplate)
+            .Single();
         finished.Level.ShouldBe(LogLevel.Information);
-        finished.Args.ShouldBe(["Probe", CommandOutcome.Success, 0L, (ulong?)10, " reason 'spamming' "]);
+        finished.Args.ShouldBe([
+            "Probe",
+            CommandOutcome.Success,
+            0L,
+            (ulong?)10,
+            " reason 'spamming' ",
+        ]);
     }
 
     [Fact]
@@ -456,8 +547,10 @@ public sealed class CommandBoundaryTests
     {
         await Run(Slash, Privacy.Public, Fail<Error, int>(new Invalid("bad input")));
 
-        this._env.Log.Entries.Filter(entry => entry.Template == FinishedTemplate).ShouldHaveSingleItem()
-            .Args[1].ShouldBe(CommandOutcome.Invalid);
+        this._env.Log.Entries.Filter(entry => entry.Template == FinishedTemplate)
+            .ShouldHaveSingleItem()
+            .Args[1]
+            .ShouldBe(CommandOutcome.Invalid);
     }
 
     [Fact]
@@ -472,8 +565,11 @@ public sealed class CommandBoundaryTests
         alert.Severity.ShouldBe(AlertSeverity.Warning);
         alert.TraceId.ShouldBe(FakeTelemetry.Id);
         alert.Message.ShouldBe($"Probe took 3000ms [Id `{FakeTelemetry.Id}`]");
-        this._env.Log.Spans.Filter(entry => entry.Template.StartsWith("Slow command", StringComparison.Ordinal))
-            .ShouldHaveSingleItem().Span.ShouldBe(Some("command Probe"));
+        this._env.Log.Spans.Filter(entry =>
+                entry.Template.StartsWith("Slow command", StringComparison.Ordinal)
+            )
+            .ShouldHaveSingleItem()
+            .Span.ShouldBe(Some("command Probe"));
     }
 
     [Fact]
@@ -481,7 +577,7 @@ public sealed class CommandBoundaryTests
     {
         var atLimit = Slash with
         {
-            CreatedAt = TestEnv.Start - TimeSpan.FromMilliseconds(CommandBoundary.SlowCommandMs)
+            CreatedAt = TestEnv.Start - TimeSpan.FromMilliseconds(CommandBoundary.SlowCommandMs),
         };
 
         await Run(atLimit, Privacy.Public, Valid);
@@ -497,7 +593,8 @@ public sealed class CommandBoundaryTests
 
         await Run(invocation, Privacy.Public, Valid);
 
-        this._env.Telemetry.Single("command Probe").Operation.StartTags.Find("grimoire.command.option.show")
+        this._env.Telemetry.Single("command Probe")
+            .Operation.StartTags.Find("grimoire.command.option.show")
             .ShouldBe(Some((object)"Moderation"));
     }
 }

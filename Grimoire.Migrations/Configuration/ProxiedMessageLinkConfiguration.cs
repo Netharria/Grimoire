@@ -18,27 +18,31 @@ internal sealed class ProxiedMessageLinkConfiguration : IEntityTypeConfiguration
     public void Configure(EntityTypeBuilder<ProxiedMessageLink> builder)
     {
         builder.HasKey(x => new { x.ProxyMessageId, x.OriginalMessageId });
-        builder.HasOne(x => x.ProxyMessage)
+        builder
+            .HasOne(x => x.ProxyMessage)
             .WithOne(x => x.ProxiedMessageLink)
             .HasForeignKey<ProxiedMessageLink>(x => x.ProxyMessageId);
-        builder.HasOne(x => x.OriginalMessage)
+        builder
+            .HasOne(x => x.OriginalMessage)
             .WithOne(x => x.OriginalMessageLink)
             .HasForeignKey<ProxiedMessageLink>(x => x.OriginalMessageId);
-        builder.Property(x => x.ProxyMessageId)
-            .IsRequired();
-        builder.Property(x => x.OriginalMessageId)
-            .IsRequired();
-        builder.Property(x => x.SystemId)
+        builder.Property(x => x.ProxyMessageId).IsRequired();
+        builder.Property(x => x.OriginalMessageId).IsRequired();
+        builder
+            .Property(x => x.SystemId)
             .HasMaxLength(256)
             .HasConversion(
                 systemId => systemId.Value,
-                value => PluralKitSystemId.FromDatabase(value))
+                value => PluralKitSystemId.FromDatabase(value)
+            )
             .IsRequired();
-        builder.Property(x => x.MemberId)
+        builder
+            .Property(x => x.MemberId)
             .HasMaxLength(256)
             .HasConversion(
                 memberId => memberId.Value,
-                value => PluralKitMemberId.FromDatabase(value))
+                value => PluralKitMemberId.FromDatabase(value)
+            )
             .IsRequired();
     }
 }

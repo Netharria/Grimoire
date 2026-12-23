@@ -32,23 +32,36 @@ internal sealed class ReclaimXpCommand(CommandRunner runner)
     [Command("Reclaim")]
     [Description("Takes away xp from user.")]
     [RequireUserGuildPermissions(DiscordPermission.ManageMessages)]
-    public Task ReclaimAsync(CommandContext ctx,
-        [Parameter("user")] [Description("The user to take xp from.")]
-        DiscordUser user,
+    public Task ReclaimAsync(
+        CommandContext ctx,
+        [Parameter("user")] [Description("The user to take xp from.")] DiscordUser user,
         [Parameter("option")]
         [Description("Select either to take all of their xp or a specific amount.")]
         [SlashChoiceProvider<ReclaimChoices>]
-        ReclaimLead option,
-        [MinMaxValue(0)] [Parameter("amount")] [Description("The amount of xp to take.")]
-        int amount = 0)
-        => runner.Run(ctx,
-            (invocation, call) => ReclaimRequest.Validate(invocation,
-                new ReclaimInput(call, UserSnapshot.From(user), option, amount)),
-            ReclaimXp<CommandRuntime>.Run);
+            ReclaimLead option,
+        [MinMaxValue(0)]
+        [Parameter("amount")]
+        [Description("The amount of xp to take.")]
+            int amount = 0
+    ) =>
+        runner.Run(
+            ctx,
+            (invocation, call) =>
+                ReclaimRequest.Validate(
+                    invocation,
+                    new ReclaimInput(call, UserSnapshot.From(user), option, amount)
+                ),
+            ReclaimXp<CommandRuntime>.Run
+        );
 }
 
 /// <summary>The command's arguments, as the shell copied them. Unchecked.</summary>
-public sealed record ReclaimInput(ModeratorCallInput Call, UserSnapshot User, ReclaimLead Lead, long Amount);
+public sealed record ReclaimInput(
+    ModeratorCallInput Call,
+    UserSnapshot User,
+    ReclaimLead Lead,
+    long Amount
+);
 
 /// <summary>A reclaim that may run. Only <see cref="Validate" /> makes one.</summary>
 public sealed record ReclaimRequest
@@ -57,9 +70,16 @@ public sealed record ReclaimRequest
     ///     Pure. All ignores the amount; Amount needs one above 0, from text's number or slash's option.
     /// </summary>
     [Pure]
-    public static Validation<Error, ReclaimRequest> Validate(Invocation invocation, ReclaimInput input) =>
-        ModeratorCall.Of(invocation, input.Call).Bind(call =>
-            AmountOf(input.Lead, input.Amount).Map(amount => new ReclaimRequest(call, input.User, amount)));
+    public static Validation<Error, ReclaimRequest> Validate(
+        Invocation invocation,
+        ReclaimInput input
+    ) =>
+        ModeratorCall
+            .Of(invocation, input.Call)
+            .Bind(call =>
+                AmountOf(input.Lead, input.Amount)
+                    .Map(amount => new ReclaimRequest(call, input.User, amount))
+            );
 
     private ReclaimRequest(ModeratorCall call, UserSnapshot user, ReclaimAmount amount)
     {
@@ -83,22 +103,21 @@ public sealed record ReclaimRequest
 
     [Pure]
     public static Validation<Error, ReclaimAmount> AmountOf(XpOption option, long amount) =>
-        option == XpOption.All
-            ? Success<Error, ReclaimAmount>(new ReclaimAmount.All())
-            : amount <= 0
-                ? Fail<Error, ReclaimAmount>(new Invalid(AmountMissing))
-                : PositiveXpAmount.Create(amount).Map(ReclaimAmount (xp) => new ReclaimAmount.UpTo(xp));
+        option == XpOption.All ? Success<Error, ReclaimAmount>(new ReclaimAmount.All())
+        : amount <= 0 ? Fail<Error, ReclaimAmount>(new Invalid(AmountMissing))
+        : PositiveXpAmount.Create(amount).Map(ReclaimAmount (xp) => new ReclaimAmount.UpTo(xp));
 }
 
 /// <summary>How much <c>/Reclaim</c> takes: everything, or up to an amount.</summary>
 public closed record ReclaimAmount
 {
     /// <summary>The amount, or None for all of it.</summary>
-    public Option<PositiveXpAmount> Limit => this switch
-    {
-        UpTo upTo => upTo.Amount,
-        All => None
-    };
+    public Option<PositiveXpAmount> Limit =>
+        this switch
+        {
+            UpTo upTo => upTo.Amount,
+            All => None,
+        };
 
     public sealed record All : ReclaimAmount;
 
@@ -115,10 +134,21 @@ public static class ReclaimXp<RT>
     public static Eff<RT, Reply> Run(ReclaimRequest request) =>
         from taken in Db<RT>.Transaction(session =>
             from _ in session.Execute(XpSql.ReclaimLock(request.Call.Guild, request.User.Id))
-            from taken in session.QuerySingle<long>(XpSql.Reclaim(request.Call.Guild, request.User.Id,
-                request.Amount.Limit, request.Call.At, request.Call.Acting.Actor))
-            select taken)
-        from _ in Effect.When(taken <= 0, Eff<RT, Unit>.Fail(new NotFound(ReclaimXp.NothingToTake(request))))
+            from taken in session.QuerySingle<long>(
+                XpSql.Reclaim(
+                    request.Call.Guild,
+                    request.User.Id,
+                    request.Amount.Limit,
+                    request.Call.At,
+                    request.Call.Acting.Actor
+                )
+            )
+            select taken
+        )
+        from _ in Effect.When(
+            taken <= 0,
+            Eff<RT, Unit>.Fail(new NotFound(ReclaimXp.NothingToTake(request)))
+        )
         from __ in LevelingTelemetry<RT>.Adjusted("reclaim", false)
         select ReclaimXp.Render(request, taken);
 }
@@ -134,9 +164,16 @@ public static class ReclaimXp
     public static Reply Render(ReclaimRequest request, long taken)
     {
         var user = MentionText.Of(request.User.Id);
-        return Reply.Of(GrimoireColor.DarkPurple, $"{taken} xp has been taken from {user}.")
-            .Logged(GuildLogMessage.Text(request.Call.Guild, GuildLogType.Moderation, request.Call.At,
-                $"{taken} xp has been taken from {user} by {MentionText.Of(request.Call.Acting.Moderator)}.",
-                GrimoireColor.Purple));
+        return Reply
+            .Of(GrimoireColor.DarkPurple, $"{taken} xp has been taken from {user}.")
+            .Logged(
+                GuildLogMessage.Text(
+                    request.Call.Guild,
+                    GuildLogType.Moderation,
+                    request.Call.At,
+                    $"{taken} xp has been taken from {user} by {MentionText.Of(request.Call.Acting.Moderator)}.",
+                    GrimoireColor.Purple
+                )
+            );
     }
 }

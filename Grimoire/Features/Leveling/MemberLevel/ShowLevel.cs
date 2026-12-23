@@ -32,12 +32,18 @@ internal sealed class LevelCommand(CommandRunner runner)
     [UsedImplicitly]
     [Command("Level")]
     [Description("Gets the leveling details for the user.")]
-    public Task LevelAsync(CommandContext ctx,
-        [Parameter("user")] [Description("User to get details from. Blank will return your info.")]
-        DiscordUser? user = null)
-        => runner.Run(ctx, UserCommandPrivacy<CommandRuntime>.Of,
+    public Task LevelAsync(
+        CommandContext ctx,
+        [Parameter("user")]
+        [Description("User to get details from. Blank will return your info.")]
+            DiscordUser? user = null
+    ) =>
+        runner.Run(
+            ctx,
+            UserCommandPrivacy<CommandRuntime>.Of,
             invocation => LevelRequest.Validate(invocation, UserSnapshot.From(user ?? ctx.User)),
-            ShowLevel<CommandRuntime>.Run);
+            ShowLevel<CommandRuntime>.Run
+        );
 }
 
 /// <summary>Whose level to show: the given user, or the invoker.</summary>
@@ -55,16 +61,24 @@ public sealed record LevelRequest
     public UserSnapshot Target { get; }
 
     [Pure]
-    public static Validation<Error, LevelRequest> Validate(Invocation invocation, UserSnapshot target) =>
+    public static Validation<Error, LevelRequest> Validate(
+        Invocation invocation,
+        UserSnapshot target
+    ) =>
         invocation.Guild.Match(
             guild => Success<Error, LevelRequest>(new LevelRequest(guild, target)),
-            () => Fail<Error, LevelRequest>(new Invalid("This command only works in a server.")));
+            () => Fail<Error, LevelRequest>(new Invalid("This command only works in a server."))
+        );
 }
 
 /// <summary><c>/Level</c>: the sum, the member, the server and the settings, then the embed.</summary>
 public static class ShowLevel<RT>
-    where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, IDiscordIO>,
-    Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>
+    where RT : Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, ITimeIO>,
+        Has<Eff<RT>, ILogIO>
 {
     public static Eff<RT, Reply> Run(LevelRequest request) =>
         from total in Db<RT>.QuerySingle<long>(XpSql.Total(request.Guild, request.Target.Id))
@@ -73,8 +87,17 @@ public static class ShowLevel<RT>
         from layout in Discord<RT>.GetLayout(request.Guild)
         from leveling in Settings<RT>.Read<LevelingConfig>(request.Guild)
         from rewards in Boundary<RT>.Attempt(Settings<RT>.Read<LevelRewards>(request.Guild))
-        select Reply.Of(ShowLevel.Embed(request.Target, member, guild, layout, XpTotal.FromSum(total),
-            leveling.Resolve().Curve, rewards.ToOption()));
+        select Reply.Of(
+            ShowLevel.Embed(
+                request.Target,
+                member,
+                guild,
+                layout,
+                XpTotal.FromSum(total),
+                leveling.Resolve().Curve,
+                rewards.ToOption()
+            )
+        );
 }
 
 /// <summary>The next reward and the embed. Pure.</summary>
@@ -85,14 +108,26 @@ public static class ShowLevel
     ///     Blurple. Next Reward is "Unavailable" when the rewards couldn't be read.
     /// </summary>
     [Pure]
-    public static DiscordEmbed Embed(UserSnapshot target, Option<MemberSnapshot> member, GuildSnapshot guild,
-        GuildLayout layout, XpTotal total, LevelCurve curve, Option<LevelRewards> rewards)
+    public static DiscordEmbed Embed(
+        UserSnapshot target,
+        Option<MemberSnapshot> member,
+        GuildSnapshot guild,
+        GuildLayout layout,
+        XpTotal total,
+        LevelCurve curve,
+        Option<LevelRewards> rewards
+    )
     {
         var progress = curve.ToNext(total);
         var (colour, name, avatar) = member.Match(
-            present => (present.Colour.Value == 0 ? DiscordColor.Blurple : present.Colour, present.DisplayName,
-                present.AvatarUrl),
-            () => (DiscordColor.Blurple, target.Username.Value, target.AvatarUrl));
+            present =>
+                (
+                    present.Colour.Value == 0 ? DiscordColor.Blurple : present.Colour,
+                    present.DisplayName,
+                    present.AvatarUrl
+                ),
+            () => (DiscordColor.Blurple, target.Username.Value, target.AvatarUrl)
+        );
         return new DiscordEmbedBuilder()
             .WithColor(colour)
             .WithTitle($"Level and EXP for {name}")
@@ -106,12 +141,22 @@ public static class ShowLevel
     }
 
     [Pure]
-    private static string NextRewardText(Option<LevelRewards> rewards, Level level, GuildLayout layout) =>
+    private static string NextRewardText(
+        Option<LevelRewards> rewards,
+        Level level,
+        GuildLayout layout
+    ) =>
         rewards.Match(
-            read => NextReward.Of(read, level, layout).Match(
-                reward => $"{MentionText.Of(reward.RoleId)}\n at level {reward.RewardLevel}",
-                () => "None"),
-            () => "Unavailable");
+            read =>
+                NextReward
+                    .Of(read, level, layout)
+                    .Match(
+                        reward =>
+                            $"{MentionText.Of(reward.RoleId)}\n at level {reward.RewardLevel}",
+                        () => "None"
+                    ),
+            () => "Unavailable"
+        );
 }
 
 /// <summary>The reward to show next. Pure.</summary>
@@ -120,9 +165,13 @@ public static class NextReward
     /// <summary>The lowest reward above <paramref name="level" /> whose role still exists; None when there's none.</summary>
     [Pure]
     public static Option<RewardEntry> Of(LevelRewards rewards, Level level, GuildLayout layout) =>
-        toSeq(rewards.Entries
-                .Where(reward => reward.RewardLevel > level && layout.Roles.Exists(role => role.Id == reward.RoleId))
+        toSeq(
+            rewards
+                .Entries.Where(reward =>
+                    reward.RewardLevel > level
+                    && layout.Roles.Exists(role => role.Id == reward.RoleId)
+                )
                 .OrderBy(reward => reward.RewardLevel)
-                .ThenBy(reward => reward.RoleId.Value))
-            .Head;
+                .ThenBy(reward => reward.RoleId.Value)
+        ).Head;
 }

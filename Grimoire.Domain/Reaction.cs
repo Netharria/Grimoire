@@ -12,7 +12,13 @@ using JetBrains.Annotations;
 namespace Grimoire.Domain;
 
 /// <summary>A reaction's identity: one member's emoji on one message, with where the message is.</summary>
-public sealed record ReactionKey(GuildId Guild, ChannelId Channel, MessageId Message, UserId User, ReactionEmoji Emoji);
+public sealed record ReactionKey(
+    GuildId Guild,
+    ChannelId Channel,
+    MessageId Message,
+    UserId User,
+    ReactionEmoji Emoji
+);
 
 /// <summary>
 ///     The emoji of a reaction: either a server's custom emoji or a standard Unicode emoji. The hierarchy is
@@ -30,8 +36,8 @@ public closed partial record ReactionEmoji
     public abstract string Display { get; }
 
     /// <summary>Reads the stored form written by <see cref="ToString" />.</summary>
-    internal static ReactionEmoji ParseFromDatabase(string value)
-        => CustomMarkup().Match(value) is { Success: true } markup
+    internal static ReactionEmoji ParseFromDatabase(string value) =>
+        CustomMarkup().Match(value) is { Success: true } markup
             ? Custom.ParseStored(markup)
             : Standard.ParseStored(value);
 
@@ -56,31 +62,48 @@ public closed partial record ReactionEmoji
         public bool IsAnimated { get; }
 
         public override string Display =>
-            Name.Match(_ => ToString(), () => $"deleted emoji ({Id.Value.ToString(CultureInfo.InvariantCulture)})");
+            Name.Match(
+                _ => ToString(),
+                () => $"deleted emoji ({Id.Value.ToString(CultureInfo.InvariantCulture)})"
+            );
 
         /// <param name="name"><c>None</c> for an emoji that has been deleted.</param>
-        public static Validation<Error, Custom> Create(EmojiId id, Option<EmojiName> name, bool isAnimated)
-            => id.Value == 0
+        public static Validation<Error, Custom> Create(
+            EmojiId id,
+            Option<EmojiName> name,
+            bool isAnimated
+        ) =>
+            id.Value == 0
                 ? new Invalid("A custom emoji must have an id.")
                 : Success<Error, Custom>(new Custom(id, name, isAnimated));
 
-        internal static Custom ParseStored(Match markup)
-            => (markup.Groups[2].Length == 0
+        internal static Custom ParseStored(Match markup) =>
+            (
+                markup.Groups[2].Length == 0
                     ? Success<Error, Option<EmojiName>>(None)
-                    : EmojiName.Create(markup.Groups[2].Value).Map(Some))
-                .Bind(name => Create(
-                    new EmojiId(ulong.Parse(markup.Groups[3].ValueSpan, CultureInfo.InvariantCulture)),
-                    name,
-                    markup.Groups[1].Length != 0))
+                    : EmojiName.Create(markup.Groups[2].Value).Map(Some)
+            )
+                .Bind(name =>
+                    Create(
+                        new EmojiId(
+                            ulong.Parse(markup.Groups[3].ValueSpan, CultureInfo.InvariantCulture)
+                        ),
+                        name,
+                        markup.Groups[1].Length != 0
+                    )
+                )
                 .Match(
                     Succ: emoji => emoji,
-                    Fail: _ => throw new ArgumentException($"'{markup.Value}' is not a valid custom emoji.",
-                        nameof(markup)));
+                    Fail: _ =>
+                        throw new ArgumentException(
+                            $"'{markup.Value}' is not a valid custom emoji.",
+                            nameof(markup)
+                        )
+                );
 
         /// <summary>Discord's message markup, which is also the stored form.</summary>
-        public override string ToString()
-            =>
-                $"<{(IsAnimated ? "a" : "")}:{Name.Map(name => name.Value).IfNone(string.Empty)}:{Id.Value.ToString(CultureInfo.InvariantCulture)}>";
+        public override string ToString() =>
+            $"<{(IsAnimated ? "a" : "")}:{Name.Map(name => name.Value).IfNone(string.Empty)}:{Id.Value.ToString(CultureInfo.InvariantCulture)}>";
     }
 
     /// <summary>A standard Unicode emoji, such as 👍, stored as the emoji itself.</summary>
@@ -95,21 +118,29 @@ public closed partial record ReactionEmoji
 
         public override string Display => Value;
 
-        public static Validation<Error, Standard> Create(string? value)
-            => value switch
+        public static Validation<Error, Standard> Create(string? value) =>
+            value switch
             {
                 null or "" => new Invalid("A standard emoji cannot be empty."),
-                { Length: > MaxLength }
-                    => new Invalid($"A standard emoji cannot be longer than {MaxLength} characters."),
-                _ when value.StartsWith('<') || value.Any(char.IsWhiteSpace)
-                    => new Invalid("A standard emoji cannot contain markup or spaces."),
-                _ => Success<Error, Standard>(new Standard(value))
+                { Length: > MaxLength } => new Invalid(
+                    $"A standard emoji cannot be longer than {MaxLength} characters."
+                ),
+                _ when value.StartsWith('<') || value.Any(char.IsWhiteSpace) => new Invalid(
+                    "A standard emoji cannot contain markup or spaces."
+                ),
+                _ => Success<Error, Standard>(new Standard(value)),
             };
 
-        internal static Standard ParseStored(string value)
-            => Create(value).Match(
-                Succ: emoji => emoji,
-                Fail: _ => throw new ArgumentException($"'{value}' is not a valid standard emoji.", nameof(value)));
+        internal static Standard ParseStored(string value) =>
+            Create(value)
+                .Match(
+                    Succ: emoji => emoji,
+                    Fail: _ =>
+                        throw new ArgumentException(
+                            $"'{value}' is not a valid standard emoji.",
+                            nameof(value)
+                        )
+                );
 
         public override string ToString() => Value;
     }

@@ -29,22 +29,47 @@ internal static class DiagnosticsGuild
     public static readonly RoleId Helpers = new(401);
     public static readonly DiscordPermissions Speak = LockPermissions.TextSet;
 
-    public static ModeratorCall TheCall => ModeratorCall.Of(Slash("Diagnostics Check"), Call()).ShouldSucceed();
+    public static ModeratorCall TheCall =>
+        ModeratorCall.Of(Slash("Diagnostics Check"), Call()).ShouldSucceed();
 
-    public static TestEnv Env(bool moderation = true, int channels = 1, DiscordPermissions? bot = null)
+    public static TestEnv Env(
+        bool moderation = true,
+        int channels = 1,
+        DiscordPermissions? bot = null
+    )
     {
         var env = new TestEnv();
         env.Database.Returns<RecordedIssueRow>(GuildIssueSql.RecentName);
         env.Settings.Has(Guild, new ModuleStates { Moderation = moderation })
             .Has(Guild, new ModerationConfig { MuteRole = MuteRole });
-        env.Discord.Has(new RoleSnapshot(new RoleId(Guild.Value), Guild, "@everyone", 0,
-                new DiscordPermissions(DiscordPermission.ViewChannel) | Speak, false))
+        env.Discord.Has(
+                new RoleSnapshot(
+                    new RoleId(Guild.Value),
+                    Guild,
+                    "@everyone",
+                    0,
+                    new DiscordPermissions(DiscordPermission.ViewChannel) | Speak,
+                    false
+                )
+            )
             .Has(new RoleSnapshot(MuteRole, Guild, "Muted", 5, DiscordPermissions.None, false))
             .Has(new RoleSnapshot(Helpers, Guild, "Helpers", 3, DiscordPermissions.None, false))
-            .HasBot(TheBot with { Permissions = bot ?? new DiscordPermissions(DiscordPermission.Administrator) });
+            .HasBot(
+                TheBot with
+                {
+                    Permissions = bot ?? new DiscordPermissions(DiscordPermission.Administrator),
+                }
+            );
         foreach (var index in Enumerable.Range(0, channels))
-            env.Discord.Has(new ChannelSnapshot(new ChannelId(1000 + (ulong)index), Guild, $"c{index}",
-                DiscordChannelType.Text, None));
+            env.Discord.Has(
+                new ChannelSnapshot(
+                    new ChannelId(1000 + (ulong)index),
+                    Guild,
+                    $"c{index}",
+                    DiscordChannelType.Text,
+                    None
+                )
+            );
         return env;
     }
 }
@@ -61,9 +86,12 @@ public sealed class CheckDiagnosticsTests
 
         var reply = await Check(env).ShouldSucceed();
 
-        env.Command.ProgressEdits.Map(embed => embed.Description).ShouldBe([
-            DiagnosticsEmbeds.Reading, "Step 2 of 3: checking 1 channel and 2 roles…", GuildDiagnostics.Planning
-        ]);
+        env.Command.ProgressEdits.Map(embed => embed.Description)
+            .ShouldBe([
+                DiagnosticsEmbeds.Reading,
+                "Step 2 of 3: checking 1 channel and 2 roles…",
+                GuildDiagnostics.Planning,
+            ]);
         reply.File.ShouldBeSome().Name.ShouldBe("server-diagnostics.md");
         reply.Embed.Description.ShouldStartWith("### Moderation\n");
         reply.Embed.Description.ShouldNotContain("Moderation is off");
@@ -77,16 +105,19 @@ public sealed class CheckDiagnosticsTests
 
         var reply = await Check(env).ShouldSucceed();
 
-        reply.Embed.Description.ShouldBe("### General\nNothing set up to check.\n\n"
-                                         + "Moderation is off, so its checks were skipped.\n"
-                                         + "Spam filter is off, so its checks were skipped.\n"
-                                         + "Message log is off, so its checks were skipped.\n"
-                                         + "User log is off, so its checks were skipped.\n"
-                                         + "Leveling is off, so its checks were skipped.");
+        reply.Embed.Description.ShouldBe(
+            "### General\nNothing set up to check.\n\n"
+                + "Moderation is off, so its checks were skipped.\n"
+                + "Spam filter is off, so its checks were skipped.\n"
+                + "Message log is off, so its checks were skipped.\n"
+                + "User log is off, so its checks were skipped.\n"
+                + "Leveling is off, so its checks were skipped."
+        );
         reply.Embed.Color!.Value.ShouldBe(GrimoireColor.Green);
         env.Journal.Entries.ShouldNotContain(entry =>
             entry.Contains("settings.read Moderation", StringComparison.Ordinal)
-            || entry.Contains("DiagnosticsIgnores", StringComparison.Ordinal));
+            || entry.Contains("DiagnosticsIgnores", StringComparison.Ordinal)
+        );
         env.Telemetry.Counts.ShouldBeEmpty();
     }
 
@@ -118,8 +149,11 @@ public sealed class CheckDiagnosticsTests
 
         env.Command.ProgressEdits.Map(embed => embed.Description)
             .ShouldBe([
-                DiagnosticsEmbeds.Reading, "Step 2 of 3: checking 250 channels and 2 roles…",
-                "Checked 100 of 250 channels…", "Checked 200 of 250 channels…", GuildDiagnostics.Planning
+                DiagnosticsEmbeds.Reading,
+                "Step 2 of 3: checking 250 channels and 2 roles…",
+                "Checked 100 of 250 channels…",
+                "Checked 200 of 250 channels…",
+                GuildDiagnostics.Planning,
             ]);
     }
 
@@ -163,16 +197,26 @@ public sealed class CheckDiagnosticsTests
         env.Telemetry.Counts.Filter(count => count.Counter is Counter.DiagnosticsFindings)
             .Map(count => toSeq(count.Tags.Items.Map(tag => $"{tag.Name}={tag.Value}")))
             .ShouldBe([
-                ["grimoire.diagnostics.module=moderation", "grimoire.diagnostics.kind=mute_role_not_denied"],
-                ["grimoire.diagnostics.module=moderation", "grimoire.diagnostics.kind=mute_role_not_denied"]
+                [
+                    "grimoire.diagnostics.module=moderation",
+                    "grimoire.diagnostics.kind=mute_role_not_denied",
+                ],
+                [
+                    "grimoire.diagnostics.module=moderation",
+                    "grimoire.diagnostics.kind=mute_role_not_denied",
+                ],
             ]);
     }
 }
 
 public sealed class IgnoreListCommandsTests
 {
-    private static readonly DiagnosticsTarget Role = new DiagnosticsTarget.Role(DiagnosticsGuild.Helpers);
-    private static readonly DiagnosticsTarget Someone = new DiagnosticsTarget.Member(new UserId(77));
+    private static readonly DiagnosticsTarget Role = new DiagnosticsTarget.Role(
+        DiagnosticsGuild.Helpers
+    );
+    private static readonly DiagnosticsTarget Someone = new DiagnosticsTarget.Member(
+        new UserId(77)
+    );
 
     private readonly TestEnv _env = DiagnosticsGuild.Env();
 
@@ -181,7 +225,11 @@ public sealed class IgnoreListCommandsTests
     {
         var set = DiagnosticsIgnoreEditor.List;
         var start = DiagnosticsIgnoreList.Empty.Add([Someone]).Document;
-        Seq<ListTarget> picked = [new ListTarget.Role(DiagnosticsGuild.Helpers), new ListTarget.Member(new UserId(77))];
+        Seq<ListTarget> picked =
+        [
+            new ListTarget.Role(DiagnosticsGuild.Helpers),
+            new ListTarget.Member(new UserId(77)),
+        ];
 
         var (added, newlyAdded) = set.Add(start, picked);
         var (removed, gone) = set.Remove(added, [new ListTarget.Role(DiagnosticsGuild.Helpers)]);
@@ -196,23 +244,43 @@ public sealed class IgnoreListCommandsTests
     [Fact]
     public async Task View_leaves_out_deleted_roles_and_keeps_members()
     {
-        this._env.Settings.Has(Guild, DiagnosticsIgnoreList.Empty
-            .Add([Role, new DiagnosticsTarget.Role(new RoleId(999)), Someone]).Document);
+        this._env.Settings.Has(
+            Guild,
+            DiagnosticsIgnoreList
+                .Empty.Add([Role, new DiagnosticsTarget.Role(new RoleId(999)), Someone])
+                .Document
+        );
 
-        var embed = (await this._env.Run(ViewDiagnosticsIgnores<CommandRuntime>.Run(DiagnosticsGuild.TheCall))
-            .ShouldSucceed()).Embed;
+        var embed = (
+            await this
+                ._env.Run(ViewDiagnosticsIgnores<CommandRuntime>.Run(DiagnosticsGuild.TheCall))
+                .ShouldSucceed()
+        ).Embed;
 
-        embed.Fields!.Select(field => (field.Name, field.Value)).ShouldBe([("Roles", "<@&401>"), ("Members", "<@77>")]);
+        embed
+            .Fields!.Select(field => (field.Name, field.Value))
+            .ShouldBe([("Roles", "<@&401>"), ("Members", "<@77>")]);
     }
 
     [Fact]
     public async Task View_lists_members_by_id()
     {
-        this._env.Settings.Has(Guild, DiagnosticsIgnoreList.Empty
-            .Add([new DiagnosticsTarget.Member(new UserId(90)), new DiagnosticsTarget.Member(new UserId(30))])
-            .Document);
+        this._env.Settings.Has(
+            Guild,
+            DiagnosticsIgnoreList
+                .Empty.Add([
+                    new DiagnosticsTarget.Member(new UserId(90)),
+                    new DiagnosticsTarget.Member(new UserId(30)),
+                ])
+                .Document
+        );
 
-        (await this._env.Run(ViewDiagnosticsIgnores<CommandRuntime>.Run(DiagnosticsGuild.TheCall)).ShouldSucceed())
-            .Embed.Fields!.Last().Value.ShouldBe("<@30> <@90>");
+        (
+            await this
+                ._env.Run(ViewDiagnosticsIgnores<CommandRuntime>.Run(DiagnosticsGuild.TheCall))
+                .ShouldSucceed()
+        )
+            .Embed.Fields!.Last()
+            .Value.ShouldBe("<@30> <@90>");
     }
 }

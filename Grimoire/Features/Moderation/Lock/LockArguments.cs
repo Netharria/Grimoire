@@ -20,9 +20,12 @@ namespace Grimoire.Features.Moderation.Lock;
 ///     Reads <see cref="LockLead" />: slash's length, or text's optional channel then the length. After a channel, the
 ///     length is the next word (and its unit); with no word left the length is empty, which validation refuses.
 /// </summary>
-public sealed class LockLeadConverter : ITextArgumentConverter<LockLead>, ISlashArgumentConverter<LockLead>
+public sealed class LockLeadConverter
+    : ITextArgumentConverter<LockLead>,
+        ISlashArgumentConverter<LockLead>
 {
-    public DiscordApplicationCommandOptionType ParameterType => DiscordApplicationCommandOptionType.String;
+    public DiscordApplicationCommandOptionType ParameterType =>
+        DiscordApplicationCommandOptionType.String;
     public string ReadableName => "Duration";
     public ConverterInputType RequiresText => ConverterInputType.Always;
 
@@ -34,10 +37,18 @@ public sealed class LockLeadConverter : ITextArgumentConverter<LockLead>, ISlash
 
         var target = LockArguments.Shape(context, word);
         if (target.IsNone)
-            return Task.FromResult(FromValue(new LockLead(None,
-                new DurationText(DurationArgumentConverter.ReadLength(text, word)))));
+            return Task.FromResult(
+                FromValue(
+                    new LockLead(
+                        None,
+                        new DurationText(DurationArgumentConverter.ReadLength(text, word))
+                    )
+                )
+            );
 
-        var length = text.NextArgument() ? DurationArgumentConverter.ReadLength(text, text.Argument) : string.Empty;
+        var length = text.NextArgument()
+            ? DurationArgumentConverter.ReadLength(text, text.Argument)
+            : string.Empty;
         return Task.FromResult(FromValue(new LockLead(target, new DurationText(length))));
     }
 }
@@ -46,11 +57,13 @@ public sealed class LockLeadConverter : ITextArgumentConverter<LockLead>, ISlash
 ///     <c>/Lock</c>'s first parameter. Slash: the length. Text: an optional channel (a mention, link or id, never a
 ///     name), then the length.
 /// </summary>
-public readonly record struct LockLead(Option<ChannelId> Target, DurationText Duration) : ISpanOption
+public readonly record struct LockLead(Option<ChannelId> Target, DurationText Duration)
+    : ISpanOption
 {
     /// <summary>The length's tags, and <c>channel</c>: the target's id when text gave one.</summary>
     public Seq<OptionTag> SpanTags =>
-        Duration.SpanTags + Target.Map(id => new OptionTag("channel", CommandOptions.Id(id.Value))).ToSeq();
+        Duration.SpanTags
+        + Target.Map(id => new OptionTag("channel", CommandOptions.Id(id.Value))).ToSeq();
 }
 
 /// <summary>
@@ -65,18 +78,28 @@ public static class LockArguments
     ///     the text rest when there is one (it's the reason as typed), else the reason parameter.
     /// </summary>
     [Pure]
-    public static (TargetInput Target, string? Reason) Assemble(ChannelSnapshot current, Option<ChannelId> leadTarget,
-        ChannelArgument channel, string? reason) =>
-        (channel.Picked.Match<TargetInput>(
+    public static (TargetInput Target, string? Reason) Assemble(
+        ChannelSnapshot current,
+        Option<ChannelId> leadTarget,
+        ChannelArgument channel,
+        string? reason
+    ) =>
+        (
+            channel.Picked.Match<TargetInput>(
                 picked => new TargetInput.Known(picked),
-                () => (channel.Named.IsSome ? channel.Named : leadTarget).Match<TargetInput>(
-                    id => new TargetInput.ById(id),
-                    () => new TargetInput.Known(current))),
-            channel.Rest.Match(rest => rest, () => reason));
+                () =>
+                    (channel.Named.IsSome ? channel.Named : leadTarget).Match<TargetInput>(
+                        id => new TargetInput.ById(id),
+                        () => new TargetInput.Known(current)
+                    )
+            ),
+            channel.Rest.Match(rest => rest, () => reason)
+        );
 
     /// <summary>The raw text from the current word to the end, as typed.</summary>
     internal static string RestOf(TextConverterContext text) =>
-        text.RawArguments[Math.Clamp(text.CurrentArgumentIndex, 0, text.RawArguments.Length)..].TrimStart();
+        text.RawArguments[Math.Clamp(text.CurrentArgumentIndex, 0, text.RawArguments.Length)..]
+            .TrimStart();
 
     /// <summary>The channel slash resolved for this option. None in an autocomplete, which resolves nothing.</summary>
     internal static Option<ChannelSnapshot> Picked(InteractionConverterContext context) =>
@@ -98,32 +121,54 @@ public static class LockArguments
 public readonly record struct ChannelArgument(
     Option<ChannelSnapshot> Picked,
     Option<ChannelId> Named,
-    Option<string> Rest) : ISpanOption
+    Option<string> Rest
+) : ISpanOption
 {
     /// <summary>The picked or named channel's id; <c>text</c> for the rest of a text command, never the text.</summary>
     public Seq<OptionTag> SpanTags => TagsOf(Picked, Named, Rest.IsSome);
 
-    private static Seq<OptionTag> TagsOf(Option<ChannelSnapshot> picked, Option<ChannelId> named, bool isText) =>
+    private static Seq<OptionTag> TagsOf(
+        Option<ChannelSnapshot> picked,
+        Option<ChannelId> named,
+        bool isText
+    ) =>
         (picked.Map(channel => channel.Id) | named).Match(
             id => Seq(OptionTag.Of(CommandOptions.Id(id.Value))),
-            () => isText ? Seq(OptionTag.Of("text")) : Seq<OptionTag>());
+            () => isText ? Seq(OptionTag.Of("text")) : Seq<OptionTag>()
+        );
 }
 
 /// <summary>Reads <see cref="TrailingChannel" />: slash's pick; in text, always the rest (the reason).</summary>
 public sealed class TrailingChannelConverter
-    : ITextArgumentConverter<TrailingChannel>, ISlashArgumentConverter<TrailingChannel>
+    : ITextArgumentConverter<TrailingChannel>,
+        ISlashArgumentConverter<TrailingChannel>
 {
-    public DiscordApplicationCommandOptionType ParameterType => DiscordApplicationCommandOptionType.Channel;
+    public DiscordApplicationCommandOptionType ParameterType =>
+        DiscordApplicationCommandOptionType.Channel;
     public string ReadableName => "Discord Channel";
     public ConverterInputType RequiresText => ConverterInputType.Always;
 
     public Task<Optional<TrailingChannel>> ConvertAsync(ConverterContext context) =>
-        Task.FromResult(FromValue(new TrailingChannel(context switch
-        {
-            InteractionConverterContext slash => new ChannelArgument(LockArguments.Picked(slash), None, None),
-            TextConverterContext text => new ChannelArgument(None, None, Some(LockArguments.RestOf(text))),
-            _ => default
-        })));
+        Task.FromResult(
+            FromValue(
+                new TrailingChannel(
+                    context switch
+                    {
+                        InteractionConverterContext slash => new ChannelArgument(
+                            LockArguments.Picked(slash),
+                            None,
+                            None
+                        ),
+                        TextConverterContext text => new ChannelArgument(
+                            None,
+                            None,
+                            Some(LockArguments.RestOf(text))
+                        ),
+                        _ => default,
+                    }
+                )
+            )
+        );
 }
 
 /// <summary><c>/Lock</c>'s channel: in text it comes first (in <see cref="LockLead" />), so here it's always the reason.</summary>
@@ -134,21 +179,41 @@ public readonly record struct TrailingChannel(ChannelArgument Value) : ISpanOpti
 
 /// <summary>Reads <see cref="LeadingChannel" />: slash's pick; in text a channel by shape, else the rest.</summary>
 public sealed class LeadingChannelConverter
-    : ITextArgumentConverter<LeadingChannel>, ISlashArgumentConverter<LeadingChannel>
+    : ITextArgumentConverter<LeadingChannel>,
+        ISlashArgumentConverter<LeadingChannel>
 {
-    public DiscordApplicationCommandOptionType ParameterType => DiscordApplicationCommandOptionType.Channel;
+    public DiscordApplicationCommandOptionType ParameterType =>
+        DiscordApplicationCommandOptionType.Channel;
     public string ReadableName => "Discord Channel";
     public ConverterInputType RequiresText => ConverterInputType.Always;
 
     public Task<Optional<LeadingChannel>> ConvertAsync(ConverterContext context) =>
-        Task.FromResult(FromValue(new LeadingChannel(context switch
-        {
-            InteractionConverterContext slash => new ChannelArgument(LockArguments.Picked(slash), None, None),
-            TextConverterContext text => LockArguments.Shape(context, text.Argument).Match(
-                id => new ChannelArgument(None, id, None),
-                () => new ChannelArgument(None, None, Some(LockArguments.RestOf(text)))),
-            _ => default
-        })));
+        Task.FromResult(
+            FromValue(
+                new LeadingChannel(
+                    context switch
+                    {
+                        InteractionConverterContext slash => new ChannelArgument(
+                            LockArguments.Picked(slash),
+                            None,
+                            None
+                        ),
+                        TextConverterContext text => LockArguments
+                            .Shape(context, text.Argument)
+                            .Match(
+                                id => new ChannelArgument(None, id, None),
+                                () =>
+                                    new ChannelArgument(
+                                        None,
+                                        None,
+                                        Some(LockArguments.RestOf(text))
+                                    )
+                            ),
+                        _ => default,
+                    }
+                )
+            )
+        );
 }
 
 /// <summary><c>/Unlock</c>'s channel: in text a channel when the first word has its shape, else the reason.</summary>

@@ -22,23 +22,36 @@ public static class EffectivePermissions
     /// <param name="heldRoles">The roles whose overwrites apply. @everyone's is applied whether listed or not.</param>
     /// <param name="member">The member whose own overwrite applies, if any.</param>
     [Pure]
-    public static DiscordPermissions In(ChannelLayout channel, GuildId guild, DiscordPermissions basePermissions,
-        Seq<RoleId> heldRoles, Option<UserId> member)
+    public static DiscordPermissions In(
+        ChannelLayout channel,
+        GuildId guild,
+        DiscordPermissions basePermissions,
+        Seq<RoleId> heldRoles,
+        Option<UserId> member
+    )
     {
         if (basePermissions.HasPermission(DiscordPermission.Administrator))
             return DiscordPermissions.All;
 
-        var everyone = channel.Overwrites
-            .Find(entry => entry.Target is OverwriteTarget.Role(var role) && role.Value == guild.Value)
+        var everyone = channel
+            .Overwrites.Find(entry =>
+                entry.Target is OverwriteTarget.Role(var role) && role.Value == guild.Value
+            )
             .Map(entry => entry.Value)
             .IfNone(Overwrite.None);
-        var held = channel.Overwrites.Filter(entry => entry.Target is OverwriteTarget.Role(var role)
-                                                      && role.Value != guild.Value
-                                                      && heldRoles.Exists(id => id == role));
+        var held = channel.Overwrites.Filter(entry =>
+            entry.Target is OverwriteTarget.Role(var role)
+            && role.Value != guild.Value
+            && heldRoles.Exists(id => id == role)
+        );
         var denied = held.Fold(DiscordPermissions.None, (all, entry) => all | entry.Value.Denied);
         var allowed = held.Fold(DiscordPermissions.None, (all, entry) => all | entry.Value.Allowed);
-        var own = member.Bind(user => channel.Overwrites
-                .Find(entry => entry.Target is OverwriteTarget.Member(var id) && id == user))
+        var own = member
+            .Bind(user =>
+                channel.Overwrites.Find(entry =>
+                    entry.Target is OverwriteTarget.Member(var id) && id == user
+                )
+            )
             .Map(entry => entry.Value)
             .IfNone(Overwrite.None);
 
@@ -46,11 +59,19 @@ public static class EffectivePermissions
         var withRoles = (withEveryone & ~denied) | allowed;
         var resolved = (withRoles & ~own.Denied) | own.Allowed;
 
-        return resolved.HasPermission(DiscordPermission.ViewChannel) ? resolved : DiscordPermissions.None;
+        return resolved.HasPermission(DiscordPermission.ViewChannel)
+            ? resolved
+            : DiscordPermissions.None;
     }
 
     /// <summary>The bot's permissions in the channel, from the layout's bot member.</summary>
     [Pure]
     public static DiscordPermissions OfBot(GuildLayout layout, ChannelLayout channel) =>
-        In(channel, layout.Guild, layout.Bot.Permissions, layout.Bot.Roles, Some(layout.Bot.User.Id));
+        In(
+            channel,
+            layout.Guild,
+            layout.Bot.Permissions,
+            layout.Bot.Roles,
+            Some(layout.Bot.User.Id)
+        );
 }

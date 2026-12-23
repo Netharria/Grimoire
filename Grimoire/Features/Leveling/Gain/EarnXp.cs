@@ -23,9 +23,15 @@ namespace Grimoire.Features.Leveling.Gain;
 ///     and every gain gives the rewards the member is due.
 /// </summary>
 public static class EarnXp<RT>
-    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>,
-    Has<Eff<RT>, ILogIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, IGuildLogIO>,
-    Has<Eff<RT>, IGuildIssueIO>, Has<Eff<RT>, IXpCooldownIO>
+    where RT : Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ILogIO>,
+        Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, ITimeIO>,
+        Has<Eff<RT>, IGuildLogIO>,
+        Has<Eff<RT>, IGuildIssueIO>,
+        Has<Eff<RT>, IXpCooldownIO>
 {
     public static Eff<RT, Unit> Run(MessageContext message, MemberSnapshot member) =>
         from exclusions in Settings<RT>.Read<XpExclusions>(message.Guild)
@@ -33,8 +39,11 @@ public static class EarnXp<RT>
         from _ in LevelingTelemetry<RT>.Gained(outcome)
         select unit;
 
-    private static Eff<RT, XpOutcome> Unexcluded(XpExclusions exclusions, MessageContext message,
-        MemberSnapshot member) =>
+    private static Eff<RT, XpOutcome> Unexcluded(
+        XpExclusions exclusions,
+        MessageContext message,
+        MemberSnapshot member
+    ) =>
         EarnXp.Excludes(exclusions, message, member)
             ? Eff<RT, XpOutcome>.Pure(XpOutcome.Excluded)
             : Gain(message, member);
@@ -44,47 +53,88 @@ public static class EarnXp<RT>
         from outcome in Gain(message, member, leveling.Resolve())
         select outcome;
 
-    private static Eff<RT, XpOutcome> Gain(MessageContext message, MemberSnapshot member,
-        LevelingSettingEntry leveling) =>
+    private static Eff<RT, XpOutcome> Gain(
+        MessageContext message,
+        MemberSnapshot member,
+        LevelingSettingEntry leveling
+    ) =>
         from gain in GainOf(leveling)
         from now in Clock<RT>.UtcNow
-        from claimed in XpCooldowns<RT>.Claim(new XpMember(message.Guild, member.User.Id), now,
-            now + leveling.XpTimeoutPeriod.Value)
-        from outcome in Claimed(claimed, message, member, leveling,
-            new XpEntry.Earned(message.Guild, member.User.Id, now, gain))
+        from claimed in XpCooldowns<RT>.Claim(
+            new XpMember(message.Guild, member.User.Id),
+            now,
+            now + leveling.XpTimeoutPeriod.Value
+        )
+        from outcome in Claimed(
+            claimed,
+            message,
+            member,
+            leveling,
+            new XpEntry.Earned(message.Guild, member.User.Id, now, gain)
+        )
         select outcome;
 
     /// <summary>The XP a message earns; a stored amount under 1 fails the step.</summary>
     private static Eff<RT, PositiveXpAmount> GainOf(LevelingSettingEntry leveling) =>
         leveling.Gain.Match(Eff<RT, PositiveXpAmount>.Pure, Eff<RT, PositiveXpAmount>.Fail);
 
-    private static Eff<RT, XpOutcome> Claimed(bool claimed, MessageContext message, MemberSnapshot member,
-        LevelingSettingEntry leveling, XpEntry.Earned entry) =>
-        claimed ? Earn(message, member, leveling, entry) : Eff<RT, XpOutcome>.Pure(XpOutcome.Cooling);
+    private static Eff<RT, XpOutcome> Claimed(
+        bool claimed,
+        MessageContext message,
+        MemberSnapshot member,
+        LevelingSettingEntry leveling,
+        XpEntry.Earned entry
+    ) =>
+        claimed
+            ? Earn(message, member, leveling, entry)
+            : Eff<RT, XpOutcome>.Pure(XpOutcome.Cooling);
 
-    private static Eff<RT, XpOutcome> Earn(MessageContext message, MemberSnapshot member,
-        LevelingSettingEntry leveling, XpEntry.Earned entry) =>
+    private static Eff<RT, XpOutcome> Earn(
+        MessageContext message,
+        MemberSnapshot member,
+        LevelingSettingEntry leveling,
+        XpEntry.Earned entry
+    ) =>
         from earning in Db<RT>.WriteReturning<XpSql.Earning>(
-            XpSql.Earn(entry, entry.At - leveling.XpTimeoutPeriod.Value))
+            XpSql.Earn(entry, entry.At - leveling.XpTimeoutPeriod.Value)
+        )
         from outcome in Recorded(earning, message, member, leveling.Curve, entry)
         select outcome;
 
     /// <summary>Nothing more when the stored cooldown kept the entry out.</summary>
-    private static Eff<RT, XpOutcome> Recorded(XpSql.Earning earning, MessageContext message, MemberSnapshot member,
-        LevelCurve curve, XpEntry.Earned entry) =>
+    private static Eff<RT, XpOutcome> Recorded(
+        XpSql.Earning earning,
+        MessageContext message,
+        MemberSnapshot member,
+        LevelCurve curve,
+        XpEntry.Earned entry
+    ) =>
         earning.Earned
             ? Earned(message, member, curve, entry, XpTotal.FromSum(earning.Before))
             : Eff<RT, XpOutcome>.Pure(XpOutcome.Cooling);
 
     /// <summary>The level-up post when a level was reached, then the rewards due at the new total.</summary>
-    private static Eff<RT, XpOutcome> Earned(MessageContext message, MemberSnapshot member, LevelCurve curve,
-        XpEntry.Earned entry, XpTotal before) =>
+    private static Eff<RT, XpOutcome> Earned(
+        MessageContext message,
+        MemberSnapshot member,
+        LevelCurve curve,
+        XpEntry.Earned entry,
+        XpTotal before
+    ) =>
         from _ in Announced(member, curve.Reached(before, before + entry.Amount), entry.At)
-        from __ in GrantRewards<RT>.Run(member, message.GuildName, curve.LevelAt(before + entry.Amount), entry.At)
+        from __ in GrantRewards<RT>.Run(
+            member,
+            message.GuildName,
+            curve.LevelAt(before + entry.Amount),
+            entry.At
+        )
         select EarnXp.Outcome(curve, before, before + entry.Amount);
 
-    private static Eff<RT, Unit> Announced(MemberSnapshot member, Option<Level> reached, DateTimeOffset at) =>
-        Effect.ForSome(reached, level => AnnounceLevel<RT>.Run(member, level, at));
+    private static Eff<RT, Unit> Announced(
+        MemberSnapshot member,
+        Option<Level> reached,
+        DateTimeOffset at
+    ) => Effect.ForSome(reached, level => AnnounceLevel<RT>.Run(member, level, at));
 }
 
 /// <summary>The step's decisions. Pure.</summary>
@@ -95,8 +145,11 @@ public static class EarnXp
     ///     their roles is left out.
     /// </summary>
     [Pure]
-    public static bool Excludes(XpExclusions exclusions, MessageContext message, MemberSnapshot member) =>
-        exclusions.ExcludesMessage(member.User.Id, member.Roles, message.Channel, message.Parents);
+    public static bool Excludes(
+        XpExclusions exclusions,
+        MessageContext message,
+        MemberSnapshot member
+    ) => exclusions.ExcludesMessage(member.User.Id, member.Roles, message.Channel, message.Parents);
 
     [Pure]
     public static XpOutcome Outcome(LevelCurve curve, XpTotal before, XpTotal after) =>

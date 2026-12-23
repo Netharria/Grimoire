@@ -12,8 +12,8 @@ namespace Grimoire.UnitTests.SettingsLayer.Domain;
 public sealed class ProvenanceTests
 {
     [Fact]
-    public void TheLegacyCopysSentinels_AreCopied()
-        => Provenance.FromDatabase(0, DateTimeOffset.MinValue).ShouldBe(new Provenance.Copied());
+    public void TheLegacyCopysSentinels_AreCopied() =>
+        Provenance.FromDatabase(0, DateTimeOffset.MinValue).ShouldBe(new Provenance.Copied());
 
     [Fact]
     public void AModeratorAndTime_AreWhoSetIt()

@@ -24,8 +24,11 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
 
     private static readonly GuildLogType[] _userLogTypes =
     [
-        GuildLogType.UserJoined, GuildLogType.UserLeft, GuildLogType.UsernameUpdated, GuildLogType.NicknameUpdated,
-        GuildLogType.AvatarUpdated
+        GuildLogType.UserJoined,
+        GuildLogType.UserLeft,
+        GuildLogType.UsernameUpdated,
+        GuildLogType.NicknameUpdated,
+        GuildLogType.AvatarUpdated,
     ];
 
     private GrimoireTestBot _bot = null!;
@@ -41,14 +44,22 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
             await this._bot.DisposeAsync();
     }
 
-    private async Task StartAsync(Action<FakeGuild>? configureGuild = null, bool secondGuild = false)
+    private async Task StartAsync(
+        Action<FakeGuild>? configureGuild = null,
+        bool secondGuild = false
+    )
     {
-        this._bot = await GrimoireTestBot.StartAsync(database, configureGuild, secondGuild: secondGuild);
+        this._bot = await GrimoireTestBot.StartAsync(
+            database,
+            configureGuild,
+            secondGuild: secondGuild
+        );
         await ConfigureUserLogAsync(Guild);
         if (this._bot.SecondGuild is { } second)
             await ConfigureUserLogAsync(second);
-        await GrimoireTestBot.EventuallyAsync(NicknameRowsAsync,
-            rows => rows >= Guild.Members.Count * (secondGuild ? 2 : 1));
+        await GrimoireTestBot.EventuallyAsync(NicknameRowsAsync, rows =>
+            rows >= Guild.Members.Count * (secondGuild ? 2 : 1)
+        );
         await this._bot.SettleAsync();
     }
 
@@ -60,8 +71,11 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
             await PointLogAtAsync(logType, guild.ModLog, guild);
     }
 
-    private async Task PointLogAtAsync(GuildLogType logType, FakeChannel? channel, FakeGuild? guild = null) =>
-        await this._bot.SetLogChannelAsync(logType, channel, guild);
+    private async Task PointLogAtAsync(
+        GuildLogType logType,
+        FakeChannel? channel,
+        FakeGuild? guild = null
+    ) => await this._bot.SetLogChannelAsync(logType, channel, guild);
 
     /// <summary>The invite's count after the join, its creator, and a green embed for an old account.</summary>
     [Fact]
@@ -74,7 +88,8 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
         this._bot.MemberJoinsWithInvite(Guild.User1, invite);
 
         var embed = await WaitForLogAsync("User Joined", Guild.User1);
-        Field(embed, "Invite Used").ShouldBe("https://discord.gg/twice (3 uses)\n**Created By:** admin");
+        Field(embed, "Invite Used")
+            .ShouldBe("https://discord.gg/twice (3 uses)\n**Created By:** admin");
         embed["color"]!.GetValue<int>().ShouldBe(Green);
         FieldOrNull(embed, "New Account").ShouldBeNull();
         this._bot.Rest.Unhandled.ShouldBeEmpty();
@@ -92,9 +107,11 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
         await StartAsync(guild =>
         {
             guild.VanityUrlCode = "grimoire";
-            guild.BotPermissions = FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission
-                                                                   | FakeGuild.EmbedLinksPermission |
-                                                                   FakeGuild.ViewAuditLogPermission;
+            guild.BotPermissions =
+                FakeGuild.ViewChannelPermission
+                | FakeGuild.SendMessagesPermission
+                | FakeGuild.EmbedLinksPermission
+                | FakeGuild.ViewAuditLogPermission;
             guild.Invites.Add(invite);
         });
         this._bot.MemberLeaves(Guild.User1);
@@ -111,7 +128,8 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
     {
         await StartAsync();
         var newcomer = new FakeUser(this._bot.NextSnowflake(), "newcomer");
-        this._bot.Gateway.Dispatch("GUILD_MEMBER_ADD",
+        this._bot.Gateway.Dispatch(
+            "GUILD_MEMBER_ADD",
             new JsonObject
             {
                 ["guild_id"] = FakeUser.Snowflake(Guild.Id),
@@ -123,8 +141,9 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
                 ["deaf"] = false,
                 ["mute"] = false,
                 ["flags"] = 0,
-                ["pending"] = false
-            });
+                ["pending"] = false,
+            }
+        );
 
         var embed = await WaitForLogAsync("User Joined", newcomer);
         embed["color"]!.GetValue<int>().ShouldBe(Yellow);
@@ -150,11 +169,18 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
     {
         await StartAsync();
 
-        this._bot.Rest.AddAuditLogEntry(FakeDiscordRest.KickAuditAction, Guild.Moderator, Guild.User1.Id, "rude");
+        this._bot.Rest.AddAuditLogEntry(
+            FakeDiscordRest.KickAuditAction,
+            Guild.Moderator,
+            Guild.User1.Id,
+            "rude"
+        );
         this._bot.MemberLeaves(Guild.User1);
 
         var embed = await WaitForLogAsync("User Left", Guild.User1);
-        embed["fields"]!.AsArray().Select(field => field!["name"]!.GetValue<string>())
+        embed["fields"]!
+            .AsArray()
+            .Select(field => field!["name"]!.GetValue<string>())
             .ShouldBe(["Name", "Created", "Joined", "Roles[0]"]);
         embed.ToJsonString().ShouldNotContain("kick");
     }
@@ -177,15 +203,25 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task LOG151_AJoinLogTheBotCannotPostIn_IsReportedInTheModLog()
     {
-        await StartAsync(guild => guild.BotPermissions =
-            FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission | FakeGuild.EmbedLinksPermission);
+        await StartAsync(guild =>
+            guild.BotPermissions =
+                FakeGuild.ViewChannelPermission
+                | FakeGuild.SendMessagesPermission
+                | FakeGuild.EmbedLinksPermission
+        );
         await PointLogAtAsync(GuildLogType.UserJoined, Guild.Private);
         this._bot.MemberLeaves(Guild.User1);
 
         this._bot.MemberJoins(Guild.User1);
 
-        await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()?.StartsWith(
-            $"I can't post the join log in {Guild.Private.Mention}.", StringComparison.Ordinal) == true);
+        await this._bot.WaitForModLogEmbedAsync(embed =>
+            embed["description"]
+                ?.GetValue<string>()
+                ?.StartsWith(
+                    $"I can't post the join log in {Guild.Private.Mention}.",
+                    StringComparison.Ordinal
+                ) == true
+        );
     }
 
     /// <summary>Clearing a nickname logs the name shown instead (the global name) as After, and stores it.</summary>
@@ -199,8 +235,12 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
 
         var embed = await WaitForDisplayNameLogAsync("user1");
         Field(embed, "Before").ShouldBe("Uno");
-        (await GrimoireTestBot.EventuallyAsync(() => NewestNicknameAsync(Guild.User1),
-            row => row?.DisplayName == "user1")).ShouldNotBeNull();
+        (
+            await GrimoireTestBot.EventuallyAsync(
+                () => NewestNicknameAsync(Guild.User1),
+                row => row?.DisplayName == "user1"
+            )
+        ).ShouldNotBeNull();
     }
 
     /// <summary>A change of case only is a display name change: it is logged and stored.</summary>
@@ -282,14 +322,23 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
         const string hash = "0123456789abcdef0123456789abcdef";
         await StartAsync();
         await PointLogAtAsync(GuildLogType.AvatarUpdated, Guild.General);
-        this._bot.Rest.On(HttpMethod.Post, $"channels/{Guild.General.Id}/messages",
-            _ => FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions"));
+        this._bot.Rest.On(HttpMethod.Post, $"channels/{Guild.General.Id}/messages", _ =>
+            FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions")
+        );
 
         this._bot.UpdateProfile(Guild.User1, avatarHash: hash);
 
-        await this._bot.WaitForModLogEmbedAsync(embed => embed["description"]?.GetValue<string>()?.StartsWith(
-            $"I can't post the avatar log in {Guild.General.Mention}.", StringComparison.Ordinal) == true);
-        (await database.Rows.AvatarsAsync(new UserId(Guild.User1.Id))).ShouldContain(name => name.Contains(hash));
+        await this._bot.WaitForModLogEmbedAsync(embed =>
+            embed["description"]
+                ?.GetValue<string>()
+                ?.StartsWith(
+                    $"I can't post the avatar log in {Guild.General.Mention}.",
+                    StringComparison.Ordinal
+                ) == true
+        );
+        (await database.Rows.AvatarsAsync(new UserId(Guild.User1.Id))).ShouldContain(name =>
+            name.Contains(hash)
+        );
     }
 
     /// <summary>A <c>GUILD_MEMBER_UPDATE</c> in any guild with a new username and display (global) name.</summary>
@@ -310,43 +359,57 @@ public sealed class UserLogEventGapTests(GrimoireCoreFactory database) : IAsyncL
         await this._bot.SettleAsync();
     }
 
-    private async Task<JsonNode> WaitForDisplayNameLogAsync(string after)
-        => (await this._bot.Rest.WaitForRequestAsync(request => IsLogPost(request, Guild)
-                                                                && request.Json?["embeds"]?[0] is { } embed
-                                                                && embed["author"]?["name"]?.GetValue<string>() ==
-                                                                "Display Name Updated"
-                                                                && FieldOrNull(embed, "After") == after))
-            .Json!["embeds"]![0]!;
+    private async Task<JsonNode> WaitForDisplayNameLogAsync(string after) =>
+        (
+            await this._bot.Rest.WaitForRequestAsync(request =>
+                IsLogPost(request, Guild)
+                && request.Json?["embeds"]?[0] is { } embed
+                && embed["author"]?["name"]?.GetValue<string>() == "Display Name Updated"
+                && FieldOrNull(embed, "After") == after
+            )
+        ).Json!["embeds"]![0]!;
 
     private async Task<int> NicknameRowsAsync() => (await database.Rows.DisplayNamesAsync()).Count;
 
-    private async Task<LoggingRows.StoredDisplayName?> NewestNicknameAsync(FakeUser user)
-        => (await database.Rows.DisplayNamesAsync(new UserId(user.Id), new GuildId(Guild.Id)))
-            .AsEnumerable().LastOrDefault();
+    private async Task<LoggingRows.StoredDisplayName?> NewestNicknameAsync(FakeUser user) =>
+        (await database.Rows.DisplayNamesAsync(new UserId(user.Id), new GuildId(Guild.Id)))
+            .AsEnumerable()
+            .LastOrDefault();
 
-    private async Task<List<string>> UsernamesOfAsync(FakeUser user)
-        => [.. await database.Rows.UsernamesAsync(new UserId(user.Id))];
+    private async Task<List<string>> UsernamesOfAsync(FakeUser user) =>
+        [.. await database.Rows.UsernamesAsync(new UserId(user.Id))];
 
-    private bool IsLogPost(RecordedRequest request, FakeGuild guild)
-        => request.Method == HttpMethod.Post && request.Path == $"channels/{guild.ModLog.Id}/messages";
+    private bool IsLogPost(RecordedRequest request, FakeGuild guild) =>
+        request.Method == HttpMethod.Post && request.Path == $"channels/{guild.ModLog.Id}/messages";
 
-    private async Task<JsonNode> WaitForLogAsync(string title, FakeUser? user = null, FakeGuild? guild = null)
-        => (await this._bot.Rest.WaitForRequestAsync(request => IsLogPost(request, guild ?? Guild)
-                                                                && request.Json?["embeds"]?[0] is { } embed
-                                                                && embed["author"]?["name"]?.GetValue<string>() == title
-                                                                && (user is null || FieldOrNull(embed, "Name") ==
-                                                                    user.Mention)))
-            .Json!["embeds"]![0]!;
+    private async Task<JsonNode> WaitForLogAsync(
+        string title,
+        FakeUser? user = null,
+        FakeGuild? guild = null
+    ) =>
+        (
+            await this._bot.Rest.WaitForRequestAsync(request =>
+                IsLogPost(request, guild ?? Guild)
+                && request.Json?["embeds"]?[0] is { } embed
+                && embed["author"]?["name"]?.GetValue<string>() == title
+                && (user is null || FieldOrNull(embed, "Name") == user.Mention)
+            )
+        ).Json!["embeds"]![0]!;
 
-    private Func<RecordedRequest, bool> IsLog(string title)
-        => request => IsLogPost(request, Guild)
-                      && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString() == title;
+    private Func<RecordedRequest, bool> IsLog(string title) =>
+        request =>
+            IsLogPost(request, Guild)
+            && request.Json?["embeds"]?[0]?["author"]?["name"]?.ToString() == title;
 
-    private static string Field(JsonNode embed, string name)
-        => FieldOrNull(embed, name) ??
-           throw new ShouldAssertException($"The embed has no \"{name}\" field: {embed.ToJsonString()}");
+    private static string Field(JsonNode embed, string name) =>
+        FieldOrNull(embed, name)
+        ?? throw new ShouldAssertException(
+            $"The embed has no \"{name}\" field: {embed.ToJsonString()}"
+        );
 
-    private static string? FieldOrNull(JsonNode embed, string name)
-        => embed["fields"]?.AsArray().FirstOrDefault(field => field!["name"]!.GetValue<string>() == name)?["value"]
-            ?.GetValue<string>();
+    private static string? FieldOrNull(JsonNode embed, string name) =>
+        embed["fields"]
+            ?.AsArray()
+            .FirstOrDefault(field => field!["name"]!.GetValue<string>() == name)
+            ?["value"]?.GetValue<string>();
 }

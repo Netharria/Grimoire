@@ -23,14 +23,16 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
     private readonly ISettingsIO _settings = LiveSettingsFactory.Create(factory.ConnectionString);
 
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
-    private Task<Fin<Write<ModuleStates>>> SetLeveling(bool enabled)
-        => this._settings.Update<ModuleStates>(_guildId, _modId,
-            modules => modules.With(ToggleableModule.Leveling, enabled));
+    private Task<Fin<Write<ModuleStates>>> SetLeveling(bool enabled) =>
+        this._settings.Update<ModuleStates>(_guildId, _modId, modules =>
+            modules.With(ToggleableModule.Leveling, enabled)
+        );
 
-    private Task<long> Versions()
-        => factory.Rows.Single<long>(SettingsRows.VersionCount(_guildId, SettingsDocument.Modules));
+    private Task<long> Versions() =>
+        factory.Rows.Single<long>(SettingsRows.VersionCount(_guildId, SettingsDocument.Modules));
 
     [Fact]
     public async Task RedundantEnable_ReturnsUnchanged_NoNewRow()
@@ -53,10 +55,20 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
     [Fact]
     public async Task SetGuildSetting_MultipleRows_LatestDeterminesRedundancy()
     {
-        await SettingsRows.AddNextVersion(factory.Rows, _guildId, new ModuleStates { Leveling = true }, _modId,
-            DateTimeOffset.UtcNow.AddHours(-2));
-        await SettingsRows.AddNextVersion(factory.Rows, _guildId, ModuleStates.Empty, _modId,
-            DateTimeOffset.UtcNow.AddHours(-1));
+        await SettingsRows.AddNextVersion(
+            factory.Rows,
+            _guildId,
+            new ModuleStates { Leveling = true },
+            _modId,
+            DateTimeOffset.UtcNow.AddHours(-2)
+        );
+        await SettingsRows.AddNextVersion(
+            factory.Rows,
+            _guildId,
+            ModuleStates.Empty,
+            _modId,
+            DateTimeOffset.UtcNow.AddHours(-1)
+        );
 
         (await SetLeveling(false)).ShouldBeUnchanged();
     }
@@ -65,10 +77,14 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
     public async Task CacheCleared_AfterModuleStateChange()
     {
         (await SetLeveling(true)).ShouldBeSaved();
-        (await this._settings.ReadAsync<ModuleStates>(_guildId)).IsEnabled(Module.Leveling).ShouldBeTrue();
+        (await this._settings.ReadAsync<ModuleStates>(_guildId))
+            .IsEnabled(Module.Leveling)
+            .ShouldBeTrue();
 
         (await SetLeveling(false)).ShouldBeSaved();
 
-        (await this._settings.ReadAsync<ModuleStates>(_guildId)).IsEnabled(Module.Leveling).ShouldBeFalse();
+        (await this._settings.ReadAsync<ModuleStates>(_guildId))
+            .IsEnabled(Module.Leveling)
+            .ShouldBeFalse();
     }
 }

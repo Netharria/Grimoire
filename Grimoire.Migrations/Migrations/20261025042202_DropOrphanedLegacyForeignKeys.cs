@@ -19,223 +19,239 @@ namespace Grimoire.Migrations
         {
             migrationBuilder.DropForeignKey(
                 name: "FK_Avatars_Members_UserId_GuildId",
-                table: "Avatars");
+                table: "Avatars"
+            );
 
-            migrationBuilder.DropForeignKey(
-                name: "FK_Channels_Guilds_GuildId",
-                table: "Channels");
+            migrationBuilder.DropForeignKey(name: "FK_Channels_Guilds_GuildId", table: "Channels");
 
             migrationBuilder.DropForeignKey(
                 name: "FK_GuildCommandsSettings_Guilds_GuildId",
-                table: "GuildCommandsSettings");
+                table: "GuildCommandsSettings"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_GuildLevelSettings_Channels_LevelChannelLogId",
-                table: "GuildLevelSettings");
+                table: "GuildLevelSettings"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_GuildLevelSettings_Guilds_GuildId",
-                table: "GuildLevelSettings");
+                table: "GuildLevelSettings"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_GuildMessageLogSettings_Channels_BulkDeleteChannelLogId",
-                table: "GuildMessageLogSettings");
+                table: "GuildMessageLogSettings"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_GuildMessageLogSettings_Channels_DeleteChannelLogId",
-                table: "GuildMessageLogSettings");
+                table: "GuildMessageLogSettings"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_GuildMessageLogSettings_Channels_EditChannelLogId",
-                table: "GuildMessageLogSettings");
+                table: "GuildMessageLogSettings"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_GuildMessageLogSettings_Guilds_GuildId",
-                table: "GuildMessageLogSettings");
+                table: "GuildMessageLogSettings"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_GuildModerationSettings_Guilds_GuildId",
-                table: "GuildModerationSettings");
+                table: "GuildModerationSettings"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_GuildUserLogSettings_Channels_AvatarChannelLogId",
-                table: "GuildUserLogSettings");
+                table: "GuildUserLogSettings"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_GuildUserLogSettings_Channels_JoinChannelLogId",
-                table: "GuildUserLogSettings");
+                table: "GuildUserLogSettings"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_GuildUserLogSettings_Channels_LeaveChannelLogId",
-                table: "GuildUserLogSettings");
+                table: "GuildUserLogSettings"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_GuildUserLogSettings_Channels_NicknameChannelLogId",
-                table: "GuildUserLogSettings");
+                table: "GuildUserLogSettings"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_GuildUserLogSettings_Channels_UsernameChannelLogId",
-                table: "GuildUserLogSettings");
+                table: "GuildUserLogSettings"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_GuildUserLogSettings_Guilds_GuildId",
-                table: "GuildUserLogSettings");
+                table: "GuildUserLogSettings"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_Guilds_Channels_ModChannelLog",
-                table: "Guilds");
+                table: "Guilds"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_Guilds_Channels_UserCommandChannelId",
-                table: "Guilds");
+                table: "Guilds"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_IgnoredChannels_Channels_ChannelId",
-                table: "IgnoredChannels");
+                table: "IgnoredChannels"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_IgnoredChannels_Guilds_GuildId",
-                table: "IgnoredChannels");
+                table: "IgnoredChannels"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_IgnoredMembers_Guilds_GuildId",
-                table: "IgnoredMembers");
+                table: "IgnoredMembers"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_IgnoredMembers_Members_UserId_GuildId",
-                table: "IgnoredMembers");
+                table: "IgnoredMembers"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_IgnoredRoles_Guilds_GuildId",
-                table: "IgnoredRoles");
+                table: "IgnoredRoles"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_IgnoredRoles_Roles_RoleId",
-                table: "IgnoredRoles");
+                table: "IgnoredRoles"
+            );
 
-            migrationBuilder.DropForeignKey(
-                name: "FK_Locks_Channels_ChannelId",
-                table: "Locks");
+            migrationBuilder.DropForeignKey(name: "FK_Locks_Channels_ChannelId", table: "Locks");
 
-            migrationBuilder.DropForeignKey(
-                name: "FK_Locks_Guilds_GuildId",
-                table: "Locks");
+            migrationBuilder.DropForeignKey(name: "FK_Locks_Guilds_GuildId", table: "Locks");
 
             migrationBuilder.DropForeignKey(
                 name: "FK_Locks_Members_ModeratorId_GuildId",
-                table: "Locks");
+                table: "Locks"
+            );
 
-            migrationBuilder.DropForeignKey(
-                name: "FK_Members_Guilds_GuildId",
-                table: "Members");
+            migrationBuilder.DropForeignKey(name: "FK_Members_Guilds_GuildId", table: "Members");
 
-            migrationBuilder.DropForeignKey(
-                name: "FK_Members_Users_UserId",
-                table: "Members");
+            migrationBuilder.DropForeignKey(name: "FK_Members_Users_UserId", table: "Members");
 
             migrationBuilder.DropForeignKey(
                 name: "FK_MessageHistory_Guilds_GuildId",
-                table: "MessageHistory");
+                table: "MessageHistory"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_MessageHistory_Members_GuildId_DeletedByModeratorId",
-                table: "MessageHistory");
+                table: "MessageHistory"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_Messages_Channels_ChannelId",
-                table: "Messages");
+                table: "Messages"
+            );
 
-            migrationBuilder.DropForeignKey(
-                name: "FK_Messages_Guilds_GuildId",
-                table: "Messages");
+            migrationBuilder.DropForeignKey(name: "FK_Messages_Guilds_GuildId", table: "Messages");
 
             migrationBuilder.DropForeignKey(
                 name: "FK_Messages_Members_UserId_GuildId",
-                table: "Messages");
+                table: "Messages"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_MessagesLogChannelOverrides_Channels_ChannelId",
-                table: "MessagesLogChannelOverrides");
+                table: "MessagesLogChannelOverrides"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_MessagesLogChannelOverrides_Guilds_GuildId",
-                table: "MessagesLogChannelOverrides");
+                table: "MessagesLogChannelOverrides"
+            );
 
-            migrationBuilder.DropForeignKey(
-                name: "FK_Mutes_Guilds_GuildId",
-                table: "Mutes");
+            migrationBuilder.DropForeignKey(name: "FK_Mutes_Guilds_GuildId", table: "Mutes");
 
             migrationBuilder.DropForeignKey(
                 name: "FK_Mutes_Members_UserId_GuildId",
-                table: "Mutes");
+                table: "Mutes"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_NicknameHistory_Guilds_GuildId",
-                table: "NicknameHistory");
+                table: "NicknameHistory"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_NicknameHistory_Members_UserId_GuildId",
-                table: "NicknameHistory");
+                table: "NicknameHistory"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_OldLogMessages_Channels_ChannelId",
-                table: "OldLogMessages");
+                table: "OldLogMessages"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_OldLogMessages_Guilds_GuildId",
-                table: "OldLogMessages");
+                table: "OldLogMessages"
+            );
 
-            migrationBuilder.DropForeignKey(
-                name: "FK_Pardons_Guilds_GuildId",
-                table: "Pardons");
+            migrationBuilder.DropForeignKey(name: "FK_Pardons_Guilds_GuildId", table: "Pardons");
 
             migrationBuilder.DropForeignKey(
                 name: "FK_Pardons_Members_ModeratorId_GuildId",
-                table: "Pardons");
+                table: "Pardons"
+            );
 
-            migrationBuilder.DropForeignKey(
-                name: "FK_Reaction_Guilds_GuildId",
-                table: "Reaction");
+            migrationBuilder.DropForeignKey(name: "FK_Reaction_Guilds_GuildId", table: "Reaction");
 
             migrationBuilder.DropForeignKey(
                 name: "FK_Reaction_Members_UserId_GuildId",
-                table: "Reaction");
+                table: "Reaction"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_Reaction_Messages_MessageId",
-                table: "Reaction");
+                table: "Reaction"
+            );
 
-            migrationBuilder.DropForeignKey(
-                name: "FK_Rewards_Guilds_GuildId",
-                table: "Rewards");
+            migrationBuilder.DropForeignKey(name: "FK_Rewards_Guilds_GuildId", table: "Rewards");
 
-            migrationBuilder.DropForeignKey(
-                name: "FK_Rewards_Roles_RoleId",
-                table: "Rewards");
+            migrationBuilder.DropForeignKey(name: "FK_Rewards_Roles_RoleId", table: "Rewards");
 
-            migrationBuilder.DropForeignKey(
-                name: "FK_Sins_Guilds_GuildId",
-                table: "Sins");
+            migrationBuilder.DropForeignKey(name: "FK_Sins_Guilds_GuildId", table: "Sins");
 
             migrationBuilder.DropForeignKey(
                 name: "FK_Sins_Members_ModeratorId_GuildId",
-                table: "Sins");
+                table: "Sins"
+            );
 
-            migrationBuilder.DropForeignKey(
-                name: "FK_Sins_Members_UserId_GuildId",
-                table: "Sins");
+            migrationBuilder.DropForeignKey(name: "FK_Sins_Members_UserId_GuildId", table: "Sins");
 
             migrationBuilder.DropForeignKey(
                 name: "FK_SpamFilterOverrides_Channels_ChannelId",
-                table: "SpamFilterOverrides");
+                table: "SpamFilterOverrides"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_SpamFilterOverrides_Guilds_GuildId",
-                table: "SpamFilterOverrides");
+                table: "SpamFilterOverrides"
+            );
 
             migrationBuilder.DropForeignKey(
                 name: "FK_UsernameHistory_Users_UserId",
-                table: "UsernameHistory");
+                table: "UsernameHistory"
+            );
         }
 
         /// <inheritdoc />
@@ -247,7 +263,8 @@ namespace Grimoire.Migrations
                 column: "UserId",
                 principalTable: "Users",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_SpamFilterOverrides_Guilds_GuildId",
@@ -255,7 +272,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_SpamFilterOverrides_Channels_ChannelId",
@@ -263,7 +281,8 @@ namespace Grimoire.Migrations
                 column: "ChannelId",
                 principalTable: "Channels",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Sins_Members_UserId_GuildId",
@@ -271,7 +290,8 @@ namespace Grimoire.Migrations
                 columns: new[] { "UserId", "GuildId" },
                 principalTable: "Members",
                 principalColumns: new[] { "UserId", "GuildId" },
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Sins_Members_ModeratorId_GuildId",
@@ -279,7 +299,8 @@ namespace Grimoire.Migrations
                 columns: new[] { "ModeratorId", "GuildId" },
                 principalTable: "Members",
                 principalColumns: new[] { "UserId", "GuildId" },
-                onDelete: ReferentialAction.Restrict);
+                onDelete: ReferentialAction.Restrict
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Sins_Guilds_GuildId",
@@ -287,7 +308,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Rewards_Roles_RoleId",
@@ -295,7 +317,8 @@ namespace Grimoire.Migrations
                 column: "RoleId",
                 principalTable: "Roles",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Rewards_Guilds_GuildId",
@@ -303,7 +326,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Reaction_Messages_MessageId",
@@ -311,7 +335,8 @@ namespace Grimoire.Migrations
                 column: "MessageId",
                 principalTable: "Messages",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Reaction_Members_UserId_GuildId",
@@ -319,7 +344,8 @@ namespace Grimoire.Migrations
                 columns: new[] { "UserId", "GuildId" },
                 principalTable: "Members",
                 principalColumns: new[] { "UserId", "GuildId" },
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Reaction_Guilds_GuildId",
@@ -327,7 +353,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Pardons_Members_ModeratorId_GuildId",
@@ -335,7 +362,8 @@ namespace Grimoire.Migrations
                 columns: new[] { "ModeratorId", "GuildId" },
                 principalTable: "Members",
                 principalColumns: new[] { "UserId", "GuildId" },
-                onDelete: ReferentialAction.Restrict);
+                onDelete: ReferentialAction.Restrict
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Pardons_Guilds_GuildId",
@@ -343,7 +371,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_OldLogMessages_Guilds_GuildId",
@@ -351,7 +380,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_OldLogMessages_Channels_ChannelId",
@@ -359,7 +389,8 @@ namespace Grimoire.Migrations
                 column: "ChannelId",
                 principalTable: "Channels",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_NicknameHistory_Members_UserId_GuildId",
@@ -367,7 +398,8 @@ namespace Grimoire.Migrations
                 columns: new[] { "UserId", "GuildId" },
                 principalTable: "Members",
                 principalColumns: new[] { "UserId", "GuildId" },
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_NicknameHistory_Guilds_GuildId",
@@ -375,7 +407,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Mutes_Members_UserId_GuildId",
@@ -383,7 +416,8 @@ namespace Grimoire.Migrations
                 columns: new[] { "UserId", "GuildId" },
                 principalTable: "Members",
                 principalColumns: new[] { "UserId", "GuildId" },
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Mutes_Guilds_GuildId",
@@ -391,7 +425,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_MessagesLogChannelOverrides_Guilds_GuildId",
@@ -399,7 +434,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_MessagesLogChannelOverrides_Channels_ChannelId",
@@ -407,7 +443,8 @@ namespace Grimoire.Migrations
                 column: "ChannelId",
                 principalTable: "Channels",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Messages_Members_UserId_GuildId",
@@ -415,7 +452,8 @@ namespace Grimoire.Migrations
                 columns: new[] { "UserId", "GuildId" },
                 principalTable: "Members",
                 principalColumns: new[] { "UserId", "GuildId" },
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Messages_Guilds_GuildId",
@@ -423,7 +461,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Messages_Channels_ChannelId",
@@ -431,7 +470,8 @@ namespace Grimoire.Migrations
                 column: "ChannelId",
                 principalTable: "Channels",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_MessageHistory_Members_GuildId_DeletedByModeratorId",
@@ -439,7 +479,8 @@ namespace Grimoire.Migrations
                 columns: new[] { "GuildId", "ModeratorId" },
                 principalTable: "Members",
                 principalColumns: new[] { "GuildId", "UserId" },
-                onDelete: ReferentialAction.Restrict);
+                onDelete: ReferentialAction.Restrict
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_MessageHistory_Guilds_GuildId",
@@ -447,7 +488,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Members_Users_UserId",
@@ -455,7 +497,8 @@ namespace Grimoire.Migrations
                 column: "UserId",
                 principalTable: "Users",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Members_Guilds_GuildId",
@@ -463,7 +506,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Locks_Members_ModeratorId_GuildId",
@@ -471,7 +515,8 @@ namespace Grimoire.Migrations
                 columns: new[] { "ModeratorId", "GuildId" },
                 principalTable: "Members",
                 principalColumns: new[] { "UserId", "GuildId" },
-                onDelete: ReferentialAction.Restrict);
+                onDelete: ReferentialAction.Restrict
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Locks_Guilds_GuildId",
@@ -479,7 +524,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Locks_Channels_ChannelId",
@@ -487,7 +533,8 @@ namespace Grimoire.Migrations
                 column: "ChannelId",
                 principalTable: "Channels",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_IgnoredRoles_Roles_RoleId",
@@ -495,7 +542,8 @@ namespace Grimoire.Migrations
                 column: "RoleId",
                 principalTable: "Roles",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_IgnoredRoles_Guilds_GuildId",
@@ -503,7 +551,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_IgnoredMembers_Members_UserId_GuildId",
@@ -511,7 +560,8 @@ namespace Grimoire.Migrations
                 columns: new[] { "UserId", "GuildId" },
                 principalTable: "Members",
                 principalColumns: new[] { "UserId", "GuildId" },
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_IgnoredMembers_Guilds_GuildId",
@@ -519,7 +569,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_IgnoredChannels_Guilds_GuildId",
@@ -527,7 +578,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_IgnoredChannels_Channels_ChannelId",
@@ -535,7 +587,8 @@ namespace Grimoire.Migrations
                 column: "ChannelId",
                 principalTable: "Channels",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Guilds_Channels_UserCommandChannelId",
@@ -543,7 +596,8 @@ namespace Grimoire.Migrations
                 column: "UserCommandChannelId",
                 principalTable: "Channels",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.NoAction);
+                onDelete: ReferentialAction.NoAction
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Guilds_Channels_ModChannelLog",
@@ -551,7 +605,8 @@ namespace Grimoire.Migrations
                 column: "ModChannelLog",
                 principalTable: "Channels",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.NoAction);
+                onDelete: ReferentialAction.NoAction
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_GuildUserLogSettings_Guilds_GuildId",
@@ -559,7 +614,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_GuildUserLogSettings_Channels_UsernameChannelLogId",
@@ -567,7 +623,8 @@ namespace Grimoire.Migrations
                 column: "UsernameChannelLogId",
                 principalTable: "Channels",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.NoAction);
+                onDelete: ReferentialAction.NoAction
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_GuildUserLogSettings_Channels_NicknameChannelLogId",
@@ -575,7 +632,8 @@ namespace Grimoire.Migrations
                 column: "NicknameChannelLogId",
                 principalTable: "Channels",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.NoAction);
+                onDelete: ReferentialAction.NoAction
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_GuildUserLogSettings_Channels_LeaveChannelLogId",
@@ -583,7 +641,8 @@ namespace Grimoire.Migrations
                 column: "LeaveChannelLogId",
                 principalTable: "Channels",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.NoAction);
+                onDelete: ReferentialAction.NoAction
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_GuildUserLogSettings_Channels_JoinChannelLogId",
@@ -591,7 +650,8 @@ namespace Grimoire.Migrations
                 column: "JoinChannelLogId",
                 principalTable: "Channels",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.NoAction);
+                onDelete: ReferentialAction.NoAction
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_GuildUserLogSettings_Channels_AvatarChannelLogId",
@@ -599,7 +659,8 @@ namespace Grimoire.Migrations
                 column: "AvatarChannelLogId",
                 principalTable: "Channels",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.NoAction);
+                onDelete: ReferentialAction.NoAction
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_GuildModerationSettings_Guilds_GuildId",
@@ -607,7 +668,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_GuildMessageLogSettings_Guilds_GuildId",
@@ -615,7 +677,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_GuildMessageLogSettings_Channels_EditChannelLogId",
@@ -623,7 +686,8 @@ namespace Grimoire.Migrations
                 column: "EditChannelLogId",
                 principalTable: "Channels",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.NoAction);
+                onDelete: ReferentialAction.NoAction
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_GuildMessageLogSettings_Channels_DeleteChannelLogId",
@@ -631,7 +695,8 @@ namespace Grimoire.Migrations
                 column: "DeleteChannelLogId",
                 principalTable: "Channels",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.NoAction);
+                onDelete: ReferentialAction.NoAction
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_GuildMessageLogSettings_Channels_BulkDeleteChannelLogId",
@@ -639,7 +704,8 @@ namespace Grimoire.Migrations
                 column: "BulkDeleteChannelLogId",
                 principalTable: "Channels",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.NoAction);
+                onDelete: ReferentialAction.NoAction
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_GuildLevelSettings_Guilds_GuildId",
@@ -647,7 +713,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_GuildLevelSettings_Channels_LevelChannelLogId",
@@ -655,7 +722,8 @@ namespace Grimoire.Migrations
                 column: "LevelChannelLogId",
                 principalTable: "Channels",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.SetNull);
+                onDelete: ReferentialAction.SetNull
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_GuildCommandsSettings_Guilds_GuildId",
@@ -663,7 +731,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Channels_Guilds_GuildId",
@@ -671,7 +740,8 @@ namespace Grimoire.Migrations
                 column: "GuildId",
                 principalTable: "Guilds",
                 principalColumn: "Id",
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
 
             migrationBuilder.AddForeignKey(
                 name: "FK_Avatars_Members_UserId_GuildId",
@@ -679,7 +749,8 @@ namespace Grimoire.Migrations
                 columns: new[] { "UserId", "GuildId" },
                 principalTable: "Members",
                 principalColumns: new[] { "UserId", "GuildId" },
-                onDelete: ReferentialAction.Cascade);
+                onDelete: ReferentialAction.Cascade
+            );
         }
     }
 }

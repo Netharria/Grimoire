@@ -68,25 +68,42 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         var messageId = this._bot.SendMessage(Guild.User1, thread, "posted in a locked thread");
         await this._bot.Rest.WaitForRequestAsync(IsMessageDelete(thread, messageId));
-        (await database.Rows.MessageAsync(new GuildId(Guild.Id), new MessageId(messageId))).ShouldBeSome();
+        (
+            await database.Rows.MessageAsync(new GuildId(Guild.Id), new MessageId(messageId))
+        ).ShouldBeSome();
         this._bot.DeleteMessage(messageId, thread);
 
         var log = await this._bot.WaitForModLogEmbedAsync(embed =>
-            embed["author"]?["name"]?.GetValue<string>()?.StartsWith("Message deleted", StringComparison.Ordinal) ==
-            true);
-        log["fields"]!.AsArray().ShouldContain(field => field!["name"]!.GetValue<string>() == "Deleted By"
-                                                        && field["value"]!.GetValue<string>()
-                                                            .EndsWith("(thread locked)", StringComparison.Ordinal));
-        (await database.Rows.MessageAsync(new GuildId(Guild.Id), new MessageId(messageId))).ShouldBeSome().State
-            .ShouldBeOfType<MessageState.Deleted>().By.ShouldBeSome().ShouldBe(new ModeratorId(Guild.Bot.Id));
+            embed["author"]
+                ?["name"]?.GetValue<string>()
+                ?.StartsWith("Message deleted", StringComparison.Ordinal) == true
+        );
+        log["fields"]!
+            .AsArray()
+            .ShouldContain(field =>
+                field!["name"]!.GetValue<string>() == "Deleted By"
+                && field["value"]!
+                    .GetValue<string>()
+                    .EndsWith("(thread locked)", StringComparison.Ordinal)
+            );
+        (await database.Rows.MessageAsync(new GuildId(Guild.Id), new MessageId(messageId)))
+            .ShouldBeSome()
+            .State.ShouldBeOfType<MessageState.Deleted>()
+            .By.ShouldBeSome()
+            .ShouldBe(new ModeratorId(Guild.Bot.Id));
         this._bot.Rest.Requests.ShouldNotContain(request =>
-            request.Path.Contains("audit-logs", StringComparison.Ordinal));
+            request.Path.Contains("audit-logs", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
     public async Task MemberReactionInALockedThread_IsRemoved()
     {
-        var messageId = this._bot.SendMessage(Guild.Moderator, Guild.PublicThread, "the thread is locked");
+        var messageId = this._bot.SendMessage(
+            Guild.Moderator,
+            Guild.PublicThread,
+            "the thread is locked"
+        );
         await this._bot.SettleAsync();
         await this._bot.LockThreadAsync(Guild.PublicThread, TimeSpan.FromMinutes(2));
 
@@ -94,7 +111,9 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         var removal = await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Delete
-            && request.Path == $"channels/{Guild.PublicThread.Id}/messages/{messageId}/reactions/👍/{Guild.User1.Id}");
+            && request.Path
+                == $"channels/{Guild.PublicThread.Id}/messages/{messageId}/reactions/👍/{Guild.User1.Id}"
+        );
         removal.AuditLogReason.ShouldBe(LockReason);
     }
 
@@ -104,25 +123,34 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         await this._bot.ConfigureMessageLogAsync();
         await this._bot.SetLogChannelAsync(GuildLogType.ReactionRemoved, Guild.ModLog);
-        var messageId = this._bot.SendMessage(Guild.Moderator, Guild.PublicThread, "the thread is locked");
+        var messageId = this._bot.SendMessage(
+            Guild.Moderator,
+            Guild.PublicThread,
+            "the thread is locked"
+        );
         await this._bot.SettleAsync();
         await this._bot.LockThreadAsync(Guild.PublicThread, TimeSpan.FromMinutes(2));
 
         this._bot.AddReaction(Guild.User1, Guild.PublicThread, messageId, _thumbsUp);
         await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Delete
-            && request.Path == $"channels/{Guild.PublicThread.Id}/messages/{messageId}/reactions/👍/{Guild.User1.Id}");
+            && request.Path
+                == $"channels/{Guild.PublicThread.Id}/messages/{messageId}/reactions/👍/{Guild.User1.Id}"
+        );
         await this._bot.SettleAsync();
         this._bot.RemoveReaction(Guild.User1, Guild.PublicThread, messageId, _thumbsUp);
 
-        (await this._bot.SentAfterSettlingAsync(request => this._bot.IsModLogPost(request)
-                                                           && request.Json?["embeds"]?[0]?["author"]?["name"]
-                                                               ?.ToString()
-                                                               .Contains("Reaction removed",
-                                                                   StringComparison.Ordinal) == true))
-            .ShouldBeFalse();
-        (await database.Rows.ReactionsAsync(messageId)).ShouldHaveSingleItem().State
-            .ShouldBeOfType<ReactionState.Removed>();
+        (
+            await this._bot.SentAfterSettlingAsync(request =>
+                this._bot.IsModLogPost(request)
+                && request
+                    .Json?["embeds"]?[0]?["author"]?["name"]?.ToString()
+                    .Contains("Reaction removed", StringComparison.Ordinal) == true
+            )
+        ).ShouldBeFalse();
+        (await database.Rows.ReactionsAsync(messageId))
+            .ShouldHaveSingleItem()
+            .State.ShouldBeOfType<ReactionState.Removed>();
     }
 
     /// <summary>Members with ManageMessages, whether from a role or Administrator, are not affected.</summary>
@@ -193,21 +221,24 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
         (await AnythingDeletedAsync(thread)).ShouldBeFalse();
     }
 
-    private FakeChannel Thread(string kind) => kind switch
-    {
-        "public" => Guild.PublicThread,
-        "private" => Guild.PrivateThread,
-        "forum" => Guild.ForumPost,
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
-    };
+    private FakeChannel Thread(string kind) =>
+        kind switch
+        {
+            "public" => Guild.PublicThread,
+            "private" => Guild.PrivateThread,
+            "forum" => Guild.ForumPost,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+        };
 
-    private Func<RecordedRequest, bool> IsMessageDelete(FakeChannel thread, ulong messageId)
-        => request => request.Method == HttpMethod.Delete
-                      && request.Path == $"channels/{thread.Id}/messages/{FakeUser.Snowflake(messageId)}";
+    private Func<RecordedRequest, bool> IsMessageDelete(FakeChannel thread, ulong messageId) =>
+        request =>
+            request.Method == HttpMethod.Delete
+            && request.Path == $"channels/{thread.Id}/messages/{FakeUser.Snowflake(messageId)}";
 
     /// <summary>Whether the bot deletes anything in the thread, watched over a window.</summary>
-    private Task<bool> AnythingDeletedAsync(FakeChannel thread)
-        => this._bot.SentAfterSettlingAsync(request =>
+    private Task<bool> AnythingDeletedAsync(FakeChannel thread) =>
+        this._bot.SentAfterSettlingAsync(request =>
             request.Method == HttpMethod.Delete
-            && request.Path.StartsWith($"channels/{thread.Id}/messages/", StringComparison.Ordinal));
+            && request.Path.StartsWith($"channels/{thread.Id}/messages/", StringComparison.Ordinal)
+        );
 }

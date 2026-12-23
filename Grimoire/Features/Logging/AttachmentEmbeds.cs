@@ -20,19 +20,27 @@ public static class AttachmentEmbeds
     ///     Each downloaded image is attached and shown, the first in the lead embed, grouped four to a gallery.
     /// </summary>
     [Pure]
-    public static DiscordMessageBuilder Build(DiscordEmbedBuilder lead, UserId author, Seq<AttachmentDownload> files,
-        bool listImages = true)
+    public static DiscordMessageBuilder Build(
+        DiscordEmbedBuilder lead,
+        UserId author,
+        Seq<AttachmentDownload> files,
+        bool listImages = true
+    )
     {
         var images = files.Filter(file => file is not AttachmentDownload.NotAnImage);
         var embed = new DiscordEmbedBuilder(lead);
         if (listImages && !images.IsEmpty)
             embed.AddMessageTextToFields("Attachments", NameList(images));
-        if (files.Filter(file => file is AttachmentDownload.NotAnImage) is { IsEmpty: false } others)
+        if (
+            files.Filter(file => file is AttachmentDownload.NotAnImage) is { IsEmpty: false } others
+        )
             embed.AddMessageTextToFields("Non-Image Attachments", NameList(others));
         if (files.Filter(file => file is AttachmentDownload.Failed) is { IsEmpty: false } failed)
             embed.AddMessageTextToFields("Failed to download these images.", NameList(failed));
 
-        var downloaded = files.Choose(file => file is AttachmentDownload.Downloaded image ? Some(image) : None);
+        var downloaded = files.Choose(file =>
+            file is AttachmentDownload.Downloaded image ? Some(image) : None
+        );
         var message = new DiscordMessageBuilder();
         if (downloaded.IsEmpty)
             return message.AddEmbed(embed);
@@ -40,10 +48,18 @@ public static class AttachmentEmbeds
         foreach (var (image, index) in downloaded.Select((image, index) => (image, index)))
         {
             var fileName = $"attachment{index}{Path.GetExtension(image.Name).ToLowerInvariant()}";
-            message.AddEmbed((index == 0 ? embed : new DiscordEmbedBuilder())
-                .WithUrl($"https://discord.com/users/{author}/{GallerySize * (index / GallerySize)}")
-                .WithImageUrl($"attachment://{fileName}"));
-            message.AddFile(fileName, new MemoryStream(image.Bytes.ToArray(), false), AddFileOptions.ResetStream);
+            message.AddEmbed(
+                (index == 0 ? embed : new DiscordEmbedBuilder())
+                    .WithUrl(
+                        $"https://discord.com/users/{author}/{GallerySize * (index / GallerySize)}"
+                    )
+                    .WithImageUrl($"attachment://{fileName}")
+            );
+            message.AddFile(
+                fileName,
+                new MemoryStream(image.Bytes.ToArray(), false),
+                AddFileOptions.ResetStream
+            );
         }
 
         return message;

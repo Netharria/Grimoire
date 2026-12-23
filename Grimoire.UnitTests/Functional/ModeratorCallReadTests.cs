@@ -28,24 +28,36 @@ public sealed class ModeratorCallReadTests
     }
 
     private Seq<string> DiscordCalls =>
-        toSeq(this._env.Journal.Entries.Where(entry => entry.StartsWith("discord ", StringComparison.Ordinal)));
+        toSeq(
+            this._env.Journal.Entries.Where(entry =>
+                entry.StartsWith("discord ", StringComparison.Ordinal)
+            )
+        );
 
-    private Task<Fin<ModeratorCallInput>>
-        Read(Invocation? invocation = null, Option<MemberSnapshot> carried = default) =>
-        this._env.Run(ModeratorCallRead<CommandRuntime>.Of(invocation ?? Slash("probe"), carried));
+    private Task<Fin<ModeratorCallInput>> Read(
+        Invocation? invocation = null,
+        Option<MemberSnapshot> carried = default
+    ) => this._env.Run(ModeratorCallRead<CommandRuntime>.Of(invocation ?? Slash("probe"), carried));
 
     [Fact]
     public void Of_KeepsTheNameTheOwnerTheInvokerAndTheBot() =>
-        ModeratorCallInput.Of(new GuildSnapshot(Guild, "Elsewhere", new UserId(5)), TheModerator, TheBot)
-            .ShouldBe(new ModeratorCallInput(new ActingMembers(TheModerator, TheBot, new UserId(5)), "Elsewhere"));
+        ModeratorCallInput
+            .Of(new GuildSnapshot(Guild, "Elsewhere", new UserId(5)), TheModerator, TheBot)
+            .ShouldBe(
+                new ModeratorCallInput(
+                    new ActingMembers(TheModerator, TheBot, new UserId(5)),
+                    "Elsewhere"
+                )
+            );
 
     [Fact]
     public async Task ACarriedInvoker_IsUsedAsCarried_WithoutALookup()
     {
         var carried = TheModerator with { TopRolePosition = 40 };
 
-        (await Read(carried: carried)).ShouldSucceed().ShouldBe(new ModeratorCallInput(
-            new ActingMembers(carried, TheBot, Owner), GuildName));
+        (await Read(carried: carried))
+            .ShouldSucceed()
+            .ShouldBe(new ModeratorCallInput(new ActingMembers(carried, TheBot, Owner), GuildName));
 
         DiscordCalls.ShouldBe(["discord Discord.GetGuild", "discord Discord.GetBotMember"]);
     }
@@ -56,7 +68,9 @@ public sealed class ModeratorCallReadTests
         (await Read()).ShouldSucceed().ShouldBe(Call());
 
         DiscordCalls.ShouldBe([
-            "discord Discord.GetGuild", "discord Discord.GetMember", "discord Discord.GetBotMember"
+            "discord Discord.GetGuild",
+            "discord Discord.GetMember",
+            "discord Discord.GetBotMember",
         ]);
     }
 
@@ -66,13 +80,17 @@ public sealed class ModeratorCallReadTests
         var other = Member(new UserId(77), 5);
         this._env.Discord.Has(other);
 
-        (await Read(Slash("probe") with { User = other.User.Id })).ShouldSucceed().Acting.Invoker.ShouldBe(other);
+        (await Read(Slash("probe") with { User = other.User.Id }))
+            .ShouldSucceed()
+            .Acting.Invoker.ShouldBe(other);
     }
 
     [Fact]
     public async Task OutsideAGuild_IsRefused_WithoutACall()
     {
-        (await Read(Slash("probe") with { Guild = None })).ShouldFail().ShouldBeOfType<Invalid>()
+        (await Read(Slash("probe") with { Guild = None }))
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
             .Message.ShouldBe(ModeratorCall.NotInAGuild);
 
         DiscordCalls.ShouldBeEmpty();
@@ -93,7 +111,9 @@ public sealed class ModeratorCallReadTests
     {
         var gone = Member(new UserId(78), 5);
 
-        (await Read(Slash("probe") with { User = gone.User.Id })).ShouldFail().ShouldBeOfType<NotFound>()
+        (await Read(Slash("probe") with { User = gone.User.Id }))
+            .ShouldFail()
+            .ShouldBeOfType<NotFound>()
             .Message.ShouldBe("You're no longer in this server.");
 
         DiscordCalls.ShouldNotContain("discord Discord.GetBotMember");

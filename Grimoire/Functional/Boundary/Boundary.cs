@@ -25,24 +25,48 @@ public static class BotRefusals<RT>
     ///     reports nothing. A failed report is only logged: the outcome stays the same.
     /// </summary>
     public static Eff<RT, Unit> Report(Error error, string category) =>
-        Of(error).Fold(Effect.Done<RT>(), (reports, issue) => reports
-            .Bind(_ => Telemetry<RT>.Event(TelemetryNames.GuildIssueEvent,
-                Tags.Of((TelemetryNames.IssueCode, issue.Code))))
-            .Bind(_ => Telemetry<RT>.Count(Counter.GuildIssues, Tags.Of((TelemetryNames.IssueCode, issue.Code))))
-            .Bind(_ => Boundary<RT>.Quietly(
-                GuildIssues<RT>.Report(issue), category, "Could not report {Code} to guild {GuildId}", issue.Code,
-                issue.GuildId.Value)));
+        Of(error)
+            .Fold(Effect.Done<RT>(), (reports, issue) =>
+                reports
+                    .Bind(_ =>
+                        Telemetry<RT>.Event(
+                            TelemetryNames.GuildIssueEvent,
+                            Tags.Of((TelemetryNames.IssueCode, issue.Code))
+                        )
+                    )
+                    .Bind(_ =>
+                        Telemetry<RT>.Count(
+                            Counter.GuildIssues,
+                            Tags.Of((TelemetryNames.IssueCode, issue.Code))
+                        )
+                    )
+                    .Bind(_ =>
+                        Boundary<RT>.Quietly(
+                            GuildIssues<RT>.Report(issue),
+                            category,
+                            "Could not report {Code} to guild {GuildId}",
+                            issue.Code,
+                            issue.GuildId.Value
+                        )
+                    )
+            );
 
     /// <summary>The issues to report, in order, without repeats. Pure.</summary>
     public static Seq<GuildIssue> Of(Error error) =>
-        toSeq(error.AsIterable()
-            .SelectMany(single => single is Forbidden forbidden ? forbidden.Refusal.ToSeq() : [])
-            .Select(GuildIssueCatalog.BotMissingPermission)
-            .DistinctBy(issue => (issue.GuildId, issue.Code)));
+        toSeq(
+            error
+                .AsIterable()
+                .SelectMany(single =>
+                    single is Forbidden forbidden ? forbidden.Refusal.ToSeq() : []
+                )
+                .Select(GuildIssueCatalog.BotMissingPermission)
+                .DistinctBy(issue => (issue.GuildId, issue.Code))
+        );
 }
 
 /// <summary>Helpers the three boundaries share.</summary>
-public static class Boundary<RT> where RT : Has<Eff<RT>, ILogIO>
+public static class Boundary<RT>
+    where RT : Has<Eff<RT>, ILogIO>
 {
     /// <summary>True once the run's token is cancelled, which only the host's stopping token does.</summary>
     public static Eff<RT, bool> ShuttingDown =>
@@ -52,11 +76,23 @@ public static class Boundary<RT> where RT : Has<Eff<RT>, ILogIO>
     ///     Runs a step whose failure only needs a log line: a reply after the alert already went, or a reaction. The
     ///     result is success either way.
     /// </summary>
-    public static Eff<RT, Unit> Quietly(Eff<RT, Unit> effect, string category, string template, params object?[] args)
-        => Attempt(effect).Bind(result => result.Match(
-            Eff<RT, Unit>.Pure,
-            error => Log<RT>.Warning(category, ExceptionOf(error), template + ": {Reason}",
-                [.. args, error.Message])));
+    public static Eff<RT, Unit> Quietly(
+        Eff<RT, Unit> effect,
+        string category,
+        string template,
+        params object?[] args
+    ) =>
+        Attempt(effect)
+            .Bind(result =>
+                result.Match(Eff<RT, Unit>.Pure, error =>
+                    Log<RT>.Warning(
+                        category,
+                        ExceptionOf(error),
+                        template + ": {Reason}",
+                        [.. args, error.Message]
+                    )
+                )
+            );
 
     /// <summary>Runs <paramref name="effect" /> and returns its result as a value, so the caller can branch on it.</summary>
     public static Eff<RT, Fin<A>> Attempt<A>(Eff<RT, A> effect) =>
@@ -67,7 +103,8 @@ public static class Boundary<RT> where RT : Has<Eff<RT>, ILogIO>
     ///     log line and the alert's key.
     /// </summary>
     public static Option<Exception> ExceptionOf(Error error) =>
-        error.AsIterable()
+        error
+            .AsIterable()
             .Select(single => single.Exception || single.Inner.Bind(inner => inner.Exception))
             .FirstOrDefault(exception => exception.IsSome);
 }

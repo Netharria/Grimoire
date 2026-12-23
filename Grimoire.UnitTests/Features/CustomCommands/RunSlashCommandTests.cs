@@ -28,10 +28,18 @@ public sealed class RunSlashCommandTests
     }
 
     private Task<Fin<Reply>> Run(string name, string message = "", params RoleId[] roles) =>
-        this._env.Run(RunSlashCommand<CommandRuntime>.Run(SlashUse.Validate(Slash("Command"),
-                Some(Member(Moderator, 5, false, [.. roles.Select(role => (role, 1))])),
-                CustomCommandFixture.Name(name), new CommandArguments(None, message))
-            .ShouldSucceed()));
+        this._env.Run(
+            RunSlashCommand<CommandRuntime>.Run(
+                SlashUse
+                    .Validate(
+                        Slash("Command"),
+                        Some(Member(Moderator, 5, false, [.. roles.Select(role => (role, 1))])),
+                        CustomCommandFixture.Name(name),
+                        new CommandArguments(None, message)
+                    )
+                    .ShouldSucceed()
+            )
+        );
 
     [Fact]
     public async Task AKnownCommand_IsTheReply_AndIsCounted()
@@ -45,18 +53,24 @@ public sealed class RunSlashCommandTests
     }
 
     [Fact]
-    public async Task AnUnknownCommand_IsNotFound()
-        => (await Run("nothing")).ShouldFail().ShouldBeOfType<NotFound>().Message
-            .ShouldBe("No command named `nothing` that you can use.");
+    public async Task AnUnknownCommand_IsNotFound() =>
+        (await Run("nothing"))
+            .ShouldFail()
+            .ShouldBeOfType<NotFound>()
+            .Message.ShouldBe("No command named `nothing` that you can use.");
 
     [Fact]
     public async Task ACommandTheMemberMayNotUse_IsTheSameRefusal()
     {
-        this._env.CommandCatalog.Has(Guild,
-            CustomCommandFixture.Plain("secret", "shh", new CommandAccess([], [_blocked])));
+        this._env.CommandCatalog.Has(
+            Guild,
+            CustomCommandFixture.Plain("secret", "shh", new CommandAccess([], [_blocked]))
+        );
 
-        (await Run("secret", "", _blocked)).ShouldFail().ShouldBeOfType<NotFound>().Message
-            .ShouldBe("No command named `secret` that you can use.");
+        (await Run("secret", "", _blocked))
+            .ShouldFail()
+            .ShouldBeOfType<NotFound>()
+            .Message.ShouldBe("No command named `secret` that you can use.");
         this._env.Journal.Entries.ShouldNotContain(Use);
     }
 
@@ -65,8 +79,10 @@ public sealed class RunSlashCommandTests
     {
         this._env.CommandCatalog.Has(Guild, CustomCommandFixture.Plain("x", "%Mention %Message"));
 
-        (await Run("x")).ShouldFail().ShouldBeOfType<Invalid>().Message
-            .ShouldBe("This command needs a mention or a message.");
+        (await Run("x"))
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("This command needs a mention or a message.");
     }
 
     [Fact]

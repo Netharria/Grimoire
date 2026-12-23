@@ -12,7 +12,8 @@ using Unit = LanguageExt.Unit;
 namespace Grimoire.Features.Shared.GuildIssues;
 
 /// <summary>The issue throttle, as effects.</summary>
-public static class IssueThrottles<RT> where RT : Has<Eff<RT>, IIssueThrottleIO>
+public static class IssueThrottles<RT>
+    where RT : Has<Eff<RT>, IIssueThrottleIO>
 {
     public static Eff<RT, IssueClaim> Claim(GuildId guild, string code, DateTimeOffset now) =>
         Trait.Bind(throttle => throttle.Claim(guild, code, now));
@@ -81,34 +82,60 @@ public sealed record IssueThrottle(HashMap<(GuildId Guild, string Code), IssueSh
     ///     hold, counting one more repeat.
     /// </summary>
     [Pure]
-    public (IssueThrottle Throttle, IssueClaim Claim) Claim(GuildId guild, string code, DateTimeOffset now)
+    public (IssueThrottle Throttle, IssueClaim Claim) Claim(
+        GuildId guild,
+        string code,
+        DateTimeOffset now
+    )
     {
         var key = (guild, code);
         var entry = Entries.Find(key).IfNone(new IssueShown(None, 0, false));
         var held = entry.Posting || entry.LastShown.Exists(shown => now - shown < Window);
         return held
-            ? (new IssueThrottle(Entries.AddOrUpdate(key, entry with { Repeats = entry.Repeats + 1 })),
-                new IssueClaim.Hold())
-            : (new IssueThrottle(Entries.AddOrUpdate(key, entry with { Posting = true })),
-                new IssueClaim.Post(entry.Repeats));
+            ? (
+                new IssueThrottle(
+                    Entries.AddOrUpdate(key, entry with { Repeats = entry.Repeats + 1 })
+                ),
+                new IssueClaim.Hold()
+            )
+            : (
+                new IssueThrottle(Entries.AddOrUpdate(key, entry with { Posting = true })),
+                new IssueClaim.Post(entry.Repeats)
+            );
     }
 
     /// <summary>The claimed post went out: its day starts and its repeats are shown. Past 1,000, idle ones go.</summary>
     [Pure]
     public IssueThrottle Shown(GuildId guild, string code, DateTimeOffset now)
     {
-        var kept = Entries.Count >= PruneThreshold
-            ? Entries.Filter(entry => entry.Posting || entry.LastShown.Exists(shown => now - shown < Window))
-            : Entries;
+        var kept =
+            Entries.Count >= PruneThreshold
+                ? Entries.Filter(entry =>
+                    entry.Posting || entry.LastShown.Exists(shown => now - shown < Window)
+                )
+                : Entries;
         return new IssueThrottle(kept.AddOrUpdate((guild, code), new IssueShown(now, 0, false)));
     }
 
     /// <summary>The claimed post didn't go out: the claim is given back, and the report counts as a repeat.</summary>
     [Pure]
     public IssueThrottle Release(GuildId guild, string code) =>
-        new(Entries.Find((guild, code)).Match(
-            entry => Entries.SetItem((guild, code), entry with { Posting = false, Repeats = entry.Repeats + 1 }),
-            () => Entries));
+        new(
+            Entries
+                .Find((guild, code))
+                .Match(
+                    entry =>
+                        Entries.SetItem(
+                            (guild, code),
+                            entry with
+                            {
+                                Posting = false,
+                                Repeats = entry.Repeats + 1,
+                            }
+                        ),
+                    () => Entries
+                )
+        );
 }
 
 /// <summary>When an issue was last posted, its repeats since, and whether a post of it is in flight.</summary>

@@ -5,18 +5,18 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using DSharpPlus.Commands.ArgumentModifiers;
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.GuildLog;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
+using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Domain.Values;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
-using DSharpPlus.Commands.ArgumentModifiers;
-using Grimoire.Functional.Runtime;
 using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Logging.Settings;
@@ -34,12 +34,20 @@ public partial class LogSettingsCommands
             CommandContext ctx,
             [MinMaxValue(QuickRemovalWindow.MinSeconds, QuickRemovalWindow.MaxSeconds)]
             [Parameter("seconds")]
-            [Description("Removals within this many seconds of the reaction being added are logged (1 to 300).")]
-            int seconds)
-            => runner.Run(ctx,
+            [Description(
+                "Removals within this many seconds of the reaction being added are logged (1 to 300)."
+            )]
+                int seconds
+        ) =>
+            runner.Run(
+                ctx,
                 (invocation, call) =>
-                    ReactionWindowRequest.Validate(invocation, new ReactionWindowInput(call, seconds)),
-                SetReactionWindow<CommandRuntime>.Run);
+                    ReactionWindowRequest.Validate(
+                        invocation,
+                        new ReactionWindowInput(call, seconds)
+                    ),
+                SetReactionWindow<CommandRuntime>.Run
+            );
     }
 }
 
@@ -59,18 +67,23 @@ public sealed record ReactionWindowRequest
 
     /// <summary>Pure and applicative: the call, and the window within its limits.</summary>
     [Pure]
-    public static Validation<Error, ReactionWindowRequest> Validate(Invocation invocation, ReactionWindowInput input) =>
+    public static Validation<Error, ReactionWindowRequest> Validate(
+        Invocation invocation,
+        ReactionWindowInput input
+    ) =>
         (ModeratorCall.Of(invocation, input.Call), QuickRemovalWindow.Create(input.Seconds))
-        .Apply((call, window) => new ReactionWindowRequest(call, window))
-        .As();
+            .Apply((call, window) => new ReactionWindowRequest(call, window))
+            .As();
 }
 
 public static class SetReactionWindow<RT>
     where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
 {
     public static Eff<RT, Reply> Run(ReactionWindowRequest request) =>
-        Settings<RT>.Update<MessageLogConfig>(request.Call,
-                config => Fin.Succ(config with { QuickRemoval = request.Window }))
+        Settings<RT>
+            .Update<MessageLogConfig>(request.Call, config =>
+                Fin.Succ(config with { QuickRemoval = request.Window })
+            )
             .Map(write => SetReactionWindow.Render(request, write.Match(_ => true, () => false)));
 }
 
@@ -82,11 +95,23 @@ public static class SetReactionWindow
     {
         var length = DurationText.Of(request.Window.Value);
         return changed
-            ? Reply.Of(GrimoireColor.Green,
-                    $"Reactions removed within {length} of being added are now logged.")
-                .Logged(GuildLogMessage.Text(request.Call.Guild, GuildLogType.Moderation, request.Call.At,
-                    $"{MentionText.Of(request.Call.Acting.Moderator)} set the reaction removal window to {length}.",
-                    GrimoireColor.Purple))
-            : Reply.Of(GrimoireColor.Yellow, $"Reactions removed within {length} of being added were already logged.");
+            ? Reply
+                .Of(
+                    GrimoireColor.Green,
+                    $"Reactions removed within {length} of being added are now logged."
+                )
+                .Logged(
+                    GuildLogMessage.Text(
+                        request.Call.Guild,
+                        GuildLogType.Moderation,
+                        request.Call.At,
+                        $"{MentionText.Of(request.Call.Acting.Moderator)} set the reaction removal window to {length}.",
+                        GrimoireColor.Purple
+                    )
+                )
+            : Reply.Of(
+                GrimoireColor.Yellow,
+                $"Reactions removed within {length} of being added were already logged."
+            );
     }
 }

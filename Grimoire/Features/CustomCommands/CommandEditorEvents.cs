@@ -20,12 +20,14 @@ namespace Grimoire.Features.CustomCommands;
 ///     The editor's and the version picker's buttons, menus and modal submits, handed to the interaction runner with
 ///     their routes. An interaction whose custom id isn't <c>cc:…</c> is someone else's.
 /// </summary>
-public sealed class CommandEditorEvents(InteractionRunner runner) :
-    IEventHandler<ComponentInteractionCreatedEventArgs>,
-    IEventHandler<ModalSubmittedEventArgs>
+public sealed class CommandEditorEvents(InteractionRunner runner)
+    : IEventHandler<ComponentInteractionCreatedEventArgs>,
+        IEventHandler<ModalSubmittedEventArgs>
 {
-    public Task HandleEventAsync(DiscordClient sender, ComponentInteractionCreatedEventArgs eventArgs) =>
-        runner.Run(eventArgs, EditorRoutes<GrimoireRuntime>.Of);
+    public Task HandleEventAsync(
+        DiscordClient sender,
+        ComponentInteractionCreatedEventArgs eventArgs
+    ) => runner.Run(eventArgs, EditorRoutes<GrimoireRuntime>.Of);
 
     public Task HandleEventAsync(DiscordClient sender, ModalSubmittedEventArgs eventArgs) =>
         runner.Run(eventArgs, EditorRoutes<GrimoireRuntime>.Of);
@@ -37,8 +39,12 @@ public sealed class CommandEditorEvents(InteractionRunner runner) :
 ///     press.
 /// </summary>
 public static class EditorRoutes<RT>
-    where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ICommandCatalogIO>, Has<Eff<RT>, ICommandDraftsIO>,
-    Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ISettingsIO>
+    where RT : Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, ICommandCatalogIO>,
+        Has<Eff<RT>, ICommandDraftsIO>,
+        Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ISettingsIO>
 {
     /// <summary>
     ///     The route for <paramref name="id" />; the version menu's page entries are the <c>page</c> route. Pure.
@@ -59,19 +65,26 @@ public static class EditorRoutes<RT>
                 EditorIds.Cancel => Route(EditorIds.Cancel, SessionAnswers<RT>.Cancel),
                 EditorIds.Save => Route(EditorIds.Save, SaveDraft<RT>.Save),
                 EditorIds.SaveAnyway => Route(EditorIds.SaveAnyway, SaveDraft<RT>.SaveAnyway),
-                EditorIds.Pick when values.Head.Exists(IsPageEntry) => Route(EditorIds.Page, PickVersion<RT>.Page),
+                EditorIds.Pick when values.Head.Exists(IsPageEntry) => Route(
+                    EditorIds.Page,
+                    PickVersion<RT>.Page
+                ),
                 EditorIds.Pick => Route(EditorIds.Pick, PickVersion<RT>.Pick),
                 EditorIds.Restore => Route(EditorIds.Restore, PickVersion<RT>.Restore),
-                EditorIds.RestoreAnyway => Route(EditorIds.RestoreAnyway, PickVersion<RT>.RestoreAnyway),
+                EditorIds.RestoreAnyway => Route(
+                    EditorIds.RestoreAnyway,
+                    PickVersion<RT>.RestoreAnyway
+                ),
                 EditorIds.EditVersion => Route(EditorIds.EditVersion, PickVersion<RT>.Edit),
                 EditorIds.Open => Route(EditorIds.Open, OpenEditor<RT>.Launched),
                 EditorIds.History => Route(EditorIds.History, OpenPicker<RT>.Launched),
-                _ => None
+                _ => None,
             };
 
-    private static Option<InteractionRoute<RT>> Route(string name,
-        Func<Interaction, ModeratorCall, Eff<RT, Answer>> act) =>
-        new InteractionRoute<RT>(name, Module.Commands, DiscordPermission.ManageGuild, act);
+    private static Option<InteractionRoute<RT>> Route(
+        string name,
+        Func<Interaction, ModeratorCall, Eff<RT, Answer>> act
+    ) => new InteractionRoute<RT>(name, Module.Commands, DiscordPermission.ManageGuild, act);
 
     private static bool IsPageEntry(string value) => value is EditorIds.Older or EditorIds.Newer;
 }

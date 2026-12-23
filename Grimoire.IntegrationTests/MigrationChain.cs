@@ -16,8 +16,12 @@ namespace Grimoire.IntegrationTests;
 /// </summary>
 internal static class MigrationChain
 {
-    public static GrimoireMigrationsDbContext Context(string connectionString)
-        => new(new DbContextOptionsBuilder<GrimoireMigrationsDbContext>().UseNpgsql(connectionString).Options);
+    public static GrimoireMigrationsDbContext Context(string connectionString) =>
+        new(
+            new DbContextOptionsBuilder<GrimoireMigrationsDbContext>()
+                .UseNpgsql(connectionString)
+                .Options
+        );
 
     public static async Task ApplyAsync(string connectionString)
     {

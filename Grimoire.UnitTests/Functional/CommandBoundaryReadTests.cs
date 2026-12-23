@@ -28,8 +28,16 @@ public sealed class CommandBoundaryReadTests
     private bool _acted;
     private Option<string> _validatedWith;
 
-    private static Invocation Slash { get; } = new("Probe", InvocationKind.Slash, _guild, new ChannelId(20),
-        new UserId(30), DiscordPermissions.None, TestEnv.Start);
+    private static Invocation Slash { get; } =
+        new(
+            "Probe",
+            InvocationKind.Slash,
+            _guild,
+            new ChannelId(20),
+            new UserId(30),
+            DiscordPermissions.None,
+            TestEnv.Start
+        );
 
     private Eff<CommandRuntime, string> Reads(Fin<string> answer) =>
         Eff<CommandRuntime, string>.Lift(() =>
@@ -38,22 +46,30 @@ public sealed class CommandBoundaryReadTests
             return answer;
         });
 
-    private Task<Fin<CommandOutcome>> Run(Eff<CommandRuntime, string> read, Option<Module> gate = default,
-        Invocation? invocation = null) =>
-        this._env.Run(CommandBoundary<CommandRuntime>.Run(invocation ?? Slash,
-            Eff<CommandRuntime, Privacy>.Pure(Privacy.Public),
-            _ => read,
-            (_, value) =>
-            {
-                this._validatedWith = value;
-                return Success<Error, int>(1);
-            },
-            _ => Eff<CommandRuntime, Reply>.Lift(() =>
-            {
-                this._acted = true;
-                return _done;
-            }),
-            gate));
+    private Task<Fin<CommandOutcome>> Run(
+        Eff<CommandRuntime, string> read,
+        Option<Module> gate = default,
+        Invocation? invocation = null
+    ) =>
+        this._env.Run(
+            CommandBoundary<CommandRuntime>.Run(
+                invocation ?? Slash,
+                Eff<CommandRuntime, Privacy>.Pure(Privacy.Public),
+                _ => read,
+                (_, value) =>
+                {
+                    this._validatedWith = value;
+                    return Success<Error, int>(1);
+                },
+                _ =>
+                    Eff<CommandRuntime, Reply>.Lift(() =>
+                    {
+                        this._acted = true;
+                        return _done;
+                    }),
+                gate
+            )
+        );
 
     [Fact]
     public async Task TheReadsValue_GoesToValidation_BeforeTheDefer()
@@ -72,13 +88,20 @@ public sealed class CommandBoundaryReadTests
 
         await Run(Reads("acting"), Module.Moderation);
 
-        this._env.Journal.Entries.ShouldBe(["settings.read Modules", "read", "deferred", "replied"]);
+        this._env.Journal.Entries.ShouldBe([
+            "settings.read Modules",
+            "read",
+            "deferred",
+            "replied",
+        ]);
     }
 
     [Fact]
     public async Task AModuleThatIsOff_ReadsNothing()
     {
-        (await Run(Reads("acting"), Module.Moderation)).ShouldSucceed().ShouldBe(CommandOutcome.Forbidden);
+        (await Run(Reads("acting"), Module.Moderation))
+            .ShouldSucceed()
+            .ShouldBe(CommandOutcome.Forbidden);
 
         this._env.Journal.Entries.ShouldBe(["settings.read Modules", "refused"]);
         this._validatedWith.ShouldBe(None);
@@ -87,11 +110,18 @@ public sealed class CommandBoundaryReadTests
     [Fact]
     public async Task APrivateCommandRunAsText_ReadsNothing()
     {
-        await this._env.Run(CommandBoundary<CommandRuntime>.Run(Slash with { Kind = InvocationKind.Text },
-            Eff<CommandRuntime, Privacy>.Pure(Privacy.Private),
-            _ => Reads("acting"),
-            (_, _) => Success<Error, int>(1),
-            _ => Eff<CommandRuntime, Reply>.Pure(_done)));
+        await this._env.Run(
+            CommandBoundary<CommandRuntime>.Run(
+                Slash with
+                {
+                    Kind = InvocationKind.Text,
+                },
+                Eff<CommandRuntime, Privacy>.Pure(Privacy.Private),
+                _ => Reads("acting"),
+                (_, _) => Success<Error, int>(1),
+                _ => Eff<CommandRuntime, Reply>.Pure(_done)
+            )
+        );
 
         this._env.Journal.Entries.ShouldNotContain("read");
     }
@@ -105,8 +135,9 @@ public sealed class CommandBoundaryReadTests
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
         alert.Severity.ShouldBe(AlertSeverity.Urgent);
         alert.Type.ShouldBe(AlertType.Unavailable);
-        this._env.Command.Calls.ShouldHaveSingleItem().ShouldBeOfType<Refused>().Embed.Description
-            .ShouldBe(Replies.Generic("Probe", FakeTelemetry.Id).Description);
+        this._env.Command.Calls.ShouldHaveSingleItem()
+            .ShouldBeOfType<Refused>()
+            .Embed.Description.ShouldBe(Replies.Generic("Probe", FakeTelemetry.Id).Description);
         this._env.Journal.Entries.ShouldBe(["read", "alert Unavailable", "refused"]);
         this._validatedWith.ShouldBe(None);
         this._acted.ShouldBeFalse();
@@ -127,17 +158,27 @@ public sealed class CommandBoundaryReadTests
     [Fact]
     public async Task NotFound_IsAPublicRefusal_OnText()
     {
-        await Run(Reads(new NotFound("You're no longer in this server.")),
-            invocation: Slash with { Kind = InvocationKind.Text });
+        await Run(
+            Reads(new NotFound("You're no longer in this server.")),
+            invocation: Slash with
+            {
+                Kind = InvocationKind.Text,
+            }
+        );
 
-        this._env.Command.Calls.ShouldHaveSingleItem().ShouldBeOfType<Refused>().Delivery.ShouldBe(Delivery.Public);
+        this._env.Command.Calls.ShouldHaveSingleItem()
+            .ShouldBeOfType<Refused>()
+            .Delivery.ShouldBe(Delivery.Public);
     }
 
     [Fact]
     public async Task AThrowingRead_IsADefect()
     {
-        var outcome = await Run(Eff<CommandRuntime, Unit>.Pure(unit)
-            .Map(string (_) => throw new NullReferenceException("no member")));
+        var outcome = await Run(
+            Eff<CommandRuntime, Unit>
+                .Pure(unit)
+                .Map(string (_) => throw new NullReferenceException("no member"))
+        );
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Defect);
         this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe(AlertType.UnhandledException);
@@ -147,11 +188,16 @@ public sealed class CommandBoundaryReadTests
     [Fact]
     public async Task ABuildOfTheReadThatThrows_IsADefect()
     {
-        var outcome = await this._env.Run(CommandBoundary<CommandRuntime>.Run(Slash,
-            Eff<CommandRuntime, Privacy>.Pure(Privacy.Public),
-            Eff<CommandRuntime, string> (_) => throw new InvalidOperationException("built badly"),
-            (_, _) => Success<Error, int>(1),
-            _ => Eff<CommandRuntime, Reply>.Pure(_done)));
+        var outcome = await this._env.Run(
+            CommandBoundary<CommandRuntime>.Run(
+                Slash,
+                Eff<CommandRuntime, Privacy>.Pure(Privacy.Public),
+                Eff<CommandRuntime, string> (_) =>
+                    throw new InvalidOperationException("built badly"),
+                (_, _) => Success<Error, int>(1),
+                _ => Eff<CommandRuntime, Reply>.Pure(_done)
+            )
+        );
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Defect);
     }

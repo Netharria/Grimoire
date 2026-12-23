@@ -31,7 +31,8 @@ public abstract class UserLogEffectTestBase
 
     protected Seq<string> Entries => Env.Journal.Entries;
 
-    protected Seq<string> DbCalls => Entries.Filter(entry => entry.StartsWith("db ", StringComparison.Ordinal));
+    protected Seq<string> DbCalls =>
+        Entries.Filter(entry => entry.StartsWith("db ", StringComparison.Ordinal));
 
     protected Seq<GuildLogType> Posted => Env.GuildLog.Sent.Map(message => message.Type);
 
@@ -62,7 +63,8 @@ public abstract class UserLogEffectTestBase
 
 public sealed class LogProfileChangeTests : UserLogEffectTestBase
 {
-    private Task Update(MemberProfile profile) => Run(LogProfileChange<GrimoireRuntime>.Run(profile));
+    private Task Update(MemberProfile profile) =>
+        Run(LogProfileChange<GrimoireRuntime>.Run(profile));
 
     [Fact]
     public async Task ARoleChange_OfAKnownMember_MakesNoQuery()
@@ -98,8 +100,16 @@ public sealed class LogProfileChangeTests : UserLogEffectTestBase
 
         await Update(Profile(displayName: "nick", hasNickname: true));
 
-        Entries.Filter(entry => entry is "begin" or "commit" || entry.StartsWith("db ", StringComparison.Ordinal))
-            .ShouldBe(["begin", $"db {UserLogSql.LockName}", $"db {UserLogSql.RecordName}", "commit"]);
+        Entries
+            .Filter(entry =>
+                entry is "begin" or "commit" || entry.StartsWith("db ", StringComparison.Ordinal)
+            )
+            .ShouldBe([
+                "begin",
+                $"db {UserLogSql.LockName}",
+                $"db {UserLogSql.RecordName}",
+                "commit",
+            ]);
         Posted.ShouldBe([GuildLogType.NicknameUpdated]);
         Env.KnownProfiles.Peek(Guild, TheMember)
             .ShouldBe(Some(StoredProfile.Of(Profile(displayName: "nick", hasNickname: true))));
@@ -119,7 +129,10 @@ public sealed class LogProfileChangeTests : UserLogEffectTestBase
         await Update(Profile("user2"));
 
         Env.GuildLog.Sent.Map(message => (message.Guild, message.Type))
-            .ShouldBe([(other, GuildLogType.UsernameUpdated), (Guild, GuildLogType.UsernameUpdated)]);
+            .ShouldBe([
+                (other, GuildLogType.UsernameUpdated),
+                (Guild, GuildLogType.UsernameUpdated),
+            ]);
     }
 
     [Fact]
@@ -138,11 +151,13 @@ public sealed class LogProfileChangeTests : UserLogEffectTestBase
     public async Task AFailedWrite_LeavesTheCacheEntry_SoTheNextUpdateLogs()
     {
         Known(Stored());
-        Env.Database.Affects(UserLogSql.LockName, 1).Affects(UserLogSql.RecordName, 1)
+        Env.Database.Affects(UserLogSql.LockName, 1)
+            .Affects(UserLogSql.RecordName, 1)
             .Fails(UserLogSql.RecordName, new Unavailable("down"), 1);
 
         (await Attempt(LogProfileChange<GrimoireRuntime>.Run(Profile("user2"))))
-            .ShouldFail().ShouldBeOfType<Unavailable>();
+            .ShouldFail()
+            .ShouldBeOfType<Unavailable>();
         Env.KnownProfiles.Peek(Guild, TheMember).ShouldBe(Some(Stored()));
         Posted.ShouldBeEmpty();
 
@@ -162,7 +177,9 @@ public sealed class LogProfileChangeTests : UserLogEffectTestBase
 
         DbCalls.ShouldContain($"db {UserLogSql.RecordName}");
         Posted.ShouldBeEmpty();
-        Entries.ShouldNotContain(entry => entry.StartsWith("attachments", StringComparison.Ordinal));
+        Entries.ShouldNotContain(entry =>
+            entry.StartsWith("attachments", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
@@ -170,8 +187,10 @@ public sealed class LogProfileChangeTests : UserLogEffectTestBase
     {
         Known(Stored());
         Writes();
-        Env.Attachments.Answers(UserAvatar("new"),
-            new AttachmentDownload.Downloaded("new.png", new byte[] { 1, 2, 3 }));
+        Env.Attachments.Answers(
+            UserAvatar("new"),
+            new AttachmentDownload.Downloaded("new.png", new byte[] { 1, 2, 3 })
+        );
 
         await Update(Profile(avatar: "new"));
 
@@ -183,8 +202,10 @@ public sealed class LogProfileChangeTests : UserLogEffectTestBase
     [Fact]
     public async Task AFirstValue_IsRecordedQuietly()
     {
-        Env.Database.Returns(UserLogSql.LatestName,
-            Row(Stored(displayName: new StoredDisplayName.LegacyNoNickname())));
+        Env.Database.Returns(
+            UserLogSql.LatestName,
+            Row(Stored(displayName: new StoredDisplayName.LegacyNoNickname()))
+        );
         Writes();
 
         await Update(Profile());
@@ -245,8 +266,11 @@ public sealed class LogLeaveTests : UserLogEffectTestBase
     {
         Known(Stored());
 
-        await Run(LogLeave<GrimoireRuntime>.Run(new LeftMember(Guild, TheMember, UserAvatar("abc"), At, None, [],
-            4)));
+        await Run(
+            LogLeave<GrimoireRuntime>.Run(
+                new LeftMember(Guild, TheMember, UserAvatar("abc"), At, None, [], 4)
+            )
+        );
 
         Env.KnownProfiles.Peek(Guild, TheMember).ShouldBe(None);
         Posted.ShouldBe([GuildLogType.UserLeft]);
@@ -259,24 +283,35 @@ public sealed class SyncProfilesTests : UserLogEffectTestBase
     private static readonly GuildId _second = new(11);
 
     private static UserLogSql.LatestOfRow OfRow(StoredProfile stored) =>
-        new((long)TheMember.Value, stored.Username, stored.DisplayName is not StoredDisplayName.Missing,
-            stored.DisplayName is StoredDisplayName.Name(var name) ? Some(name) : None, stored.Avatar);
+        new(
+            (long)TheMember.Value,
+            stored.Username,
+            stored.DisplayName is not StoredDisplayName.Missing,
+            stored.DisplayName is StoredDisplayName.Name(var name) ? Some(name) : None,
+            stored.Avatar
+        );
 
     [Fact]
     public async Task OneGuildFailing_StillSyncsTheNext()
     {
-        Env.Database
-            .Returns<UserLogSql.LatestOfRow>(UserLogSql.LatestOfName, _ => [OfRow(Stored("old"))])
+        Env.Database.Returns<UserLogSql.LatestOfRow>(UserLogSql.LatestOfName, _ =>
+                [OfRow(Stored("old"))]
+            )
             .Fails(UserLogSql.LatestOfName, new Unavailable("down"), 1)
             .Returns(UserLogSql.RecordManyName, new UserLogSql.RecordedCounts(1, 0, 0));
 
-        await Run(SyncProfiles<GrimoireRuntime>.Run([
-            new GuildMembers(Guild, [Profile()]), new GuildMembers(_second, [Profile(guild: _second)])
-        ]));
+        await Run(
+            SyncProfiles<GrimoireRuntime>.Run([
+                new GuildMembers(Guild, [Profile()]),
+                new GuildMembers(_second, [Profile(guild: _second)]),
+            ])
+        );
 
         Env.KnownProfiles.Peek(Guild, TheMember).ShouldBe(None);
         Env.KnownProfiles.Peek(_second, TheMember).ShouldBe(Some(Stored()));
-        Env.Log.Entries.ShouldContain(entry => entry.Template.StartsWith("Could not sync", StringComparison.Ordinal));
+        Env.Log.Entries.ShouldContain(entry =>
+            entry.Template.StartsWith("Could not sync", StringComparison.Ordinal)
+        );
         Tag(UserLogTelemetry.SyncUsernames).ShouldBe(Some((object)1));
         Posted.ShouldBeEmpty();
     }
@@ -284,13 +319,15 @@ public sealed class SyncProfilesTests : UserLogEffectTestBase
     [Fact]
     public async Task TheSummary_AddsUpEveryGuild()
     {
-        Env.Database
-            .Returns(UserLogSql.LatestOfName, OfRow(Stored("old")))
+        Env.Database.Returns(UserLogSql.LatestOfName, OfRow(Stored("old")))
             .Returns(UserLogSql.RecordManyName, new UserLogSql.RecordedCounts(1, 2, 3));
 
-        await Run(SyncProfiles<GrimoireRuntime>.Run([
-            new GuildMembers(Guild, [Profile()]), new GuildMembers(_second, [Profile(guild: _second)])
-        ]));
+        await Run(
+            SyncProfiles<GrimoireRuntime>.Run([
+                new GuildMembers(Guild, [Profile()]),
+                new GuildMembers(_second, [Profile(guild: _second)]),
+            ])
+        );
 
         Tag(UserLogTelemetry.SyncMembers).ShouldBe(Some((object)2));
         Tag(UserLogTelemetry.SyncUsernames).ShouldBe(Some((object)2));
@@ -315,19 +352,31 @@ public sealed class SyncProfilesTests : UserLogEffectTestBase
         var other = Profile() with { User = new UserId(41) };
         var stored = HashMap((TheMember, Stored()), (new UserId(41), Stored("old")));
 
-        var writes = SyncProfiles<GrimoireRuntime>.Writes(new GuildMembers(Guild, [Profile(), other]), stored);
+        var writes = SyncProfiles<GrimoireRuntime>.Writes(
+            new GuildMembers(Guild, [Profile(), other]),
+            stored
+        );
 
-        writes.Map(write => (write.Profile.User, write.Fields))
+        writes
+            .Map(write => (write.Profile.User, write.Fields))
             .ShouldBe([(new UserId(41), Seq(ProfileField.Username))]);
     }
 
     [Fact]
     public void Writes_OfAMemberWithNoRows_RecordsEverything()
     {
-        var writes = SyncProfiles<GrimoireRuntime>.Writes(new GuildMembers(Guild, [Profile()]),
-            HashMap<UserId, StoredProfile>());
+        var writes = SyncProfiles<GrimoireRuntime>.Writes(
+            new GuildMembers(Guild, [Profile()]),
+            HashMap<UserId, StoredProfile>()
+        );
 
-        writes.Single().Fields.ShouldBe([ProfileField.Username, ProfileField.DisplayName, ProfileField.Avatar]);
+        writes
+            .Single()
+            .Fields.ShouldBe([
+                ProfileField.Username,
+                ProfileField.DisplayName,
+                ProfileField.Avatar,
+            ]);
     }
 }
 
@@ -351,9 +400,16 @@ public sealed class KnownProfilesTests
         var profiles = new LiveKnownProfilesIO();
         profiles.Fill(Guild, [(TheMember, Stored())]).Run();
 
-        var results = await Task.WhenAll(Enumerable.Range(0, 32).Select(_ => Task.Run(() =>
-                profiles.Claim(Guild, TheMember, Stored(), Stored("new")).Run(),
-            TestContext.Current.CancellationToken)));
+        var results = await Task.WhenAll(
+            Enumerable
+                .Range(0, 32)
+                .Select(_ =>
+                    Task.Run(
+                        () => profiles.Claim(Guild, TheMember, Stored(), Stored("new")).Run(),
+                        TestContext.Current.CancellationToken
+                    )
+                )
+        );
 
         results.Count(claimed => claimed).ShouldBe(1);
     }

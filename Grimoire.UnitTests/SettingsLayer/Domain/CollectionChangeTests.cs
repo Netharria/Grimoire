@@ -28,13 +28,17 @@ public sealed class CollectionChangeTests
 
     private static readonly Dictionary<ChannelId, ChannelId?> _parents = new()
     {
-        [_category] = null, [_text] = _category, [_thread] = _text
+        [_category] = null,
+        [_text] = _category,
+        [_thread] = _text,
     };
 
     [Fact]
     public void ARewardForANewRole_IsAdded()
     {
-        var (rewards, change) = LevelRewards.Empty.Set(new RewardEntry(_role, Level.FromDatabase(5), None));
+        var (rewards, change) = LevelRewards.Empty.Set(
+            new RewardEntry(_role, Level.FromDatabase(5), None)
+        );
 
         change.ShouldBeOfType<RewardChange.Added>();
         rewards.Entries.ShouldBe([new RewardEntry(_role, Level.FromDatabase(5), None)]);
@@ -43,7 +47,9 @@ public sealed class CollectionChangeTests
     [Fact]
     public void ARewardAtAnotherLevel_IsMoved_AndSaysFromWhere()
     {
-        var start = LevelRewards.Empty.Set(new RewardEntry(_role, Level.FromDatabase(3), None)).Document;
+        var start = LevelRewards
+            .Empty.Set(new RewardEntry(_role, Level.FromDatabase(3), None))
+            .Document;
 
         var (rewards, change) = start.Set(new RewardEntry(_role, Level.FromDatabase(5), _message));
 
@@ -54,7 +60,9 @@ public sealed class CollectionChangeTests
     [Fact]
     public void ARewardWithANewMessage_AtTheSameLevel_IsAMessageChange()
     {
-        var start = LevelRewards.Empty.Set(new RewardEntry(_role, Level.FromDatabase(5), None)).Document;
+        var start = LevelRewards
+            .Empty.Set(new RewardEntry(_role, Level.FromDatabase(5), None))
+            .Document;
 
         var (rewards, change) = start.Set(new RewardEntry(_role, Level.FromDatabase(5), _message));
 
@@ -65,7 +73,9 @@ public sealed class CollectionChangeTests
     [Fact]
     public void TheRewardAlreadySet_IsUnchanged()
     {
-        var start = LevelRewards.Empty.Set(new RewardEntry(_role, Level.FromDatabase(5), _message)).Document;
+        var start = LevelRewards
+            .Empty.Set(new RewardEntry(_role, Level.FromDatabase(5), _message))
+            .Document;
 
         var (rewards, change) = start.Set(new RewardEntry(_role, Level.FromDatabase(5), _message));
 
@@ -76,7 +86,9 @@ public sealed class CollectionChangeTests
     [Fact]
     public void RemovingRewards_ReturnsOnlyTheRolesThatHadOne()
     {
-        var start = LevelRewards.Empty.Set(new RewardEntry(_role, Level.FromDatabase(5), None)).Document;
+        var start = LevelRewards
+            .Empty.Set(new RewardEntry(_role, Level.FromDatabase(5), None))
+            .Document;
 
         var (rewards, removed) = start.Remove([_role, new RoleId(2)]);
 
@@ -85,7 +97,8 @@ public sealed class CollectionChangeTests
         start.Remove([new RoleId(2)]).Removed.ShouldBeEmpty();
     }
 
-    private static XpExclusions Excluding(params XpTarget[] targets) => XpExclusions.Empty.Add(targets).Document;
+    private static XpExclusions Excluding(params XpTarget[] targets) =>
+        XpExclusions.Empty.Add(targets).Document;
 
     private static IReadOnlySet<RoleId> Roles(params RoleId[] roles) => new HashSet<RoleId>(roles);
 
@@ -94,11 +107,16 @@ public sealed class CollectionChangeTests
     {
         var start = Excluding(new XpTarget.Member(_member));
 
-        var (exclusions, added) = start.Add([new XpTarget.Member(_member), new XpTarget.Channel(_channel)]);
+        var (exclusions, added) = start.Add([
+            new XpTarget.Member(_member),
+            new XpTarget.Channel(_channel),
+        ]);
 
         added.ShouldBe([new XpTarget.Channel(_channel)]);
-        exclusions.Targets.ShouldBe([new XpTarget.Member(_member), new XpTarget.Channel(_channel)],
-            true);
+        exclusions.Targets.ShouldBe(
+            [new XpTarget.Member(_member), new XpTarget.Channel(_channel)],
+            true
+        );
     }
 
     [Fact]
@@ -106,7 +124,10 @@ public sealed class CollectionChangeTests
     {
         var start = Excluding(new XpTarget.Member(_member), new XpTarget.Role(_excludedRole));
 
-        var (exclusions, removed) = start.Remove([new XpTarget.Member(_member), new XpTarget.Channel(_channel)]);
+        var (exclusions, removed) = start.Remove([
+            new XpTarget.Member(_member),
+            new XpTarget.Channel(_channel),
+        ]);
 
         removed.ShouldBe([new XpTarget.Member(_member)]);
         exclusions.Targets.ShouldBe([new XpTarget.Role(_excludedRole)]);
@@ -115,19 +136,34 @@ public sealed class CollectionChangeTests
     [Fact]
     public void AMessage_IsExcludedByItsChannel_ItsParent_ItsMember_OrARole()
     {
-        var exclusions = Excluding(new XpTarget.Channel(_channel), new XpTarget.Member(_member),
-            new XpTarget.Role(_excludedRole));
+        var exclusions = Excluding(
+            new XpTarget.Channel(_channel),
+            new XpTarget.Member(_member),
+            new XpTarget.Role(_excludedRole)
+        );
         IReadOnlySet<RoleId> noRoles = new HashSet<RoleId>();
         var other = new UserId(99);
         var none = new Dictionary<ChannelId, ChannelId?>();
-        var inThread = new Dictionary<ChannelId, ChannelId?> { [new ChannelId(11)] = _channel, [_channel] = null };
+        var inThread = new Dictionary<ChannelId, ChannelId?>
+        {
+            [new ChannelId(11)] = _channel,
+            [_channel] = null,
+        };
 
         exclusions.ExcludesMessage(other, noRoles, _channel, none).ShouldBeTrue();
         exclusions.ExcludesMessage(other, noRoles, new ChannelId(11), inThread).ShouldBeTrue();
         exclusions.ExcludesMessage(_member, noRoles, new ChannelId(11), none).ShouldBeTrue();
-        exclusions.ExcludesMessage(other, Roles(_excludedRole), new ChannelId(11), none).ShouldBeTrue();
-        exclusions.ExcludesMessage(other, Roles(new RoleId(31)), new ChannelId(11),
-            new Dictionary<ChannelId, ChannelId?> { [new ChannelId(11)] = new ChannelId(12) }).ShouldBeFalse();
+        exclusions
+            .ExcludesMessage(other, Roles(_excludedRole), new ChannelId(11), none)
+            .ShouldBeTrue();
+        exclusions
+            .ExcludesMessage(
+                other,
+                Roles(new RoleId(31)),
+                new ChannelId(11),
+                new Dictionary<ChannelId, ChannelId?> { [new ChannelId(11)] = new ChannelId(12) }
+            )
+            .ShouldBeFalse();
     }
 
     [Fact]
@@ -144,7 +180,10 @@ public sealed class CollectionChangeTests
     public void AnExcludedChannel_DoesNotCoverItsCategory_OrAChannelInAnotherCategory()
     {
         var exclusions = Excluding(new XpTarget.Channel(_text));
-        var elsewhere = new Dictionary<ChannelId, ChannelId?> { [new ChannelId(50)] = new ChannelId(51) };
+        var elsewhere = new Dictionary<ChannelId, ChannelId?>
+        {
+            [new ChannelId(50)] = new ChannelId(51),
+        };
 
         exclusions.ExcludesChannel(_category, _parents).ShouldBeFalse();
         exclusions.ExcludesChannel(new ChannelId(50), elsewhere).ShouldBeFalse();
@@ -154,8 +193,8 @@ public sealed class CollectionChangeTests
     [Fact]
     public void AnAlwaysEarnChannel_InANeverEarnCategory_Earns_WithItsThreads_AndNothingElseInTheCategory()
     {
-        var exclusions = XpExclusions.Empty
-            .With(_category, ChannelRule.Never)
+        var exclusions = XpExclusions
+            .Empty.With(_category, ChannelRule.Never)
             .With(_text, ChannelRule.Always);
         var sibling = new ChannelId(70);
         var parents = new Dictionary<ChannelId, ChannelId?>(_parents) { [sibling] = _category };
@@ -169,8 +208,8 @@ public sealed class CollectionChangeTests
     [Fact]
     public void ANeverEarnThread_InAnAlwaysEarnChannel_IsExcluded_AndTheChannelIsNot()
     {
-        var exclusions = XpExclusions.Empty
-            .With(_category, ChannelRule.Never)
+        var exclusions = XpExclusions
+            .Empty.With(_category, ChannelRule.Never)
             .With(_text, ChannelRule.Always)
             .With(_thread, ChannelRule.Never);
 
@@ -193,17 +232,22 @@ public sealed class CollectionChangeTests
     {
         var loop = new Dictionary<ChannelId, ChannelId?>
         {
-            [new ChannelId(60)] = new ChannelId(61), [new ChannelId(61)] = new ChannelId(60)
+            [new ChannelId(60)] = new ChannelId(61),
+            [new ChannelId(61)] = new ChannelId(60),
         };
 
-        Excluding(new XpTarget.Channel(_channel)).ExcludesChannel(new ChannelId(60), loop).ShouldBeFalse();
+        Excluding(new XpTarget.Channel(_channel))
+            .ExcludesChannel(new ChannelId(60), loop)
+            .ShouldBeFalse();
     }
 
     [Fact]
     public void AMember_IsExcludedByThemselvesOrARole_NeverByAChannel()
     {
-        var exclusions = Excluding(new XpTarget.Channel(new ChannelId(_member.Value)),
-            new XpTarget.Role(_excludedRole));
+        var exclusions = Excluding(
+            new XpTarget.Channel(new ChannelId(_member.Value)),
+            new XpTarget.Role(_excludedRole)
+        );
 
         exclusions.ExcludesMember(_member, Roles()).ShouldBeFalse();
         exclusions.ExcludesMember(_member, Roles(_excludedRole)).ShouldBeTrue();
@@ -213,8 +257,11 @@ public sealed class CollectionChangeTests
     [Fact]
     public void Excludes_ChecksEachKindOfTarget()
     {
-        var exclusions = Excluding(new XpTarget.Channel(_channel), new XpTarget.Member(_member),
-            new XpTarget.Role(_excludedRole));
+        var exclusions = Excluding(
+            new XpTarget.Channel(_channel),
+            new XpTarget.Member(_member),
+            new XpTarget.Role(_excludedRole)
+        );
 
         exclusions.Excludes(new XpTarget.Channel(_channel)).ShouldBeTrue();
         exclusions.Excludes(new XpTarget.Member(_member)).ShouldBeTrue();
@@ -225,14 +272,21 @@ public sealed class CollectionChangeTests
     [Fact]
     public void IgnoringDiagnosticsTargets_ReturnsOnlyTheNewOnes_InTheOrderGiven()
     {
-        var start = DiagnosticsIgnoreList.Empty.Add([new DiagnosticsTarget.Role(new RoleId(5))]).Document;
+        var start = DiagnosticsIgnoreList
+            .Empty.Add([new DiagnosticsTarget.Role(new RoleId(5))])
+            .Document;
 
         var (ignores, added) = start.Add([
-            new DiagnosticsTarget.Member(new UserId(9)), new DiagnosticsTarget.Role(new RoleId(5)),
-            new DiagnosticsTarget.Role(new RoleId(1)), new DiagnosticsTarget.Member(new UserId(9))
+            new DiagnosticsTarget.Member(new UserId(9)),
+            new DiagnosticsTarget.Role(new RoleId(5)),
+            new DiagnosticsTarget.Role(new RoleId(1)),
+            new DiagnosticsTarget.Member(new UserId(9)),
         ]);
 
-        added.ShouldBe([new DiagnosticsTarget.Member(new UserId(9)), new DiagnosticsTarget.Role(new RoleId(1))]);
+        added.ShouldBe([
+            new DiagnosticsTarget.Member(new UserId(9)),
+            new DiagnosticsTarget.Role(new RoleId(1)),
+        ]);
         ignores.Ignores(new DiagnosticsTarget.Role(new RoleId(1))).ShouldBeTrue();
         ignores.Targets.Count.ShouldBe(3);
     }
@@ -240,12 +294,16 @@ public sealed class CollectionChangeTests
     [Fact]
     public void UnignoringDiagnosticsTargets_ReturnsOnlyTheOnesThatWereIgnored()
     {
-        var start = DiagnosticsIgnoreList.Empty.Add([
-            new DiagnosticsTarget.Role(new RoleId(5)), new DiagnosticsTarget.Member(new UserId(9))
-        ]).Document;
+        var start = DiagnosticsIgnoreList
+            .Empty.Add([
+                new DiagnosticsTarget.Role(new RoleId(5)),
+                new DiagnosticsTarget.Member(new UserId(9)),
+            ])
+            .Document;
 
         var (ignores, removed) = start.Remove([
-            new DiagnosticsTarget.Member(new UserId(9)), new DiagnosticsTarget.Member(new UserId(10))
+            new DiagnosticsTarget.Member(new UserId(9)),
+            new DiagnosticsTarget.Member(new UserId(10)),
         ]);
 
         removed.ShouldBe([new DiagnosticsTarget.Member(new UserId(9))]);
@@ -255,9 +313,12 @@ public sealed class CollectionChangeTests
     [Fact]
     public void UnignoringADiagnosticsRole_RemovesOnlyThatRole()
     {
-        var start = DiagnosticsIgnoreList.Empty.Add([
-            new DiagnosticsTarget.Role(new RoleId(5)), new DiagnosticsTarget.Role(new RoleId(6))
-        ]).Document;
+        var start = DiagnosticsIgnoreList
+            .Empty.Add([
+                new DiagnosticsTarget.Role(new RoleId(5)),
+                new DiagnosticsTarget.Role(new RoleId(6)),
+            ])
+            .Document;
 
         var (ignores, removed) = start.Remove([new DiagnosticsTarget.Role(new RoleId(5))]);
 
@@ -273,27 +334,31 @@ public sealed class CollectionChangeTests
         overrides.For(_text).ShouldBe(Some(ChannelRule.Never));
         overrides.With(_text, None).ShouldBe(MessageLogOverrides.Empty);
         overrides.With(_text, ChannelRule.Never).ShouldBe(overrides);
-        SpamFilterOverrides.Empty.With(_text, ChannelRule.Never).With(_text, None)
+        SpamFilterOverrides
+            .Empty.With(_text, ChannelRule.Never)
+            .With(_text, None)
             .ShouldBe(SpamFilterOverrides.Empty);
     }
 
     [Fact]
-    public void WithNoOverrideAnywhere_AMessageIsLogged()
-        => MessageLogOverrides.Empty.ShouldLog(_thread, _parents).ShouldBeTrue();
+    public void WithNoOverrideAnywhere_AMessageIsLogged() =>
+        MessageLogOverrides.Empty.ShouldLog(_thread, _parents).ShouldBeTrue();
 
     [Theory]
     [InlineData(1UL, false)]
     [InlineData(2UL, false)]
     [InlineData(3UL, false)]
-    public void AnOverride_OnTheChannelOrAnyParent_Decides(ulong where, bool expected)
-        => MessageLogOverrides.Empty.With(new ChannelId(where), ChannelRule.Never)
-            .ShouldLog(_thread, _parents).ShouldBe(expected);
+    public void AnOverride_OnTheChannelOrAnyParent_Decides(ulong where, bool expected) =>
+        MessageLogOverrides
+            .Empty.With(new ChannelId(where), ChannelRule.Never)
+            .ShouldLog(_thread, _parents)
+            .ShouldBe(expected);
 
     [Fact]
     public void TheNearestOverride_Wins()
     {
-        var overrides = MessageLogOverrides.Empty
-            .With(_category, ChannelRule.Never)
+        var overrides = MessageLogOverrides
+            .Empty.With(_category, ChannelRule.Never)
             .With(_text, ChannelRule.Always);
 
         overrides.ShouldLog(_thread, _parents).ShouldBeTrue();
@@ -301,9 +366,11 @@ public sealed class CollectionChangeTests
     }
 
     [Fact]
-    public void AChannelMissingFromTheMap_IsItsOwnRoot()
-        => MessageLogOverrides.Empty.With(_category, ChannelRule.Never)
-            .ShouldLog(new ChannelId(50), _parents).ShouldBeTrue();
+    public void AChannelMissingFromTheMap_IsItsOwnRoot() =>
+        MessageLogOverrides
+            .Empty.With(_category, ChannelRule.Never)
+            .ShouldLog(new ChannelId(50), _parents)
+            .ShouldBeTrue();
 
     /// <summary>The walk reaches the last parent in the map: one step per entry, plus the channel itself.</summary>
     [Fact]
@@ -311,8 +378,10 @@ public sealed class CollectionChangeTests
     {
         Dictionary<ChannelId, ChannelId?> parents = new() { [_thread] = _text };
 
-        MessageLogOverrides.Empty.With(_text, ChannelRule.Never)
-            .ShouldLog(_thread, parents).ShouldBeFalse();
+        MessageLogOverrides
+            .Empty.With(_text, ChannelRule.Never)
+            .ShouldLog(_thread, parents)
+            .ShouldBeFalse();
     }
 
     /// <summary>Discord can't make a loop, but the walk is total: it stops, then logs as with no override.</summary>
@@ -321,8 +390,10 @@ public sealed class CollectionChangeTests
     {
         Dictionary<ChannelId, ChannelId?> loop = new() { [_text] = _thread, [_thread] = _text };
 
-        MessageLogOverrides.Empty.With(_category, ChannelRule.Never)
-            .ShouldLog(_thread, loop).ShouldBeTrue();
+        MessageLogOverrides
+            .Empty.With(_category, ChannelRule.Never)
+            .ShouldLog(_thread, loop)
+            .ShouldBeTrue();
     }
 
     [Fact]

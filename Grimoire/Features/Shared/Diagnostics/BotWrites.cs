@@ -25,13 +25,20 @@ public static class BotWrites
         var bot = layout.Bot;
         if (bot.Permissions.HasPermission(DiscordPermission.Administrator))
             return DiscordPermissions.All;
-        if (IsVoice(channel.Channel.Type)
-            && !EffectivePermissions.OfBot(layout, channel).HasPermission(DiscordPermission.Connect))
+        if (
+            IsVoice(channel.Channel.Type)
+            && !EffectivePermissions.OfBot(layout, channel).HasPermission(DiscordPermission.Connect)
+        )
             return DiscordPermissions.None;
-        if (Overwrites.BotAllows(channel.Overwrites, bot).HasPermission(DiscordPermission.ManageRoles))
+        if (
+            Overwrites
+                .BotAllows(channel.Overwrites, bot)
+                .HasPermission(DiscordPermission.ManageRoles)
+        )
             return DiscordPermissions.All;
 
-        var inCategory = channel.Channel.Parent.Bind(layout.Channel)
+        var inCategory = channel
+            .Channel.Parent.Bind(layout.Channel)
             .Filter(parent => parent.Channel.Type is DiscordChannelType.Category)
             .Map(parent => EffectivePermissions.OfBot(layout, parent))
             .IfNone(DiscordPermissions.None);
@@ -44,7 +51,9 @@ public static class BotWrites
     /// </summary>
     [Pure]
     public static DiscordPermissions CanWriteAll(GuildLayout layout, Seq<ChannelLayout> group) =>
-        group.Fold(DiscordPermissions.All, (writable, channel) => writable & CanWrite(layout, channel));
+        group.Fold(DiscordPermissions.All, (writable, channel) =>
+            writable & CanWrite(layout, channel)
+        );
 
     /// <summary>
     ///     The overwrite as <paramref name="after" /> for the writable bits, and as <paramref name="before" /> for the
@@ -52,14 +61,18 @@ public static class BotWrites
     /// </summary>
     [Pure]
     public static Overwrite Trim(Overwrite before, Overwrite after, DiscordPermissions writable) =>
-        new((after.Allowed & writable) | (before.Allowed & ~writable),
-            (after.Denied & writable) | (before.Denied & ~writable));
+        new(
+            (after.Allowed & writable) | (before.Allowed & ~writable),
+            (after.Denied & writable) | (before.Denied & ~writable)
+        );
 
     /// <summary>The bits whose allow or deny differs between the two overwrites.</summary>
     [Pure]
     public static DiscordPermissions Changed(Overwrite before, Overwrite after) =>
-        (before.Allowed & ~after.Allowed) | (after.Allowed & ~before.Allowed)
-                                          | (before.Denied & ~after.Denied) | (after.Denied & ~before.Denied);
+        (before.Allowed & ~after.Allowed)
+        | (after.Allowed & ~before.Allowed)
+        | (before.Denied & ~after.Denied)
+        | (after.Denied & ~before.Denied);
 
     /// <summary>Voice and stage channels, which can't be edited without Connect.</summary>
     [Pure]

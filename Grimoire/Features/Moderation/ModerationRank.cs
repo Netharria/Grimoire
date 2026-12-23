@@ -22,7 +22,12 @@ public static class ModerationRank
     /// </summary>
     /// <param name="action">The verb, lower case: "ban", "kick".</param>
     [Pure]
-    public static Fin<Unit> Check(ActingMembers acting, MemberSnapshot target, Option<RoleId> muteRole, string action)
+    public static Fin<Unit> Check(
+        ActingMembers acting,
+        MemberSnapshot target,
+        Option<RoleId> muteRole,
+        string action
+    )
     {
         if (target.User.Id == acting.Owner || acting.Bot.TopRolePosition <= target.TopRolePosition)
             return new Forbidden($"I do not have permissions to {action} that user.");

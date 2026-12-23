@@ -31,12 +31,24 @@ public sealed class UserInfoTests
     private readonly TestEnv _env = new();
 
     private Task<Fin<Reply>> Info(Option<DiscordColor> banner = default) =>
-        this._env.Run(ShowUserInfo<CommandRuntime>.Run(UserInfoRequest.Validate(Slash("UserInfo"),
-            new UserInfoInput(Call(), User(Target), banner)).ShouldSucceed()));
+        this._env.Run(
+            ShowUserInfo<CommandRuntime>.Run(
+                UserInfoRequest
+                    .Validate(Slash("UserInfo"), new UserInfoInput(Call(), User(Target), banner))
+                    .ShouldSucceed()
+            )
+        );
 
     private void Modules(bool userLog = false, bool leveling = false, bool moderation = false) =>
-        this._env.Settings.Has(Guild,
-            new ModuleStates { UserLog = userLog, Leveling = leveling, Moderation = moderation });
+        this._env.Settings.Has(
+            Guild,
+            new ModuleStates
+            {
+                UserLog = userLog,
+                Leveling = leveling,
+                Moderation = moderation,
+            }
+        );
 
     private static Seq<string> Names(DiscordEmbed embed) => FieldNames(embed);
 
@@ -48,16 +60,22 @@ public sealed class UserInfoTests
 
         var profile = Profile.Of(User(Target), None, member);
 
-        (profile.Colour, profile.Name, profile.JoinedAt, profile.Roles)
-            .ShouldBe((new DiscordColor(0x123456), "Nick", Some(At), member.Roles));
+        (profile.Colour, profile.Name, profile.JoinedAt, profile.Roles).ShouldBe(
+            (new DiscordColor(0x123456), "Nick", Some(At), member.Roles)
+        );
     }
 
     [Fact]
     public void AnyoneElsesProfile_ComesFromTheirAccount()
     {
-        Profile.Of(User(Target), None, None).ShouldBe(
-            new Profile(DiscordColor.Blurple, "someone", "https://cdn.test/a.png", None, []));
-        Profile.Of(User(Target), new DiscordColor(0xff0000), None).Colour.ShouldBe(new DiscordColor(0xff0000));
+        Profile
+            .Of(User(Target), None, None)
+            .ShouldBe(
+                new Profile(DiscordColor.Blurple, "someone", "https://cdn.test/a.png", None, [])
+            );
+        Profile
+            .Of(User(Target), new DiscordColor(0xff0000), None)
+            .Colour.ShouldBe(new DiscordColor(0xff0000));
     }
 
     [Fact]
@@ -75,13 +93,18 @@ public sealed class UserInfoTests
     public async Task UserLog_ShowsTheNewestNames_OrUnknown()
     {
         Modules(true);
-        this._env.Database.Returns("UserLog.Usernames", Username.FromDiscord("new"), Username.FromDiscord("old"))
+        this._env.Database.Returns(
+                "UserLog.Usernames",
+                Username.FromDiscord("new"),
+                Username.FromDiscord("old")
+            )
             .Returns<DisplayName>("UserLog.DisplayNames");
 
         var reply = await Info().ShouldSucceed();
 
-        (Field(reply.Embed, "Usernames"), Field(reply.Embed, "Display Names")).ShouldBe(("new\nold",
-            "Unknown Display Names"));
+        (Field(reply.Embed, "Usernames"), Field(reply.Embed, "Display Names")).ShouldBe(
+            ("new\nold", "Unknown Display Names")
+        );
         Value(this._env.Database.Calls[0].Parameters!, "Limit").ShouldBe(3);
     }
 
@@ -89,22 +112,32 @@ public sealed class UserInfoTests
     public async Task Leveling_ShowsTheLevel_TheRewardsEarned_AndWhetherTheyCanGainXp()
     {
         Modules(leveling: true);
-        this._env.Settings.Has(Guild, LevelRewards.Empty.Set(new RewardEntry(_rewardRole, Level.FromDatabase(1), None))
-            .Document
-            .Set(new RewardEntry(_laterRewardRole, Level.FromDatabase(500), None)).Document);
+        this._env.Settings.Has(
+            Guild,
+            LevelRewards
+                .Empty.Set(new RewardEntry(_rewardRole, Level.FromDatabase(1), None))
+                .Document.Set(new RewardEntry(_laterRewardRole, Level.FromDatabase(500), None))
+                .Document
+        );
         this._env.Database.Returns("Xp.Total", 0L);
 
         var reply = await Info().ShouldSucceed();
 
-        (Field(reply.Embed, "Level"), Field(reply.Embed, "Can Gain Xp"), Field(reply.Embed, "Earned Rewards"))
-            .ShouldBe(("1", "Yes", "<@&500>"));
+        (
+            Field(reply.Embed, "Level"),
+            Field(reply.Embed, "Can Gain Xp"),
+            Field(reply.Embed, "Earned Rewards")
+        ).ShouldBe(("1", "Yes", "<@&500>"));
     }
 
     [Fact]
     public async Task AnExcludedMember_CantGainXp()
     {
         Modules(leveling: true);
-        this._env.Settings.Has(Guild, XpExclusions.Empty.Add([new XpTarget.Member(Target)]).Document);
+        this._env.Settings.Has(
+            Guild,
+            XpExclusions.Empty.Add([new XpTarget.Member(Target)]).Document
+        );
         this._env.Database.Returns("Xp.Total", 0L);
 
         Field((await Info().ShouldSucceed()).Embed, "Can Gain Xp").ShouldBe("No");
@@ -116,8 +149,7 @@ public sealed class UserInfoTests
     {
         Modules(leveling: true, moderation: true);
         this._env.Settings.Fails<LevelRewards>(new Unavailable("down"));
-        this._env.Database.Returns("Xp.Total", 0L).Returns<SinSql.SinRow>(
-            "Sins.ForUser");
+        this._env.Database.Returns("Xp.Total", 0L).Returns<SinSql.SinRow>("Sins.ForUser");
 
         var reply = await Info().ShouldSucceed();
 
@@ -139,17 +171,28 @@ public sealed class UserInfoTests
     public async Task TheSinCounts_AreActiveSinsOnly()
     {
         Modules(moderation: true);
-        this._env.Settings.Has(Guild, new ModerationConfig { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(10)) });
-        this._env.Database.Returns("Sins.ForUser",
+        this._env.Settings.Has(
+            Guild,
+            new ModerationConfig
+            {
+                AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(10)),
+            }
+        );
+        this._env.Database.Returns(
+            "Sins.ForUser",
             Row(1, SinType.Warn, At.AddDays(-1)),
             Row(2, SinType.Warn, At.AddDays(-1), pardonedAt: At),
             Row(3, SinType.Mute, At.AddDays(-30)),
-            Row(4, SinType.Ban, At.AddDays(-2)));
+            Row(4, SinType.Ban, At.AddDays(-2))
+        );
 
         var reply = await Info().ShouldSucceed();
 
-        (Field(reply.Embed, "Warns"), Field(reply.Embed, "Mutes"), Field(reply.Embed, "Bans"))
-            .ShouldBe(("1", "0", "1"));
+        (
+            Field(reply.Embed, "Warns"),
+            Field(reply.Embed, "Mutes"),
+            Field(reply.Embed, "Bans")
+        ).ShouldBe(("1", "0", "1"));
     }
 
     [Fact]
@@ -157,36 +200,62 @@ public sealed class UserInfoTests
     {
         this._env.Discord.Has(Member(Target, 10) with { JoinedAt = At });
 
-        Field((await Info().ShouldSucceed()).Embed, "Joined On").ShouldBe($"<t:{At.ToUnixTimeSeconds()}:R>");
+        Field((await Info().ShouldSucceed()).Embed, "Joined On")
+            .ShouldBe($"<t:{At.ToUnixTimeSeconds()}:R>");
     }
 
     [Fact]
     public void AMemberWithNoAvatar_UsesTheirAccountsAvatar()
     {
-        Profile.Of(User(Target), None, Member(Target, 10) with { AvatarUrl = "" }).AvatarUrl
-            .ShouldBe("https://cdn.test/a.png");
-        Profile.Of(User(Target), None, Member(Target, 10) with { AvatarUrl = "https://cdn.test/guild.png" }).AvatarUrl
-            .ShouldBe("https://cdn.test/guild.png");
+        Profile
+            .Of(User(Target), None, Member(Target, 10) with { AvatarUrl = "" })
+            .AvatarUrl.ShouldBe("https://cdn.test/a.png");
+        Profile
+            .Of(
+                User(Target),
+                None,
+                Member(Target, 10) with
+                {
+                    AvatarUrl = "https://cdn.test/guild.png",
+                }
+            )
+            .AvatarUrl.ShouldBe("https://cdn.test/guild.png");
     }
 
     [Fact]
     public void EveryField_IsInline()
     {
-        var embed = ShowUserInfo.Info(Profile.Of(User(Target), None, None),
+        var embed = ShowUserInfo.Info(
+            Profile.Of(User(Target), None, None),
             NamesInfo.Fields(new NameHistory([Username.FromDiscord("a")], []))
-            + LevelInfo.Fields(new LevelSection(2, Some(true), []))
-            + SinInfo.Fields(new SinCounts(1, 2, 3, 4)));
+                + LevelInfo.Fields(new LevelSection(2, Some(true), []))
+                + SinInfo.Fields(new SinCounts(1, 2, 3, 4))
+        );
 
-        embed.Fields!.Select(field => (field.Name, field.Inline)).ShouldBe([
-            ("Joined On", true), ("Usernames", true), ("Display Names", true), ("Level", true), ("Can Gain Xp", true),
-            ("Earned Rewards", true), ("Warns", true), ("Mutes", true), ("Bans", true)
-        ]);
-        (Field(embed, "Usernames"), Field(embed, "Earned Rewards"), Field(embed, "Bans")).ShouldBe(("a", "None", "3"));
+        embed
+            .Fields!.Select(field => (field.Name, field.Inline))
+            .ShouldBe([
+                ("Joined On", true),
+                ("Usernames", true),
+                ("Display Names", true),
+                ("Level", true),
+                ("Can Gain Xp", true),
+                ("Earned Rewards", true),
+                ("Warns", true),
+                ("Mutes", true),
+                ("Bans", true),
+            ]);
+        (Field(embed, "Usernames"), Field(embed, "Earned Rewards"), Field(embed, "Bans")).ShouldBe(
+            ("a", "None", "3")
+        );
     }
 
     [Fact]
-    public void NoKnownNames_SaySo()
-        => NamesInfo.Fields(new NameHistory([], [])).ShouldBe([
-            new InfoField("Usernames", "Unknown Usernames"), new InfoField("Display Names", "Unknown Display Names")
-        ]);
+    public void NoKnownNames_SaySo() =>
+        NamesInfo
+            .Fields(new NameHistory([], []))
+            .ShouldBe([
+                new InfoField("Usernames", "Unknown Usernames"),
+                new InfoField("Display Names", "Unknown Display Names"),
+            ]);
 }

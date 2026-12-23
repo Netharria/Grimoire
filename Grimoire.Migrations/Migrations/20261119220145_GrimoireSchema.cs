@@ -43,11 +43,12 @@ namespace Grimoire.Migrations
             ("PublishedMessages", ["MessageId"]),
             ("OldLogMessages", ["Id", "ChannelId", "GuildId"]),
             ("CustomCommands", ["GuildId", "ModeratorId"]),
-            ("CustomCommandsRole", ["GuildId", "RoleId"])
+            ("CustomCommandsRole", ["GuildId", "RoleId"]),
         ];
 
         /// <summary>The converted tables, quoted as <c>regclass</c> prints them, for the foreign key query.</summary>
-        private static string TableList => string.Join(", ", BigintColumns.Select(entry => $"'\"{entry.Table}\"'"));
+        private static string TableList =>
+            string.Join(", ", BigintColumns.Select(entry => $"'\"{entry.Table}\"'"));
 
         /// <summary>Clauses a table's rewrite carries besides its ids.</summary>
         private static readonly Dictionary<string, string[]> _extraClauses = new()
@@ -57,7 +58,7 @@ namespace Grimoire.Migrations
                 """
                 ALTER COLUMN "Type" TYPE character varying(21) USING CASE "Type"
                     WHEN 0 THEN 'Earned' WHEN 1 THEN 'Awarded' WHEN 2 THEN 'Reclaimed' WHEN 3 THEN 'Migrated' END
-                """
+                """,
             ],
             ["MessageHistory"] =
             [
@@ -69,20 +70,21 @@ namespace Grimoire.Migrations
                     WHEN "Action" = 1 THEN 'Edited'
                     WHEN "Action" = 2 AND "ModeratorId" IS NOT NULL THEN 'DeletedByModerator'
                     WHEN "Action" = 2 THEN 'Deleted' END
-                """
+                """,
             ],
             ["Pardons"] =
             [
                 """DROP COLUMN "Reason" """,
                 """DROP COLUMN "GuildId" """,
-                """ALTER COLUMN "SetAt" DROP DEFAULT"""
-            ]
+                """ALTER COLUMN "SetAt" DROP DEFAULT""",
+            ],
         };
 
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.Sql("""
+            migrationBuilder.Sql(
+                """
                 DO $$
                 DECLARE unknown bigint;
                 BEGIN
@@ -95,9 +97,11 @@ namespace Grimoire.Migrations
                         RAISE EXCEPTION 'MessageHistory has % row(s) with an Action outside 0-2. Resolve them, then rerun this migration.', unknown;
                     END IF;
                 END $$;
-                """);
+                """
+            );
 
-            migrationBuilder.Sql($"""
+            migrationBuilder.Sql(
+                $"""
                 CREATE TEMP TABLE grimoire_schema_fks ON COMMIT DROP AS
                 SELECT conrelid::regclass AS tbl, conname, pg_get_constraintdef(oid) AS def
                 FROM pg_constraint
@@ -111,9 +115,11 @@ namespace Grimoire.Migrations
                         EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', fk.tbl, fk.conname);
                     END LOOP;
                 END $$;
-                """);
+                """
+            );
 
-            migrationBuilder.Sql("""
+            migrationBuilder.Sql(
+                """
                 CREATE TABLE "PardonReasonHistory" (
                     "SinId"       bigint NOT NULL,
                     "SetAt"       timestamp with time zone NOT NULL,
@@ -130,24 +136,31 @@ namespace Grimoire.Migrations
                 WHERE trim("Reason") <> '';
 
                 ALTER TABLE "Pardons" RENAME COLUMN "PardonDate" TO "SetAt";
-                """);
+                """
+            );
 
             foreach (var (table, columns) in BigintColumns)
                 migrationBuilder.Sql(AlterTable(table, columns));
-            migrationBuilder.Sql("""ALTER TABLE "MessageHistory" RENAME COLUMN "Action" TO "Discriminator";""");
+            migrationBuilder.Sql(
+                """ALTER TABLE "MessageHistory" RENAME COLUMN "Action" TO "Discriminator";"""
+            );
 
-            migrationBuilder.Sql("""
+            migrationBuilder.Sql(
+                """
                 ALTER TABLE "NicknameHistory" RENAME TO "ServerDisplayNameHistory";
                 ALTER TABLE "ServerDisplayNameHistory" RENAME CONSTRAINT "PK_NicknameHistory" TO "PK_ServerDisplayNameHistory";
                 ALTER TABLE "ServerDisplayNameHistory" RENAME COLUMN "Nickname" TO "DisplayName";
-                """);
+                """
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_XpHistory_UserId_GuildId_Xp",
                 table: "XpHistory",
-                columns: ["UserId", "GuildId", "Xp"]);
+                columns: ["UserId", "GuildId", "Xp"]
+            );
 
-            migrationBuilder.Sql("""
+            migrationBuilder.Sql(
+                """
                 DO $$
                 DECLARE fk record;
                 BEGIN
@@ -155,7 +168,8 @@ namespace Grimoire.Migrations
                         EXECUTE format('ALTER TABLE %s ADD CONSTRAINT %I %s', fk.tbl, fk.conname, fk.def);
                     END LOOP;
                 END $$;
-                """);
+                """
+            );
 
             migrationBuilder.Sql(CreateLeaderboardView);
         }
@@ -165,14 +179,17 @@ namespace Grimoire.Migrations
         {
             migrationBuilder.Sql("""DROP MATERIALIZED VIEW IF EXISTS leaderboard_view;""");
             migrationBuilder.DropIndex(name: "IX_XpHistory_UserId_GuildId_Xp", table: "XpHistory");
-            migrationBuilder.Sql("""
+            migrationBuilder.Sql(
+                """
                 ALTER TABLE "ServerDisplayNameHistory" RENAME COLUMN "DisplayName" TO "Nickname";
                 ALTER TABLE "ServerDisplayNameHistory" RENAME CONSTRAINT "PK_ServerDisplayNameHistory" TO "PK_NicknameHistory";
                 ALTER TABLE "ServerDisplayNameHistory" RENAME TO "NicknameHistory";
                 ALTER TABLE "MessageHistory" RENAME COLUMN "Discriminator" TO "Action";
-                """);
+                """
+            );
 
-            migrationBuilder.Sql($"""
+            migrationBuilder.Sql(
+                $"""
                 CREATE TEMP TABLE grimoire_schema_fks ON COMMIT DROP AS
                 SELECT conrelid::regclass AS tbl, conname, pg_get_constraintdef(oid) AS def
                 FROM pg_constraint
@@ -186,36 +203,47 @@ namespace Grimoire.Migrations
                         EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', fk.tbl, fk.conname);
                     END LOOP;
                 END $$;
-                """);
+                """
+            );
 
             foreach (var (table, columns) in BigintColumns)
             {
-                var clauses = columns.Select(column =>
-                    $"""ALTER COLUMN "{column}" TYPE numeric(20,0) USING "{column}"::numeric(20,0)""").ToList();
+                var clauses = columns
+                    .Select(column =>
+                        $"""ALTER COLUMN "{column}" TYPE numeric(20,0) USING "{column}"::numeric(20,0)"""
+                    )
+                    .ToList();
                 if (table == "XpHistory")
-                    clauses.Add("""
+                    clauses.Add(
+                        """
                         ALTER COLUMN "Type" TYPE integer USING CASE "Type"
                             WHEN 'Earned' THEN 0 WHEN 'Awarded' THEN 1 WHEN 'Reclaimed' THEN 2 WHEN 'Migrated' THEN 3 END
-                        """);
+                        """
+                    );
                 if (table == "MessageHistory")
                 {
                     clauses.Add("""ADD COLUMN "GuildId" numeric(20,0) NOT NULL DEFAULT 0""");
-                    clauses.Add("""
+                    clauses.Add(
+                        """
                         ALTER COLUMN "Action" TYPE integer USING CASE "Action"
                             WHEN 'Created' THEN 0 WHEN 'Edited' THEN 1 ELSE 2 END
-                        """);
+                        """
+                    );
                 }
 
                 if (table == "Pardons")
                 {
                     clauses.Add("""ADD COLUMN "GuildId" numeric(20,0) NOT NULL DEFAULT 0""");
-                    clauses.Add("""ADD COLUMN "Reason" character varying(1000) NOT NULL DEFAULT ''""");
+                    clauses.Add(
+                        """ADD COLUMN "Reason" character varying(1000) NOT NULL DEFAULT ''"""
+                    );
                 }
 
                 migrationBuilder.Sql($"""ALTER TABLE "{table}" {string.Join(", ", clauses)};""");
             }
 
-            migrationBuilder.Sql("""
+            migrationBuilder.Sql(
+                """
                 UPDATE "MessageHistory" h SET "GuildId" = m."GuildId" FROM "Messages" m WHERE m."Id" = h."MessageId";
                 UPDATE "Pardons" p SET "GuildId" = s."GuildId" FROM "Sins" s WHERE s."Id" = p."SinId";
                 UPDATE "Pardons" p SET "Reason" = r."Reason"
@@ -234,7 +262,8 @@ namespace Grimoire.Migrations
                         EXECUTE format('ALTER TABLE %s ADD CONSTRAINT %I %s', fk.tbl, fk.conname, fk.def);
                     END LOOP;
                 END $$;
-                """);
+                """
+            );
         }
 
         /// <summary>The leaderboard view and its two unique indexes.</summary>
@@ -258,8 +287,13 @@ namespace Grimoire.Migrations
 
         private static string AlterTable(string table, string[] columns)
         {
-            var clauses = _extraClauses.GetValueOrDefault(table, [])
-                .Concat(columns.Select(column => $"""ALTER COLUMN "{column}" TYPE bigint USING "{column}"::bigint"""));
+            var clauses = _extraClauses
+                .GetValueOrDefault(table, [])
+                .Concat(
+                    columns.Select(column =>
+                        $"""ALTER COLUMN "{column}" TYPE bigint USING "{column}"::bigint"""
+                    )
+                );
             return $"""ALTER TABLE "{table}" {string.Join(", ", clauses)};""";
         }
     }

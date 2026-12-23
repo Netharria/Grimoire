@@ -23,19 +23,38 @@ public sealed class BotRefusalTests
     private static readonly ChannelId _channel = new(20);
     private readonly TestEnv _env = new();
 
-    private static Invocation Slash { get; } = new("Probe", InvocationKind.Slash, _guild, _channel,
-        new UserId(30), DiscordPermissions.None, TestEnv.Start);
+    private static Invocation Slash { get; } =
+        new(
+            "Probe",
+            InvocationKind.Slash,
+            _guild,
+            _channel,
+            new UserId(30),
+            DiscordPermissions.None,
+            TestEnv.Start
+        );
 
-    private static Forbidden Refused => FakeDiscord.MissingPermission(_guild, "Manage Messages", _channel,
-        "delete that message");
+    private static Forbidden Refused =>
+        FakeDiscord.MissingPermission(_guild, "Manage Messages", _channel, "delete that message");
 
     private Task<Fin<CommandOutcome>> RunCommand(Error error) =>
-        this._env.Run(CommandBoundary<CommandRuntime>.Run(Slash, Eff<CommandRuntime, Privacy>.Pure(Privacy.Public),
-            _ => Success<Error, int>(1), _ => Eff<CommandRuntime, Reply>.Fail(error)));
+        this._env.Run(
+            CommandBoundary<CommandRuntime>.Run(
+                Slash,
+                Eff<CommandRuntime, Privacy>.Pure(Privacy.Public),
+                _ => Success<Error, int>(1),
+                _ => Eff<CommandRuntime, Reply>.Fail(error)
+            )
+        );
 
     private Task<Fin<CommandOutcome>> RunEvent(Error error) =>
         this._env.Run(
-            EventBoundary<GrimoireRuntime>.Run("ProbeHandler", _guild, Eff<GrimoireRuntime, Unit>.Fail(error)));
+            EventBoundary<GrimoireRuntime>.Run(
+                "ProbeHandler",
+                _guild,
+                Eff<GrimoireRuntime, Unit>.Fail(error)
+            )
+        );
 
     [Fact]
     public async Task ACommandRefusedByDiscord_IsRefused_AndTheGuildIsTold()
@@ -67,7 +86,8 @@ public sealed class BotRefusalTests
     [Fact]
     public async Task ARefusalInsideAnOutage_IsStillReported()
     {
-        (await RunCommand(Error.Many(Refused, FakeDiscord.Outage()))).ShouldSucceed()
+        (await RunCommand(Error.Many(Refused, FakeDiscord.Outage())))
+            .ShouldSucceed()
             .ShouldBe(CommandOutcome.Unavailable);
 
         this._env.GuildIssues.Reported.ShouldHaveSingleItem();
@@ -109,30 +129,47 @@ public sealed class BotMissingPermissionIssueTests
     public void InAChannel_ItNamesTheChannelAndItsOverwrites()
     {
         var issue = GuildIssueCatalog.BotMissingPermission(
-            new BotRefusal(_guild, new ChannelId(20), "Manage Messages", "delete that message"));
+            new BotRefusal(_guild, new ChannelId(20), "Manage Messages", "delete that message")
+        );
 
         issue.Code.ShouldBe("bot-missing-permission:Manage Messages:20");
         issue.Summary.ShouldBe(
-            "Discord refused to let me delete that message in <#20>: I don't have **Manage Messages**.");
+            "Discord refused to let me delete that message in <#20>: I don't have **Manage Messages**."
+        );
         issue.SuggestedFix.ShouldBe(
-            "Give my role **Manage Messages** in that channel, and check its permission overwrites.");
+            "Give my role **Manage Messages** in that channel, and check its permission overwrites."
+        );
     }
 
     [Fact]
-    public void AnOperationThatNamesItsChannel_DoesntRepeatIt()
-        => GuildIssueCatalog.BotMissingPermission(
-                new BotRefusal(_guild, new ChannelId(20), "Send Messages", "send a message in <#20>"))
-            .Summary.ShouldBe("Discord refused to let me send a message in <#20>: I don't have **Send Messages**.");
+    public void AnOperationThatNamesItsChannel_DoesntRepeatIt() =>
+        GuildIssueCatalog
+            .BotMissingPermission(
+                new BotRefusal(
+                    _guild,
+                    new ChannelId(20),
+                    "Send Messages",
+                    "send a message in <#20>"
+                )
+            )
+            .Summary.ShouldBe(
+                "Discord refused to let me send a message in <#20>: I don't have **Send Messages**."
+            );
 
     [Fact]
     public void ForTheWholeGuild_ItNamesTheRoleOrder_WhenItMatters()
     {
         var issue = GuildIssueCatalog.BotMissingPermission(
-            new BotRefusal(_guild, None, "Ban Members", "ban that member", true));
+            new BotRefusal(_guild, None, "Ban Members", "ban that member", true)
+        );
 
         issue.Code.ShouldBe("bot-missing-permission:Ban Members:guild");
-        issue.Summary.ShouldBe("Discord refused to let me ban that member: I don't have **Ban Members**.");
-        issue.SuggestedFix.ShouldBe("Give my role **Ban Members**. For an action on a member or a role, also move "
-                                    + "my role above theirs in Server Settings > Roles.");
+        issue.Summary.ShouldBe(
+            "Discord refused to let me ban that member: I don't have **Ban Members**."
+        );
+        issue.SuggestedFix.ShouldBe(
+            "Give my role **Ban Members**. For an action on a member or a role, also move "
+                + "my role above theirs in Server Settings > Roles."
+        );
     }
 }

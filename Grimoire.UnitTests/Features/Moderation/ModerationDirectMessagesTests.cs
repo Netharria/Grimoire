@@ -20,28 +20,39 @@ namespace Grimoire.UnitTests.Features.Moderation;
 /// <summary>The shared moderation DM step, apart from any one command.</summary>
 public sealed class ModerationDirectMessagesTests
 {
-    private static readonly DiscordEmbed _embed =
-        new DiscordEmbedBuilder().WithDescription("You have been warned").Build();
+    private static readonly DiscordEmbed _embed = new DiscordEmbedBuilder()
+        .WithDescription("You have been warned")
+        .Build();
 
     private readonly TestEnv _env = new();
 
     private Task<Fin<DirectMessageOutcome>> Send(UserSnapshot target, bool member = true) =>
-        this._env.Run(ModerationDirectMessages<GrimoireRuntime>.Send("warn", Guild, target,
-            member ? Some(MemberOf(target)) : None, _embed));
+        this._env.Run(
+            ModerationDirectMessages<GrimoireRuntime>.Send(
+                "warn",
+                Guild,
+                target,
+                member ? Some(MemberOf(target)) : None,
+                _embed
+            )
+        );
 
     [Fact]
     public async Task AMember_IsSent_TheEmbed()
     {
         (await Send(User(Target)).ShouldSucceed()).ShouldBeOfType<DirectMessageOutcome.Sent>();
 
-        this._env.Discord.DirectMessages.ShouldHaveSingleItem().Message.Embeds.ShouldHaveSingleItem().Description
-            .ShouldBe("You have been warned");
+        this._env.Discord.DirectMessages.ShouldHaveSingleItem()
+            .Message.Embeds.ShouldHaveSingleItem()
+            .Description.ShouldBe("You have been warned");
     }
 
     [Fact]
     public async Task ANonMember_IsNotSentAnything()
     {
-        (await Send(User(Target), false).ShouldSucceed()).ShouldBeOfType<DirectMessageOutcome.NotInServer>();
+        (
+            await Send(User(Target), false).ShouldSucceed()
+        ).ShouldBeOfType<DirectMessageOutcome.NotInServer>();
 
         this._env.Journal.Entries.ShouldBeEmpty();
     }
@@ -72,7 +83,7 @@ public sealed class ModerationDirectMessagesTests
         {
             "unavailable" => FakeDiscord.Outage(),
             "notfound" => new NotFound("That user no longer exists."),
-            _ => Error.New(new InvalidOperationException("boom"))
+            _ => Error.New(new InvalidOperationException("boom")),
         };
         this._env.Discord.Fails("Discord.SendDirectMessage", error);
 
@@ -89,8 +100,13 @@ public sealed class ModerationDirectMessagesTests
         await Send(User(Target)).ShouldSucceed();
 
         var entry = this._env.Log.Entries.ShouldHaveSingleItem();
-        (entry.Level, entry.Category, entry.Template).ShouldBe((LogLevel.Debug, "Grimoire.Moderation",
-            "Could not DM the {Action} details in guild {GuildId}: {Reason}"));
+        (entry.Level, entry.Category, entry.Template).ShouldBe(
+            (
+                LogLevel.Debug,
+                "Grimoire.Moderation",
+                "Could not DM the {Action} details in guild {GuildId}: {Reason}"
+            )
+        );
         entry.Args.ShouldBe(["warn", Guild.Value, "closed"]);
     }
 
@@ -102,8 +118,13 @@ public sealed class ModerationDirectMessagesTests
         await Send(User(Target)).ShouldSucceed();
 
         var entry = this._env.Log.Entries.ShouldHaveSingleItem();
-        (entry.Level, entry.Category, entry.Template).ShouldBe((LogLevel.Warning, "Grimoire.Moderation",
-            "Could not DM the {Action} details in guild {GuildId} ({Outcome}): {Reason}"));
+        (entry.Level, entry.Category, entry.Template).ShouldBe(
+            (
+                LogLevel.Warning,
+                "Grimoire.Moderation",
+                "Could not DM the {Action} details in guild {GuildId} ({Outcome}): {Reason}"
+            )
+        );
         entry.Args.Take(3).ShouldBe(["warn", Guild.Value, CommandOutcome.Unavailable]);
         entry.Exception.IsSome.ShouldBeTrue("the outage keeps its exception for the log");
     }
@@ -111,14 +132,23 @@ public sealed class ModerationDirectMessagesTests
     [Fact]
     public async Task ADefect_LogsAnError_AndAlertsWithTheActionAndCause()
     {
-        this._env.Discord.Fails("Discord.SendDirectMessage", Error.New(new InvalidOperationException("boom")));
+        this._env.Discord.Fails(
+            "Discord.SendDirectMessage",
+            Error.New(new InvalidOperationException("boom"))
+        );
 
         await Send(User(Target)).ShouldSucceed();
 
         var entry = this._env.Log.Entries.ShouldHaveSingleItem();
-        (entry.Level, entry.Category, entry.Template).ShouldBe((LogLevel.Error, "Grimoire.Moderation",
-            "Could not DM the {Action} details in guild {GuildId} ({Outcome}): {Reason}"));
+        (entry.Level, entry.Category, entry.Template).ShouldBe(
+            (
+                LogLevel.Error,
+                "Grimoire.Moderation",
+                "Could not DM the {Action} details in guild {GuildId} ({Outcome}): {Reason}"
+            )
+        );
         entry.Args.ShouldBe(["warn", Guild.Value, CommandOutcome.Defect, "boom"]);
-        this._env.Alerts.Sent.ShouldHaveSingleItem().Message.ShouldBe("Could not DM the warn details: boom");
+        this._env.Alerts.Sent.ShouldHaveSingleItem()
+            .Message.ShouldBe("Could not DM the warn details: boom");
     }
 }

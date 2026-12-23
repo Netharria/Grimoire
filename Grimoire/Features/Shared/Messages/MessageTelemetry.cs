@@ -14,11 +14,17 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Shared.Messages;
 
-public static class MessageTelemetry<RT> where RT : Has<Eff<RT>, ITelemetryIO>
+public static class MessageTelemetry<RT>
+    where RT : Has<Eff<RT>, ITelemetryIO>
 {
     /// <summary>What became of the message and who posted it, on the root span.</summary>
     public static Eff<RT, Unit> Handled(MessageFate fate, Poster poster) =>
-        Telemetry<RT>.Tag(Tags.Of((MessageTelemetry.MessageFateTag, fate.Tag), (MessageTelemetry.MessagePoster, poster.Tag)));
+        Telemetry<RT>.Tag(
+            Tags.Of(
+                (MessageTelemetry.MessageFateTag, fate.Tag),
+                (MessageTelemetry.MessagePoster, poster.Tag)
+            )
+        );
 }
 
 public static class MessageTelemetry

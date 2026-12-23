@@ -16,8 +16,8 @@ namespace Grimoire.Settings.Domain;
 public sealed record LevelCurve(LevelScalingBase Base, LevelScalingModifier Modifier)
 {
     /// <summary>The total XP needed to reach the level, at most <see cref="long.MaxValue" />.</summary>
-    public XpTotal Threshold(Level level)
-        => level.Value <= Level.One.Value
+    public XpTotal Threshold(Level level) =>
+        level.Value <= Level.One.Value
             ? XpTotal.Zero
             : XpTotal.FromSum((long)Int128.Min(Step(level.Value - 2L), long.MaxValue));
 
@@ -53,7 +53,10 @@ public sealed record LevelCurve(LevelScalingBase Base, LevelScalingModifier Modi
     {
         var level = LevelAt(xp);
         var start = Threshold(level).Value;
-        var next = level.Value == int.MaxValue ? long.MaxValue : Threshold(Level.FromDatabase(level.Value + 1)).Value;
+        var next =
+            level.Value == int.MaxValue
+                ? long.MaxValue
+                : Threshold(Level.FromDatabase(level.Value + 1)).Value;
         return new LevelProgress(level, xp.Value - start, next - start);
     }
 
@@ -65,8 +68,9 @@ public sealed record LevelCurve(LevelScalingBase Base, LevelScalingModifier Modi
     }
 
     /// <summary>The threshold of step <paramref name="step" /> (level <c>step + 2</c>), in 128 bits.</summary>
-    private Int128 Step(long step)
-        => Base.Value + ((Int128)(long)Math.Round(Base.Value * (Modifier.Value / 100.0) * step) * step);
+    private Int128 Step(long step) =>
+        Base.Value
+        + ((Int128)(long)Math.Round(Base.Value * (Modifier.Value / 100.0) * step) * step);
 }
 
 /// <summary>Where a member stands in their level: how far into it, and how much it spans.</summary>

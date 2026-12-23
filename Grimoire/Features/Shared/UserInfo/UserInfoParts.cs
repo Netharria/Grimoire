@@ -15,8 +15,13 @@ namespace Grimoire.Features.Shared.UserInfo;
 
 /// <summary>Every module's part of <c>/UserInfo</c>, in the embed's order.</summary>
 public static class UserInfoParts<RT>
-    where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITimeIO>,
-    Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ILogIO>
+    where RT : Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, ITimeIO>,
+        Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, ILogIO>
 {
-    public static Seq<UserInfoPart<RT>> All { get; } = [NamesInfo<RT>.Part, LevelInfo<RT>.Part, SinInfo<RT>.Part];
+    public static Seq<UserInfoPart<RT>> All { get; } =
+    [NamesInfo<RT>.Part, LevelInfo<RT>.Part, SinInfo<RT>.Part];
 }

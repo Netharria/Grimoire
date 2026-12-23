@@ -25,11 +25,12 @@ public readonly record struct XpTimeoutPeriod
     /// <summary>
     ///     Wraps a stored timeout, in whole seconds, without checking today's limits.
     /// </summary>
-    internal static XpTimeoutPeriod FromDatabase(long seconds) => new(TimeSpan.FromSeconds(seconds));
+    internal static XpTimeoutPeriod FromDatabase(long seconds) =>
+        new(TimeSpan.FromSeconds(seconds));
 
     /// <summary>A new timeout in minutes, which must be within today's limits.</summary>
-    public static Validation<Error, XpTimeoutPeriod> Create(int minutes)
-        => minutes is >= MinMinutes and <= MaxMinutes
+    public static Validation<Error, XpTimeoutPeriod> Create(int minutes) =>
+        minutes is >= MinMinutes and <= MaxMinutes
             ? Success<Error, XpTimeoutPeriod>(new XpTimeoutPeriod(TimeSpan.FromMinutes(minutes)))
             : new Invalid("Xp timeout period must be a value between 1 and 60 in minutes.");
 }

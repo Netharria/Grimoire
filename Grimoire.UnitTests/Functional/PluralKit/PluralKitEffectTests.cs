@@ -23,8 +23,12 @@ public sealed class PluralKitEffectTests
 {
     private static readonly MessageId _original = new(100);
 
-    private static readonly PluralKitMessage _proxied =
-        new("200", "100", new PluralKitMessage.Entity("abcde"), new PluralKitMessage.Entity("fghij"));
+    private static readonly PluralKitMessage _proxied = new(
+        "200",
+        "100",
+        new PluralKitMessage.Entity("abcde"),
+        new PluralKitMessage.Entity("fghij")
+    );
 
     private readonly TestEnv _env = new();
 
@@ -41,14 +45,16 @@ public sealed class PluralKitEffectTests
     {
         this._env.PluralKit.Knows(_proxied);
 
-        (await Lookup(Fresh)).ShouldSucceed().ShouldBeOfType<ProxyLookup.ReplacedByProxy>()
+        (await Lookup(Fresh))
+            .ShouldSucceed()
+            .ShouldBeOfType<ProxyLookup.ReplacedByProxy>()
             .Link.ProxyMessageId.ShouldBe(new MessageId(200));
         this._env.Journal.Entries.ShouldBe(["pluralkit messages/100"]);
     }
 
     [Fact]
-    public async Task AMessagePluralKitDoesntKnow_IsNotProxied()
-        => (await Lookup(Fresh)).ShouldSucceed().ShouldBeOfType<ProxyLookup.NotProxied>();
+    public async Task AMessagePluralKitDoesntKnow_IsNotProxied() =>
+        (await Lookup(Fresh)).ShouldSucceed().ShouldBeOfType<ProxyLookup.NotProxied>();
 
     [Theory]
     [InlineData(-60, true)]
@@ -117,10 +123,18 @@ public sealed class PluralKitEffectTests
     [Fact]
     public async Task AnAnswerThatCantBeRead_IsUnavailable()
     {
-        this._env.PluralKit.Knows(new PluralKitMessage("200", "100", new PluralKitMessage.Entity("abcde"),
-            new PluralKitMessage.Entity(" ")));
+        this._env.PluralKit.Knows(
+            new PluralKitMessage(
+                "200",
+                "100",
+                new PluralKitMessage.Entity("abcde"),
+                new PluralKitMessage.Entity(" ")
+            )
+        );
 
-        PluralKitErrors.ProblemOf((await Lookup(Fresh)).ShouldFail()).ShouldBeSome()
+        PluralKitErrors
+            .ProblemOf((await Lookup(Fresh)).ShouldFail())
+            .ShouldBeSome()
             .ShouldBe(PluralKitProblem.Unreadable);
     }
 
@@ -180,7 +194,8 @@ public sealed class PluralKitEffectTests
         using var shutdown = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
         using var linked = LinkedEnvIO.To(shutdown.Token);
 
-        var result = await DeletedMessageLookup<GrimoireRuntime>.Run(_original, Fresh)
+        var result = await DeletedMessageLookup<GrimoireRuntime>
+            .Run(_original, Fresh)
             .RunAsync(this._env.Runtime, linked.Env);
 
         result.ShouldFail().Is(Errors.Cancelled).ShouldBeTrue();
@@ -192,7 +207,9 @@ public sealed class PluralKitEffectTests
     {
         this._env.PluralKit.Knows(new PluralKitMessage("200", "100", null, null));
 
-        (await ForDelete()).ShouldSucceed().ShouldBeOfType<ProxyLookup.ReplacedByProxyOfDeletedMember>();
+        (await ForDelete())
+            .ShouldSucceed()
+            .ShouldBeOfType<ProxyLookup.ReplacedByProxyOfDeletedMember>();
 
         var entry = this._env.Log.Entries.ShouldHaveSingleItem();
         entry.Level.ShouldBe(LogLevel.Debug);

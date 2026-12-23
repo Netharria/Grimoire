@@ -20,8 +20,11 @@ public sealed class BackfillUsernamesTests
     private readonly TestEnv _env = new();
 
     private Seq<string> Outcomes =>
-        this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.UsernameBackfill)
-            .Choose(count => count.Tags.Find(UserLogTelemetry.BackfillOutcomeTag).Map(value => (string)value));
+        this
+            ._env.Telemetry.Counts.Filter(count => count.Counter == Counter.UsernameBackfill)
+            .Choose(count =>
+                count.Tags.Find(UserLogTelemetry.BackfillOutcomeTag).Map(value => (string)value)
+            );
 
     private static Seq<UserId> Ids(int first, int count) =>
         toSeq(Enumerable.Range(first, count).Select(id => new UserId((ulong)id)));
@@ -34,12 +37,13 @@ public sealed class BackfillUsernamesTests
     [InlineData("deleted_user_5a1b", 1, BackfillOutcome.Deleted)]
     [InlineData("someone", 0, BackfillOutcome.Unchanged)]
     [InlineData("deleted_user_5a1b", 0, BackfillOutcome.Unchanged)]
-    public void Outcome(string username, int rows, BackfillOutcome outcome)
-        => BackfillUsernames.Outcome(Username.FromDiscord(username), rows).ShouldBe(outcome);
+    public void Outcome(string username, int rows, BackfillOutcome outcome) =>
+        BackfillUsernames.Outcome(Username.FromDiscord(username), rows).ShouldBe(outcome);
 
     [Fact]
-    public void EveryOutcome_HasATag()
-        => Enum.GetValues<BackfillOutcome>().Select(UserLogTelemetry.TagOf)
+    public void EveryOutcome_HasATag() =>
+        Enum.GetValues<BackfillOutcome>()
+            .Select(UserLogTelemetry.TagOf)
             .ShouldBe(["recorded", "deleted", "unchanged", "unknown"]);
 
     [Fact]
@@ -47,14 +51,22 @@ public sealed class BackfillUsernamesTests
     {
         Named(new UserId(41), "known");
         Named(new UserId(42), "deleted_user_1");
-        this._env.Database.Returns(UserLogSql.UnnamedName, new UserId(41), new UserId(42), new UserId(43));
+        this._env.Database.Returns(
+            UserLogSql.UnnamedName,
+            new UserId(41),
+            new UserId(42),
+            new UserId(43)
+        );
         this._env.Database.Affects(UserLogSql.LockName, 1);
         this._env.Database.Affects(UserLogSql.RecordUsernameName, 1);
 
-        (await this._env.Run(BackfillUsernames<GrimoireRuntime>.Page(new UserId(0)))).ShouldSucceed().ShouldBe(None);
+        (await this._env.Run(BackfillUsernames<GrimoireRuntime>.Page(new UserId(0))))
+            .ShouldSucceed()
+            .ShouldBe(None);
 
         Outcomes.ShouldBe(["recorded", "deleted", "unknown"]);
-        this._env.Database.Calls.Count(call => call.Name == UserLogSql.RecordUsernameName).ShouldBe(2);
+        this._env.Database.Calls.Count(call => call.Name == UserLogSql.RecordUsernameName)
+            .ShouldBe(2);
     }
 
     [Fact]
@@ -69,15 +81,24 @@ public sealed class BackfillUsernamesTests
     [Fact]
     public async Task APage_ReadsAfterTheCursor_AndReturnsTheNext()
     {
-        this._env.Database.Returns(UserLogSql.UnnamedName,
-            Ids(101, BackfillUsernames<GrimoireRuntime>.Batch).ToArray());
+        this._env.Database.Returns(
+            UserLogSql.UnnamedName,
+            Ids(101, BackfillUsernames<GrimoireRuntime>.Batch).ToArray()
+        );
 
-        var next = await this._env.Run(BackfillUsernames<GrimoireRuntime>.Page(new UserId(100))).ShouldSucceed();
+        var next = await this
+            ._env.Run(BackfillUsernames<GrimoireRuntime>.Page(new UserId(100)))
+            .ShouldSucceed();
 
         next.ShouldBe(Some(new UserId(100 + (ulong)BackfillUsernames<GrimoireRuntime>.Batch)));
-        var read = this._env.Database.Calls.Single(call => call.Name == UserLogSql.UnnamedName).Parameters!;
+        var read = this
+            ._env.Database.Calls.Single(call => call.Name == UserLogSql.UnnamedName)
+            .Parameters!;
         read.GetType().GetProperty("After")!.GetValue(read).ShouldBe(new UserId(100));
-        read.GetType().GetProperty("Batch")!.GetValue(read).ShouldBe(BackfillUsernames<GrimoireRuntime>.Batch);
+        read.GetType()
+            .GetProperty("Batch")!
+            .GetValue(read)
+            .ShouldBe(BackfillUsernames<GrimoireRuntime>.Batch);
         Outcomes.Count.ShouldBe(BackfillUsernames<GrimoireRuntime>.Batch);
     }
 
@@ -87,7 +108,8 @@ public sealed class BackfillUsernamesTests
         this._env.Database.Returns(UserLogSql.UnnamedName, new UserId(41), new UserId(42));
         this._env.Discord.Fails("Discord.GetUser", new Unavailable("down"));
 
-        (await this._env.Run(BackfillUsernames<GrimoireRuntime>.Page(new UserId(0)))).ShouldFail()
+        (await this._env.Run(BackfillUsernames<GrimoireRuntime>.Page(new UserId(0))))
+            .ShouldFail()
             .ShouldBeOfType<Unavailable>();
         Outcomes.ShouldBeEmpty();
     }
@@ -116,8 +138,13 @@ public sealed class BackfillUsernamesTests
 
         await this._env.Run(BackfillUsernames<GrimoireRuntime>.Page(new UserId(0))).ShouldSucceed();
 
-        var record = this._env.Database.Calls.Single(call => call.Name == UserLogSql.RecordUsernameName).Parameters!;
-        record.GetType().GetProperties().Select(property => property.GetValue(record)?.ToString())
+        var record = this
+            ._env.Database.Calls.Single(call => call.Name == UserLogSql.RecordUsernameName)
+            .Parameters!;
+        record
+            .GetType()
+            .GetProperties()
+            .Select(property => property.GetValue(record)?.ToString())
             .ShouldContain("deleted_user_1");
     }
 
@@ -127,16 +154,21 @@ public sealed class BackfillUsernamesTests
     {
         var batch = BackfillUsernames<GrimoireRuntime>.Batch;
         this._env.Database.Returns(UserLogSql.UnnamedName, sql =>
-            ((UserId)sql.Parameters!.GetType().GetProperty("After")!.GetValue(sql.Parameters)!).Value == 0
+            (
+                (UserId)sql.Parameters!.GetType().GetProperty("After")!.GetValue(sql.Parameters)!
+            ).Value == 0
                 ? Ids(1, batch)
-                : Ids(batch + 1, 2));
+                : Ids(batch + 1, 2)
+        );
         var worker = new UsernameBackfill(this._env.Env);
 
         foreach (var _ in Enumerable.Range(0, 3))
             await worker.RunTickAsync(CancellationToken.None);
 
         this._env.Database.Calls.Filter(call => call.Name == UserLogSql.UnnamedName)
-            .Map(call => (UserId)call.Parameters!.GetType().GetProperty("After")!.GetValue(call.Parameters)!)
+            .Map(call =>
+                (UserId)call.Parameters!.GetType().GetProperty("After")!.GetValue(call.Parameters)!
+            )
             .ShouldBe([new UserId(0), new UserId((ulong)batch)]);
     }
 

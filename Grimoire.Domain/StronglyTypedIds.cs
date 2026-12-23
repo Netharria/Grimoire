@@ -47,8 +47,8 @@ public readonly record struct ChannelId(ulong Value) : IComparable<ChannelId>
     public int CompareTo(ChannelId other) => Value.CompareTo(other.Value);
 
     /// <summary>The id a number names; None for anything that isn't one.</summary>
-    public static Option<ChannelId> TryParse(string? value)
-        => ulong.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)
+    public static Option<ChannelId> TryParse(string? value) =>
+        ulong.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)
             ? Some(new ChannelId(id))
             : None;
 

@@ -37,7 +37,8 @@ public sealed record ListEditorSet<TDoc>(
     DiscordPermission Permission,
     Func<TDoc, Seq<ListTarget>> Items,
     Func<TDoc, Seq<ListTarget>, (TDoc Document, Seq<ListTarget> Added)> Add,
-    Func<TDoc, Seq<ListTarget>, (TDoc Document, Seq<ListTarget> Removed)> Remove)
+    Func<TDoc, Seq<ListTarget>, (TDoc Document, Seq<ListTarget> Removed)> Remove
+)
     where TDoc : class, ISettingsDocument<TDoc>
 {
     /// <summary>Buttons beside the pager: another view of the same editor.</summary>
@@ -52,11 +53,12 @@ public sealed record ListEditorSet<TDoc>(
 public closed record ListTarget
 {
     /// <summary>The target as a mention: "&lt;@1&gt;" or "&lt;@&amp;2&gt;".</summary>
-    public string Mention => this switch
-    {
-        Member member => MentionText.Of(member.Id),
-        Role role => MentionText.Of(role.Id)
-    };
+    public string Mention =>
+        this switch
+        {
+            Member member => MentionText.Of(member.Id),
+            Role role => MentionText.Of(role.Id),
+        };
 
     public sealed record Member(UserId Id) : ListTarget;
 
@@ -73,5 +75,5 @@ public static class ListEditorIds
 public enum ListChange
 {
     Add,
-    Remove
+    Remove,
 }

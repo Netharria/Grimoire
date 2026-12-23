@@ -22,12 +22,18 @@ public sealed class ModuleTests
     private readonly TestEnv _env = new();
 
     private Task<Fin<Reply>> Set(ModuleChoice module, bool enable) =>
-        this._env.Run(SetModule<GrimoireRuntime>.Run(SetModuleRequest
-            .Validate(Slash("Modules Set"), new SetModuleInput(Call(), module, enable)).ShouldSucceed()));
+        this._env.Run(
+            SetModule<GrimoireRuntime>.Run(
+                SetModuleRequest
+                    .Validate(Slash("Modules Set"), new SetModuleInput(Call(), module, enable))
+                    .ShouldSucceed()
+            )
+        );
 
     [Fact]
-    public void EveryChoice_IsAToggleableModule_AndEachOnce()
-        => Enum.GetValues<ModuleChoice>().Select(SetModuleRequest.ModuleOf)
+    public void EveryChoice_IsAToggleableModule_AndEachOnce() =>
+        Enum.GetValues<ModuleChoice>()
+            .Select(SetModuleRequest.ModuleOf)
             .ShouldBe(Enum.GetValues<ToggleableModule>(), true);
 
     [Fact]
@@ -36,9 +42,13 @@ public sealed class ModuleTests
         var reply = await Set(ModuleChoice.UserLog, true).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe("The user log is now on.");
-        reply.Log.Map(log => log.Message.Embeds.Single().Description ?? "")
+        reply
+            .Log.Map(log => log.Message.Embeds.Single().Description ?? "")
             .ShouldBe(Some($"<@{Moderator}> turned the user log on."));
-        this._env.Settings.Versions<ModuleStates>(Guild).Single().Document.IsEnabled(Module.UserLog).ShouldBeTrue();
+        this._env.Settings.Versions<ModuleStates>(Guild)
+            .Single()
+            .Document.IsEnabled(Module.UserLog)
+            .ShouldBeTrue();
     }
 
     [Fact]
@@ -53,8 +63,11 @@ public sealed class ModuleTests
     }
 
     [Fact]
-    public void TheView_ListsEveryModule_OnOrOff()
-        => ViewModules.View(ModuleStates.Empty.With(ToggleableModule.AntiSpam, true)).Embed.Description.ShouldBe(
-            "**Leveling:** Off\n**User log:** Off\n**Moderation:** Off\n**Message log:** Off\n"
-            + "**Custom commands:** Off\n**Spam filter:** On");
+    public void TheView_ListsEveryModule_OnOrOff() =>
+        ViewModules
+            .View(ModuleStates.Empty.With(ToggleableModule.AntiSpam, true))
+            .Embed.Description.ShouldBe(
+                "**Leveling:** Off\n**User log:** Off\n**Moderation:** Off\n**Message log:** Off\n"
+                    + "**Custom commands:** Off\n**Spam filter:** On"
+            );
 }

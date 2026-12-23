@@ -31,15 +31,19 @@ public sealed class TransactionCancellationTests(GrimoireCoreFactory factory) : 
         await using var env = new DatabaseTestEnv(factory.ConnectionString);
         using var cancel = new CancellationTokenSource();
         var started = new TaskCompletionSource();
-        var run = env.Run(Db<DatabaseRuntime>.Transaction(session =>
-            from _ in session.Query<string>(Sql.Read("Test.Marker", Marker, new { }))
-            from __ in IO.liftAsync(async io =>
-            {
-                started.SetResult();
-                await Task.Delay(Timeout.InfiniteTimeSpan, io.Token);
-                return unit;
-            })
-            select unit), cancel.Token);
+        var run = env.Run(
+            Db<DatabaseRuntime>.Transaction(session =>
+                from _ in session.Query<string>(Sql.Read("Test.Marker", Marker, new { }))
+                from __ in IO.liftAsync(async io =>
+                {
+                    started.SetResult();
+                    await Task.Delay(Timeout.InfiniteTimeSpan, io.Token);
+                    return unit;
+                })
+                select unit
+            ),
+            cancel.Token
+        );
         await started.Task.WaitAsync(Token);
 
         await cancel.CancelAsync();
@@ -51,11 +55,20 @@ public sealed class TransactionCancellationTests(GrimoireCoreFactory factory) : 
     [Fact]
     public async Task ATransactionWhoseBodyFailsAtOnce_GivesItsConnectionBack()
     {
-        await using var env = new DatabaseTestEnv(factory.ConnectionString + ";Maximum Pool Size=1;Timeout=3");
+        await using var env = new DatabaseTestEnv(
+            factory.ConnectionString + ";Maximum Pool Size=1;Timeout=3"
+        );
 
-        var failed = await env.Run(Db<DatabaseRuntime>.Transaction(_ => IO.fail<Unit>(Error.New("refused"))), Token);
-        var next = await env.Run(Db<DatabaseRuntime>.Transaction(session =>
-            session.Query<string>(Sql.Read("Test.Marker", Marker, new { }))), Token);
+        var failed = await env.Run(
+            Db<DatabaseRuntime>.Transaction(_ => IO.fail<Unit>(Error.New("refused"))),
+            Token
+        );
+        var next = await env.Run(
+            Db<DatabaseRuntime>.Transaction(session =>
+                session.Query<string>(Sql.Read("Test.Marker", Marker, new { }))
+            ),
+            Token
+        );
 
         failed.ShouldFail().Message.ShouldBe("refused");
         next.ShouldSucceed().ShouldBe(["transaction-cancellation"]);
@@ -66,9 +79,11 @@ public sealed class TransactionCancellationTests(GrimoireCoreFactory factory) : 
         await using var connection = new NpgsqlConnection(factory.ConnectionString);
         await connection.OpenAsync(Token);
         await using var command = new NpgsqlCommand(
-            "SELECT count(*) FROM pg_stat_activity WHERE state = 'idle in transaction' AND query = @Marker", connection)
+            "SELECT count(*) FROM pg_stat_activity WHERE state = 'idle in transaction' AND query = @Marker",
+            connection
+        )
         {
-            Parameters = { new NpgsqlParameter("Marker", Marker) }
+            Parameters = { new NpgsqlParameter("Marker", Marker) },
         };
         return (long)(await command.ExecuteScalarAsync(Token))!;
     }

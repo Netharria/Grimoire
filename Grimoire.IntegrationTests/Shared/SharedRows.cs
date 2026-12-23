@@ -18,12 +18,15 @@ internal static class SharedRows
 {
     /// <summary>Every stored warning, reported or not, by id.</summary>
     public static Sql Alerts =>
-        Sql.Read("Test.AlertOccurrences.All", """
-                                              SELECT "Id", "AlertKey", "AlertType", "Discriminator", "ExceptionType", "Count", "FirstSeen",
-                                                     "LastSeen", "SampleMessage", "GuildIds", "ReportedAt"
-                                              FROM "AlertOccurrences"
-                                              ORDER BY "Id"
-                                              """);
+        Sql.Read(
+            "Test.AlertOccurrences.All",
+            """
+            SELECT "Id", "AlertKey", "AlertType", "Discriminator", "ExceptionType", "Count", "FirstSeen",
+                   "LastSeen", "SampleMessage", "GuildIds", "ReportedAt"
+            FROM "AlertOccurrences"
+            ORDER BY "Id"
+            """
+        );
 
     /// <summary>Renames the <c>Sins</c> table: every statement that uses it fails until <see cref="RestoreSins" />.</summary>
     public static Sql HideSins =>
@@ -34,14 +37,19 @@ internal static class SharedRows
         Sql.Write("Test.Sins.Restore", """ALTER TABLE "SinsUnreadable" RENAME TO "Sins" """);
 
     /// <summary>Every stored warning, read as the warning reports read them.</summary>
-    public static Task<Seq<AlertSql.Row>> AlertsAsync(this DatabaseTestEnv rows) => rows.Query<AlertSql.Row>(Alerts);
+    public static Task<Seq<AlertSql.Row>> AlertsAsync(this DatabaseTestEnv rows) =>
+        rows.Query<AlertSql.Row>(Alerts);
 
     /// <summary>
     ///     The guild's issues still kept at <paramref name="now" /> (the current time when not given), as
     ///     <c>/Diagnostics</c> reads them.
     /// </summary>
-    public static Task<Seq<RecordedIssueRow>> IssuesAsync(this DatabaseTestEnv rows, GuildId guild,
-        DateTimeOffset? now = null)
-        => rows.Query<RecordedIssueRow>(
-            GuildIssueSql.Recent(guild, (now ?? DateTimeOffset.UtcNow) - GuildIssueSql.Kept));
+    public static Task<Seq<RecordedIssueRow>> IssuesAsync(
+        this DatabaseTestEnv rows,
+        GuildId guild,
+        DateTimeOffset? now = null
+    ) =>
+        rows.Query<RecordedIssueRow>(
+            GuildIssueSql.Recent(guild, (now ?? DateTimeOffset.UtcNow) - GuildIssueSql.Kept)
+        );
 }

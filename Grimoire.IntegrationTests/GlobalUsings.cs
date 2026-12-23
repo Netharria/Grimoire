@@ -10,7 +10,7 @@ global using Grimoire.Features.CustomCommands;
 global using Grimoire.Settings;
 global using Grimoire.Settings.Domain;
 global using Grimoire.Settings.Enums;
-global using LanguageExt.Common;
 global using Grimoire.TestShared;
+global using LanguageExt.Common;
 global using Shouldly;
 global using Xunit;

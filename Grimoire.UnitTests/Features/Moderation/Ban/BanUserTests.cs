@@ -15,8 +15,8 @@ using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
-using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Functional.Fakes.CommandCall;
 
 namespace Grimoire.UnitTests.Features.Moderation.Ban;
@@ -59,15 +59,30 @@ public sealed class BanUserTests
 
         var reply = await Ban(User(Target)).ShouldSucceed();
 
-        this._env.Journal.Entries.ShouldBe([GetMember, ReadModeration, SendDm, Expect, BanCall, Await]);
+        this._env.Journal.Entries.ShouldBe([
+            GetMember,
+            ReadModeration,
+            SendDm,
+            Expect,
+            BanCall,
+            Await,
+        ]);
         reply.Embed.Author!.Name.ShouldBe("Banned");
-        (Field(reply.Embed, "Sin Id"), Field(reply.Embed, "Moderator"), Field(reply.Embed, "Reason"),
-            Field(reply.Embed, "Notified")).ShouldBe(("**7**", "<@30>", "spam", "By DM"));
+        (
+            Field(reply.Embed, "Sin Id"),
+            Field(reply.Embed, "Moderator"),
+            Field(reply.Embed, "Reason"),
+            Field(reply.Embed, "Notified")
+        ).ShouldBe(("**7**", "<@30>", "spam", "By DM"));
         reply.Log.IsNone.ShouldBeTrue("the event posts the ban's log");
         var ban = this._env.Discord.Actions.ShouldHaveSingleItem();
         (ban.Kind, ban.Guild, ban.User, ban.Reason).ShouldBe(("ban", Guild, Target, Some("spam")));
-        var dm = this._env.Discord.DirectMessages.ShouldHaveSingleItem().Message.Embeds.ShouldHaveSingleItem();
-        (dm.Author!.Name, dm.Description).ShouldBe(("Banned", "You have been banned from **Test Server** for spam"));
+        var dm = this
+            ._env.Discord.DirectMessages.ShouldHaveSingleItem()
+            .Message.Embeds.ShouldHaveSingleItem();
+        (dm.Author!.Name, dm.Description).ShouldBe(
+            ("Banned", "You have been banned from **Test Server** for spam")
+        );
     }
 
     /// <summary>The claim carries what the event needs to record and log the ban as the command did.</summary>
@@ -78,10 +93,17 @@ public sealed class BanUserTests
 
         await Ban(User(Target)).ShouldSucceed();
 
-        var claim = (await this._env.Run(BanHandoff<CommandRuntime>.TakeBan(Guild, Target))).ShouldSucceed()
-            .ShouldBeSome().Claim;
-        (claim.Moderator, claim.At, claim.Dm).ShouldBe((new ModeratorId(Moderator.Value), At,
-            (DirectMessageOutcome)new DirectMessageOutcome.Sent()));
+        var claim = (await this._env.Run(BanHandoff<CommandRuntime>.TakeBan(Guild, Target)))
+            .ShouldSucceed()
+            .ShouldBeSome()
+            .Claim;
+        (claim.Moderator, claim.At, claim.Dm).ShouldBe(
+            (
+                new ModeratorId(Moderator.Value),
+                At,
+                (DirectMessageOutcome)new DirectMessageOutcome.Sent()
+            )
+        );
         claim.Reason.ShouldBeSome().Value.ShouldBe("spam");
     }
 
@@ -112,8 +134,10 @@ public sealed class BanUserTests
     {
         AMember(Member(Target, 30));
 
-        (await Ban(User(Target))).ShouldFail().ShouldBeOfType<Forbidden>().Message
-            .ShouldBe("You can't ban someone ranked at or above you.");
+        (await Ban(User(Target)))
+            .ShouldFail()
+            .ShouldBeOfType<Forbidden>()
+            .Message.ShouldBe("You can't ban someone ranked at or above you.");
 
         this._env.Journal.Entries.ShouldBe([GetMember, ReadModeration]);
     }
@@ -129,7 +153,7 @@ public sealed class BanUserTests
         {
             "forbidden" => FakeDiscord.MissingPermission(Guild, "Ban Members"),
             "outage" => FakeDiscord.Outage("Discord.Ban"),
-            _ => Error.New(new InvalidOperationException("bug"))
+            _ => Error.New(new InvalidOperationException("bug")),
         };
         this._env.Discord.Fails("Discord.Ban", error);
 
@@ -137,7 +161,9 @@ public sealed class BanUserTests
 
         result.ShouldFail();
         this._env.Journal.Entries.ShouldBe([GetMember, Expect, BanCall, Cancel]);
-        (await this._env.Run(BanHandoff<CommandRuntime>.TakeBan(Guild, Target))).ShouldSucceed().IsNone.ShouldBeTrue();
+        (await this._env.Run(BanHandoff<CommandRuntime>.TakeBan(Guild, Target)))
+            .ShouldSucceed()
+            .IsNone.ShouldBeTrue();
     }
 
     [Fact]
@@ -178,8 +204,9 @@ public sealed class BanUserTests
 
         FieldNames(reply.Embed).ShouldNotContain("Reason");
         this._env.Discord.Actions.ShouldHaveSingleItem().Reason.IsNone.ShouldBeTrue();
-        this._env.Discord.DirectMessages.ShouldHaveSingleItem().Message.Embeds.ShouldHaveSingleItem().Description
-            .ShouldBe("You have been banned from **Test Server**");
+        this._env.Discord.DirectMessages.ShouldHaveSingleItem()
+            .Message.Embeds.ShouldHaveSingleItem()
+            .Description.ShouldBe("You have been banned from **Test Server**");
     }
 
     [Fact]
@@ -189,19 +216,25 @@ public sealed class BanUserTests
 
         var (counter, tags) = this._env.Telemetry.Counts.ShouldHaveSingleItem();
         counter.ShouldBe(Counter.ModerationActions);
-        (tags.Find(ModerationTelemetry.ModerationAction).ShouldBeSome(),
-                tags.Find(ModerationTelemetry.ModerationDm).ShouldBeSome())
-            .ShouldBe(("ban", "not_in_server"));
+        (
+            tags.Find(ModerationTelemetry.ModerationAction).ShouldBeSome(),
+            tags.Find(ModerationTelemetry.ModerationDm).ShouldBeSome()
+        ).ShouldBe(("ban", "not_in_server"));
     }
 
     /// <summary>Runs /Ban through the boundary, with the real Validate and Run.</summary>
     private Task<Fin<CommandOutcome>> RunCommand(UserSnapshot target)
     {
         this._env.Settings.Has(Guild, new ModuleStates { Moderation = true });
-        return this._env.Run(CommandBoundary<CommandRuntime>.Run(Slash("Ban"),
-            Eff<CommandRuntime, Privacy>.Pure(Privacy.Public),
-            call => BanRequest.Validate(call, new BanInput(Call(), target, "spam")),
-            BanUser<CommandRuntime>.Run, Module.Moderation));
+        return this._env.Run(
+            CommandBoundary<CommandRuntime>.Run(
+                Slash("Ban"),
+                Eff<CommandRuntime, Privacy>.Pure(Privacy.Public),
+                call => BanRequest.Validate(call, new BanInput(Call(), target, "spam")),
+                BanUser<CommandRuntime>.Run,
+                Module.Moderation
+            )
+        );
     }
 
     [Fact]
@@ -210,7 +243,9 @@ public sealed class BanUserTests
         (await RunCommand(User(Moderator))).ShouldSucceed().ShouldBe(CommandOutcome.Invalid);
 
         var refused = this._env.Command.Calls.ShouldHaveSingleItem().ShouldBeOfType<Refused>();
-        (refused.Delivery, refused.Embed.Description).ShouldBe((Delivery.Ephemeral, "You can't ban yourself."));
+        (refused.Delivery, refused.Embed.Description).ShouldBe(
+            (Delivery.Ephemeral, "You can't ban yourself.")
+        );
     }
 
     /// <summary>A rank refusal comes after the defer, and is still private.</summary>
@@ -221,7 +256,9 @@ public sealed class BanUserTests
 
         (await RunCommand(User(Target))).ShouldSucceed().ShouldBe(CommandOutcome.Forbidden);
 
-        this._env.Command.Calls.Last().ShouldBeOfType<Refused>().Delivery.ShouldBe(Delivery.Ephemeral);
+        this._env.Command.Calls.Last()
+            .ShouldBeOfType<Refused>()
+            .Delivery.ShouldBe(Delivery.Ephemeral);
         this._env.GuildIssues.Reported.ShouldBeEmpty();
         this._env.Discord.Actions.ShouldBeEmpty();
     }
@@ -231,8 +268,10 @@ public sealed class BanUserTests
     {
         (await RunCommand(User(Target))).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
-        this._env.Telemetry.Spans.Single(span => span.Operation.IsRoot).Tagged.Find(ModerationTelemetry.HandoffResult)
-            .ShouldBeSome().ShouldBe("timed_out");
+        this._env.Telemetry.Spans.Single(span => span.Operation.IsRoot)
+            .Tagged.Find(ModerationTelemetry.HandoffResult)
+            .ShouldBeSome()
+            .ShouldBe("timed_out");
     }
 
     [Fact]
@@ -242,8 +281,10 @@ public sealed class BanUserTests
 
         (await RunCommand(User(Target))).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
-        this._env.Telemetry.Spans.Single(span => span.Operation.IsRoot).Tagged.Find(ModerationTelemetry.HandoffResult)
-            .ShouldBeSome().ShouldBe("recorded");
+        this._env.Telemetry.Spans.Single(span => span.Operation.IsRoot)
+            .Tagged.Find(ModerationTelemetry.HandoffResult)
+            .ShouldBeSome()
+            .ShouldBe("recorded");
     }
 }
 
@@ -253,8 +294,13 @@ public sealed class UnbanUserTests
     private readonly TestEnv _env = new();
 
     private Task<Fin<Reply>> Unban() =>
-        this._env.Run(UnbanUser<CommandRuntime>.Run(
-            UnbanRequest.Validate(Slash("Unban"), new UnbanInput(Call(), User(Target))).ShouldSucceed()));
+        this._env.Run(
+            UnbanUser<CommandRuntime>.Run(
+                UnbanRequest
+                    .Validate(Slash("Unban"), new UnbanInput(Call(), User(Target)))
+                    .ShouldSucceed()
+            )
+        );
 
     [Fact]
     public async Task ABannedUser_IsClaimed_ThenUnbanned()
@@ -267,20 +313,25 @@ public sealed class UnbanUserTests
         reply.Embed.Author!.Name.ShouldBe("Unbanned");
         (Field(reply.Embed, "User"), Field(reply.Embed, "Moderator")).ShouldBe(("<@40>", "<@30>"));
         reply.Log.IsNone.ShouldBeTrue("the event posts the unban's log");
-        (await this._env.Run(BanHandoff<CommandRuntime>.TakeUnban(Guild, Target))).ShouldSucceed()
-            .ShouldBeSome().ShouldBe(new ModeratorId(Moderator.Value));
+        (await this._env.Run(BanHandoff<CommandRuntime>.TakeUnban(Guild, Target)))
+            .ShouldSucceed()
+            .ShouldBeSome()
+            .ShouldBe(new ModeratorId(Moderator.Value));
     }
 
     /// <summary>Someone not banned is NotFound, with its own wording, and the claim is cancelled.</summary>
     [Fact]
     public async Task SomeoneNotBanned_IsNotFound_AndTheClaimCancelled()
     {
-        (await Unban()).ShouldFail().ShouldBeOfType<NotFound>().Message
-            .ShouldBe("someone was not unbanned because user is not banned.");
+        (await Unban())
+            .ShouldFail()
+            .ShouldBeOfType<NotFound>()
+            .Message.ShouldBe("someone was not unbanned because user is not banned.");
 
         this._env.Journal.Entries.Last().ShouldBe("handoff CancelUnban");
-        (await this._env.Run(BanHandoff<CommandRuntime>.TakeUnban(Guild, Target))).ShouldSucceed().IsNone
-            .ShouldBeTrue();
+        (await this._env.Run(BanHandoff<CommandRuntime>.TakeUnban(Guild, Target)))
+            .ShouldSucceed()
+            .IsNone.ShouldBeTrue();
     }
 
     /// <summary>A refused or failed unban leaves no claim to credit a later outside unban.</summary>
@@ -289,14 +340,19 @@ public sealed class UnbanUserTests
     [InlineData("outage")]
     public async Task AFailedUnban_CancelsItsClaim_AndKeepsItsError(string failure)
     {
-        Error error = failure == "forbidden"
-            ? FakeDiscord.MissingPermission(Guild, "Ban Members")
-            : FakeDiscord.Outage("Discord.Unban");
+        Error error =
+            failure == "forbidden"
+                ? FakeDiscord.MissingPermission(Guild, "Ban Members")
+                : FakeDiscord.Outage("Discord.Unban");
         this._env.Discord.Fails("Discord.Unban", error);
 
         (await Unban()).ShouldFail().ShouldBe(error);
 
-        this._env.Journal.Entries.ShouldBe(["handoff ExpectUnban", "discord Discord.Unban", "handoff CancelUnban"]);
+        this._env.Journal.Entries.ShouldBe([
+            "handoff ExpectUnban",
+            "discord Discord.Unban",
+            "handoff CancelUnban",
+        ]);
     }
 
     [Fact]
@@ -307,8 +363,9 @@ public sealed class UnbanUserTests
         await Unban().ShouldSucceed();
 
         var tags = this._env.Telemetry.Counts.ShouldHaveSingleItem().Tags;
-        (tags.Find(ModerationTelemetry.ModerationAction).ShouldBeSome(),
-                tags.Find(ModerationTelemetry.ModerationDm).ShouldBeSome())
-            .ShouldBe(("unban", "none"));
+        (
+            tags.Find(ModerationTelemetry.ModerationAction).ShouldBeSome(),
+            tags.Find(ModerationTelemetry.ModerationDm).ShouldBeSome()
+        ).ShouldBe(("unban", "none"));
     }
 }

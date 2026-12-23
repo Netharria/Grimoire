@@ -23,8 +23,7 @@ public sealed class WorkerStateTests
     private static readonly DateTimeOffset _now = new(2026, 11, 15, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void ANewItem_IsAttempted()
-        => Backoffs.Empty.ShouldAttempt("a", _now).ShouldBeTrue();
+    public void ANewItem_IsAttempted() => Backoffs.Empty.ShouldAttempt("a", _now).ShouldBeTrue();
 
     [Fact]
     public void AFailedItem_WaitsThirtySeconds_ThenDoubles_UpToFifteenMinutes()
@@ -35,24 +34,27 @@ public sealed class WorkerStateTests
 
         once.Failed("a", _now).Entries["a"].NextAttempt.ShouldBe(_now + TimeSpan.FromMinutes(1));
 
-        var many = Enumerable.Range(0, 40).Aggregate(Backoffs.Empty, (backoff, _) => backoff.Failed("a", _now));
+        var many = Enumerable
+            .Range(0, 40)
+            .Aggregate(Backoffs.Empty, (backoff, _) => backoff.Failed("a", _now));
         many.Entries["a"].NextAttempt.ShouldBe(_now + Backoffs.MaxDelay);
         many.Entries["a"].Failures.ShouldBe(40);
     }
 
     [Fact]
-    public void ASucceededItem_StartsAgain()
-        => Backoffs.Empty.Failed("a", _now).Succeeded("a").ShouldAttempt("a", _now).ShouldBeTrue();
+    public void ASucceededItem_StartsAgain() =>
+        Backoffs.Empty.Failed("a", _now).Succeeded("a").ShouldAttempt("a", _now).ShouldBeTrue();
 
     [Fact]
-    public void OtherItems_AreUnaffected()
-        => Backoffs.Empty.Failed("a", _now).ShouldAttempt("b", _now).ShouldBeTrue();
+    public void OtherItems_AreUnaffected() =>
+        Backoffs.Empty.Failed("a", _now).ShouldAttempt("b", _now).ShouldBeTrue();
 
     [Fact]
     public void PastTheThreshold_IdleEntriesArePruned()
     {
         var old = _now - TimeSpan.FromHours(1);
-        var full = Enumerable.Range(0, Backoffs.PruneThreshold)
+        var full = Enumerable
+            .Range(0, Backoffs.PruneThreshold)
             .Aggregate(Backoffs.Empty, (backoff, index) => backoff.Failed($"old {index}", old));
 
         var pruned = full.Failed("new", _now);
@@ -63,8 +65,11 @@ public sealed class WorkerStateTests
     [Fact]
     public void Pruning_KeepsEntriesStillInsideTheMaximumDelay()
     {
-        var full = Enumerable.Range(0, Backoffs.PruneThreshold - 2)
-            .Aggregate(Backoffs.Empty, (backoff, index) => backoff.Failed($"old {index}", _now - TimeSpan.FromHours(1)))
+        var full = Enumerable
+            .Range(0, Backoffs.PruneThreshold - 2)
+            .Aggregate(Backoffs.Empty, (backoff, index) =>
+                backoff.Failed($"old {index}", _now - TimeSpan.FromHours(1))
+            )
             .Failed("edge", _now - Backoffs.MaxDelay - Backoffs.FirstDelay)
             .Failed("recent", _now - TimeSpan.FromMinutes(1));
 
@@ -87,9 +92,11 @@ public sealed class WorkerStateTests
     [InlineData(3, CommandOutcome.Unavailable, AlertSeverity.Urgent)]
     [InlineData(4, CommandOutcome.Defect, AlertSeverity.Urgent)]
     [InlineData(3, CommandOutcome.NotFound, AlertSeverity.Warning)]
-    public void ThreeFailedTicksInARow_AreUrgent_UnlessNotFound(int failures, CommandOutcome outcome,
-        AlertSeverity expected)
-        => WorkerState.SeverityFor(failures, outcome).ShouldBe(expected);
+    public void ThreeFailedTicksInARow_AreUrgent_UnlessNotFound(
+        int failures,
+        CommandOutcome outcome,
+        AlertSeverity expected
+    ) => WorkerState.SeverityFor(failures, outcome).ShouldBe(expected);
 
     [Fact]
     public void ConsecutiveFailures_CountUp_AndResetOnSuccess()
@@ -114,10 +121,20 @@ public sealed class WorkerStateTests
     {
         var stats = RunStats.Empty;
         (stats, _) = stats.Record(TimeSpan.FromMilliseconds(10), false, _now);
-        (stats, _) = stats.Record(TimeSpan.FromMilliseconds(30), true, _now + TimeSpan.FromMinutes(1));
-        (stats, var summary) = stats.Record(TimeSpan.FromMilliseconds(20), false, _now + TimeSpan.FromMinutes(5));
+        (stats, _) = stats.Record(
+            TimeSpan.FromMilliseconds(30),
+            true,
+            _now + TimeSpan.FromMinutes(1)
+        );
+        (stats, var summary) = stats.Record(
+            TimeSpan.FromMilliseconds(20),
+            false,
+            _now + TimeSpan.FromMinutes(5)
+        );
 
-        summary.ShouldBe(Some(new RunSummary(3, 1, TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(30))));
+        summary.ShouldBe(
+            Some(new RunSummary(3, 1, TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(30)))
+        );
         stats.ShouldBe(RunStats.Empty with { NextSummary = _now + TimeSpan.FromMinutes(10) });
     }
 }
@@ -127,17 +144,23 @@ public sealed class EffectBackgroundServiceTests
     private readonly TestEnv _env = new();
 
     private static Error DatabaseOutage =>
-        DatabaseErrors.Classify(new TimeoutException(),
-            Sql.Read("Probe.Read", "SELECT 1"), false, "db:5432", CancellationToken.None);
+        DatabaseErrors.Classify(
+            new TimeoutException(),
+            Sql.Read("Probe.Read", "SELECT 1"),
+            false,
+            "db:5432",
+            CancellationToken.None
+        );
 
     [Fact]
     public async Task AFailedItem_DoesNotStopTheNext_AndIsRetriedOnlyAfterItsBackoff()
     {
         var worker = new ProbeWorker(this._env.Env)
         {
-            Work = key => key == "bad"
-                ? Eff<GrimoireRuntime, Unit>.Fail(new NotFound("channel gone"))
-                : Eff<GrimoireRuntime, Unit>.Pure(unit)
+            Work = key =>
+                key == "bad"
+                    ? Eff<GrimoireRuntime, Unit>.Fail(new NotFound("channel gone"))
+                    : Eff<GrimoireRuntime, Unit>.Pure(unit),
         };
 
         await worker.RunTickAsync(CancellationToken.None);
@@ -160,7 +183,7 @@ public sealed class EffectBackgroundServiceTests
     {
         var worker = new ProbeWorker(this._env.Env)
         {
-            Work = _ => Eff<GrimoireRuntime, Unit>.Fail(new Forbidden("missing Manage Channels"))
+            Work = _ => Eff<GrimoireRuntime, Unit>.Fail(new Forbidden("missing Manage Channels")),
         };
 
         await worker.RunTickAsync(CancellationToken.None);
@@ -175,16 +198,19 @@ public sealed class EffectBackgroundServiceTests
     {
         var worker = new ProbeWorker(this._env.Env)
         {
-            Work = key => key == "bad"
-                ? Eff<GrimoireRuntime, Unit>.Fail(FakeDiscord.MissingPermission(new GuildId(10), "Manage Channels"))
-                : Eff<GrimoireRuntime, Unit>.Pure(unit)
+            Work = key =>
+                key == "bad"
+                    ? Eff<GrimoireRuntime, Unit>.Fail(
+                        FakeDiscord.MissingPermission(new GuildId(10), "Manage Channels")
+                    )
+                    : Eff<GrimoireRuntime, Unit>.Pure(unit),
         };
 
         await worker.RunTickAsync(CancellationToken.None);
 
         this._env.Alerts.Sent.ShouldBeEmpty();
-        this._env.GuildIssues.Reported.ShouldHaveSingleItem().Code
-            .ShouldBe("bot-missing-permission:Manage Channels:guild");
+        this._env.GuildIssues.Reported.ShouldHaveSingleItem()
+            .Code.ShouldBe("bot-missing-permission:Manage Channels:guild");
         worker.Processed.ShouldBe(["bad", "good"]);
     }
 
@@ -193,16 +219,20 @@ public sealed class EffectBackgroundServiceTests
     {
         var worker = new ProbeWorker(this._env.Env)
         {
-            Work = key => key == "bad"
-                ? Eff<GrimoireRuntime, Unit>.Lift(() => throw new InvalidOperationException("bug"))
-                : Eff<GrimoireRuntime, Unit>.Pure(unit)
+            Work = key =>
+                key == "bad"
+                    ? Eff<GrimoireRuntime, Unit>.Lift(() =>
+                        throw new InvalidOperationException("bug")
+                    )
+                    : Eff<GrimoireRuntime, Unit>.Pure(unit),
         };
 
         await worker.RunTickAsync(CancellationToken.None);
 
         worker.Processed.ShouldBe(["bad", "good"]);
         worker.State.Backoff.ShouldAttempt("bad", this._env.Clock.Now).ShouldBeFalse();
-        this._env.Alerts.Sent.ShouldHaveSingleItem().Exception.ShouldBeSome()
+        this._env.Alerts.Sent.ShouldHaveSingleItem()
+            .Exception.ShouldBeSome()
             .ShouldBeOfType<InvalidOperationException>();
     }
 
@@ -211,7 +241,10 @@ public sealed class EffectBackgroundServiceTests
     {
         var worker = new ProbeWorker(this._env.Env)
         {
-            Work = _ => Eff<GrimoireRuntime, Unit>.Fail(Unavailable.From("db down", new TimeoutException()))
+            Work = _ =>
+                Eff<GrimoireRuntime, Unit>.Fail(
+                    Unavailable.From("db down", new TimeoutException())
+                ),
         };
 
         await worker.RunTickAsync(CancellationToken.None);
@@ -230,9 +263,10 @@ public sealed class EffectBackgroundServiceTests
         var down = true;
         var worker = new ProbeWorker(this._env.Env)
         {
-            Work = _ => down
-                ? Eff<GrimoireRuntime, Unit>.Fail(new Unavailable("db down"))
-                : Eff<GrimoireRuntime, Unit>.Pure(unit)
+            Work = _ =>
+                down
+                    ? Eff<GrimoireRuntime, Unit>.Fail(new Unavailable("db down"))
+                    : Eff<GrimoireRuntime, Unit>.Pure(unit),
         };
 
         for (var tick = 0; tick < 3; tick++)
@@ -249,7 +283,10 @@ public sealed class EffectBackgroundServiceTests
     [Fact]
     public async Task EveryTick_IsCounted_AndTheSummaryIsLoggedAfterFiveMinutes()
     {
-        var worker = new ProbeWorker(this._env.Env) { Work = _ => Eff<GrimoireRuntime, Unit>.Pure(unit) };
+        var worker = new ProbeWorker(this._env.Env)
+        {
+            Work = _ => Eff<GrimoireRuntime, Unit>.Pure(unit),
+        };
 
         await worker.RunTickAsync(CancellationToken.None);
         this._env.Clock.Advance(RunStats.SummaryInterval);
@@ -267,9 +304,10 @@ public sealed class EffectBackgroundServiceTests
     {
         var worker = new ProbeWorker(this._env.Env)
         {
-            Work = key => key == "bad"
-                ? Eff<GrimoireRuntime, Unit>.Fail(new NotFound("channel gone"))
-                : Eff<GrimoireRuntime, Unit>.Pure(unit)
+            Work = key =>
+                key == "bad"
+                    ? Eff<GrimoireRuntime, Unit>.Fail(new NotFound("channel gone"))
+                    : Eff<GrimoireRuntime, Unit>.Pure(unit),
         };
 
         await worker.RunTickAsync(CancellationToken.None);
@@ -289,35 +327,44 @@ public sealed class EffectBackgroundServiceTests
     {
         var worker = new ProbeWorker(this._env.Env)
         {
-            Work = key => key == "bad"
-                ? Eff<GrimoireRuntime, Unit>.Fail(new NotFound("channel gone"))
-                : Eff<GrimoireRuntime, Unit>.Pure(unit)
+            Work = key =>
+                key == "bad"
+                    ? Eff<GrimoireRuntime, Unit>.Fail(new NotFound("channel gone"))
+                    : Eff<GrimoireRuntime, Unit>.Pure(unit),
         };
 
         await worker.RunTickAsync(CancellationToken.None);
         await worker.RunTickAsync(CancellationToken.None);
 
         var ticks = this._env.Telemetry.Spans.Filter(span => span.Name == "worker ProbeWorker");
-        ticks.Map(tick => tick.Tagged.Find(TelemetryNames.WorkerItems)).ShouldBe([Some((object)2), Some((object)1)]);
+        ticks
+            .Map(tick => tick.Tagged.Find(TelemetryNames.WorkerItems))
+            .ShouldBe([Some((object)2), Some((object)1)]);
         this._env.Telemetry.Spans.Filter(span => span.Name == "worker.item").Count.ShouldBe(3);
     }
 
     [Fact]
     public async Task AFailedTick_EndsItsSpanAsAnError_AndItsAlertCarriesTheId()
     {
-        var worker = new ProbeWorker(this._env.Env) { Work = _ => Eff<GrimoireRuntime, Unit>.Fail(DatabaseOutage) };
+        var worker = new ProbeWorker(this._env.Env)
+        {
+            Work = _ => Eff<GrimoireRuntime, Unit>.Fail(DatabaseOutage),
+        };
 
         await worker.RunTickAsync(CancellationToken.None);
 
         var tick = this._env.Telemetry.Single("worker ProbeWorker");
         tick.Outcome.ShouldBe("Unavailable");
         tick.End.IsError.ShouldBeTrue();
-        this._env.Alerts.Sent.ShouldContain(alert => alert.Type == AlertType.BackgroundTaskFailure
-                                                     && alert.Message.Contains(FakeTelemetry.Id));
+        this._env.Alerts.Sent.ShouldContain(alert =>
+            alert.Type == AlertType.BackgroundTaskFailure
+            && alert.Message.Contains(FakeTelemetry.Id)
+        );
     }
 
     /// <summary>Processes "bad" then "good" each tick, through <see cref="EffectBackgroundService.Items" />.</summary>
-    private sealed class ProbeWorker(GrimoireEnv env) : EffectBackgroundService(env, TimeSpan.FromMinutes(1))
+    private sealed class ProbeWorker(GrimoireEnv env)
+        : EffectBackgroundService(env, TimeSpan.FromMinutes(1))
     {
         private readonly Atom<Seq<string>> _processed = Atom(Seq<string>());
 
@@ -330,10 +377,15 @@ public sealed class EffectBackgroundServiceTests
             select unit;
 
         private Eff<GrimoireRuntime, Unit> Process(string key) =>
-            Items.Item(key, Eff<GrimoireRuntime, Unit>.Lift(() =>
-            {
-                this._processed.Swap(processed => processed.Add(key));
-                return unit;
-            }).Bind(_ => Work(key)));
+            Items.Item(
+                key,
+                Eff<GrimoireRuntime, Unit>
+                    .Lift(() =>
+                    {
+                        this._processed.Swap(processed => processed.Add(key));
+                        return unit;
+                    })
+                    .Bind(_ => Work(key))
+            );
     }
 }

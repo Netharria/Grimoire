@@ -16,25 +16,33 @@ public closed record LockTarget
     public abstract ChannelSnapshot Snapshot { get; init; }
 
     [Pure]
-    public static Validation<Error, LockTarget> Of(ChannelSnapshot channel) => channel.Type switch
-    {
-        DiscordChannelType.Text or DiscordChannelType.Category or DiscordChannelType.GuildForum
-            or DiscordChannelType.Voice or DiscordChannelType.Stage =>
-            Success<Error, LockTarget>(new Channel(channel, LockPermissions.SetFor(channel.Type))),
-        DiscordChannelType.PublicThread or DiscordChannelType.PrivateThread =>
-            Success<Error, LockTarget>(new Thread(channel)),
-        _ => Fail<Error, LockTarget>(new Invalid($"I can't lock {KindOf(channel.Type)}."))
-    };
+    public static Validation<Error, LockTarget> Of(ChannelSnapshot channel) =>
+        channel.Type switch
+        {
+            DiscordChannelType.Text
+            or DiscordChannelType.Category
+            or DiscordChannelType.GuildForum
+            or DiscordChannelType.Voice
+            or DiscordChannelType.Stage => Success<Error, LockTarget>(
+                new Channel(channel, LockPermissions.SetFor(channel.Type))
+            ),
+            DiscordChannelType.PublicThread or DiscordChannelType.PrivateThread => Success<
+                Error,
+                LockTarget
+            >(new Thread(channel)),
+            _ => Fail<Error, LockTarget>(new Invalid($"I can't lock {KindOf(channel.Type)}.")),
+        };
 
     [Pure]
-    private static string KindOf(DiscordChannelType type) => type switch
-    {
-        DiscordChannelType.News => "announcement channels",
-        DiscordChannelType.NewsThread => "announcement threads",
-        DiscordChannelType.GuildMedia => "media channels",
-        DiscordChannelType.Private or DiscordChannelType.Group => "direct messages",
-        _ => "that kind of channel"
-    };
+    private static string KindOf(DiscordChannelType type) =>
+        type switch
+        {
+            DiscordChannelType.News => "announcement channels",
+            DiscordChannelType.NewsThread => "announcement threads",
+            DiscordChannelType.GuildMedia => "media channels",
+            DiscordChannelType.Private or DiscordChannelType.Group => "direct messages",
+            _ => "that kind of channel",
+        };
 
     /// <summary>A text, voice, stage, forum or category channel: locked through @everyone's overwrite.</summary>
     public sealed record Channel(ChannelSnapshot Snapshot, DiscordPermissions LockSet) : LockTarget;
@@ -51,28 +59,38 @@ public static class LockPermissions
 {
     /// <summary>What a lock denies on text channels, threads and forums.</summary>
     public static DiscordPermissions TextSet =>
-        new(DiscordPermission.SendMessages, DiscordPermission.SendThreadMessages, DiscordPermission.SendTtsMessages,
-            DiscordPermission.AddReactions);
+        new(
+            DiscordPermission.SendMessages,
+            DiscordPermission.SendThreadMessages,
+            DiscordPermission.SendTtsMessages,
+            DiscordPermission.AddReactions
+        );
 
     /// <summary>
     ///     What a lock or a mute denies on voice and stage channels: Connect and Speak, and what the text set denies,
     ///     apart from Send Thread Messages.
     /// </summary>
     public static DiscordPermissions VoiceSet =>
-        new(DiscordPermission.Connect, DiscordPermission.Speak, DiscordPermission.SendMessages,
-            DiscordPermission.SendTtsMessages, DiscordPermission.AddReactions);
+        new(
+            DiscordPermission.Connect,
+            DiscordPermission.Speak,
+            DiscordPermission.SendMessages,
+            DiscordPermission.SendTtsMessages,
+            DiscordPermission.AddReactions
+        );
 
     /// <summary>
     ///     What a lock denies on a channel of this type: the voice set on voice and stage channels, both sets on a
     ///     category, whose overwrite reaches the text and voice channels synced to it, and the text set otherwise.
     /// </summary>
     [Pure]
-    public static DiscordPermissions SetFor(DiscordChannelType type) => type switch
-    {
-        DiscordChannelType.Voice or DiscordChannelType.Stage => VoiceSet,
-        DiscordChannelType.Category => TextSet | VoiceSet,
-        _ => TextSet
-    };
+    public static DiscordPermissions SetFor(DiscordChannelType type) =>
+        type switch
+        {
+            DiscordChannelType.Voice or DiscordChannelType.Stage => VoiceSet,
+            DiscordChannelType.Category => TextSet | VoiceSet,
+            _ => TextSet,
+        };
 
     /// <summary>The lock set denied, and no longer allowed; every other bit as it is.</summary>
     [Pure]
@@ -90,15 +108,22 @@ public static class LockPermissions
     /// <param name="inParent">The bot's permissions in the target's category, when it has one.</param>
     /// <param name="botOverwriteAllows">What the bot's own overwrites in the target allow (its member's and roles').</param>
     [Pure]
-    public static Option<DiscordPermission> BotLacks(LockTarget target, DiscordPermissions inTarget,
-        DiscordPermissions inServer, Option<DiscordPermissions> inParent, DiscordPermissions botOverwriteAllows)
+    public static Option<DiscordPermission> BotLacks(
+        LockTarget target,
+        DiscordPermissions inTarget,
+        DiscordPermissions inServer,
+        Option<DiscordPermissions> inParent,
+        DiscordPermissions botOverwriteAllows
+    )
     {
         if (inServer.HasPermission(DiscordPermission.Administrator))
             return None;
         if (!inTarget.HasPermission(DiscordPermission.ViewChannel))
             return DiscordPermission.ViewChannel;
-        if (target.Snapshot.Type is DiscordChannelType.Voice or DiscordChannelType.Stage
-            && !inTarget.HasPermission(DiscordPermission.Connect))
+        if (
+            target.Snapshot.Type is DiscordChannelType.Voice or DiscordChannelType.Stage
+            && !inTarget.HasPermission(DiscordPermission.Connect)
+        )
             return DiscordPermission.Connect;
 
         return target switch
@@ -108,10 +133,12 @@ public static class LockPermissions
                 : DiscordPermission.ManageMessages,
             LockTarget.Channel channel => !inTarget.HasPermission(DiscordPermission.ManageRoles)
                 ? DiscordPermission.ManageRoles
-                : botOverwriteAllows.HasPermission(DiscordPermission.ManageRoles)
-                    ? None
-                    : toSeq(channel.LockSet).Find(bit =>
-                        !inServer.HasPermission(bit) && !inParent.Exists(parent => parent.HasPermission(bit)))
+            : botOverwriteAllows.HasPermission(DiscordPermission.ManageRoles) ? None
+            : toSeq(channel.LockSet)
+                .Find(bit =>
+                    !inServer.HasPermission(bit)
+                    && !inParent.Exists(parent => parent.HasPermission(bit))
+                ),
         };
     }
 }

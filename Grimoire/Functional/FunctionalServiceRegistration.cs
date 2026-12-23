@@ -52,7 +52,8 @@ internal static class FunctionalServiceRegistration
             DapperTypeHandlers.Register();
             SettingsSql.RegisterDocuments();
             services.AddSettingsCache();
-            services.AddFusionCache(CommandCatalogCache.Name)
+            services
+                .AddFusionCache(CommandCatalogCache.Name)
                 .WithDefaultEntryOptions(options =>
                 {
                     options.Duration = CommandCatalogCache.Duration;
@@ -64,26 +65,33 @@ internal static class FunctionalServiceRegistration
             return services
                 .AddSingleton<ITimeIO, LiveTimeIO>()
                 .AddSingleton<ILogIO, LiveLogIO>()
-                .AddSingleton(provider => AlertSettings.FromConfiguration(
-                    provider.GetRequiredService<IConfiguration>(),
-                    provider.GetRequiredService<ILogger<AlertSettings>>()))
+                .AddSingleton(provider =>
+                    AlertSettings.FromConfiguration(
+                        provider.GetRequiredService<IConfiguration>(),
+                        provider.GetRequiredService<ILogger<AlertSettings>>()
+                    )
+                )
                 .AddSingleton<LiveAlertIO>()
                 .AddSingleton<IAlertIO>(provider => provider.GetRequiredService<LiveAlertIO>())
                 .AddSingleton<IWarningsIO>(provider => provider.GetRequiredService<LiveAlertIO>())
                 .AddSingleton<IIssueThrottleIO, LiveIssueThrottleIO>()
                 .AddSingleton<LiveGatewayHealthIO>()
-                .AddSingleton<IGatewayHealthIO>(provider => provider.GetRequiredService<LiveGatewayHealthIO>())
+                .AddSingleton<IGatewayHealthIO>(provider =>
+                    provider.GetRequiredService<LiveGatewayHealthIO>()
+                )
                 .AddSingleton<IGuildLogIO, LiveGuildLogIO>()
                 .AddSingleton<ITelemetryIO, LiveTelemetryIO>()
                 .AddSingleton<IDatabaseIO, NpgsqlDatabaseIO>()
                 .AddSingleton<IDiscordIO, LiveDiscordIO>()
                 .AddSingleton<IGuildIssueIO, LiveGuildIssueIO>()
                 .AddSingleton<ISettingsIO, LiveSettingsIO>()
-                .AddSingleton<IBanHandoffIO>(provider =>
-                    new LiveBanHandoffIO(provider.GetRequiredService<TimeProvider>()))
+                .AddSingleton<IBanHandoffIO>(provider => new LiveBanHandoffIO(
+                    provider.GetRequiredService<TimeProvider>()
+                ))
                 .AddSingleton<IThreadLockIO, LiveThreadLockIO>()
-                .AddSingleton<IBotDeletionIO>(provider =>
-                    new LiveBotDeletionIO(provider.GetRequiredService<TimeProvider>()))
+                .AddSingleton<IBotDeletionIO>(provider => new LiveBotDeletionIO(
+                    provider.GetRequiredService<TimeProvider>()
+                ))
                 .AddSingleton<ISpamTrackerIO, LiveSpamTrackerIO>()
                 .AddSingleton<IDeleteClaimIO, LiveDeleteClaimIO>()
                 .AddSingleton<IAttachmentIO, LiveAttachmentIO>()
@@ -116,7 +124,8 @@ internal static class FunctionalServiceRegistration
                     provider.GetRequiredService<ICommandDraftsIO>(),
                     provider.GetRequiredService<IWarningsIO>(),
                     provider.GetRequiredService<IIssueThrottleIO>(),
-                    provider.GetRequiredService<IGatewayHealthIO>()))
+                    provider.GetRequiredService<IGatewayHealthIO>()
+                ))
                 .AddSingleton<CommandRunner>()
                 .AddSingleton<InteractionRunner>()
                 .AddSingleton<EventRunner>();

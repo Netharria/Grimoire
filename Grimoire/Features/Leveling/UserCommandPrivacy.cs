@@ -25,15 +25,30 @@ public static class UserCommandPrivacy<RT>
         invocation.IsModerator
             ? Eff<RT, Privacy>.Pure(Privacy.Public)
             : invocation.Guild.Match(
-                guild => Settings<RT>.Read<GeneralConfig>(guild).Map(general =>
-                    UserCommandPrivacy.Decide(false, invocation.Channel, Optional(general.UserCommandChannel))),
-                () => Eff<RT, Privacy>.Pure(Privacy.Private));
+                guild =>
+                    Settings<RT>
+                        .Read<GeneralConfig>(guild)
+                        .Map(general =>
+                            UserCommandPrivacy.Decide(
+                                false,
+                                invocation.Channel,
+                                Optional(general.UserCommandChannel)
+                            )
+                        ),
+                () => Eff<RT, Privacy>.Pure(Privacy.Private)
+            );
 }
 
 /// <summary>The rule itself. Pure.</summary>
 public static class UserCommandPrivacy
 {
     [Pure]
-    public static Privacy Decide(bool isModerator, ChannelId channel, Option<ChannelId> userCommandChannel) =>
-        isModerator || userCommandChannel.Exists(allowed => allowed == channel) ? Privacy.Public : Privacy.Private;
+    public static Privacy Decide(
+        bool isModerator,
+        ChannelId channel,
+        Option<ChannelId> userCommandChannel
+    ) =>
+        isModerator || userCommandChannel.Exists(allowed => allowed == channel)
+            ? Privacy.Public
+            : Privacy.Private;
 }

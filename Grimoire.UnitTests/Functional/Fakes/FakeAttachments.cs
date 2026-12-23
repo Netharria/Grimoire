@@ -13,14 +13,22 @@ namespace Grimoire.UnitTests.Functional.Fakes;
 /// <summary>Answers each URL from what the test set: downloaded bytes, or a failure. Other URLs aren't images.</summary>
 public sealed class FakeAttachments(Journal journal) : IAttachmentIO
 {
-    private readonly Atom<HashMap<string, AttachmentDownload>> _answers = Atom(HashMap<string, AttachmentDownload>());
+    private readonly Atom<HashMap<string, AttachmentDownload>> _answers = Atom(
+        HashMap<string, AttachmentDownload>()
+    );
 
     public IO<Seq<AttachmentDownload>> Download(Seq<string> urls) =>
         IO.lift(() =>
         {
             journal.Add($"attachments Download {urls.Count}");
-            return urls.Map(url => this._answers.Value.Find(url)
-                .IfNone(() => new AttachmentDownload.NotAnImage(Path.GetFileName(new Uri(url).AbsolutePath))));
+            return urls.Map(url =>
+                this._answers.Value.Find(url)
+                    .IfNone(() =>
+                        new AttachmentDownload.NotAnImage(
+                            Path.GetFileName(new Uri(url).AbsolutePath)
+                        )
+                    )
+            );
         });
 
     public FakeAttachments Answers(string url, AttachmentDownload download)

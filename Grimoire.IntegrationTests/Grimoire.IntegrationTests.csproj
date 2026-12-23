@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -10,28 +9,33 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="NSubstitute" Version="6.2.0"/>
+    <PackageReference Include="NSubstitute" Version="6.2.0" />
     <PackageReference Include="NSubstitute.Analyzers.CSharp" Version="1.0.17">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="OpenTelemetry.Exporter.InMemory" Version="1.22.0"/>
-    <PackageReference Include="Respawn" Version="7.0.0"/>
-    <PackageReference Include="Shouldly" Version="4.3.0"/>
-    <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0"/>
-    <PackageReference Include="xunit.v3" Version="4.0.4"/>
-    <PackageReference Include="ZiggyCreatures.FusionCache" Version="2.10.0"/>
+    <PackageReference Include="OpenTelemetry.Exporter.InMemory" Version="1.22.0" />
+    <PackageReference Include="Respawn" Version="7.0.0" />
+    <PackageReference Include="Shouldly" Version="4.3.0" />
+    <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+    <PackageReference Include="ZiggyCreatures.FusionCache" Version="2.10.0" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Grimoire\Grimoire.csproj"/>
-    <ProjectReference Include="..\Grimoire.Domain\Grimoire.Domain.csproj"/>
-    <ProjectReference Include="..\Grimoire.Settings\Grimoire.Settings.csproj"/>
+    <ProjectReference Include="..\Grimoire\Grimoire.csproj" />
+    <ProjectReference Include="..\Grimoire.Domain\Grimoire.Domain.csproj" />
+    <ProjectReference Include="..\Grimoire.Settings\Grimoire.Settings.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\Grimoire.UnitTests\FinShouldExtensions.cs" Link="Shared\FinShouldExtensions.cs"/>
-    <Compile Include="..\Grimoire.UnitTests\Features\Alerts\AlertTestHelpers.cs" Link="Shared\AlertTestHelpers.cs"/>
+    <Compile
+      Include="..\Grimoire.UnitTests\FinShouldExtensions.cs"
+      Link="Shared\FinShouldExtensions.cs"
+    />
+    <Compile
+      Include="..\Grimoire.UnitTests\Features\Alerts\AlertTestHelpers.cs"
+      Link="Shared\AlertTestHelpers.cs"
+    />
   </ItemGroup>
-
 </Project>

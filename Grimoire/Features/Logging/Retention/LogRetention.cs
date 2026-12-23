@@ -10,8 +10,8 @@ using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Workers;
 using LanguageExt;
-using Unit = LanguageExt.Unit;
 using LanguageExt.Traits;
+using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Logging.Retention;
 
@@ -20,13 +20,19 @@ namespace Grimoire.Features.Logging.Retention;
 ///     at most <see cref="MessageBatch" /> a tick. On its first tick and then once a day it trims each member's
 ///     profile history to the newest <see cref="HistoryKept" />.
 /// </summary>
-internal sealed class LogRetention(GrimoireEnv env) : EffectBackgroundService(env, TimeSpan.FromMinutes(1))
+internal sealed class LogRetention(GrimoireEnv env)
+    : EffectBackgroundService(env, TimeSpan.FromMinutes(1))
 {
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         from now in Clock<GrimoireRuntime>.UtcNow
-        from _ in Items.Item("saved messages",
-            PurgeSavedMessages<GrimoireRuntime>.Run(now - MessageRetention, MessageBatch))
-        from __ in Effect.When(IntervalSchedule.IsDue(this._lastTrim.Value, now, TrimEvery), TrimHistory(now))
+        from _ in Items.Item(
+            "saved messages",
+            PurgeSavedMessages<GrimoireRuntime>.Run(now - MessageRetention, MessageBatch)
+        )
+        from __ in Effect.When(
+            IntervalSchedule.IsDue(this._lastTrim.Value, now, TrimEvery),
+            TrimHistory(now)
+        )
         select unit;
 
     /// <summary>The most saved messages one tick deletes.</summary>
@@ -42,10 +48,12 @@ internal sealed class LogRetention(GrimoireEnv env) : EffectBackgroundService(en
 
     /// <summary>The trim as its own item; the time is kept only when it succeeds.</summary>
     private Eff<GrimoireRuntime, Unit> TrimHistory(DateTimeOffset now) =>
-        Items.Item("user history",
+        Items.Item(
+            "user history",
             from _ in TrimUserHistory<GrimoireRuntime>.Run(HistoryKept)
             from __ in Trimmed(now)
-            select unit);
+            select unit
+        );
 
     /// <summary>Kept per member: avatars and display names per guild, usernames per user.</summary>
     public const int HistoryKept = 3;
@@ -79,7 +87,9 @@ public static class TrimUserHistory<RT>
     where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ITelemetryIO>
 {
     public static Eff<RT, Unit> Run(int keep) =>
-        from trimmed in Db<RT>.WriteReturning<RetentionSql.TrimmedCounts>(RetentionSql.TrimHistory(keep))
+        from trimmed in Db<RT>.WriteReturning<RetentionSql.TrimmedCounts>(
+            RetentionSql.TrimHistory(keep)
+        )
         from _ in RetentionTelemetry<RT>.Deleted(RetainedTable.Avatars, trimmed.Avatars)
         from __ in RetentionTelemetry<RT>.Deleted(RetainedTable.DisplayNames, trimmed.DisplayNames)
         from ___ in RetentionTelemetry<RT>.Deleted(RetainedTable.Usernames, trimmed.Usernames)

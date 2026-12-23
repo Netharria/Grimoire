@@ -20,26 +20,32 @@ public static class DatabaseColumns
             : new ModerationActor.System();
 
     /// <summary>The value an actor column stores.</summary>
-    public static long? ActorColumn(ModerationActor actor) => actor switch
-    {
-        ModerationActor.Moderator moderator => unchecked((long)moderator.Id.Value),
-        ModerationActor.System => null
-    };
+    public static long? ActorColumn(ModerationActor actor) =>
+        actor switch
+        {
+            ModerationActor.Moderator moderator => unchecked((long)moderator.Id.Value),
+            ModerationActor.System => null,
+        };
 
     /// <summary>An id array for <c>= ANY(@ids)</c>.</summary>
-    public static long[] Ids(IEnumerable<GuildId> ids) => ids.Select(id => unchecked((long)id.Value)).ToArray();
+    public static long[] Ids(IEnumerable<GuildId> ids) =>
+        ids.Select(id => unchecked((long)id.Value)).ToArray();
 
     /// <inheritdoc cref="Ids(IEnumerable{GuildId})" />
-    public static long[] Ids(IEnumerable<UserId> ids) => ids.Select(id => unchecked((long)id.Value)).ToArray();
+    public static long[] Ids(IEnumerable<UserId> ids) =>
+        ids.Select(id => unchecked((long)id.Value)).ToArray();
 
     /// <inheritdoc cref="Ids(IEnumerable{GuildId})" />
-    public static long[] Ids(IEnumerable<ChannelId> ids) => ids.Select(id => unchecked((long)id.Value)).ToArray();
+    public static long[] Ids(IEnumerable<ChannelId> ids) =>
+        ids.Select(id => unchecked((long)id.Value)).ToArray();
 
     /// <inheritdoc cref="Ids(IEnumerable{GuildId})" />
-    public static long[] Ids(IEnumerable<MessageId> ids) => ids.Select(id => unchecked((long)id.Value)).ToArray();
+    public static long[] Ids(IEnumerable<MessageId> ids) =>
+        ids.Select(id => unchecked((long)id.Value)).ToArray();
 
     /// <inheritdoc cref="Ids(IEnumerable{GuildId})" />
-    public static long[] Ids(IEnumerable<RoleId> ids) => ids.Select(id => unchecked((long)id.Value)).ToArray();
+    public static long[] Ids(IEnumerable<RoleId> ids) =>
+        ids.Select(id => unchecked((long)id.Value)).ToArray();
 
     /// <inheritdoc cref="Ids(IEnumerable{GuildId})" />
     public static long[] Ids(IEnumerable<SinId> ids) => ids.Select(id => id.Value).ToArray();

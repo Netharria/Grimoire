@@ -26,7 +26,10 @@ public sealed class PluralKitErrorsTests
     [Fact]
     public void A200_IsTheMessage()
     {
-        var message = PluralKitErrors.FromResponse(HttpStatusCode.OK, MessageJson).ShouldSucceed().ShouldBeSome();
+        var message = PluralKitErrors
+            .FromResponse(HttpStatusCode.OK, MessageJson)
+            .ShouldSucceed()
+            .ShouldBeSome();
 
         message.Id.ShouldBe("200");
         message.OriginalId.ShouldBe("100");
@@ -35,10 +38,15 @@ public sealed class PluralKitErrorsTests
     }
 
     [Fact]
-    public void A200_WithExtraFields_StillReads()
-        => PluralKitErrors.FromResponse(HttpStatusCode.OK,
-                """{"id": "200", "original": "100", "sender": "5", "timestamp": "2026-01-01T00:00:00Z", "system": null}""")
-            .ShouldSucceed().ShouldBeSome().PluralKitSystem.ShouldBeNull();
+    public void A200_WithExtraFields_StillReads() =>
+        PluralKitErrors
+            .FromResponse(
+                HttpStatusCode.OK,
+                """{"id": "200", "original": "100", "sender": "5", "timestamp": "2026-01-01T00:00:00Z", "system": null}"""
+            )
+            .ShouldSucceed()
+            .ShouldBeSome()
+            .PluralKitSystem.ShouldBeNull();
 
     [Theory]
     [InlineData("<html>Service unavailable</html>")]
@@ -55,9 +63,14 @@ public sealed class PluralKitErrorsTests
     }
 
     [Fact]
-    public void A404_WithCode20006_IsNone()
-        => PluralKitErrors.FromResponse(HttpStatusCode.NotFound, """{"message": "Message not found.", "code": 20006}""")
-            .ShouldSucceed().IsNone.ShouldBeTrue();
+    public void A404_WithCode20006_IsNone() =>
+        PluralKitErrors
+            .FromResponse(
+                HttpStatusCode.NotFound,
+                """{"message": "Message not found.", "code": 20006}"""
+            )
+            .ShouldSucceed()
+            .IsNone.ShouldBeTrue();
 
     [Theory]
     [InlineData("")]
@@ -68,7 +81,10 @@ public sealed class PluralKitErrorsTests
         var error = Failure(HttpStatusCode.NotFound, body);
 
         ProblemOf(error).ShouldBe(PluralKitProblem.Refused);
-        PluralKitErrors.ExceptionOf(error).ShouldBeSome().Message.ShouldContain("pluralkitApiEndpoint");
+        PluralKitErrors
+            .ExceptionOf(error)
+            .ShouldBeSome()
+            .Message.ShouldContain("pluralkitApiEndpoint");
         PluralKitErrors.IsTransient(error).ShouldBeFalse();
     }
 
@@ -79,7 +95,10 @@ public sealed class PluralKitErrorsTests
     [InlineData(HttpStatusCode.GatewayTimeout)]
     public void A5xx_IsATransientOutage(HttpStatusCode status)
     {
-        var error = Failure(status, """{"message": "Internal server error, try again later", "code": 0}""");
+        var error = Failure(
+            status,
+            """{"message": "Internal server error, try again later", "code": 0}"""
+        );
 
         error.ShouldBeOfType<Unavailable>().Message.ShouldBe(PluralKitErrors.UnavailableMessage);
         ProblemOf(error).ShouldBe(PluralKitProblem.Outage);
@@ -89,8 +108,10 @@ public sealed class PluralKitErrorsTests
     [Fact]
     public void A429_IsTransient_AndKeepsRetryAfter()
     {
-        var error = Failure(HttpStatusCode.TooManyRequests,
-            """{"message": "429: too many requests", "retry_after": 19, "code": 0}""");
+        var error = Failure(
+            HttpStatusCode.TooManyRequests,
+            """{"message": "429: too many requests", "retry_after": 19, "code": 0}"""
+        );
 
         ProblemOf(error).ShouldBe(PluralKitProblem.RateLimited);
         PluralKitErrors.IsTransient(error).ShouldBeTrue();
@@ -101,7 +122,10 @@ public sealed class PluralKitErrorsTests
     [InlineData(HttpStatusCode.Unauthorized, "Missing or invalid Authorization header")]
     [InlineData(HttpStatusCode.Forbidden, "Your access to the API is blocked")]
     [InlineData(HttpStatusCode.BadRequest, "Missing User-Agent")]
-    public void ARefusal_IsNotTransient_AndQuotesPluralKitsMessage(HttpStatusCode status, string message)
+    public void ARefusal_IsNotTransient_AndQuotesPluralKitsMessage(
+        HttpStatusCode status,
+        string message
+    )
     {
         var error = Failure(status, $$"""{"message": "{{message}}", "code": 0}""");
 
@@ -130,8 +154,10 @@ public sealed class PluralKitErrorsTests
     [InlineData(typeof(SocketException))]
     public void NoResponse_IsATransientOutage(Type exceptionType)
     {
-        var error = PluralKitErrors.Classify((Exception)Activator.CreateInstance(exceptionType)!,
-            CancellationToken.None);
+        var error = PluralKitErrors.Classify(
+            (Exception)Activator.CreateInstance(exceptionType)!,
+            CancellationToken.None
+        );
 
         ProblemOf(error).ShouldBe(PluralKitProblem.Outage);
         PluralKitErrors.IsTransient(error).ShouldBeTrue();
@@ -140,7 +166,10 @@ public sealed class PluralKitErrorsTests
     [Fact]
     public void AnyOtherException_IsADefect()
     {
-        var error = PluralKitErrors.Classify(new InvalidOperationException("boom"), CancellationToken.None);
+        var error = PluralKitErrors.Classify(
+            new InvalidOperationException("boom"),
+            CancellationToken.None
+        );
 
         error.ShouldNotBeOfType<Unavailable>();
         ProblemOf(error).ShouldBe(PluralKitProblem.Unexpected);
@@ -153,8 +182,14 @@ public sealed class PluralKitErrorsTests
         using var source = new CancellationTokenSource();
         source.Cancel();
 
-        PluralKitErrors.Classify(new HttpRequestException(), source.Token).Is(Errors.Cancelled).ShouldBeTrue();
-        PluralKitErrors.Classify(new InvalidOperationException(), source.Token).Is(Errors.Cancelled).ShouldBeTrue();
+        PluralKitErrors
+            .Classify(new HttpRequestException(), source.Token)
+            .Is(Errors.Cancelled)
+            .ShouldBeTrue();
+        PluralKitErrors
+            .Classify(new InvalidOperationException(), source.Token)
+            .Is(Errors.Cancelled)
+            .ShouldBeTrue();
     }
 
     [Fact]

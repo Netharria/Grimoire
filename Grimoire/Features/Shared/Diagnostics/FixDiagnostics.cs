@@ -11,9 +11,9 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Enums;
-using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
 using LanguageExt.Traits;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Shared.Diagnostics;
 
@@ -21,12 +21,16 @@ internal sealed partial class DiagnosticsCommands
 {
     [UsedImplicitly]
     [Command("Fix")]
-    [Description("Updates channel permissions so mutes, locks and the logs work wherever the bot can change them.")]
+    [Description(
+        "Updates channel permissions so mutes, locks and the logs work wherever the bot can change them."
+    )]
     [PrivateReply]
-    public Task FixAsync(CommandContext ctx)
-        => runner.Run(ctx,
+    public Task FixAsync(CommandContext ctx) =>
+        runner.Run(
+            ctx,
             (invocation, call) => ModeratorCall.Of(invocation, call),
-            FixDiagnostics<CommandRuntime>.Run);
+            FixDiagnostics<CommandRuntime>.Run
+        );
 }
 
 /// <summary>
@@ -36,16 +40,32 @@ internal sealed partial class DiagnosticsCommands
 ///     anything is written.
 /// </summary>
 public static class FixDiagnostics<RT>
-    where RT : Has<Eff<RT>, ICommandIO>, Has<Eff<RT>, ITimeIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, ITelemetryIO>,
-    Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, IGuildLogIO>, Has<Eff<RT>, IDatabaseIO>
+    where RT : Has<Eff<RT>, ICommandIO>,
+        Has<Eff<RT>, ITimeIO>,
+        Has<Eff<RT>, ILogIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, IGuildLogIO>,
+        Has<Eff<RT>, IDatabaseIO>
 {
     public static Eff<RT, Reply> Run(ModeratorCall call) =>
         from _ in Command<RT>.Progress(FixEmbeds.Title, DiagnosticsEmbeds.Reading)
         from state in GuildDiagnostics<RT>.Read(call.Guild)
-        from outcome in ApplyFix<RT>.Run(call, state.Layout, state.Rules, state.RepairChanges, FixEmbeds.Fix)
+        from outcome in ApplyFix<RT>.Run(
+            call,
+            state.Layout,
+            state.Rules,
+            state.RepairChanges,
+            FixEmbeds.Fix
+        )
         let report = FixReport.Of(state, outcome)
         from __ in GuildDiagnostics<RT>.Resolve(call.Guild, report.ProblemsAfter.Cleared)
-        from ___ in DiagnosticsTelemetry<RT>.Rechecked(state, report.SettingsAfter, report.ProblemsAfter)
+        from ___ in DiagnosticsTelemetry<RT>.Rechecked(
+            state,
+            report.SettingsAfter,
+            report.ProblemsAfter
+        )
         select FixEmbeds.Reply(outcome, report.Extras);
 }
 
@@ -58,7 +78,8 @@ public sealed record FixReport(
     SettingsResult SettingsAfter,
     RecentProblems ProblemsBefore,
     RecentProblems ProblemsAfter,
-    FixExtras Extras)
+    FixExtras Extras
+)
 {
     [System.Diagnostics.Contracts.Pure]
     public static FixReport Of(GuildState state, FixOutcome outcome)
@@ -69,10 +90,16 @@ public sealed record FixReport(
         var problemsAfter = state.Problems(outcome.After);
         var modules = DiagnosticsEmbeds.Order.Filter(state.IsOn);
         var lines = modules.Map(module =>
-            (Module: module, Lines: FixDiagnostics.ByHand(settingsAfter.For(module), TextStyle.Markdown)));
-        var embed = lines.Bind(entry => entry.Lines)
-                    + problemsAfter.Shown.Map(problem =>
-                        DiagnosticsEmbeds.RecentLine(problem, TextStyle.Markdown, false));
+            (
+                Module: module,
+                Lines: FixDiagnostics.ByHand(settingsAfter.For(module), TextStyle.Markdown)
+            )
+        );
+        var embed =
+            lines.Bind(entry => entry.Lines)
+            + problemsAfter.Shown.Map(problem =>
+                DiagnosticsEmbeds.RecentLine(problem, TextStyle.Markdown, false)
+            );
         var parts = state.Rules.Map(rules => rules.Module);
         var extras = new FixExtras(
             settingsBefore.Problems + problemsBefore.Shown.Count,
@@ -82,7 +109,8 @@ public sealed record FixReport(
             embed.IsEmpty
                 ? string.Empty
                 : "**Still to do by hand:**\n" + string.Join("\n", embed.Map(line => $"- {line}")),
-            File(settingsAfter, problemsAfter, modules, parts, TextStyle.File(outcome.After)));
+            File(settingsAfter, problemsAfter, modules, parts, TextStyle.File(outcome.After))
+        );
         return new FixReport(settingsBefore, settingsAfter, problemsBefore, problemsAfter, extras);
     }
 
@@ -91,28 +119,46 @@ public sealed record FixReport(
     ///     problems. A module with a part of its own heads its lines as its settings.
     /// </summary>
     [System.Diagnostics.Contracts.Pure]
-    private static string File(SettingsResult settings, RecentProblems problems, Seq<Module> modules,
-        Seq<Module> parts, TextStyle style)
+    private static string File(
+        SettingsResult settings,
+        RecentProblems problems,
+        Seq<Module> modules,
+        Seq<Module> parts,
+        TextStyle style
+    )
     {
         var text = new StringBuilder();
         foreach (var module in modules)
         {
             var mine = settings.For(module);
-            var lines = SettingsDiagnosticsEmbeds.Lines(mine, style)
-                        + mine.Leftovers.Map(leftover => SettingsDiagnosticsEmbeds.Leftover(leftover, style));
+            var lines =
+                SettingsDiagnosticsEmbeds.Lines(mine, style)
+                + mine.Leftovers.Map(leftover =>
+                    SettingsDiagnosticsEmbeds.Leftover(leftover, style)
+                );
             if (lines.IsEmpty)
                 continue;
 
-            text.Append(DiagnosticsEmbeds.Heading(parts.Exists(part => part == module)
-                    ? $"{DiagnosticsEmbeds.Name(module)} settings"
-                    : DiagnosticsEmbeds.Name(module)))
-                .Append(string.Concat(lines.Map(line => $"- {line}\n"))).Append('\n');
+            text.Append(
+                    DiagnosticsEmbeds.Heading(
+                        parts.Exists(part => part == module)
+                            ? $"{DiagnosticsEmbeds.Name(module)} settings"
+                            : DiagnosticsEmbeds.Name(module)
+                    )
+                )
+                .Append(string.Concat(lines.Map(line => $"- {line}\n")))
+                .Append('\n');
         }
 
         if (!problems.Shown.IsEmpty)
             text.Append(DiagnosticsEmbeds.Heading(DiagnosticsEmbeds.RecentTitle))
-                .Append(string.Concat(problems.Shown.Map(problem =>
-                    $"- {DiagnosticsEmbeds.RecentLine(problem, style, true)}\n")))
+                .Append(
+                    string.Concat(
+                        problems.Shown.Map(problem =>
+                            $"- {DiagnosticsEmbeds.RecentLine(problem, style, true)}\n"
+                        )
+                    )
+                )
                 .Append('\n');
         return text.ToString();
     }
@@ -124,6 +170,7 @@ public static class FixDiagnostics
     [Pure]
     public static Seq<string> ByHand(SettingsResult result, TextStyle style) =>
         result.Setup.Map(finding => SettingsDiagnosticsEmbeds.Setup(finding, style))
-        + result.Findings.Filter(finding => finding.Remedy is not Remedy.Automatic)
+        + result
+            .Findings.Filter(finding => finding.Remedy is not Remedy.Automatic)
             .Map(finding => SettingsDiagnosticsEmbeds.Line(finding, style));
 }

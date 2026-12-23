@@ -5,16 +5,16 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Shared.Commands;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
-using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 using LanguageExt;
 using LanguageExt.Traits;
-using Grimoire.Features.Shared.Commands;
+using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Shared.Diagnostics;
 
@@ -25,10 +25,12 @@ internal sealed partial class DiagnosticsCommands
         [UsedImplicitly]
         [Command("View")]
         [Description("Shows the roles and members the diagnostics leave out.")]
-        public Task ViewAsync(CommandContext ctx)
-            => runner.Run(ctx,
+        public Task ViewAsync(CommandContext ctx) =>
+            runner.Run(
+                ctx,
                 (invocation, call) => ModeratorCall.Of(invocation, call),
-                ViewDiagnosticsIgnores<CommandRuntime>.Run);
+                ViewDiagnosticsIgnores<CommandRuntime>.Run
+            );
     }
 }
 
@@ -37,7 +39,10 @@ internal sealed partial class DiagnosticsCommands
 ///     the server or not.
 /// </summary>
 public static class ViewDiagnosticsIgnores<RT>
-    where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
+    where RT : Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ITimeIO>
 {
     public static Eff<RT, Reply> Run(ModeratorCall call) =>
         from ignores in Settings<RT>.Read<DiagnosticsIgnoreList>(call.Guild)
@@ -53,27 +58,39 @@ public static class ViewDiagnosticsIgnores
     public static Reply Render(DiagnosticsIgnoreList ignores, GuildLayout layout) =>
         ViewDiagnosticsIgnores.View(
             layout.Roles.Map(role => role.Id).Filter(role => ignores.Roles.Contains(role)),
-            toSeq(ignores.Members.OrderBy(member => member.Value)));
+            toSeq(ignores.Members.OrderBy(member => member.Value))
+        );
 
     /// <summary>Room for field names and values, under Discord's 6,000 for a whole embed with title and footer.</summary>
     private const int MaxFieldTextPerPage = 5500;
 
     [Pure]
-    private static IEnumerable<(string Name, string Value)> Section(string name, Seq<string> mentions) =>
-        TextPages.Joined(mentions, MaxFieldLength)
+    private static IEnumerable<(string Name, string Value)> Section(
+        string name,
+        Seq<string> mentions
+    ) =>
+        TextPages
+            .Joined(mentions, MaxFieldLength)
             .DefaultIfEmpty("None")
-            .Select((text, index) => (index == 0 ? name : $"{name} (continued)", text.Replace('\n', ' ')));
+            .Select(
+                (text, index) =>
+                    (index == 0 ? name : $"{name} (continued)", text.Replace('\n', ' '))
+            );
 
     [Pure]
     private static IEnumerable<IReadOnlyList<(string Name, string Value)>> PackFields(
-        IEnumerable<(string Name, string Value)> fields)
+        IEnumerable<(string Name, string Value)> fields
+    )
     {
         List<(string Name, string Value)> page = [];
         var length = 0;
         foreach (var field in fields)
         {
             var size = field.Name.Length + field.Value.Length;
-            if (page.Count > 0 && (page.Count == MaxFieldsPerPage || length + size > MaxFieldTextPerPage))
+            if (
+                page.Count > 0
+                && (page.Count == MaxFieldsPerPage || length + size > MaxFieldTextPerPage)
+            )
             {
                 yield return page;
                 page = [];
@@ -98,16 +115,29 @@ public static class ViewDiagnosticsIgnores
     [Pure]
     public static Reply View(Seq<RoleId> roles, Seq<UserId> members)
     {
-        var pages = toSeq(PackFields([
-                .. Section("Roles", roles.Map(role => $"<@&{role.Value}>")),
-                .. Section("Members", members.Map(member => $"<@{member.Value}>"))
-            ])
-            .Select(fields => fields.Aggregate(
-                    new DiscordEmbedBuilder().WithTitle(ViewDiagnosticsIgnores.IgnoreTitle).WithColor(GrimoireColor.Purple),
-                    (embed, field) => embed.AddField(field.Name, field.Value))
-                .Build()));
-        return new Reply(pages.Head.IfNone(() => new DiscordEmbedBuilder().WithTitle(ViewDiagnosticsIgnores.IgnoreTitle).Build()),
-            pages.Tail, None);
+        var pages = toSeq(
+            PackFields([
+                    .. Section("Roles", roles.Map(role => $"<@&{role.Value}>")),
+                    .. Section("Members", members.Map(member => $"<@{member.Value}>")),
+                ])
+                .Select(fields =>
+                    fields
+                        .Aggregate(
+                            new DiscordEmbedBuilder()
+                                .WithTitle(ViewDiagnosticsIgnores.IgnoreTitle)
+                                .WithColor(GrimoireColor.Purple),
+                            (embed, field) => embed.AddField(field.Name, field.Value)
+                        )
+                        .Build()
+                )
+        );
+        return new Reply(
+            pages.Head.IfNone(() =>
+                new DiscordEmbedBuilder().WithTitle(ViewDiagnosticsIgnores.IgnoreTitle).Build()
+            ),
+            pages.Tail,
+            None
+        );
     }
 
     public const string IgnoreTitle = "Ignored by the diagnostics";

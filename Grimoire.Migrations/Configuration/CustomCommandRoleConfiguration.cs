@@ -16,19 +16,33 @@ internal sealed class CustomCommandRoleConfiguration : IEntityTypeConfiguration<
 {
     public void Configure(EntityTypeBuilder<CustomCommandRole> builder)
     {
-        builder.HasKey(e => new { e.Name, e.GuildId, e.CreatedAt, e.RoleId });
+        builder.HasKey(e => new
+        {
+            e.Name,
+            e.GuildId,
+            e.CreatedAt,
+            e.RoleId,
+        });
 
-        builder.HasOne(e => e.CustomCommand)
+        builder
+            .HasOne(e => e.CustomCommand)
             .WithMany(e => e.Roles)
-            .HasForeignKey(e => new { e.Name, e.GuildId, e.CreatedAt })
+            .HasForeignKey(e => new
+            {
+                e.Name,
+                e.GuildId,
+                e.CreatedAt,
+            })
             .OnDelete(DeleteBehavior.Cascade)
             .IsRequired();
 
-        builder.Property(e => e.Name)
+        builder
+            .Property(e => e.Name)
             .HasConversion(name => name.Value, value => CustomCommandName.FromDatabase(value))
             .HasMaxLength(24);
 
-        builder.HasDiscriminator<string>("RoleType")
+        builder
+            .HasDiscriminator<string>("RoleType")
             .HasValue<CustomCommandAllowRole>("Allow")
             .HasValue<CustomCommandDenyRole>("Deny")
             .IsComplete();

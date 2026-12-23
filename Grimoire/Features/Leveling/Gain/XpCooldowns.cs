@@ -10,7 +10,8 @@ using LanguageExt.Traits;
 
 namespace Grimoire.Features.Leveling.Gain;
 
-public static class XpCooldowns<RT> where RT : Has<Eff<RT>, IXpCooldownIO>
+public static class XpCooldowns<RT>
+    where RT : Has<Eff<RT>, IXpCooldownIO>
 {
     public static Eff<RT, bool> Claim(XpMember member, DateTimeOffset now, DateTimeOffset until) =>
         Trait.Bind(cooldowns => cooldowns.Claim(member, now, until).As());
@@ -56,9 +57,15 @@ public sealed class LiveXpCooldownIO : IXpCooldownIO
 }
 
 /// <summary>The members cooling down, and when the map was last pruned.</summary>
-public sealed record CoolingMembers(HashMap<XpMember, DateTimeOffset> Until, DateTimeOffset PrunedAt)
+public sealed record CoolingMembers(
+    HashMap<XpMember, DateTimeOffset> Until,
+    DateTimeOffset PrunedAt
+)
 {
-    public static readonly CoolingMembers Empty = new(HashMap<XpMember, DateTimeOffset>(), DateTimeOffset.MinValue);
+    public static readonly CoolingMembers Empty = new(
+        HashMap<XpMember, DateTimeOffset>(),
+        DateTimeOffset.MinValue
+    );
 }
 
 /// <summary>The cooldown's decisions. Pure.</summary>
@@ -72,11 +79,18 @@ public static class Cooldown
     ///     cooldown then ends at <paramref name="until" />. Otherwise nothing changes.
     /// </summary>
     [Pure]
-    public static (CoolingMembers Next, bool Claimed) Claim(CoolingMembers cooling, XpMember member,
-        DateTimeOffset now, DateTimeOffset until) =>
+    public static (CoolingMembers Next, bool Claimed) Claim(
+        CoolingMembers cooling,
+        XpMember member,
+        DateTimeOffset now,
+        DateTimeOffset until
+    ) =>
         cooling.Until.Find(member).Exists(ends => ends > now)
             ? (cooling, false)
-            : (Pruned(cooling with { Until = cooling.Until.AddOrUpdate(member, until) }, now), true);
+            : (
+                Pruned(cooling with { Until = cooling.Until.AddOrUpdate(member, until) }, now),
+                true
+            );
 
     /// <summary>Drops the ended cooldowns once <see cref="PruneEvery" /> has passed.</summary>
     [Pure]

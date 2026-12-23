@@ -34,19 +34,27 @@ public sealed class MuteProcessorTests
     private static readonly DateTimeOffset _now = At.AddMinutes(1);
     private readonly TestEnv _env = Env();
 
-    private string Logged => this._env.GuildLog.Sent.ShouldHaveSingleItem().Message.Embeds.Single().Description!;
+    private string Logged =>
+        this._env.GuildLog.Sent.ShouldHaveSingleItem().Message.Embeds.Single().Description!;
 
     private object? Next => Parameter(this._env, MuteSql.FailedName, "Next");
 
-    private static Mute Pending(int attempts = 0) => AMute(new ItemState.Pending(), At.AddDays(1), attempts: attempts);
-    private static Mute Ended(int attempts = 0) => AMute(new ItemState.Active(At), At, attempts: attempts);
+    private static Mute Pending(int attempts = 0) =>
+        AMute(new ItemState.Pending(), At.AddDays(1), attempts: attempts);
+
+    private static Mute Ended(int attempts = 0) =>
+        AMute(new ItemState.Active(At), At, attempts: attempts);
 
     /// <summary>Inside an item span, as the worker runs it, so span events have somewhere to go.</summary>
     private Task<Fin<Unit>> Process(Mute mute, Option<MemberSnapshot> member)
     {
         member.IfSome(present => this._env.Discord.Has(present));
-        return this._env.Run(Telemetry<GrimoireRuntime>.Span(Operation.WorkerItem(nameof(MuteProcessor), "mute 7"),
-            MuteProcessing<GrimoireRuntime>.Process(mute, _now)));
+        return this._env.Run(
+            Telemetry<GrimoireRuntime>.Span(
+                Operation.WorkerItem(nameof(MuteProcessor), "mute 7"),
+                MuteProcessing<GrimoireRuntime>.Process(mute, _now)
+            )
+        );
     }
 
     [Fact]
@@ -58,9 +66,10 @@ public sealed class MuteProcessorTests
         this._env.Journal.Entries.ShouldContain(Activate);
         this._env.Discord.RoleChanges.Single().Reason.ShouldBe(Some("Mute applied"));
         Logged.ShouldBe("Mute on <@40> is now in force.");
-        this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.MuteTransitions
-                                                          && count.Tags.Find(MuteTelemetry.MuteVia) ==
-                                                          Some((object)"processor"));
+        this._env.Telemetry.Counts.ShouldContain(count =>
+            count.Counter == Counter.MuteTransitions
+            && count.Tags.Find(MuteTelemetry.MuteVia) == Some((object)"processor")
+        );
     }
 
     /// <summary>An absent member's mute waits an hour, and no try is used.</summary>
@@ -76,19 +85,26 @@ public sealed class MuteProcessorTests
     [Fact]
     public async Task ARefusedGrant_UsesATry_AndTellsTheGuild()
     {
-        this._env.Discord.Fails("Discord.GrantRole", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
+        this._env.Discord.Fails(
+            "Discord.GrantRole",
+            FakeDiscord.MissingPermission(Guild, "Manage Roles")
+        );
 
         await Process(Pending(), Some(Muted(false))).ShouldSucceed();
 
-        (Next, Parameter(this._env, MuteSql.FailedName, "Failure"))
-            .ShouldBe(((object?)_now.AddMinutes(1), (object?)"Refused"));
+        (Next, Parameter(this._env, MuteSql.FailedName, "Failure")).ShouldBe(
+            ((object?)_now.AddMinutes(1), (object?)"Refused")
+        );
         this._env.GuildIssues.Reported.ShouldHaveSingleItem().Code.ShouldBe("mute.cannot-mute:40");
     }
 
     [Fact]
     public async Task AfterThreeTries_AnApplyIsRetriedHourly()
     {
-        this._env.Discord.Fails("Discord.GrantRole", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
+        this._env.Discord.Fails(
+            "Discord.GrantRole",
+            FakeDiscord.MissingPermission(Guild, "Manage Roles")
+        );
 
         await Process(Pending(3), Some(Muted(false))).ShouldSucceed();
 
@@ -108,7 +124,10 @@ public sealed class MuteProcessorTests
     [Fact]
     public async Task ADefect_IsStored_ThenFailsTheItem()
     {
-        this._env.Discord.Fails("Discord.GrantRole", Error.New(new InvalidOperationException("bug")));
+        this._env.Discord.Fails(
+            "Discord.GrantRole",
+            Error.New(new InvalidOperationException("bug"))
+        );
 
         (await Process(Pending(), Some(Muted(false)))).ShouldFail();
         Parameter(this._env, MuteSql.FailedName, "Failure").ShouldBe("Defect");
@@ -119,7 +138,10 @@ public sealed class MuteProcessorTests
     {
         this._env.Settings.Has(Guild, new ModerationConfig { MuteRole = new RoleId(999) });
 
-        await Process(AMute(new ItemState.Pending(), At.AddHours(1), new RoleId(998)), Some(Muted(false)))
+        await Process(
+                AMute(new ItemState.Pending(), At.AddHours(1), new RoleId(998)),
+                Some(Muted(false))
+            )
             .ShouldSucceed();
 
         Parameter(this._env, MuteSql.FailedName, "Failure").ShouldBe("RoleGone");
@@ -131,15 +153,17 @@ public sealed class MuteProcessorTests
     {
         await Process(Ended(), Some(Muted())).ShouldSucceed();
 
-        this._env.Discord.RoleChanges.Single().ShouldBe(
-            new FakeRoleChange("revoke", Guild, Target, MuteRole, Some("Mute expired")));
+        this._env.Discord.RoleChanges.Single()
+            .ShouldBe(new FakeRoleChange("revoke", Guild, Target, MuteRole, Some("Mute expired")));
         Parameter(this._env, MuteSql.ExpireName, "GaveUp").ShouldBeNull();
-        this._env.Discord.DirectMessages.Single().Message.Embeds.Single().Description
-            .ShouldBe("Your mute in **Test Server** has ended.");
+        this._env.Discord.DirectMessages.Single()
+            .Message.Embeds.Single()
+            .Description.ShouldBe("Your mute in **Test Server** has ended.");
         Logged.ShouldBe("Mute on <@40> has expired.");
-        this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.MuteTransitions
-                                                          && count.Tags.Find(MuteTelemetry.MuteTransition) ==
-                                                          Some((object)"expired"));
+        this._env.Telemetry.Counts.ShouldContain(count =>
+            count.Counter == Counter.MuteTransitions
+            && count.Tags.Find(MuteTelemetry.MuteTransition) == Some((object)"expired")
+        );
     }
 
     [Fact]
@@ -166,12 +190,20 @@ public sealed class MuteProcessorTests
     [Theory]
     [InlineData(true, 1)]
     [InlineData(false, 0)]
-    public async Task ADeletedRole_IsExpiredAtOnce_AndReportedOnlyWhenOneIsConfigured(bool configured, int issues)
+    public async Task ADeletedRole_IsExpiredAtOnce_AndReportedOnlyWhenOneIsConfigured(
+        bool configured,
+        int issues
+    )
     {
-        this._env.Settings.Has(Guild,
-            configured ? new ModerationConfig { MuteRole = new RoleId(999) } : new ModerationConfig());
+        this._env.Settings.Has(
+            Guild,
+            configured
+                ? new ModerationConfig { MuteRole = new RoleId(999) }
+                : new ModerationConfig()
+        );
 
-        await Process(AMute(new ItemState.Active(At), At, new RoleId(998)), Some(Muted())).ShouldSucceed();
+        await Process(AMute(new ItemState.Active(At), At, new RoleId(998)), Some(Muted()))
+            .ShouldSucceed();
 
         Parameter(this._env, MuteSql.ExpireName, "GaveUp").ShouldBe("RoleGone");
         this._env.GuildIssues.Reported.Count.ShouldBe(issues);
@@ -183,37 +215,49 @@ public sealed class MuteProcessorTests
     [InlineData(2, 10)]
     public async Task ARefusedRevoke_IsRetried_At1_5And15Minutes(int attempts, int minutes)
     {
-        this._env.Discord.Fails("Discord.RevokeRole", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
+        this._env.Discord.Fails(
+            "Discord.RevokeRole",
+            FakeDiscord.MissingPermission(Guild, "Manage Roles")
+        );
 
         await Process(Ended(attempts), Some(Muted())).ShouldSucceed();
 
         Next.ShouldBe(_now.AddMinutes(minutes));
         this._env.Journal.Entries.ShouldNotContain(Expire);
-        this._env.GuildIssues.Reported.ShouldHaveSingleItem().Code.ShouldBe("mute.cannot-unmute:40");
+        this._env.GuildIssues.Reported.ShouldHaveSingleItem()
+            .Code.ShouldBe("mute.cannot-unmute:40");
         this._env.Telemetry.Spans.ShouldContain(span =>
-            span.Events.Exists(e => e.Name == ModerationTelemetry.OutboxFailedEvent));
+            span.Events.Exists(e => e.Name == ModerationTelemetry.OutboxFailedEvent)
+        );
     }
 
     /// <summary>After about 15 minutes, close it and say the role may still be on.</summary>
     [Fact]
     public async Task AFourthRefusal_GivesUp()
     {
-        this._env.Discord.Fails("Discord.RevokeRole", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
+        this._env.Discord.Fails(
+            "Discord.RevokeRole",
+            FakeDiscord.MissingPermission(Guild, "Manage Roles")
+        );
 
         await Process(Ended(3), Some(Muted())).ShouldSucceed();
 
         Parameter(this._env, MuteSql.ExpireName, "GaveUp").ShouldBe("Refused");
         this._env.Journal.Entries.ShouldNotContain(Failed);
         var log = this._env.GuildLog.Sent.ShouldHaveSingleItem().Message.Embeds.Single();
-        log.Description.ShouldBe("Mute on <@40> ended, but I couldn't take the mute role off: I'm not allowed to "
-                                 + "(Manage Roles, or the role order). Remove it by hand.");
+        log.Description.ShouldBe(
+            "Mute on <@40> ended, but I couldn't take the mute role off: I'm not allowed to "
+                + "(Manage Roles, or the role order). Remove it by hand."
+        );
         log.Color!.Value.ShouldBe(GrimoireColor.Red);
-        this._env.Telemetry.Counts.ShouldContain(count => count.Counter == Counter.MuteTransitions
-                                                          && count.Tags.Find(MuteTelemetry.MuteTransition) ==
-                                                          Some((object)"gave_up"));
-        this._env.Telemetry.Counts.ShouldNotContain(count => count.Counter == Counter.MuteTransitions
-                                                             && count.Tags.Find(MuteTelemetry.MuteTransition) ==
-                                                             Some((object)"expired"));
+        this._env.Telemetry.Counts.ShouldContain(count =>
+            count.Counter == Counter.MuteTransitions
+            && count.Tags.Find(MuteTelemetry.MuteTransition) == Some((object)"gave_up")
+        );
+        this._env.Telemetry.Counts.ShouldNotContain(count =>
+            count.Counter == Counter.MuteTransitions
+            && count.Tags.Find(MuteTelemetry.MuteTransition) == Some((object)"expired")
+        );
     }
 
     [Fact]
@@ -260,7 +304,10 @@ public sealed class MuteProcessorTests
     public async Task ALostRace_WithANewerMute_ReappliesIt()
     {
         this._env.Database.Affects(MuteSql.ExpireName, 0)
-            .Returns(MuteSql.InForceName, Row(AMute(new ItemState.Active(_now), At.AddDays(1), sin: new SinId(8))));
+            .Returns(
+                MuteSql.InForceName,
+                Row(AMute(new ItemState.Active(_now), At.AddDays(1), sin: new SinId(8)))
+            );
 
         await Process(Ended(), Some(Muted())).ShouldSucceed();
 
@@ -283,7 +330,8 @@ public sealed class MuteProcessorTests
     [Fact]
     public async Task AnActiveMuteBeforeItsEnd_IsLeftAlone()
     {
-        await Process(AMute(new ItemState.Active(At), At.AddDays(1)), Some(Muted())).ShouldSucceed();
+        await Process(AMute(new ItemState.Active(At), At.AddDays(1)), Some(Muted()))
+            .ShouldSucceed();
 
         this._env.Journal.Entries.ShouldBeEmpty();
     }
@@ -295,18 +343,25 @@ public sealed class MuteProcessorEdgeTests
     private static readonly DateTimeOffset _now = At.AddMinutes(1);
     private readonly TestEnv _env = Env();
 
-    private static Mute Ended(int attempts = 0) => AMute(new ItemState.Active(At), At, attempts: attempts);
+    private static Mute Ended(int attempts = 0) =>
+        AMute(new ItemState.Active(At), At, attempts: attempts);
 
     private Task<Fin<Unit>> Process(Mute mute, Option<MemberSnapshot> member)
     {
         member.IfSome(present => this._env.Discord.Has(present));
-        return this._env.Run(Telemetry<GrimoireRuntime>.Span(Operation.WorkerItem(nameof(MuteProcessor), "mute 7"),
-            MuteProcessing<GrimoireRuntime>.Process(mute, _now)));
+        return this._env.Run(
+            Telemetry<GrimoireRuntime>.Span(
+                Operation.WorkerItem(nameof(MuteProcessor), "mute 7"),
+                MuteProcessing<GrimoireRuntime>.Process(mute, _now)
+            )
+        );
     }
 
-    private bool Counted(string transition) => this._env.Telemetry.Counts.Exists(count =>
-        count.Counter == Counter.MuteTransitions &&
-        count.Tags.Find(MuteTelemetry.MuteTransition) == Some((object)transition));
+    private bool Counted(string transition) =>
+        this._env.Telemetry.Counts.Exists(count =>
+            count.Counter == Counter.MuteTransitions
+            && count.Tags.Find(MuteTelemetry.MuteTransition) == Some((object)transition)
+        );
 
     /// <summary>The member left between the lookup and the grant: parked like any absent member, no try used.</summary>
     [Fact]
@@ -314,7 +369,8 @@ public sealed class MuteProcessorEdgeTests
     {
         this._env.Discord.Fails("Discord.GrantRole", new NotFound("That member no longer exists."));
 
-        await Process(AMute(new ItemState.Pending(), At.AddDays(1)), Some(Muted(false))).ShouldSucceed();
+        await Process(AMute(new ItemState.Pending(), At.AddDays(1)), Some(Muted(false)))
+            .ShouldSucceed();
 
         Parameter(this._env, MuteSql.ParkName, "Next").ShouldBe(_now.AddHours(1));
         this._env.Journal.Entries.ShouldNotContain("db Mutes.Failed");
@@ -323,7 +379,10 @@ public sealed class MuteProcessorEdgeTests
     [Fact]
     public async Task ADefectOnTheRevoke_IsStored_NotReportedToTheGuild_AndFailsTheItem()
     {
-        this._env.Discord.Fails("Discord.RevokeRole", Error.New(new InvalidOperationException("bug")));
+        this._env.Discord.Fails(
+            "Discord.RevokeRole",
+            Error.New(new InvalidOperationException("bug"))
+        );
 
         (await Process(Ended(), Some(Muted()))).ShouldFail();
 
@@ -336,14 +395,21 @@ public sealed class MuteProcessorEdgeTests
     [InlineData(2, "3")]
     public async Task TheFailedEvent_NamesTheFailureAndTheTry(int attempts, string attempt)
     {
-        this._env.Discord.Fails("Discord.RevokeRole", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
+        this._env.Discord.Fails(
+            "Discord.RevokeRole",
+            FakeDiscord.MissingPermission(Guild, "Manage Roles")
+        );
 
         await Process(Ended(attempts), Some(Muted())).ShouldSucceed();
 
-        var failed = this._env.Telemetry.Spans.SelectMany(span => span.Events)
-            .Single(e => e.Name == ModerationTelemetry.OutboxFailedEvent).Tags;
-        (failed.Find(ModerationTelemetry.OutboxFailure), failed.Find(TelemetryNames.Attempt))
-            .ShouldBe((Some((object)"Refused"), Some((object)attempt)));
+        var failed = this
+            ._env.Telemetry.Spans.SelectMany(span => span.Events)
+            .Single(e => e.Name == ModerationTelemetry.OutboxFailedEvent)
+            .Tags;
+        (
+            failed.Find(ModerationTelemetry.OutboxFailure),
+            failed.Find(TelemetryNames.Attempt)
+        ).ShouldBe((Some((object)"Refused"), Some((object)attempt)));
     }
 
     /// <summary>A race: an unmute ended it while nothing was left to lift. Nothing more is said.</summary>
@@ -353,7 +419,8 @@ public sealed class MuteProcessorEdgeTests
         this._env.Database.Affects(MuteSql.ExpireName, 0);
         this._env.Settings.Has(Guild, new ModerationConfig { MuteRole = new RoleId(999) });
 
-        await Process(AMute(new ItemState.Pending(), At, new RoleId(998)), Some(Muted(false))).ShouldSucceed();
+        await Process(AMute(new ItemState.Pending(), At, new RoleId(998)), Some(Muted(false)))
+            .ShouldSucceed();
 
         this._env.GuildIssues.Reported.ShouldBeEmpty();
         this._env.GuildLog.Sent.ShouldBeEmpty();
@@ -363,7 +430,10 @@ public sealed class MuteProcessorEdgeTests
     [Fact]
     public async Task AGiveUp_ThatLostARace_SaysNothing()
     {
-        this._env.Discord.Fails("Discord.RevokeRole", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
+        this._env.Discord.Fails(
+            "Discord.RevokeRole",
+            FakeDiscord.MissingPermission(Guild, "Manage Roles")
+        );
         this._env.Database.Affects(MuteSql.ExpireName, 0);
 
         await Process(Ended(3), Some(Muted())).ShouldSucceed();
@@ -376,24 +446,34 @@ public sealed class MuteProcessorEdgeTests
     [Fact]
     public async Task ADefect_GivesUpAfterTheLastTry_Too()
     {
-        this._env.Discord.Fails("Discord.RevokeRole", Error.New(new InvalidOperationException("bug")));
+        this._env.Discord.Fails(
+            "Discord.RevokeRole",
+            Error.New(new InvalidOperationException("bug"))
+        );
 
         (await Process(Ended(3), Some(Muted()))).ShouldFail();
 
         Parameter(this._env, MuteSql.ExpireName, "GaveUp").ShouldBe("Defect");
-        this._env.GuildLog.Sent.Single().Message.Embeds.Single().Description
-            .ShouldBe(
-                "Mute on <@40> ended, but I couldn't take the mute role off: something went wrong. Remove it by hand.");
+        this._env.GuildLog.Sent.Single()
+            .Message.Embeds.Single()
+            .Description.ShouldBe(
+                "Mute on <@40> ended, but I couldn't take the mute role off: something went wrong. Remove it by hand."
+            );
     }
 
     [Fact]
     public async Task TheGiveUpLog_HasItsTitle()
     {
-        this._env.Discord.Fails("Discord.RevokeRole", FakeDiscord.MissingPermission(Guild, "Manage Roles"));
+        this._env.Discord.Fails(
+            "Discord.RevokeRole",
+            FakeDiscord.MissingPermission(Guild, "Manage Roles")
+        );
 
         await Process(Ended(3), Some(Muted())).ShouldSucceed();
 
-        this._env.GuildLog.Sent.Single().Message.Embeds.Single().Author!.Name.ShouldBe("Mute ended");
+        this._env.GuildLog.Sent.Single()
+            .Message.Embeds.Single()
+            .Author!.Name.ShouldBe("Mute ended");
     }
 
     [Fact]
@@ -404,14 +484,19 @@ public sealed class MuteProcessorEdgeTests
         await Process(Ended(), Some(Muted())).ShouldSucceed();
 
         var dm = this._env.Discord.DirectMessages.Single().Message.Embeds.Single();
-        (dm.Author!.Name, dm.Description).ShouldBe(("Mute ended", "Your mute in **the server** has ended."));
+        (dm.Author!.Name, dm.Description).ShouldBe(
+            ("Mute ended", "Your mute in **the server** has ended.")
+        );
     }
 
     [Fact]
     public async Task ANewerMute_IsReappliedWithItsReason()
     {
         this._env.Database.Affects(MuteSql.ExpireName, 0)
-            .Returns(MuteSql.InForceName, Row(AMute(new ItemState.Active(_now), At.AddDays(1), sin: new SinId(8))));
+            .Returns(
+                MuteSql.InForceName,
+                Row(AMute(new ItemState.Active(_now), At.AddDays(1), sin: new SinId(8)))
+            );
 
         await Process(Ended(), Some(Muted())).ShouldSucceed();
 
@@ -421,7 +506,8 @@ public sealed class MuteProcessorEdgeTests
     [Fact]
     public async Task TheSameMuteInForce_IsNotReapplied()
     {
-        this._env.Database.Affects(MuteSql.ExpireName, 0).Returns(MuteSql.InForceName, Row(Ended()));
+        this._env.Database.Affects(MuteSql.ExpireName, 0)
+            .Returns(MuteSql.InForceName, Row(Ended()));
 
         await Process(Ended(), Some(Muted())).ShouldSucceed();
 
@@ -435,7 +521,8 @@ public sealed class MuteProcessorTickTests
     private readonly OutboxBacklog _backlog = new();
     private readonly TestEnv _env = Env();
 
-    private Task Tick() => new MuteProcessor(this._env.Env, this._backlog).RunTickAsync(CancellationToken.None);
+    private Task Tick() =>
+        new MuteProcessor(this._env.Env, this._backlog).RunTickAsync(CancellationToken.None);
 
     [Fact]
     public async Task BeforeTheGuildDownload_NothingIsRead()
@@ -453,9 +540,16 @@ public sealed class MuteProcessorTickTests
         this._env.Discord.Guilds = Seq(Guild);
         this._env.Discord.Has(Muted());
         this._env.Clock.Advance(At.AddMinutes(1) - this._env.Clock.Now);
-        this._env.Database.Returns(MuteSql.DueName,
+        this._env.Database.Returns(
+            MuteSql.DueName,
             Row(AMute(new ItemState.Active(At), At)),
-            Row(AMute(new ItemState.Pending(), At.AddDays(1), sin: new SinId(8)) with { User = new UserId(41) }));
+            Row(
+                AMute(new ItemState.Pending(), At.AddDays(1), sin: new SinId(8)) with
+                {
+                    User = new UserId(41),
+                }
+            )
+        );
 
         await Tick();
 
@@ -463,9 +557,12 @@ public sealed class MuteProcessorTickTests
         Parameter(this._env, MuteSql.DueName, "Limit").ShouldBe(MuteProcessor.Limit);
         this._env.Journal.Entries.ShouldContain("db Mutes.Expire");
         this._env.Journal.Entries.ShouldContain("db Mutes.Park");
-        this._backlog.Due.OrderBy(due => due.Phase).ShouldBe([("mute", "apply", 1), ("mute", "lift", 1)]);
-        this._env.Telemetry.Spans.Count(span => span.Operation.Kind == OperationKind.WorkerItem).ShouldBe(2);
+        this._backlog.Due.OrderBy(due => due.Phase)
+            .ShouldBe([("mute", "apply", 1), ("mute", "lift", 1)]);
+        this._env.Telemetry.Spans.Count(span => span.Operation.Kind == OperationKind.WorkerItem)
+            .ShouldBe(2);
         this._env.Telemetry.Spans.ShouldContain(span =>
-            span.Operation.Tags.Find(TelemetryNames.WorkerItem) == Some((object)"mute 7"));
+            span.Operation.Tags.Find(TelemetryNames.WorkerItem) == Some((object)"mute 7")
+        );
     }
 }

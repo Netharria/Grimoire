@@ -11,5 +11,5 @@ public enum PublishType
 {
     Ban,
     Unban,
-    Kick
+    Kick,
 }

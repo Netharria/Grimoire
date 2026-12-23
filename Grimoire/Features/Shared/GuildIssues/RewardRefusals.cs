@@ -15,16 +15,13 @@ public static class RewardRefusals
     /// <summary>In <see cref="RewardRefusal" />'s order; <c>Unknown</c> when none holds now.</summary>
     [Pure]
     public static RewardRefusal Of(MemberSnapshot bot, RoleSnapshot role) =>
-        role.Id.Value == role.Guild.Value
-            ? RewardRefusal.Everyone
-            : !bot.Permissions.HasPermission(DiscordPermission.Administrator)
-              && !bot.Permissions.HasPermission(DiscordPermission.ManageRoles)
-                ? RewardRefusal.NoManageRoles
-                : role.IsManaged
-                    ? RewardRefusal.Managed
-                    : !BotRank.CanGive(bot, role)
-                        ? RewardRefusal.AtOrAboveBot
-                        : RewardRefusal.Unknown;
+        role.Id.Value == role.Guild.Value ? RewardRefusal.Everyone
+        : !bot.Permissions.HasPermission(DiscordPermission.Administrator)
+        && !bot.Permissions.HasPermission(DiscordPermission.ManageRoles)
+            ? RewardRefusal.NoManageRoles
+        : role.IsManaged ? RewardRefusal.Managed
+        : !BotRank.CanGive(bot, role) ? RewardRefusal.AtOrAboveBot
+        : RewardRefusal.Unknown;
 }
 
 /// <summary>Why Discord refuses the bot a role. Checked in this order.</summary>
@@ -37,5 +34,5 @@ public enum RewardRefusal
     AtOrAboveBot,
 
     /// <summary>None of the reasons holds now: something changed after the refusal.</summary>
-    Unknown
+    Unknown,
 }

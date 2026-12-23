@@ -20,8 +20,8 @@ public readonly record struct PositiveXpAmount
     /// <summary>Wraps a stored value without validating it.</summary>
     internal static PositiveXpAmount FromDatabase(long value) => new(value);
 
-    public static Validation<Error, PositiveXpAmount> Create(long value)
-        => value > 0
+    public static Validation<Error, PositiveXpAmount> Create(long value) =>
+        value > 0
             ? Success<Error, PositiveXpAmount>(new PositiveXpAmount(value))
             : new Invalid("XP amount must be greater than zero.");
 
@@ -41,8 +41,8 @@ public readonly record struct NegativeXpAmount
     /// <summary>Wraps a stored value without validating it.</summary>
     internal static NegativeXpAmount FromDatabase(long value) => new(value);
 
-    public static Validation<Error, NegativeXpAmount> Create(long value)
-        => value < 0
+    public static Validation<Error, NegativeXpAmount> Create(long value) =>
+        value < 0
             ? Success<Error, NegativeXpAmount>(new NegativeXpAmount(value))
             : new Invalid("XP amount must be less than zero.");
 

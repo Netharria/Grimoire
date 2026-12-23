@@ -84,12 +84,19 @@ internal static class GrimoireServiceRegistration
             }
 
             services
-                .AddSerilog(x => x.ReadFrom.Configuration(configuration).WithTelemetry(configuration))
+                .AddSerilog(x =>
+                    x.ReadFrom.Configuration(configuration).WithTelemetry(configuration)
+                )
                 .AddDiscordClient(
                     token,
-                    DiscordIntents.AllUnprivileged | DiscordIntents.GuildMembers | DiscordIntents.MessageContents)
+                    DiscordIntents.AllUnprivileged
+                        | DiscordIntents.GuildMembers
+                        | DiscordIntents.MessageContents
+                )
                 .Configure<GatewayClientOptions>(options => options.ZombiedThreshold = 1)
-                .AddSingleton(_ => new NpgsqlDataSourceBuilder(connectionString) { Name = "grimoire" }.Build())
+                .AddSingleton(_ =>
+                    new NpgsqlDataSourceBuilder(connectionString) { Name = "grimoire" }.Build()
+                )
                 .AddMigrations()
                 .AddSingleton(TimeProvider.System)
                 .AddSingleton<GuildDownload>()
@@ -127,64 +134,76 @@ internal static class GrimoireServiceRegistration
                         .AddEventHandlers<InviteEvents>()
                         .AddEventHandlers<GuildStatusEvents>()
                 )
-                .AddCommandsExtension((_, extension) =>
-                {
-                    extension.AddCommands<ModuleCommands>();
-                    extension.AddCommands<SettingsCommands>();
-                    extension.AddCommands<GeneralSettingsCommands>();
-                    extension.AddCommands<PurgeCommands>();
-                    extension.AddCommands<UserInfoCommand>();
-                    extension.AddCommands<DiagnosticsCommands>();
-
-                    extension.AddCommands<AwardXpCommand>();
-                    extension.AddCommands<ReclaimXpCommand>();
-                    extension.AddCommands<RewardCommands>();
-                    extension.AddCommands<IgnoreCommands>();
-                    extension.AddCommands<LevelSettingsCommands>();
-                    extension.AddCommands<LevelCommand>();
-                    extension.AddCommands<LeaderboardCommand>();
-
-                    extension.AddCommands<LogSettingsCommands>();
-
-                    extension.AddCommands<Ban>();
-                    extension.AddCommands<Unban>();
-                    extension.AddCommands<LockCommand>();
-                    extension.AddCommands<UnlockCommand>();
-                    extension.AddCommands<MuteAdminCommands>();
-                    extension.AddCommands<MuteCommand>();
-                    extension.AddCommands<UnmuteCommand>();
-                    extension.AddCommands<Kick>();
-                    extension.AddCommands<PublishCommands>();
-                    extension.AddCommands<ForgetSinCommand>();
-                    extension.AddCommands<ModSettingsCommands>();
-                    extension.AddCommands<PardonSinCommand>();
-                    extension.AddCommands<SinLogCommand>();
-                    extension.AddCommands<UpdateSinReasonCommand>();
-                    extension.AddCommands<SpamFilterCommands>();
-                    extension.AddCommands<Warn>();
-
-                    extension.AddCommands<CustomCommandSettings>();
-                    extension.AddCommands<CommandCommand>();
-
-                    extension.AddCheck<RequireUserGuildPermissionsCheck>();
-                    extension.CommandErrored += (sender, eventArgs)
-                        => CommandEvents.HandleEventAsync(sender.Client, eventArgs);
-                    extension.CommandExecuted += (sender, eventArgs)
-                        => CommandEvents.HandleEventAsync(sender.Client, eventArgs);
-
-                    var textCommandProcessor = new TextCommandProcessor(new TextCommandConfiguration
+                .AddCommandsExtension(
+                    (_, extension) =>
                     {
-                        PrefixResolver = new DefaultPrefixResolver(true, "!").ResolvePrefixAsync
-                    });
+                        extension.AddCommands<ModuleCommands>();
+                        extension.AddCommands<SettingsCommands>();
+                        extension.AddCommands<GeneralSettingsCommands>();
+                        extension.AddCommands<PurgeCommands>();
+                        extension.AddCommands<UserInfoCommand>();
+                        extension.AddCommands<DiagnosticsCommands>();
 
-                    var slashCommandProcessor = new SlashCommandProcessor();
-                    slashCommandProcessor.AddConverters(typeof(GrimoireServiceRegistration).Assembly);
+                        extension.AddCommands<AwardXpCommand>();
+                        extension.AddCommands<ReclaimXpCommand>();
+                        extension.AddCommands<RewardCommands>();
+                        extension.AddCommands<IgnoreCommands>();
+                        extension.AddCommands<LevelSettingsCommands>();
+                        extension.AddCommands<LevelCommand>();
+                        extension.AddCommands<LeaderboardCommand>();
 
-                    textCommandProcessor.AddConverters(typeof(GrimoireServiceRegistration).Assembly);
+                        extension.AddCommands<LogSettingsCommands>();
 
-                    extension.AddProcessor(textCommandProcessor);
-                    extension.AddProcessor(slashCommandProcessor);
-                }, new CommandsConfiguration { UseDefaultCommandErrorHandler = false })
+                        extension.AddCommands<Ban>();
+                        extension.AddCommands<Unban>();
+                        extension.AddCommands<LockCommand>();
+                        extension.AddCommands<UnlockCommand>();
+                        extension.AddCommands<MuteAdminCommands>();
+                        extension.AddCommands<MuteCommand>();
+                        extension.AddCommands<UnmuteCommand>();
+                        extension.AddCommands<Kick>();
+                        extension.AddCommands<PublishCommands>();
+                        extension.AddCommands<ForgetSinCommand>();
+                        extension.AddCommands<ModSettingsCommands>();
+                        extension.AddCommands<PardonSinCommand>();
+                        extension.AddCommands<SinLogCommand>();
+                        extension.AddCommands<UpdateSinReasonCommand>();
+                        extension.AddCommands<SpamFilterCommands>();
+                        extension.AddCommands<Warn>();
+
+                        extension.AddCommands<CustomCommandSettings>();
+                        extension.AddCommands<CommandCommand>();
+
+                        extension.AddCheck<RequireUserGuildPermissionsCheck>();
+                        extension.CommandErrored += (sender, eventArgs) =>
+                            CommandEvents.HandleEventAsync(sender.Client, eventArgs);
+                        extension.CommandExecuted += (sender, eventArgs) =>
+                            CommandEvents.HandleEventAsync(sender.Client, eventArgs);
+
+                        var textCommandProcessor = new TextCommandProcessor(
+                            new TextCommandConfiguration
+                            {
+                                PrefixResolver = new DefaultPrefixResolver(
+                                    true,
+                                    "!"
+                                ).ResolvePrefixAsync,
+                            }
+                        );
+
+                        var slashCommandProcessor = new SlashCommandProcessor();
+                        slashCommandProcessor.AddConverters(
+                            typeof(GrimoireServiceRegistration).Assembly
+                        );
+
+                        textCommandProcessor.AddConverters(
+                            typeof(GrimoireServiceRegistration).Assembly
+                        );
+
+                        extension.AddProcessor(textCommandProcessor);
+                        extension.AddProcessor(slashCommandProcessor);
+                    },
+                    new CommandsConfiguration { UseDefaultCommandErrorHandler = false }
+                )
                 .AddSingleton<GuildLog>()
                 .AddHostedService<GuildLogPublisher>()
                 .AddHostedService<UrgentAlertPoster>()
@@ -208,8 +227,7 @@ internal static class GrimoireServiceRegistration
             services.Replace(ServiceDescriptor.Singleton<IClientErrorHandler, ClientErrors>());
             services.AddTimedTransport();
 
-            services.AddFusionCache()
-                .AsHybridCache();
+            services.AddFusionCache().AsHybridCache();
 
             return services;
         }

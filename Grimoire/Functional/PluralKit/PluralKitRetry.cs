@@ -20,5 +20,6 @@ public static class PluralKitRetry
 
     /// <summary>Two retries, about 0.5 and 1 s with jitter. Each attempt takes its own token from the bucket.</summary>
     public static Schedule Reads =>
-        (Schedule.exponential(new LanguageExt.Duration(500)) & Schedule.recurs(2)) | Schedule.jitter(0.1);
+        (Schedule.exponential(new LanguageExt.Duration(500)) & Schedule.recurs(2))
+        | Schedule.jitter(0.1);
 }

@@ -44,8 +44,11 @@ public sealed class MessagePipelineTests(GrimoireCoreFactory database) : IAsyncL
         var messageId = this._bot.SendMessage(Guild.User1, Guild.General, "!hello");
 
         (await this._bot.Rest.WaitForRequestAsync(IsPostIn(Guild.General))).Json!["content"]!
-            .GetValue<string>().ShouldBe("Hello there!");
-        (await GrimoireTestBot.EventuallyAsync(() => EarnedAsync(), earned => earned > 0)).ShouldBe(1);
+            .GetValue<string>()
+            .ShouldBe("Hello there!");
+        (await GrimoireTestBot.EventuallyAsync(() => EarnedAsync(), earned => earned > 0)).ShouldBe(
+            1
+        );
         (await IsSavedAsync(messageId)).ShouldBeTrue();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -62,23 +65,31 @@ public sealed class MessagePipelineTests(GrimoireCoreFactory database) : IAsyncL
 
         var messageId = this._bot.SendMessage(Guild.User1, thread, "!hello");
 
-        await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Delete
-                                                            && request.Path ==
-                                                            $"channels/{thread.Id}/messages/{FakeUser.Snowflake(messageId)}");
+        await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Delete
+            && request.Path == $"channels/{thread.Id}/messages/{FakeUser.Snowflake(messageId)}"
+        );
         (await IsSavedAsync(messageId)).ShouldBeTrue("the log's step runs before the delete");
         (await this._bot.SentAfterSettlingAsync(IsPostIn(thread))).ShouldBeFalse();
         (await EarnedAsync()).ShouldBe(0);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    private Func<RecordedRequest, bool> IsPostIn(FakeChannel channel)
-        => request => request.Method == HttpMethod.Post && request.Path == $"channels/{channel.Id}/messages";
+    private Func<RecordedRequest, bool> IsPostIn(FakeChannel channel) =>
+        request =>
+            request.Method == HttpMethod.Post && request.Path == $"channels/{channel.Id}/messages";
 
-    private async Task<bool> IsSavedAsync(ulong messageId) => await database.Rows.IsSavedAsync(messageId);
+    private async Task<bool> IsSavedAsync(ulong messageId) =>
+        await database.Rows.IsSavedAsync(messageId);
 
     private async Task<int> EarnedAsync()
     {
-        return (await database.Rows.EntriesAsync(new GuildId(Guild.Id), new UserId(Guild.User1.Id),
-            XpSql.Types.Earned)).Count;
+        return (
+            await database.Rows.EntriesAsync(
+                new GuildId(Guild.Id),
+                new UserId(Guild.User1.Id),
+                XpSql.Types.Earned
+            )
+        ).Count;
     }
 }

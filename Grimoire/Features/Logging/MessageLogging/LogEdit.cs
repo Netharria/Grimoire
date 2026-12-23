@@ -13,8 +13,8 @@ using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
-using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 using Unit = LanguageExt.Unit;
+using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Logging.MessageLogging;
 
@@ -22,10 +22,15 @@ namespace Grimoire.Features.Logging.MessageLogging;
 internal sealed class MessageEditEvents(EventRunner runner) : IEventHandler<MessageUpdatedEventArgs>
 {
     public Task HandleEventAsync(DiscordClient sender, MessageUpdatedEventArgs args) =>
-        EditedMessage.From(args, sender.CurrentUser.Id).Match(
-            edit => runner.Run(LogEdit<GrimoireRuntime>.Handler, edit.Guild,
-                () => LogEdit<GrimoireRuntime>.Run(edit)),
-            () => Task.CompletedTask);
+        EditedMessage
+            .From(args, sender.CurrentUser.Id)
+            .Match(
+                edit =>
+                    runner.Run(LogEdit<GrimoireRuntime>.Handler, edit.Guild, () =>
+                        LogEdit<GrimoireRuntime>.Run(edit)
+                    ),
+                () => Task.CompletedTask
+            );
 }
 
 /// <summary>An edit, copied from the event.</summary>
@@ -36,7 +41,8 @@ public sealed record EditedMessage(
     string ChannelName,
     MessageId Message,
     string After,
-    DateTimeOffset At)
+    DateTimeOffset At
+)
 {
     /// <summary>
     ///     None for a DM, the bot's own message, an update that isn't an edit (no edit time), or one whose cached text
@@ -46,53 +52,93 @@ public sealed record EditedMessage(
         args.Guild is null
         || args.Message.Author?.Id == botId
         || args.Message.EditedTimestamp is null
-        || (args.MessageBefore is { } before && string.Equals(before.Content, args.Message.Content,
-            StringComparison.Ordinal))
+        || (
+            args.MessageBefore is { } before
+            && string.Equals(before.Content, args.Message.Content, StringComparison.Ordinal)
+        )
             ? None
-            : new EditedMessage(args.Guild.GetGuildId(), args.Channel.GetChannelId(), args.Channel.Name,
-                args.Message.GetMessageId(), args.Message.Content, args.Message.EditedTimestamp.Value);
+            : new EditedMessage(
+                args.Guild.GetGuildId(),
+                args.Channel.GetChannelId(),
+                args.Channel.Name,
+                args.Message.GetMessageId(),
+                args.Message.Content,
+                args.Message.EditedTimestamp.Value
+            );
 }
 
 public static class LogEdit<RT>
-    where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>,
-    Has<Eff<RT>, IGuildLogIO>
+    where RT : Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ITimeIO>,
+        Has<Eff<RT>, IGuildLogIO>
 {
     public const string Handler = "MessageUpdated";
 
     public static Eff<RT, Unit> Run(EditedMessage edit) =>
-        Settings<RT>.IsEnabled(edit.Guild, Module.MessageLog)
+        Settings<RT>
+            .IsEnabled(edit.Guild, Module.MessageLog)
             .Bind(enabled => enabled ? Checked(edit) : Effect.Done<RT>());
 
     private static Eff<RT, Unit> Checked(EditedMessage edit) =>
-        MessageContent.Create(edit.After).ToFin().Match(
-            after => Read(edit, after),
-            Eff<RT, Unit>.Fail);
+        MessageContent
+            .Create(edit.After)
+            .ToFin()
+            .Match(after => Read(edit, after), Eff<RT, Unit>.Fail);
 
     private static Eff<RT, Unit> Read(EditedMessage edit, MessageContent after) =>
-        Db<RT>.QueryOptional<MessageLogSql.StoredRow>(MessageLogSql.ForEdit(edit.Guild, edit.Message))
-            .Bind(row => row.Match(
-                found => Decide(edit, found.ToStored(), after),
-                () => MessageLogTelemetry<RT>.Logged(MessageLogged.Unsaved)));
+        Db<RT>
+            .QueryOptional<MessageLogSql.StoredRow>(MessageLogSql.ForEdit(edit.Guild, edit.Message))
+            .Bind(row =>
+                row.Match(
+                    found => Decide(edit, found.ToStored(), after),
+                    () => MessageLogTelemetry<RT>.Logged(MessageLogged.Unsaved)
+                )
+            );
 
-    private static Eff<RT, Unit> Decide(EditedMessage edit, StoredMessage stored, MessageContent after) =>
+    private static Eff<RT, Unit> Decide(
+        EditedMessage edit,
+        StoredMessage stored,
+        MessageContent after
+    ) =>
         EditDecision.Of(stored, after) switch
         {
             EditDecision.Record(var before, _) => Record(edit, stored, before, after),
-            EditDecision.Ignore(var why) => MessageLogTelemetry<RT>.Logged(why)
+            EditDecision.Ignore(var why) => MessageLogTelemetry<RT>.Logged(why),
         };
 
-    private static Eff<RT, Unit> Record(EditedMessage edit, StoredMessage stored, Option<MessageContent> before,
-        MessageContent after) =>
+    private static Eff<RT, Unit> Record(
+        EditedMessage edit,
+        StoredMessage stored,
+        Option<MessageContent> before,
+        MessageContent after
+    ) =>
         from recorded in Db<RT>.Execute(MessageLogSql.RecordEdit(edit.Message, after, edit.At))
-        from _ in MessageLogTelemetry<RT>.Logged(recorded > 0 ? MessageLogged.Recorded : MessageLogged.AlreadyDeleted)
+        from _ in MessageLogTelemetry<RT>.Logged(
+            recorded > 0 ? MessageLogged.Recorded : MessageLogged.AlreadyDeleted
+        )
         from __ in Effect.When(recorded > 0, Post(edit, stored, before, after))
         select unit;
 
-    private static Eff<RT, Unit> Post(EditedMessage edit, StoredMessage stored, Option<MessageContent> before,
-        MessageContent after) =>
-        MessageLogEmbeds.Edited(stored, edit, before, after)
-            .Map(embed => GuildLogs<RT>.Post(GuildLogMessage.Embed(edit.Guild, GuildLogType.MessageEdited, edit.At,
-                embed.Build())))
+    private static Eff<RT, Unit> Post(
+        EditedMessage edit,
+        StoredMessage stored,
+        Option<MessageContent> before,
+        MessageContent after
+    ) =>
+        MessageLogEmbeds
+            .Edited(stored, edit, before, after)
+            .Map(embed =>
+                GuildLogs<RT>.Post(
+                    GuildLogMessage.Embed(
+                        edit.Guild,
+                        GuildLogType.MessageEdited,
+                        edit.At,
+                        embed.Build()
+                    )
+                )
+            )
             .Fold(Effect.Done<RT>(), (posted, next) => posted.Bind(_ => next));
 }
 
@@ -101,13 +147,16 @@ public closed record EditDecision
 {
     /// <summary>Ignored when deleted or unchanged (compared ordinally); otherwise recorded. Pure.</summary>
     [Pure]
-    public static EditDecision Of(StoredMessage stored, MessageContent after) => stored.State switch
-    {
-        MessageState.Live(var before) when before.Map(text => text.Value) == Some(after.Value) =>
-            new Ignore(MessageLogged.Unchanged),
-        MessageState.Live(var before) => new Record(before, after),
-        MessageState.Deleted => new Ignore(MessageLogged.AlreadyDeleted)
-    };
+    public static EditDecision Of(StoredMessage stored, MessageContent after) =>
+        stored.State switch
+        {
+            MessageState.Live(var before)
+                when before.Map(text => text.Value) == Some(after.Value) => new Ignore(
+                MessageLogged.Unchanged
+            ),
+            MessageState.Live(var before) => new Record(before, after),
+            MessageState.Deleted => new Ignore(MessageLogged.AlreadyDeleted),
+        };
 
     /// <summary>The message is deleted, or its text didn't change.</summary>
     public sealed record Ignore(MessageLogged Why) : EditDecision;

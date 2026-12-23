@@ -40,12 +40,19 @@ public sealed class ProgressTests
     [Fact]
     public async Task A_counted_update_right_after_a_milestone_is_skipped_and_one_later_is_shown()
     {
-        await this._env.Run(Command<CommandRuntime>.Progress("Title", "Step")
-            .Bind(_ => Command<CommandRuntime>.Progress("Title", "Checked 1 of 2", 1, 2))).ShouldSucceed();
+        await this
+            ._env.Run(
+                Command<CommandRuntime>
+                    .Progress("Title", "Step")
+                    .Bind(_ => Command<CommandRuntime>.Progress("Title", "Checked 1 of 2", 1, 2))
+            )
+            .ShouldSucceed();
         this._env.Command.ProgressEdits.Count.ShouldBe(1);
 
         this._env.Clock.Elapsed = TimeSpan.FromSeconds(1);
-        await this._env.Run(Command<CommandRuntime>.Progress("Title", "Checked 1 of 2", 1, 2)).ShouldSucceed();
+        await this
+            ._env.Run(Command<CommandRuntime>.Progress("Title", "Checked 1 of 2", 1, 2))
+            .ShouldSucceed();
         this._env.Command.ProgressEdits.Count.ShouldBe(2);
     }
 

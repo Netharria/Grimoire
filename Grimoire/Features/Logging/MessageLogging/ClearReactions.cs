@@ -19,35 +19,43 @@ namespace Grimoire.Features.Logging.MessageLogging;
 
 [UsedImplicitly]
 internal sealed class ReactionClearEvents(EventRunner runner)
-    : IEventHandler<MessageReactionRemovedEmojiEventArgs>, IEventHandler<MessageReactionsClearedEventArgs>
+    : IEventHandler<MessageReactionRemovedEmojiEventArgs>,
+        IEventHandler<MessageReactionsClearedEventArgs>
 {
     public Task HandleEventAsync(DiscordClient sender, MessageReactionRemovedEmojiEventArgs args) =>
         Run(ClearReactions<GrimoireRuntime>.EmojiHandler, ClearedReactions.From(args));
 
     private Task Run(string handler, Option<ClearedReactions> cleared) =>
         cleared.Match(
-            found => runner.Run(handler, found.Guild, () => ClearReactions<GrimoireRuntime>.Run(found)),
-            () => Task.CompletedTask);
+            found =>
+                runner.Run(handler, found.Guild, () => ClearReactions<GrimoireRuntime>.Run(found)),
+            () => Task.CompletedTask
+        );
 
     public Task HandleEventAsync(DiscordClient sender, MessageReactionsClearedEventArgs args) =>
         Run(ClearReactions<GrimoireRuntime>.AllHandler, ClearedReactions.From(args));
 }
 
 public static class ClearReactions<RT>
-    where RT : Has<Eff<RT>, IDatabaseIO>, Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, ITelemetryIO>,
-    Has<Eff<RT>, ITimeIO>
+    where RT : Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ITimeIO>
 {
     public const string EmojiHandler = "MessageReactionRemovedEmoji";
     public const string AllHandler = "MessageReactionsCleared";
 
     /// <summary>Marks the reactions removed. Never posted: it's a moderator's action on the whole message.</summary>
     public static Eff<RT, Unit> Run(ClearedReactions cleared) =>
-        Settings<RT>.IsEnabled(cleared.Guild, Module.MessageLog)
+        Settings<RT>
+            .IsEnabled(cleared.Guild, Module.MessageLog)
             .Bind(enabled => enabled ? Record(cleared) : Effect.Done<RT>());
 
     private static Eff<RT, Unit> Record(ClearedReactions cleared) =>
         from now in Clock<RT>.UtcNow
-        from count in Db<RT>.Execute(MessageLogSql.ClearReactions(cleared.Message, cleared.Emoji, now))
+        from count in Db<RT>.Execute(
+            MessageLogSql.ClearReactions(cleared.Message, cleared.Emoji, now)
+        )
         from _ in MessageLogTelemetry<RT>.Cleared(count)
         select unit;
 }
@@ -60,8 +68,14 @@ public sealed record ClearedReactions(GuildId Guild, MessageId Message, Option<R
     public static Option<ClearedReactions> From(MessageReactionRemovedEmojiEventArgs args) =>
         args.Guild is null
             ? None
-            : args.Emoji.ToReactionEmoji().ToOption().Map(emoji =>
-                new ClearedReactions(args.Guild.GetGuildId(), args.Message.GetMessageId(), emoji));
+            : args
+                .Emoji.ToReactionEmoji()
+                .ToOption()
+                .Map(emoji => new ClearedReactions(
+                    args.Guild.GetGuildId(),
+                    args.Message.GetMessageId(),
+                    emoji
+                ));
 
     /// <summary>None outside a server. The guild is the event's, not the cached channel's.</summary>
     public static Option<ClearedReactions> From(MessageReactionsClearedEventArgs args) =>

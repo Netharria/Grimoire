@@ -20,19 +20,26 @@ using LanguageExt.Traits;
 namespace Grimoire.Features.Leveling.Ignores;
 
 /// <summary>Answers the XP editors' menus and buttons.</summary>
-public sealed class XpIgnoreEditorEvents(InteractionRunner runner) : IEventHandler<ComponentInteractionCreatedEventArgs>
+public sealed class XpIgnoreEditorEvents(InteractionRunner runner)
+    : IEventHandler<ComponentInteractionCreatedEventArgs>
 {
-    public Task HandleEventAsync(DiscordClient sender, ComponentInteractionCreatedEventArgs eventArgs) =>
-        runner.Run(eventArgs, (id, _) => XpIgnoreRoutes<GrimoireRuntime>.Of(id));
+    public Task HandleEventAsync(
+        DiscordClient sender,
+        ComponentInteractionCreatedEventArgs eventArgs
+    ) => runner.Run(eventArgs, (id, _) => XpIgnoreRoutes<GrimoireRuntime>.Of(id));
 }
 
 public static class XpIgnoreRoutes<RT>
-    where RT : Has<Eff<RT>, ISettingsIO>, Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ITimeIO>
+    where RT : Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ITimeIO>
 {
     /// <summary>The channel rules' route, else the members and roles' route, for <paramref name="id" />. Pure.</summary>
     [Pure]
     public static Option<InteractionRoute<RT>> Of(InteractionId id) =>
-        ChannelRuleRoutes<RT>.Of(XpIgnoreEditors.Channels, id) | ListEditorRoutes<RT>.Of(XpIgnoreEditors.Members, id);
+        ChannelRuleRoutes<RT>.Of(XpIgnoreEditors.Channels, id)
+        | ListEditorRoutes<RT>.Of(XpIgnoreEditors.Members, id);
 }
 
 /// <summary>
@@ -45,49 +52,77 @@ public static class XpIgnoreEditors
     public const string MembersFeature = "xpm";
     private const string Tab = "tab";
 
-    public static ChannelRuleSet<XpExclusions> Channels { get; } = new(
-        ChannelsFeature,
-        "xp_channels",
-        "XP · channels",
-        "Members earn XP everywhere unless a rule below says otherwise.",
-        new RuleWords("XP", "✖ Never earn", "✔ Always earn", "earns XP", "no XP",
-            "✖ Never earn XP in these channels…", "✔ Always earn XP in these channels…"),
-        Module.Leveling,
-        DiscordPermission.ManageGuild,
-        exclusions => exclusions.Channels,
-        (exclusions, channel, rule) => exclusions.With(channel, rule)) { Tabs = _ => Tabs(true) };
+    public static ChannelRuleSet<XpExclusions> Channels { get; } =
+        new(
+            ChannelsFeature,
+            "xp_channels",
+            "XP · channels",
+            "Members earn XP everywhere unless a rule below says otherwise.",
+            new RuleWords(
+                "XP",
+                "✖ Never earn",
+                "✔ Always earn",
+                "earns XP",
+                "no XP",
+                "✖ Never earn XP in these channels…",
+                "✔ Always earn XP in these channels…"
+            ),
+            Module.Leveling,
+            DiscordPermission.ManageGuild,
+            exclusions => exclusions.Channels,
+            (exclusions, channel, rule) => exclusions.With(channel, rule)
+        )
+        {
+            Tabs = _ => Tabs(true),
+        };
 
-    public static ListEditorSet<XpExclusions> Members { get; } = new(
-        MembersFeature,
-        "xp_members",
-        "XP · ignored members and roles",
-        "These members, and members with these roles, earn no XP anywhere.",
-        "the XP ignore list",
-        "*No members or roles are ignored.*",
-        "Ignore these members or roles…",
-        "Stop ignoring these members or roles…",
-        Module.Leveling,
-        DiscordPermission.ManageGuild,
-        Items,
-        (exclusions, picked) => Changed(picked, exclusions.Add(picked.Map(ToXp))),
-        (exclusions, picked) => Changed(picked, exclusions.Remove(picked.Map(ToXp)))) { Tabs = _ => Tabs(false) };
+    public static ListEditorSet<XpExclusions> Members { get; } =
+        new(
+            MembersFeature,
+            "xp_members",
+            "XP · ignored members and roles",
+            "These members, and members with these roles, earn no XP anywhere.",
+            "the XP ignore list",
+            "*No members or roles are ignored.*",
+            "Ignore these members or roles…",
+            "Stop ignoring these members or roles…",
+            Module.Leveling,
+            DiscordPermission.ManageGuild,
+            Items,
+            (exclusions, picked) => Changed(picked, exclusions.Add(picked.Map(ToXp))),
+            (exclusions, picked) => Changed(picked, exclusions.Remove(picked.Map(ToXp)))
+        )
+        {
+            Tabs = _ => Tabs(false),
+        };
 
     /// <summary>The ignored roles, then the ignored members, each by id.</summary>
     [Pure]
     public static Seq<ListTarget> Items(XpExclusions exclusions) =>
-        toSeq(exclusions.Roles.OrderBy(role => role.Value)
-            .Select(ListTarget (role) => new ListTarget.Role(role)).ToArray())
-        + toSeq(exclusions.Members.OrderBy(member => member.Value)
-            .Select(ListTarget (member) => new ListTarget.Member(member)).ToArray());
+        toSeq(
+            exclusions
+                .Roles.OrderBy(role => role.Value)
+                .Select(ListTarget (role) => new ListTarget.Role(role))
+                .ToArray()
+        )
+        + toSeq(
+            exclusions
+                .Members.OrderBy(member => member.Value)
+                .Select(ListTarget (member) => new ListTarget.Member(member))
+                .ToArray()
+        );
 
-    private static XpTarget ToXp(ListTarget target) => target switch
-    {
-        ListTarget.Member member => new XpTarget.Member(member.Id),
-        ListTarget.Role role => new XpTarget.Role(role.Id)
-    };
+    private static XpTarget ToXp(ListTarget target) =>
+        target switch
+        {
+            ListTarget.Member member => new XpTarget.Member(member.Id),
+            ListTarget.Role role => new XpTarget.Role(role.Id),
+        };
 
-    private static (XpExclusions, Seq<ListTarget>) Changed(Seq<ListTarget> picked,
-        (XpExclusions Document, IReadOnlySet<XpTarget> Changed) result)
+    private static (XpExclusions, Seq<ListTarget>) Changed(
+        Seq<ListTarget> picked,
+        (XpExclusions Document, IReadOnlySet<XpTarget> Changed) result
+    )
     {
         var changed = result.Changed.ToFrozenSet();
         return (result.Document, picked.Filter(target => changed.Contains(ToXp(target))));
@@ -95,12 +130,22 @@ public static class XpIgnoreEditors
 
     /// <summary>The two tab buttons; the one shown is disabled.</summary>
     private static Seq<DiscordButtonComponent> Tabs(bool onChannels) =>
-    [
-        new(DiscordButtonStyle.Secondary,
-            SettingsEditorIds.Of(ChannelsFeature, onChannels ? Tab : SettingsEditorIds.Page, 0).ToString(), "Channels",
-            onChannels),
-        new(DiscordButtonStyle.Secondary,
-            SettingsEditorIds.Of(MembersFeature, onChannels ? SettingsEditorIds.Page : Tab, 0).ToString(),
-            "Members & roles", !onChannels)
-    ];
+        [
+            new(
+                DiscordButtonStyle.Secondary,
+                SettingsEditorIds
+                    .Of(ChannelsFeature, onChannels ? Tab : SettingsEditorIds.Page, 0)
+                    .ToString(),
+                "Channels",
+                onChannels
+            ),
+            new(
+                DiscordButtonStyle.Secondary,
+                SettingsEditorIds
+                    .Of(MembersFeature, onChannels ? SettingsEditorIds.Page : Tab, 0)
+                    .ToString(),
+                "Members & roles",
+                !onChannels
+            ),
+        ];
 }

@@ -27,9 +27,18 @@ public sealed class LauncherTests
     }
 
     private static Interaction Pressed(string action, string name) =>
-        new(CallFixture.Slash("interaction") with { Permissions = DiscordPermissions.All },
-            new InteractionId(EditorIds.Feature, action, name), InteractionSource.Component, true, [], [],
-            Some(CallFixture.TheModerator));
+        new(
+            CallFixture.Slash("interaction") with
+            {
+                Permissions = DiscordPermissions.All,
+            },
+            new InteractionId(EditorIds.Feature, action, name),
+            InteractionSource.Component,
+            true,
+            [],
+            [],
+            Some(CallFixture.TheModerator)
+        );
 
     private static ReplyMessage Body(Reply reply) => reply.Body.ShouldBeSome();
 
@@ -41,31 +50,44 @@ public sealed class LauncherTests
         var body = Body(OpenEditor<CommandRuntime>.Launcher(request));
 
         body.Embed.ShouldBeSome().Author!.Name.ShouldBe("!hello");
-        body.Embed.ShouldBeSome().Description.ShouldBe(
-            $"<@{CallFixture.Moderator}> asked to edit it.\n{EditorLauncher.Note}");
+        body.Embed.ShouldBeSome()
+            .Description.ShouldBe(
+                $"<@{CallFixture.Moderator}> asked to edit it.\n{EditorLauncher.Note}"
+            );
         body.Buttons.Map(button => button.CustomId).ShouldBe(["cc:open:hello"]);
         body.Mentions.IsEmpty.ShouldBeTrue();
     }
 
     [Fact]
-    public void TheHistoryLauncher_SendsTheHistoryRoute()
-        => Body(OpenPicker<CommandRuntime>.Launcher(new HistoryRequest(Call(),
-                CustomCommandName.Create("hello").ShouldSucceed())))
-            .Buttons.Map(button => button.CustomId).ShouldBe(["cc:history:hello"]);
+    public void TheHistoryLauncher_SendsTheHistoryRoute() =>
+        Body(
+            OpenPicker<CommandRuntime>.Launcher(
+                new HistoryRequest(Call(), CustomCommandName.Create("hello").ShouldSucceed())
+            )
+        )
+            .Buttons.Map(button => button.CustomId)
+            .ShouldBe(["cc:history:hello"]);
 
     [Fact]
     public void TheRoutes_AnswerBothLaunchers()
     {
-        EditorRoutes<GrimoireRuntime>.Of(new InteractionId("cc", EditorIds.Open, "hello"), []).ShouldBeSome().Name
-            .ShouldBe("open");
-        EditorRoutes<GrimoireRuntime>.Of(new InteractionId("cc", EditorIds.History, "hello"), []).ShouldBeSome().Name
-            .ShouldBe("history");
+        EditorRoutes<GrimoireRuntime>
+            .Of(new InteractionId("cc", EditorIds.Open, "hello"), [])
+            .ShouldBeSome()
+            .Name.ShouldBe("open");
+        EditorRoutes<GrimoireRuntime>
+            .Of(new InteractionId("cc", EditorIds.History, "hello"), [])
+            .ShouldBeSome()
+            .Name.ShouldBe("history");
     }
 
     [Fact]
     public async Task PressingForANewName_AnswersWithTheTextModal()
     {
-        var answer = await this._env.Run(OpenEditor<GrimoireRuntime>.Launched(Pressed(EditorIds.Open, "hello"), Call()))
+        var answer = await this
+            ._env.Run(
+                OpenEditor<GrimoireRuntime>.Launched(Pressed(EditorIds.Open, "hello"), Call())
+            )
             .ShouldSucceed();
 
         answer.ShouldBeOfType<Answer.Modal>().Form.CustomId.ShouldBe("cc:submit:token001");
@@ -76,7 +98,10 @@ public sealed class LauncherTests
     {
         this._env.CommandCatalog.Has(CallFixture.Guild, Command("hello", "Hi there"));
 
-        var answer = await this._env.Run(OpenEditor<GrimoireRuntime>.Launched(Pressed(EditorIds.Open, "hello"), Call()))
+        var answer = await this
+            ._env.Run(
+                OpenEditor<GrimoireRuntime>.Launched(Pressed(EditorIds.Open, "hello"), Call())
+            )
             .ShouldSucceed();
 
         PreviewText(answer.ShouldBeOfType<Answer.Private>().Message).ShouldBe("Hi there");

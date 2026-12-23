@@ -27,7 +27,8 @@ namespace Grimoire.Migrations
                         RAISE EXCEPTION 'Pardons has % row(s) with no ModeratorId. Assign a moderator or delete them, then rerun this migration.', missing;
                     END IF;
                 END $$;
-                """);
+                """
+            );
 
             migrationBuilder.AlterColumn<decimal>(
                 name: "ModeratorId",
@@ -36,7 +37,8 @@ namespace Grimoire.Migrations
                 nullable: false,
                 oldClrType: typeof(decimal),
                 oldType: "numeric(20,0)",
-                oldNullable: true);
+                oldNullable: true
+            );
         }
 
         /// <inheritdoc />
@@ -48,7 +50,8 @@ namespace Grimoire.Migrations
                 type: "numeric(20,0)",
                 nullable: true,
                 oldClrType: typeof(decimal),
-                oldType: "numeric(20,0)");
+                oldType: "numeric(20,0)"
+            );
         }
     }
 }

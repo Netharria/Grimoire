@@ -7,8 +7,8 @@
 
 using Grimoire.Features.Moderation.Mute;
 using LanguageExt;
-using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
+using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Mute;
 
@@ -22,25 +22,35 @@ public sealed class ModerationDurationTests
     [InlineData(DurationType.Hours, 2, 120)]
     [InlineData(DurationType.Days, 1, 1440)]
     public void EachUnit_GivesItsLength(DurationType unit, int amount, int minutes) =>
-        ModerationDuration.From(unit, amount).ShouldSucceed().Value.ShouldBe(TimeSpan.FromMinutes(minutes));
+        ModerationDuration
+            .From(unit, amount)
+            .ShouldSucceed()
+            .Value.ShouldBe(TimeSpan.FromMinutes(minutes));
 
     [Theory]
     [InlineData(1)]
     [InlineData(ModerationDuration.MaxAmount)]
-    public void TheBounds_AreAllowed(int amount) => ModerationDuration.From(DurationType.Days, amount).ShouldSucceed();
+    public void TheBounds_AreAllowed(int amount) =>
+        ModerationDuration.From(DurationType.Days, amount).ShouldSucceed();
 
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
     [InlineData(ModerationDuration.MaxAmount + 1)]
     public void OutsideTheBounds_IsRefused(int amount) =>
-        ModerationDuration.From(DurationType.Minutes, amount).ShouldFail().ShouldBeOfType<Invalid>().Message
-            .ShouldBe("A mute or lock lasts from 1 to 36500 minutes, hours or days.");
+        ModerationDuration
+            .From(DurationType.Minutes, amount)
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("A mute or lock lasts from 1 to 36500 minutes, hours or days.");
 
     [Fact]
     public void AnUnknownUnit_IsRefused() =>
-        ModerationDuration.From((DurationType)9, 1).ShouldFail().ShouldBeOfType<Invalid>().Message
-            .ShouldBe("Choose minutes, hours or days.");
+        ModerationDuration
+            .From((DurationType)9, 1)
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("Choose minutes, hours or days.");
 
     /// <summary>Singular for one.</summary>
     [Theory]
@@ -89,15 +99,21 @@ public sealed class ModerationDurationTests
     [InlineData("5m spam")]
     [InlineData("1234567m")]
     public void AnythingElse_AsksForANumberAndAUnit(string? text) =>
-        ModerationDuration.Parse(text).ShouldFail().ShouldBeOfType<Invalid>().Message
-            .ShouldBe(ModerationDuration.FormatMessage);
+        ModerationDuration
+            .Parse(text)
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe(ModerationDuration.FormatMessage);
 
     [Theory]
     [InlineData("0m")]
     [InlineData("36501d")]
     public void ALengthOutOfBounds_SaysTheBounds(string text) =>
-        ModerationDuration.Parse(text).ShouldFail().ShouldBeOfType<Invalid>().Message
-            .ShouldBe("A mute or lock lasts from 1 to 36500 minutes, hours or days.");
+        ModerationDuration
+            .Parse(text)
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("A mute or lock lasts from 1 to 36500 minutes, hours or days.");
 
     [Fact]
     public void TheParts_AreKept()
@@ -110,15 +126,23 @@ public sealed class ModerationDurationTests
 /// <summary>The end time is the set time plus the duration, so it can't come first.</summary>
 public sealed class NewMuteTests
 {
-    private static readonly ModerationDuration _tenMinutes =
-        ModerationDuration.From(DurationType.Minutes, 10).ShouldSucceed();
+    private static readonly ModerationDuration _tenMinutes = ModerationDuration
+        .From(DurationType.Minutes, 10)
+        .ShouldSucceed();
 
     private static MuteOrder Order(UserId? user = null, DateTimeOffset? at = null) =>
-        new(Guild, user ?? Target, new ModerationActor.Moderator(new ModeratorId(Moderator.Value)), at ?? At,
-            _tenMinutes, MuteRole);
+        new(
+            Guild,
+            user ?? Target,
+            new ModerationActor.Moderator(new ModeratorId(Moderator.Value)),
+            at ?? At,
+            _tenMinutes,
+            MuteRole
+        );
 
     [Fact]
-    public void TheEndTime_IsTheSetTimePlusTheDuration() => Order().EndTime.ShouldBe(At.AddMinutes(10));
+    public void TheEndTime_IsTheSetTimePlusTheDuration() =>
+        Order().EndTime.ShouldBe(At.AddMinutes(10));
 
     /// <summary>The set time is held as Postgres stores it.</summary>
     [Fact]
@@ -138,14 +162,29 @@ public sealed class NewMuteTests
 
     [Fact]
     public void ASelfMute_IsRefused() =>
-        NewMute.Create(Order(Moderator), SinNumber).ShouldFail().ShouldBeOfType<Invalid>().Message
-            .ShouldBe("A moderator cannot mute themselves.");
+        NewMute
+            .Create(Order(Moderator), SinNumber)
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("A moderator cannot mute themselves.");
 
     /// <summary>The spam filter's mute is set by the system, which has no one to be the same as.</summary>
     [Fact]
     public void ASystemOrder_IsAccepted() =>
-        NewMute.Create(new MuteOrder(Guild, Target, new ModerationActor.System(), At, _tenMinutes, MuteRole), SinNumber)
-            .ShouldSucceed().Order.SetBy.ShouldBe(new ModerationActor.System());
+        NewMute
+            .Create(
+                new MuteOrder(
+                    Guild,
+                    Target,
+                    new ModerationActor.System(),
+                    At,
+                    _tenMinutes,
+                    MuteRole
+                ),
+                SinNumber
+            )
+            .ShouldSucceed()
+            .Order.SetBy.ShouldBe(new ModerationActor.System());
 }
 
 /// <summary>The retry times.</summary>
@@ -179,46 +218,66 @@ public sealed class OutboxScheduleTests
         OutboxSchedule.NextApply(4, At, At.AddMinutes(20)).ShouldBe(At.AddMinutes(20));
 
     [Fact]
-    public void AParkedMute_IsLookedAtInAnHour() => OutboxSchedule.Parked(At, At.AddDays(1)).ShouldBe(At.AddHours(1));
+    public void AParkedMute_IsLookedAtInAnHour() =>
+        OutboxSchedule.Parked(At, At.AddDays(1)).ShouldBe(At.AddHours(1));
 
     [Fact]
     public void AParkedMute_IsLookedAtAtItsEnd_WhenThatsSooner() =>
         OutboxSchedule.Parked(At, At.AddMinutes(5)).ShouldBe(At.AddMinutes(5));
 
     [Fact]
-    public void TheLease_IsThirtySeconds() => OutboxSchedule.Lease.ShouldBe(TimeSpan.FromSeconds(30));
+    public void TheLease_IsThirtySeconds() =>
+        OutboxSchedule.Lease.ShouldBe(TimeSpan.FromSeconds(30));
 }
 
 /// <summary>What the processor does with a due mute.</summary>
 public sealed class MuteWorkTests
 {
     private static Mute Mute(ItemState state, DateTimeOffset end) =>
-        new(Guild, Target, SinNumber, MuteRole, new ModerationActor.Moderator(new ModeratorId(Moderator.Value)), At,
-            end, state);
+        new(
+            Guild,
+            Target,
+            SinNumber,
+            MuteRole,
+            new ModerationActor.Moderator(new ModeratorId(Moderator.Value)),
+            At,
+            end,
+            state
+        );
 
     [Fact]
     public void APendingMuteBeforeItsEnd_IsApplied() =>
-        MuteWork.Decide(Mute(new ItemState.Pending(), At.AddMinutes(1)), At).ShouldBeOfType<MuteWork.Apply>();
+        MuteWork
+            .Decide(Mute(new ItemState.Pending(), At.AddMinutes(1)), At)
+            .ShouldBeOfType<MuteWork.Apply>();
 
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
     public void APendingMuteAtOrPastItsEnd_IsLifted(int minutes) =>
-        MuteWork.Decide(Mute(new ItemState.Pending(), At.AddMinutes(minutes)), At).ShouldBeOfType<MuteWork.Lift>();
+        MuteWork
+            .Decide(Mute(new ItemState.Pending(), At.AddMinutes(minutes)), At)
+            .ShouldBeOfType<MuteWork.Lift>();
 
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
     public void AnActiveMuteAtOrPastItsEnd_IsLifted(int minutes) =>
-        MuteWork.Decide(Mute(new ItemState.Active(At), At.AddMinutes(minutes)), At).ShouldBeOfType<MuteWork.Lift>();
+        MuteWork
+            .Decide(Mute(new ItemState.Active(At), At.AddMinutes(minutes)), At)
+            .ShouldBeOfType<MuteWork.Lift>();
 
     [Fact]
     public void AnActiveMuteBeforeItsEnd_IsNothing() =>
-        MuteWork.Decide(Mute(new ItemState.Active(At), At.AddMinutes(1)), At).ShouldBeOfType<MuteWork.Nothing>();
+        MuteWork
+            .Decide(Mute(new ItemState.Active(At), At.AddMinutes(1)), At)
+            .ShouldBeOfType<MuteWork.Nothing>();
 
     [Fact]
     public void AnEndedMute_IsNothing() =>
-        MuteWork.Decide(Mute(new ItemState.Expired(At), At.AddMinutes(-1)), At).ShouldBeOfType<MuteWork.Nothing>();
+        MuteWork
+            .Decide(Mute(new ItemState.Expired(At), At.AddMinutes(-1)), At)
+            .ShouldBeOfType<MuteWork.Nothing>();
 }
 
 /// <summary>Which role a mute gives or takes, and the reply's wording.</summary>
@@ -226,20 +285,34 @@ public sealed class MuteRolesTests
 {
     private static readonly RoleId _configured = new(500);
 
-    public static TheoryData<Error, string, Option<ItemFailure>> Errors => new()
-    {
-        { new Unavailable("down"), "Discord didn't answer", None },
-        { new Forbidden("no"), "I'm not allowed to change the mute role", Some(ItemFailure.Refused) },
-        { new NotFound("gone"), "the member or the mute role couldn't be found", Some(ItemFailure.TargetGone) },
-        { Error.New(new InvalidOperationException("bug")), "something went wrong", Some(ItemFailure.Defect) }
-    };
+    public static TheoryData<Error, string, Option<ItemFailure>> Errors =>
+        new()
+        {
+            { new Unavailable("down"), "Discord didn't answer", None },
+            {
+                new Forbidden("no"),
+                "I'm not allowed to change the mute role",
+                Some(ItemFailure.Refused)
+            },
+            {
+                new NotFound("gone"),
+                "the member or the mute role couldn't be found",
+                Some(ItemFailure.TargetGone)
+            },
+            {
+                Error.New(new InvalidOperationException("bug")),
+                "something went wrong",
+                Some(ItemFailure.Defect)
+            },
+        };
 
     [Fact]
     public void TheRecordedRole_ComesFirst() =>
         MuteRoles.Candidates(Some(MuteRole), Some(_configured)).ShouldBe([MuteRole, _configured]);
 
     [Fact]
-    public void TheSameRole_IsTriedOnce() => MuteRoles.Candidates(Some(MuteRole), Some(MuteRole)).ShouldBe([MuteRole]);
+    public void TheSameRole_IsTriedOnce() =>
+        MuteRoles.Candidates(Some(MuteRole), Some(MuteRole)).ShouldBe([MuteRole]);
 
     [Fact]
     public void WithNoRecordedRole_TheConfiguredOneIsUsed() =>
@@ -262,14 +335,18 @@ public sealed class MuteRolesTests
 
     [Fact]
     public void AnAbsentMember_IsToldItWaits() =>
-        MuteRoles.Status(new MuteApplication.AwaitingRejoin()).ShouldBeSome()
+        MuteRoles
+            .Status(new MuteApplication.AwaitingRejoin())
+            .ShouldBeSome()
             .ShouldBe("Applies if they rejoin before it ends.");
 
     [Theory]
     [MemberData(nameof(Errors))]
     public void AQueuedMute_SaysWhy(Error error, string why, Option<ItemFailure> stored)
     {
-        MuteRoles.Status(MuteApplication.Queued.Of(error)).ShouldBeSome()
+        MuteRoles
+            .Status(MuteApplication.Queued.Of(error))
+            .ShouldBeSome()
             .ShouldBe($"Queued: {why}. I'll keep trying until the mute ends.");
         ItemFailures.Of(error).ShouldBe(stored);
     }
@@ -277,5 +354,7 @@ public sealed class MuteRolesTests
     /// <summary>Only the stranded items' worker writes <c>BotRemoved</c>: no outbox try returns it.</summary>
     [Fact]
     public void NoError_IsBotRemoved() =>
-        Errors.Select(row => ItemFailures.Of(row.Data.Item1)).ShouldNotContain(Some(ItemFailure.BotRemoved));
+        Errors
+            .Select(row => ItemFailures.Of(row.Data.Item1))
+            .ShouldNotContain(Some(ItemFailure.BotRemoved));
 }

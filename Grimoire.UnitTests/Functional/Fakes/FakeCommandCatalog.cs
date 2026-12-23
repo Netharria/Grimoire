@@ -16,8 +16,9 @@ namespace Grimoire.UnitTests.Functional.Fakes;
 /// </summary>
 public sealed class FakeCommandCatalog(Journal journal) : ICommandCatalogIO
 {
-    private readonly Atom<HashMap<GuildId, Seq<LearnedCommand>>> _commands =
-        Atom(HashMap<GuildId, Seq<LearnedCommand>>());
+    private readonly Atom<HashMap<GuildId, Seq<LearnedCommand>>> _commands = Atom(
+        HashMap<GuildId, Seq<LearnedCommand>>()
+    );
 
     private readonly Atom<Seq<GuildId>> _forgotten = Atom(Seq<GuildId>());
 
@@ -27,9 +28,12 @@ public sealed class FakeCommandCatalog(Journal journal) : ICommandCatalogIO
     public Seq<GuildId> Forgotten => this._forgotten.Value;
 
     public IO<Catalog> Get(GuildId guild) =>
-        IO.lift(() => journal.Add("catalog Get")).Bind(_ => Fails.Match(
-            IO.fail<Catalog>,
-            () => IO.pure(Catalog.Of(this._commands.Value.Find(guild).IfNone([]), 0))));
+        IO.lift(() => journal.Add("catalog Get"))
+            .Bind(_ =>
+                Fails.Match(IO.fail<Catalog>, () =>
+                    IO.pure(Catalog.Of(this._commands.Value.Find(guild).IfNone([]), 0))
+                )
+            );
 
     public IO<Unit> Forget(GuildId guild) =>
         IO.lift(() =>

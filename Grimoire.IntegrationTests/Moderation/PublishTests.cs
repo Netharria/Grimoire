@@ -40,20 +40,27 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         var sin = await SeedSinAsync(SinType.Ban, "spam");
 
-        (await PublishAsync("ban", sin.Id)).Description.ShouldBe($"Successfully published ban : {sin.Id}");
+        (await PublishAsync("ban", sin.Id)).Description.ShouldBe(
+            $"Successfully published ban : {sin.Id}"
+        );
 
         var post = this._bot.Rest.PostsIn(BanLog).ShouldHaveSingleItem();
         var embed = post["embeds"]![0]!;
         embed["title"]!.GetValue<string>().ShouldBe("Ban");
-        embed["description"]!.GetValue<string>().ShouldBe(
-            $"**Date:** <t:{sin.SinOn.ToUnixTimeSeconds()}:f>\n**User:** user1 ({Guild.User1.Id})\n**Reason:** spam");
-        var published = (await database.Rows.Query<ModerationRows.StoredPost>(ModerationRows.Published))
-            .ShouldHaveSingleItem();
+        embed["description"]!
+            .GetValue<string>()
+            .ShouldBe(
+                $"**Date:** <t:{sin.SinOn.ToUnixTimeSeconds()}:f>\n**User:** user1 ({Guild.User1.Id})\n**Reason:** spam"
+            );
+        var published = (
+            await database.Rows.Query<ModerationRows.StoredPost>(ModerationRows.Published)
+        ).ShouldHaveSingleItem();
         published.Type.ShouldBe(PublishType.Ban);
         published.MessageId.Value.ToString().ShouldBe(post["id"]!.ToString());
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
-                                                     ==
-                                                     $"{Guild.Moderator.Mention} published ban reason of sin {sin.Id}");
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>()
+            == $"{Guild.Moderator.Mention} published ban reason of sin {sin.Id}"
+        );
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -64,12 +71,17 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         var sin = await SeedSinAsync(SinType.Ban, "spam");
         await PublishAsync("ban", sin.Id);
-        await this._bot.RunSlashCommandAndWaitAsync("reason", Guild.Moderator,
-            SlashOption.Integer("sin_id", sin.Id.Value), SlashOption.String("reason", "spam and scams"));
+        await this._bot.RunSlashCommandAndWaitAsync(
+            "reason",
+            Guild.Moderator,
+            SlashOption.Integer("sin_id", sin.Id.Value),
+            SlashOption.String("reason", "spam and scams")
+        );
 
         await PublishAsync("ban", sin.Id);
 
-        this._bot.Rest.PostsIn(BanLog).ShouldHaveSingleItem()["embeds"]![0]!["description"]!.GetValue<string>()
+        this._bot.Rest.PostsIn(BanLog).ShouldHaveSingleItem()["embeds"]![0]!["description"]!
+            .GetValue<string>()
             .ShouldEndWith("**Reason:** spam and scams");
         (await database.Rows.CountsAsync()).Published.ShouldBe(1);
     }
@@ -79,8 +91,10 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         var sin = await SeedSinAsync(SinType.Ban, "spam");
         await PublishAsync("ban", sin.Id);
-        this._bot.Rest.DeleteMessageByHand(BanLog,
-            ulong.Parse(this._bot.Rest.PostsIn(BanLog).Single()["id"]!.ToString()));
+        this._bot.Rest.DeleteMessageByHand(
+            BanLog,
+            ulong.Parse(this._bot.Rest.PostsIn(BanLog).Single()["id"]!.ToString())
+        );
 
         await PublishAsync("ban", sin.Id);
         await PublishAsync("ban", sin.Id);
@@ -93,7 +107,9 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         var sin = await SeedSinAsync(SinType.Warn, "x");
 
-        (await PublishAsync("ban", sin.Id)).Description.ShouldBe("Could not find a ban with that Sin Id.");
+        (await PublishAsync("ban", sin.Id)).Description.ShouldBe(
+            "Could not find a ban with that Sin Id."
+        );
     }
 
     /// <summary>With no ban log configured, the reply says so and names the setting.</summary>
@@ -104,7 +120,8 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
         var sin = await SeedSinAsync(SinType.Ban, "spam");
 
         (await PublishAsync("ban", sin.Id)).Description.ShouldBe(
-            "No public ban log is set. Use `/ModSettings PublicBanLog` to set one.");
+            "No public ban log is set. Use `/ModSettings PublicBanLog` to set one."
+        );
     }
 
     /// <summary>A ban log the bot can't send in is refused by Discord, and the boundary says what it needs.</summary>
@@ -112,12 +129,17 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task PublishBan_ToAChannelTheBotCantSendIn_ShowsTheMissingPermissionsHelp()
     {
         await this._bot.DisposeAsync();
-        this._bot = await GrimoireTestBot.StartAsync(database, guild => guild.BotPermissions =
-            FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission | FakeGuild.EmbedLinksPermission);
+        this._bot = await GrimoireTestBot.StartAsync(database, guild =>
+            guild.BotPermissions =
+                FakeGuild.ViewChannelPermission
+                | FakeGuild.SendMessagesPermission
+                | FakeGuild.EmbedLinksPermission
+        );
         await ConfigureAsync(Guild.Private);
         var sin = await SeedSinAsync(SinType.Ban, "spam");
         (await PublishAsync("ban", sin.Id)).Description.ShouldBe(
-            $"I don't have permission to send a message in <#{Guild.Private.Id}>. I need **Send Messages**.");
+            $"I don't have permission to send a message in <#{Guild.Private.Id}>. I need **Send Messages**."
+        );
     }
 
     /// <summary>Unban needs a pardon, and then publishes its reason and date.</summary>
@@ -126,19 +148,30 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         var sin = await SeedSinAsync(SinType.Ban, "spam");
 
-        (await PublishAsync("unban", sin.Id)).Description
-            .ShouldBe("The ban must be pardoned first before the unban can be published.");
+        (await PublishAsync("unban", sin.Id)).Description.ShouldBe(
+            "The ban must be pardoned first before the unban can be published."
+        );
 
-        await this._bot.RunSlashCommandAndWaitAsync("pardon", Guild.Moderator,
-            SlashOption.Integer("sin_id", sin.Id.Value), SlashOption.String("reason", "appealed"));
-        var pardon = (await database.Rows.Query<ModerationRows.StoredPardon>(ModerationRows.Pardons))
-            .ShouldHaveSingleItem();
+        await this._bot.RunSlashCommandAndWaitAsync(
+            "pardon",
+            Guild.Moderator,
+            SlashOption.Integer("sin_id", sin.Id.Value),
+            SlashOption.String("reason", "appealed")
+        );
+        var pardon = (
+            await database.Rows.Query<ModerationRows.StoredPardon>(ModerationRows.Pardons)
+        ).ShouldHaveSingleItem();
 
-        (await PublishAsync("unban", sin.Id)).Description.ShouldBe($"Successfully published unban : {sin.Id}");
+        (await PublishAsync("unban", sin.Id)).Description.ShouldBe(
+            $"Successfully published unban : {sin.Id}"
+        );
         var embed = this._bot.Rest.PostsIn(BanLog).ShouldHaveSingleItem()["embeds"]![0]!;
         embed["title"]!.GetValue<string>().ShouldBe("Unban");
-        embed["description"]!.GetValue<string>().ShouldBe(
-            $"**Date:** <t:{pardon.SetAt.ToUnixTimeSeconds()}:f>\n**User:** user1 ({Guild.User1.Id})\n**Reason:** appealed");
+        embed["description"]!
+            .GetValue<string>()
+            .ShouldBe(
+                $"**Date:** <t:{pardon.SetAt.ToUnixTimeSeconds()}:f>\n**User:** user1 ({Guild.User1.Id})\n**Reason:** appealed"
+            );
     }
 
     /// <summary>After a re-pardon, Unban publishes the latest reason with the first pardon's date.</summary>
@@ -146,20 +179,36 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task PublishUnban_AfterARePardon_UsesTheLatestReasonAndTheFirstDate()
     {
         var sin = await SeedSinAsync(SinType.Ban, "spam");
-        await this._bot.RunSlashCommandAndWaitAsync("pardon", Guild.Moderator,
-            SlashOption.Integer("sin_id", sin.Id.Value), SlashOption.String("reason", "appealed"));
-        var first = (await database.Rows.Query<ModerationRows.StoredPardon>(ModerationRows.Pardons))
-            .ShouldHaveSingleItem();
-        await database.Rows.Execute(ModerationRows.SetFirstPardon(sin.Id, first.Moderator, first.SetAt.AddHours(-1)));
-        await this._bot.RunSlashCommandAndWaitAsync("pardon", Guild.Moderator,
-            SlashOption.Integer("sin_id", sin.Id.Value), SlashOption.String("reason", "appeal accepted"));
-        var pardon = (await database.Rows.Query<ModerationRows.StoredPardon>(ModerationRows.Pardons))
-            .ShouldHaveSingleItem();
+        await this._bot.RunSlashCommandAndWaitAsync(
+            "pardon",
+            Guild.Moderator,
+            SlashOption.Integer("sin_id", sin.Id.Value),
+            SlashOption.String("reason", "appealed")
+        );
+        var first = (
+            await database.Rows.Query<ModerationRows.StoredPardon>(ModerationRows.Pardons)
+        ).ShouldHaveSingleItem();
+        await database.Rows.Execute(
+            ModerationRows.SetFirstPardon(sin.Id, first.Moderator, first.SetAt.AddHours(-1))
+        );
+        await this._bot.RunSlashCommandAndWaitAsync(
+            "pardon",
+            Guild.Moderator,
+            SlashOption.Integer("sin_id", sin.Id.Value),
+            SlashOption.String("reason", "appeal accepted")
+        );
+        var pardon = (
+            await database.Rows.Query<ModerationRows.StoredPardon>(ModerationRows.Pardons)
+        ).ShouldHaveSingleItem();
 
-        (await PublishAsync("unban", sin.Id)).Description.ShouldBe($"Successfully published unban : {sin.Id}");
-        this._bot.Rest.PostsIn(BanLog).ShouldHaveSingleItem()["embeds"]![0]!["description"]!.GetValue<string>()
+        (await PublishAsync("unban", sin.Id)).Description.ShouldBe(
+            $"Successfully published unban : {sin.Id}"
+        );
+        this._bot.Rest.PostsIn(BanLog).ShouldHaveSingleItem()["embeds"]![0]!["description"]!
+            .GetValue<string>()
             .ShouldBe(
-                $"**Date:** <t:{pardon.SetAt.ToUnixTimeSeconds()}:f>\n**User:** user1 ({Guild.User1.Id})\n**Reason:** appeal accepted");
+                $"**Date:** <t:{pardon.SetAt.ToUnixTimeSeconds()}:f>\n**User:** user1 ({Guild.User1.Id})\n**Reason:** appeal accepted"
+            );
     }
 
     /// <summary>A pardon with no reason still publishes, saying no reason was given.</summary>
@@ -168,10 +217,18 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         var sin = await SeedSinAsync(SinType.Ban, "spam");
         var pardonedAt = DateTimeOffset.UtcNow.AddDays(-1);
-        await database.Rows.SeedPardonAsync(GuildId, sin.Id, new ModeratorId(Guild.Moderator.Id), pardonedAt);
+        await database.Rows.SeedPardonAsync(
+            GuildId,
+            sin.Id,
+            new ModeratorId(Guild.Moderator.Id),
+            pardonedAt
+        );
 
-        (await PublishAsync("unban", sin.Id)).Description.ShouldBe($"Successfully published unban : {sin.Id}");
-        this._bot.Rest.PostsIn(BanLog).ShouldHaveSingleItem()["embeds"]![0]!["description"]!.GetValue<string>()
+        (await PublishAsync("unban", sin.Id)).Description.ShouldBe(
+            $"Successfully published unban : {sin.Id}"
+        );
+        this._bot.Rest.PostsIn(BanLog).ShouldHaveSingleItem()["embeds"]![0]!["description"]!
+            .GetValue<string>()
             .ShouldEndWith("**Reason:** No reason given");
     }
 
@@ -180,20 +237,31 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         var sin = await SeedSinAsync(SinType.Kick, "rude");
 
-        (await PublishAsync("kick", sin.Id)).Description.ShouldBe($"Successfully published kick : {sin.Id}");
+        (await PublishAsync("kick", sin.Id)).Description.ShouldBe(
+            $"Successfully published kick : {sin.Id}"
+        );
 
-        this._bot.Rest.PostsIn(BanLog).ShouldHaveSingleItem()["embeds"]![0]!["title"]!.GetValue<string>()
+        this._bot.Rest.PostsIn(BanLog).ShouldHaveSingleItem()["embeds"]![0]!["title"]!
+            .GetValue<string>()
             .ShouldBe("Kick");
-        (await database.Rows.Query<ModerationRows.StoredPost>(ModerationRows.Published)).ShouldHaveSingleItem()
+        (await database.Rows.Query<ModerationRows.StoredPost>(ModerationRows.Published))
+            .ShouldHaveSingleItem()
             .Type.ShouldBe(PublishType.Kick);
     }
 
     [Fact]
     public async Task PublishBan_ForAUserWithNoUsernameHistory_StillPublishes()
     {
-        var sin = await SeedSinAsync(SinType.Ban, "spam", new FakeUser(1_100_000_000_000_000_094, "stranger"), false);
+        var sin = await SeedSinAsync(
+            SinType.Ban,
+            "spam",
+            new FakeUser(1_100_000_000_000_000_094, "stranger"),
+            false
+        );
 
-        (await PublishAsync("ban", sin.Id)).Description.ShouldBe($"Successfully published ban : {sin.Id}");
+        (await PublishAsync("ban", sin.Id)).Description.ShouldBe(
+            $"Successfully published ban : {sin.Id}"
+        );
     }
 
     [Theory]
@@ -205,29 +273,51 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
         if (missing == "module")
             await this._bot.SetModuleAsync(Module.Moderation, false);
 
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("publish",
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "publish",
             missing == "module" ? Guild.Moderator : Guild.User1,
-            SlashOption.Subcommand("ban", SlashOption.Integer("sin_id", sin.Id.Value)));
+            SlashOption.Subcommand("ban", SlashOption.Integer("sin_id", sin.Id.Value))
+        );
 
-        reply.Description.ShouldBe(missing == "module"
-            ? "This module is disabled in this server."
-            : "You do not have the required permissions to use this command.");
+        reply.Description.ShouldBe(
+            missing == "module"
+                ? "This module is disabled in this server."
+                : "You do not have the required permissions to use this command."
+        );
         this._bot.Rest.PostsIn(BanLog).ShouldBeEmpty();
     }
 
-    private Task<FakeReply> PublishAsync(string type, SinId sinId)
-        => this._bot.RunSlashCommandAndWaitAsync("publish", Guild.Moderator,
-            SlashOption.Subcommand(type, SlashOption.Integer("sin_id", sinId.Value)));
+    private Task<FakeReply> PublishAsync(string type, SinId sinId) =>
+        this._bot.RunSlashCommandAndWaitAsync(
+            "publish",
+            Guild.Moderator,
+            SlashOption.Subcommand(type, SlashOption.Integer("sin_id", sinId.Value))
+        );
 
-    private async Task<ModerationRows.SeededSin> SeedSinAsync(SinType type, string reason, FakeUser? user = null,
-        bool withUsername = true)
+    private async Task<ModerationRows.SeededSin> SeedSinAsync(
+        SinType type,
+        string reason,
+        FakeUser? user = null,
+        bool withUsername = true
+    )
     {
         var target = user ?? Guild.User1;
-        var sin = await database.Rows.SeedSinAsync(type, new ModerationActor.Moderator(new ModeratorId(Guild.Admin.Id)),
-            new UserId(target.Id), GuildId, DateTimeOffset.UtcNow.AddHours(-1), reason);
+        var sin = await database.Rows.SeedSinAsync(
+            type,
+            new ModerationActor.Moderator(new ModeratorId(Guild.Admin.Id)),
+            new UserId(target.Id),
+            GuildId,
+            DateTimeOffset.UtcNow.AddHours(-1),
+            reason
+        );
         if (withUsername)
-            await database.Rows.Execute(UserLogSql.RecordUsername(new UserId(target.Id),
-                Username.FromDiscord(target.Username), DateTimeOffset.UtcNow.AddMinutes(1)));
+            await database.Rows.Execute(
+                UserLogSql.RecordUsername(
+                    new UserId(target.Id),
+                    Username.FromDiscord(target.Username),
+                    DateTimeOffset.UtcNow.AddMinutes(1)
+                )
+            );
         return sin;
     }
 }

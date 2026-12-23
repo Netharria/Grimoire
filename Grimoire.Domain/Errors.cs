@@ -15,7 +15,8 @@ public static class ErrorExtensions
         ///     The messages of every error inside, without duplicates, joined by "; ". A <c>ManyErrors</c> from
         ///     applicative validation gives one message per failed check.
         /// </summary>
-        public string Messages => string.Join("; ", error.AsIterable().Select(e => e.Message).Distinct());
+        public string Messages =>
+            string.Join("; ", error.AsIterable().Select(e => e.Message).Distinct());
     }
 }
 
@@ -23,7 +24,8 @@ public static class ErrorExtensions
 ///     The expected failures Grimoire raises: <see cref="Invalid" />, <see cref="NotFound" />, <see cref="Forbidden" />
 ///     and <see cref="Unavailable" />. Any other <see cref="Error" /> is a defect.
 /// </summary>
-public closed record GrimoireError(string Message, int Code, Option<Error> Inner) : Expected(Message, Code, Inner);
+public closed record GrimoireError(string Message, int Code, Option<Error> Inner)
+    : Expected(Message, Code, Inner);
 
 /// <summary>Bad input, or an action the rules don't allow. Red. The message is shown to the user.</summary>
 public sealed record Invalid(string Message) : GrimoireError(Message, ErrorCase.Invalid, None);
@@ -60,7 +62,8 @@ public sealed record BotRefusal(
     Option<ChannelId> Channel,
     string Permission,
     string Operation,
-    bool AboutRoleOrder = false);
+    bool AboutRoleOrder = false
+);
 
 /// <summary>
 ///     A dependency is down: the database, Discord or PluralKit. The message is for the logs only; the user sees the
@@ -70,6 +73,6 @@ public sealed record Unavailable(string Message, Option<Error> Inner = default)
     : GrimoireError(Message, ErrorCase.Unavailable, Inner)
 {
     /// <summary>An outage caught as an exception at the IO edge. The exception is kept for the log.</summary>
-    public static Unavailable From(string message, Exception exception)
-        => new(message, New(exception.Message, exception));
+    public static Unavailable From(string message, Exception exception) =>
+        new(message, New(exception.Message, exception));
 }

@@ -19,7 +19,9 @@ public static class RecordedIssues<RT>
     /// <summary>The guild's issues last seen in the past seven days, newest first.</summary>
     public static Eff<RT, Seq<RecordedIssue>> Recent(GuildId guild) =>
         from now in Clock<RT>.UtcNow
-        from rows in Db<RT>.Query<RecordedIssueRow>(GuildIssueSql.Recent(guild, now - GuildIssueSql.Kept))
+        from rows in Db<RT>.Query<RecordedIssueRow>(
+            GuildIssueSql.Recent(guild, now - GuildIssueSql.Kept)
+        )
         select rows.Map(RecordedIssue.From);
 
     /// <summary>
@@ -28,7 +30,9 @@ public static class RecordedIssues<RT>
     public static Eff<RT, int> Resolve(GuildId guild, Seq<RecordedIssue> resolved) =>
         resolved.IsEmpty
             ? Eff<RT, int>.Pure(0)
-            : Db<RT>.Execute(GuildIssueSql.Resolve(guild, resolved.Map(issue => (issue.Code, issue.LastSeen))));
+            : Db<RT>.Execute(
+                GuildIssueSql.Resolve(guild, resolved.Map(issue => (issue.Code, issue.LastSeen)))
+            );
 }
 
 /// <summary>A guild issue as kept for the guild: what happened, its fix, how to check it again, when, how often.</summary>
@@ -40,13 +44,21 @@ public sealed record RecordedIssue(
     IssueCheck Check,
     DateTimeOffset FirstSeen,
     DateTimeOffset LastSeen,
-    int Count)
+    int Count
+)
 {
     [Pure]
     public static RecordedIssue From(RecordedIssueRow row) =>
-        new(new GuildId(unchecked((ulong)row.GuildId)), row.Code, row.Summary, row.SuggestedFix,
-            IssueCheckJson.Parse(row.Check), row.FirstSeen,
-            row.LastSeen, row.Count);
+        new(
+            new GuildId(unchecked((ulong)row.GuildId)),
+            row.Code,
+            row.Summary,
+            row.SuggestedFix,
+            IssueCheckJson.Parse(row.Check),
+            row.FirstSeen,
+            row.LastSeen,
+            row.Count
+        );
 }
 
 /// <summary>A row as Dapper reads it: the check still JSON.</summary>
@@ -58,4 +70,5 @@ public sealed record RecordedIssueRow(
     string Check,
     DateTimeOffset FirstSeen,
     DateTimeOffset LastSeen,
-    int Count);
+    int Count
+);

@@ -23,27 +23,41 @@ namespace Grimoire.Features.Logging.MessageLogging;
 ///     any other failure a log line and a counter, and either way the delete is logged without a deleter.
 /// </summary>
 public static class DeleteAttribution<RT>
-    where RT : Has<Eff<RT>, IDiscordIO>, Has<Eff<RT>, ITelemetryIO>, Has<Eff<RT>, ILogIO>, Has<Eff<RT>, ITimeIO>,
-    Has<Eff<RT>, IGuildIssueIO>, Has<Eff<RT>, IDeleteClaimIO>
+    where RT : Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ILogIO>,
+        Has<Eff<RT>, ITimeIO>,
+        Has<Eff<RT>, IGuildIssueIO>,
+        Has<Eff<RT>, IDeleteClaimIO>
 {
     /// <summary>The newest entry for the author in the channel with a unit left, one unit taken.</summary>
     public static Eff<RT, Deleter> Claim(GuildId guild, ChannelId channel, UserId author) =>
-        Attributed(guild, DeleteAuditKind.Message,
-            (entries, now) => (DeleteClaims.ForAuthor(entries, channel, author, now), ClaimRule.Newest),
-            entry => entry.Responsible.Map(id => (Deleter)new Deleter.Moderator(id, None)));
+        Attributed(
+            guild,
+            DeleteAuditKind.Message,
+            (entries, now) =>
+                (DeleteClaims.ForAuthor(entries, channel, author, now), ClaimRule.Newest),
+            entry => entry.Responsible.Map(id => (Deleter)new Deleter.Moderator(id, None))
+        );
 
-    private static Eff<RT, Deleter> Attributed(GuildId guild, DeleteAuditKind kind,
+    private static Eff<RT, Deleter> Attributed(
+        GuildId guild,
+        DeleteAuditKind kind,
         Func<Seq<DeleteAuditEntry>, DateTimeOffset, (Seq<DeleteAuditEntry>, ClaimRule)> candidates,
-        Func<DeleteAuditEntry, Option<Deleter>> deleter) =>
+        Func<DeleteAuditEntry, Option<Deleter>> deleter
+    ) =>
         from read in Boundary<RT>.Attempt(Discord<RT>.RecentDeletes(guild, kind))
         from result in read.Match(
             entries => Claimed(entries, candidates, deleter),
-            error => Failed(guild, error))
+            error => Failed(guild, error)
+        )
         select result;
 
-    private static Eff<RT, Deleter> Claimed(Seq<DeleteAuditEntry> entries,
+    private static Eff<RT, Deleter> Claimed(
+        Seq<DeleteAuditEntry> entries,
         Func<Seq<DeleteAuditEntry>, DateTimeOffset, (Seq<DeleteAuditEntry>, ClaimRule)> candidates,
-        Func<DeleteAuditEntry, Option<Deleter>> deleter) =>
+        Func<DeleteAuditEntry, Option<Deleter>> deleter
+    ) =>
         from now in Clock<RT>.UtcNow
         let picked = candidates(entries, now)
         from claimed in Claims.Bind(claims => claims.Claim(picked.Item1, picked.Item2, now).As())
@@ -58,24 +72,39 @@ public static class DeleteAttribution<RT>
 
     /// <summary>Shutdown gets through; anything else is logged, counted and answered as Unknown.</summary>
     private static Eff<RT, Deleter> Failed(GuildId guild, Error error) =>
-        Boundary<RT>.ShuttingDown.Bind(shuttingDown => shuttingDown
-            ? Eff<RT, Deleter>.Fail(error)
-            : Reported(guild, error).Map(_ => (Deleter)new Deleter.Unknown()));
+        Boundary<RT>.ShuttingDown.Bind(shuttingDown =>
+            shuttingDown
+                ? Eff<RT, Deleter>.Fail(error)
+                : Reported(guild, error).Map(_ => (Deleter)new Deleter.Unknown())
+        );
 
     private static Eff<RT, Unit> Reported(GuildId guild, Error error) =>
         error is Forbidden
             ? from _ in Tagged("forbidden")
-            from __ in Log<RT>.Information(Category, "Could not read the audit log in guild {GuildId}: {Reason}",
-                guild.Value, error.Message)
-            from ___ in Boundary<RT>.Quietly(GuildIssues<RT>.Report(GuildIssueCatalog.CannotReadAuditLog(guild)),
-                Category, "Could not report the audit log issue to guild {GuildId}", guild.Value)
+            from __ in Log<RT>.Information(
+                Category,
+                "Could not read the audit log in guild {GuildId}: {Reason}",
+                guild.Value,
+                error.Message
+            )
+            from ___ in Boundary<RT>.Quietly(
+                GuildIssues<RT>.Report(GuildIssueCatalog.CannotReadAuditLog(guild)),
+                Category,
+                "Could not report the audit log issue to guild {GuildId}",
+                guild.Value
+            )
             select unit
             : from _ in Tagged("failed")
-            from __ in Telemetry<RT>.Count(Counter.AttributionFailures,
-                Tags.Of((TelemetryNames.Outcome, Outcome.Classify(error, false).ToString())))
-            from ___ in Log<RT>.Information(Category,
+            from __ in Telemetry<RT>.Count(
+                Counter.AttributionFailures,
+                Tags.Of((TelemetryNames.Outcome, Outcome.Classify(error, false).ToString()))
+            )
+            from ___ in Log<RT>.Information(
+                Category,
                 "Could not read the audit log in guild {GuildId}, so the delete is logged without a deleter: {Reason}",
-                guild.Value, error.Message)
+                guild.Value,
+                error.Message
+            )
             select unit;
 
     private const string Category = "Grimoire.MessageLog";
@@ -84,19 +113,31 @@ public static class DeleteAttribution<RT>
     ///     A delete of a message the log never saved still uses up its unit. By the author when the cache knew them;
     ///     otherwise only when one entry in the channel has a unit left.
     /// </summary>
-    public static Eff<RT, Unit> AbsorbUnsaved(GuildId guild, ChannelId channel, Option<UserId> author) =>
-        Attributed(guild, DeleteAuditKind.Message,
-                (entries, now) => author.Match(
-                    id => (DeleteClaims.ForAuthor(entries, channel, id, now), ClaimRule.Newest),
-                    () => (DeleteClaims.InChannel(entries, channel, now), ClaimRule.OnlyOneLeft)),
-                _ => Option<Deleter>.None)
+    public static Eff<RT, Unit> AbsorbUnsaved(
+        GuildId guild,
+        ChannelId channel,
+        Option<UserId> author
+    ) =>
+        Attributed(
+                guild,
+                DeleteAuditKind.Message,
+                (entries, now) =>
+                    author.Match(
+                        id => (DeleteClaims.ForAuthor(entries, channel, id, now), ClaimRule.Newest),
+                        () => (DeleteClaims.InChannel(entries, channel, now), ClaimRule.OnlyOneLeft)
+                    ),
+                _ => Option<Deleter>.None
+            )
             .Map(_ => unit);
 
     /// <summary>The bulk entry for this channel and count from the last minute, claimed whole, with its reason.</summary>
     public static Eff<RT, Deleter> ClaimBulk(GuildId guild, ChannelId channel, int count) =>
-        Attributed(guild, DeleteAuditKind.Bulk,
+        Attributed(
+            guild,
+            DeleteAuditKind.Bulk,
             (entries, now) => (DeleteClaims.ForBulk(entries, channel, count, now), ClaimRule.Whole),
-            entry => entry.Responsible.Map(id => (Deleter)new Deleter.Moderator(id, entry.Reason)));
+            entry => entry.Responsible.Map(id => (Deleter)new Deleter.Moderator(id, entry.Reason))
+        );
 }
 
 /// <summary>Who deleted a message, as the delete log names them.</summary>

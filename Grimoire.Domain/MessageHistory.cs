@@ -30,8 +30,8 @@ public readonly record struct MessageContent
     }
 
     [Pure]
-    public bool Equals(MessageContent other, StringComparison comparison)
-        => string.Equals(Value, other.Value, comparison);
+    public bool Equals(MessageContent other, StringComparison comparison) =>
+        string.Equals(Value, other.Value, comparison);
 
     public override string ToString() => Value;
 }

@@ -20,7 +20,8 @@ namespace Grimoire.IntegrationTests.FakeDiscord;
 ///     handshake, event parsing, caching and dispatch to Grimoire's handlers are all the production code paths.
 ///     Frames are plain, uncompressed JSON.
 /// </summary>
-public sealed class FakeGatewayTransport(FakeGuild guild, FakeGuild? secondGuild = null) : ITransportService
+public sealed class FakeGatewayTransport(FakeGuild guild, FakeGuild? secondGuild = null)
+    : ITransportService
 {
     private const int HelloOpCode = 10;
     private const int HeartbeatOpCode = 1;
@@ -43,26 +44,29 @@ public sealed class FakeGatewayTransport(FakeGuild guild, FakeGuild? secondGuild
 
     public int Connects => Volatile.Read(ref this._connects);
 
-    public void Initialize(string loggerName, IPayloadDecompressor decompressor)
-    {
-    }
+    public void Initialize(string loggerName, IPayloadDecompressor decompressor) { }
 
     public ValueTask ConnectAsync(string url, CancellationToken ct = default)
     {
         Volatile.Write(ref this._inbound, Channel.CreateUnbounded<TransportFrame>());
         if (Interlocked.Increment(ref this._connects) == 1 || !HoldReconnects)
-            Enqueue(new JsonObject
-            {
-                ["op"] = HelloOpCode, ["d"] = new JsonObject { ["heartbeat_interval"] = 41_250 }
-            });
+            Enqueue(
+                new JsonObject
+                {
+                    ["op"] = HelloOpCode,
+                    ["d"] = new JsonObject { ["heartbeat_interval"] = 41_250 },
+                }
+            );
         return ValueTask.CompletedTask;
     }
 
-    public async ValueTask<TransportFrame> ReadAsync(CancellationToken ct = default)
-        => await Volatile.Read(ref this._inbound).Reader.ReadAsync(ct);
+    public async ValueTask<TransportFrame> ReadAsync(CancellationToken ct = default) =>
+        await Volatile.Read(ref this._inbound).Reader.ReadAsync(ct);
 
-    public ValueTask WriteAsync(ReadOnlyMemory<byte> payload,
-        WebSocketMessageType messageType = WebSocketMessageType.Text)
+    public ValueTask WriteAsync(
+        ReadOnlyMemory<byte> payload,
+        WebSocketMessageType messageType = WebSocketMessageType.Text
+    )
     {
         if (JsonNode.Parse(Encoding.UTF8.GetString(payload.Span)) is not JsonObject sent)
             return ValueTask.CompletedTask;
@@ -74,8 +78,15 @@ public sealed class FakeGatewayTransport(FakeGuild guild, FakeGuild? secondGuild
             case IdentifyOpCode:
                 var ready = guild.ReadyPayload();
                 if (secondGuild is not null)
-                    ready["guilds"]!.AsArray()
-                        .Add(new JsonObject { ["id"] = secondGuild.Id.ToString(), ["unavailable"] = true });
+                    ready["guilds"]!
+                        .AsArray()
+                        .Add(
+                            new JsonObject
+                            {
+                                ["id"] = secondGuild.Id.ToString(),
+                                ["unavailable"] = true,
+                            }
+                        );
                 Dispatch("READY", ready);
                 Dispatch("GUILD_CREATE", guild.GuildCreatePayload());
                 if (secondGuild is not null)
@@ -92,7 +103,10 @@ public sealed class FakeGatewayTransport(FakeGuild guild, FakeGuild? secondGuild
         return ValueTask.CompletedTask;
     }
 
-    public ValueTask DisconnectAsync(WebSocketCloseStatus closeStatus, CancellationToken ct = default)
+    public ValueTask DisconnectAsync(
+        WebSocketCloseStatus closeStatus,
+        CancellationToken ct = default
+    )
     {
         Volatile.Read(ref this._inbound).Writer.TryComplete();
         return ValueTask.CompletedTask;
@@ -104,20 +118,30 @@ public sealed class FakeGatewayTransport(FakeGuild guild, FakeGuild? secondGuild
     public void RequestReconnect() => Enqueue(new JsonObject { ["op"] = 7, ["d"] = null });
 
     /// <summary>Discord closes the websocket with a close code, as on a network drop or server restart.</summary>
-    public void CloseFromServer(int closeCode)
-        => Volatile.Read(ref this._inbound).Writer.TryWrite(new TransportFrame(closeCode, WebSocketMessageType.Close));
+    public void CloseFromServer(int closeCode) =>
+        Volatile
+            .Read(ref this._inbound)
+            .Writer.TryWrite(new TransportFrame(closeCode, WebSocketMessageType.Close));
 
     /// <summary>Sends a dispatch event (op 0), such as <c>INTERACTION_CREATE</c> or <c>MESSAGE_CREATE</c>, to the bot.</summary>
-    public void Dispatch(string eventName, JsonNode data)
-        => Enqueue(new JsonObject
-        {
-            ["op"] = DispatchOpCode,
-            ["t"] = eventName,
-            ["s"] = Interlocked.Increment(ref this._sequence),
-            ["d"] = data
-        });
+    public void Dispatch(string eventName, JsonNode data) =>
+        Enqueue(
+            new JsonObject
+            {
+                ["op"] = DispatchOpCode,
+                ["t"] = eventName,
+                ["s"] = Interlocked.Increment(ref this._sequence),
+                ["d"] = data,
+            }
+        );
 
-    private void Enqueue(JsonObject frame)
-        => Volatile.Read(ref this._inbound).Writer.TryWrite(
-            new TransportFrame(Encoding.UTF8.GetBytes(frame.ToJsonString()), WebSocketMessageType.Text));
+    private void Enqueue(JsonObject frame) =>
+        Volatile
+            .Read(ref this._inbound)
+            .Writer.TryWrite(
+                new TransportFrame(
+                    Encoding.UTF8.GetBytes(frame.ToJsonString()),
+                    WebSocketMessageType.Text
+                )
+            );
 }

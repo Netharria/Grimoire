@@ -18,8 +18,16 @@ public sealed class CatalogTests
         var old = Plain("hi", "old");
         var newer = Plain("hi", "new") with { CreatedAt = Created.AddDays(1) };
 
-        Catalog.Of([newer, old], 0).Find(Name("hi")).Map(command => command.Content.Value).ShouldBe(Some("new"));
-        Catalog.Of([old, newer], 0).Find(Name("hi")).Map(command => command.Content.Value).ShouldBe(Some("new"));
+        Catalog
+            .Of([newer, old], 0)
+            .Find(Name("hi"))
+            .Map(command => command.Content.Value)
+            .ShouldBe(Some("new"));
+        Catalog
+            .Of([old, newer], 0)
+            .Find(Name("hi"))
+            .Map(command => command.Content.Value)
+            .ShouldBe(Some("new"));
     }
 
     [Fact]
@@ -29,9 +37,17 @@ public sealed class CatalogTests
     public void Rank_PrefixThenContainsThenDistance()
     {
         Seq<LearnedCommand> commands =
-            [Plain("zzz", "a"), Plain("hugs", "a"), Plain("bighug", "a"), Plain("hug", "a"), Plain("hum", "a")];
+        [
+            Plain("zzz", "a"),
+            Plain("hugs", "a"),
+            Plain("bighug", "a"),
+            Plain("hug", "a"),
+            Plain("hum", "a"),
+        ];
 
-        CommandNameChoices.Rank(commands, "hug").Map(command => command.Name.Value)
+        CommandNameChoices
+            .Rank(commands, "hug")
+            .Map(command => command.Name.Value)
             .ShouldBe(["hug", "hugs", "bighug", "hum", "zzz"]);
     }
 
@@ -39,14 +55,26 @@ public sealed class CatalogTests
     public void Rank_NoInput_IsByName_AtMostFive()
     {
         Seq<LearnedCommand> commands =
-            [Plain("f", "a"), Plain("e", "a"), Plain("d", "a"), Plain("c", "a"), Plain("b", "a"), Plain("a", "a")];
+        [
+            Plain("f", "a"),
+            Plain("e", "a"),
+            Plain("d", "a"),
+            Plain("c", "a"),
+            Plain("b", "a"),
+            Plain("a", "a"),
+        ];
 
-        CommandNameChoices.Rank(commands, "").Map(command => command.Name.Value).ShouldBe(["a", "b", "c", "d", "e"]);
+        CommandNameChoices
+            .Rank(commands, "")
+            .Map(command => command.Name.Value)
+            .ShouldBe(["a", "b", "c", "d", "e"]);
     }
 
     [Fact]
     public void Choice_ShowsThePlaceholdersItTakes() =>
-        CommandNameChoices.Choice(Plain("hug", "%Mention says %message")).Name.ShouldBe("hug <Mention> <Message>");
+        CommandNameChoices
+            .Choice(Plain("hug", "%Mention says %message"))
+            .Name.ShouldBe("hug <Mention> <Message>");
 
     [Fact]
     public void AViewer_SeesOnlyWhatTheyMayUse_UnlessTheyManageTheServer()

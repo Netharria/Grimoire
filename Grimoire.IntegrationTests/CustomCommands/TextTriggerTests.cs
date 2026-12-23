@@ -42,8 +42,9 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
         this._bot.SendMessage(Guild.User1, Guild.General, "! hello");
 
         (await PostsAfterSettlingAsync()).ShouldBeFalse();
-        this._bot.Rest.Requests.ShouldNotContain(request => request.Method == HttpMethod.Put
-                                                            && request.Path.Contains("/reactions/"));
+        this._bot.Rest.Requests.ShouldNotContain(request =>
+            request.Method == HttpMethod.Put && request.Path.Contains("/reactions/")
+        );
     }
 
     /// <summary>Names ignore case: <c>!Hello</c> runs <c>hello</c>.</summary>
@@ -77,7 +78,9 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
 
         this._bot.SendMessage(Guild.User1, Guild.General, $"!hug {Guild.Moderator.Mention} a    b");
 
-        (await WaitForPostAsync())["content"]!.GetValue<string>().ShouldEndWith("gets a hug: a    b");
+        (await WaitForPostAsync())["content"]!
+            .GetValue<string>()
+            .ShouldEndWith("gets a hug: a    b");
         await WaitForUsesAsync(1);
     }
 
@@ -87,8 +90,9 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     {
         this._bot.SendMessage(Guild.User1, Guild.General, "!nothing here");
 
-        await this._bot.Rest.WaitForRequestAsync(request => request.Method == HttpMethod.Put
-                                                            && request.Path.Contains("/reactions/"));
+        await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Put && request.Path.Contains("/reactions/")
+        );
         (await PostsAfterSettlingAsync()).ShouldBeFalse();
     }
 
@@ -128,7 +132,11 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
 
         this._bot.SendMessage(Guild.User1, Guild.General, "a:!hello");
         this._bot.SendMessage(Guild.User1, Guild.General, "!hello");
-        this._bot.SendMessage(new FakeUser(1_100_000_000_000_006_001, "Alice", true), Guild.General, "!hello");
+        this._bot.SendMessage(
+            new FakeUser(1_100_000_000_000_006_001, "Alice", true),
+            Guild.General,
+            "!hello"
+        );
 
         await WaitForPostAsync();
         await WaitForUsesAsync(1);
@@ -172,7 +180,9 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
 
         var post = await WaitForPostAsync();
         post["content"]!.GetValue<string>().ShouldBe($"<@&{Guild.ModeratorRoleId}> gets a hug: hi");
-        post["allowed_mentions"]!["roles"]!.AsArray().Select(role => role!.ToString())
+        post["allowed_mentions"]!["roles"]!
+            .AsArray()
+            .Select(role => role!.ToString())
             .ShouldBe([FakeUser.Snowflake(Guild.ModeratorRoleId)]);
         await WaitForUsesAsync(1);
     }
@@ -201,14 +211,21 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     public async Task AnEmbedCommand_WithoutEmbedLinks_IsReported_NotRaised()
     {
         await LearnAsync("rules", "Be nice", true);
-        this._bot.Rest.On(HttpMethod.Post, $"channels/{Guild.General.Id}/messages",
-            _ => FakeDiscordRest.Error(HttpStatusCode.BadRequest, 50006, "Cannot send an empty message"));
+        this._bot.Rest.On(HttpMethod.Post, $"channels/{Guild.General.Id}/messages", _ =>
+            FakeDiscordRest.Error(HttpStatusCode.BadRequest, 50006, "Cannot send an empty message")
+        );
 
         this._bot.SendMessage(Guild.User1, Guild.General, "!rules");
 
         await WaitForPostAsync();
-        await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()?.StartsWith(
-            $"I could not post an embed custom command in {Guild.General.Mention}.", StringComparison.Ordinal) == true);
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["description"]
+                ?.GetValue<string>()
+                ?.StartsWith(
+                    $"I could not post an embed custom command in {Guild.General.Mention}.",
+                    StringComparison.Ordinal
+                ) == true
+        );
         await this._bot.SettleAsync();
         this._bot.Logs.Errors.ShouldBeEmpty();
         (await UsesAsync()).ShouldBeEmpty();
@@ -224,11 +241,15 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     [InlineData("ban")]
     public async Task Learn_OfABuiltInCommandName_IsRefused(string name)
     {
-        var reply = await this._bot.RunSlashCommandAndWaitAsync("commands", Guild.Admin,
-            SlashOption.Subcommand("learn", SlashOption.String("name", name)));
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "commands",
+            Guild.Admin,
+            SlashOption.Subcommand("learn", SlashOption.String("name", name))
+        );
 
         reply.Description.ShouldBe(
-            $"`{name}` is the name of one of Grimoire's own commands, so a custom command can't use it.");
+            $"`{name}` is the name of one of Grimoire's own commands, so a custom command can't use it."
+        );
         reply.IsEphemeral.ShouldBeTrue();
         (await database.Rows.CountAsync(CustomCommandRows.CommandTable.CustomCommands)).ShouldBe(0);
     }
@@ -242,8 +263,13 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     public async Task ACustomCommandSavedUnderABuiltInName_DoesNotAnswer_TheBotCommandDoes()
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        await database.Rows.SaveCommandAsync(new GuildId(Guild.Id), "leaderboard", "custom board",
-            new ModeratorId(Guild.Admin.Id), DateTimeOffset.UtcNow);
+        await database.Rows.SaveCommandAsync(
+            new GuildId(Guild.Id),
+            "leaderboard",
+            "custom board",
+            new ModeratorId(Guild.Admin.Id),
+            DateTimeOffset.UtcNow
+        );
 
         this._bot.SendMessage(Guild.Moderator, Guild.General, "!leaderboard");
 
@@ -265,13 +291,16 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
         await LearnAsync("hello", "hi");
 
         this._bot.SendMessage(Guild.Admin, Guild.General, "!commands stats hello");
-        (await WaitForPostAsync())["embeds"]![0]!["author"]!["name"]!.GetValue<string>().ShouldBe("Stats for !hello");
-
+        (await WaitForPostAsync())["embeds"]![0]!["author"]!["name"]!
+            .GetValue<string>()
+            .ShouldBe("Stats for !hello");
 
         this._bot.SendMessage(Guild.Admin, Guild.General, "!commands forget hello");
-        await this._bot.Rest.WaitForRequestAsync(request => IsGeneralPost(request)
-                                                            && request.Json?["embeds"]?[0]?["description"]
-                                                                ?.GetValue<string>() == "Removed command hello");
+        await this._bot.Rest.WaitForRequestAsync(request =>
+            IsGeneralPost(request)
+            && request.Json?["embeds"]?[0]?["description"]?.GetValue<string>()
+                == "Removed command hello"
+        );
         (await database.Rows.CountAsync(CustomCommandRows.CommandTable.CustomCommands)).ShouldBe(0);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -279,7 +308,9 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     private static void ShouldPingNobody(JsonNode? allowedMentions)
     {
         allowedMentions.ShouldNotBeNull();
-        (allowedMentions["parse"]?.AsArray().Select(kind => kind!.GetValue<string>()) ?? []).ShouldBeEmpty();
+        (
+            allowedMentions["parse"]?.AsArray().Select(kind => kind!.GetValue<string>()) ?? []
+        ).ShouldBeEmpty();
         (allowedMentions["users"]?.AsArray() ?? []).ShouldBeEmpty();
         (allowedMentions["roles"]?.AsArray() ?? []).ShouldBeEmpty();
     }
@@ -288,7 +319,8 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     private void SendReply(FakeUser author, ulong repliedTo, string content)
     {
         var channel = Guild.General;
-        this._bot.Gateway.Dispatch("MESSAGE_CREATE",
+        this._bot.Gateway.Dispatch(
+            "MESSAGE_CREATE",
             new JsonObject
             {
                 ["id"] = FakeUser.Snowflake(this._bot.NextSnowflake()),
@@ -314,30 +346,37 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
                     ["type"] = 0,
                     ["message_id"] = FakeUser.Snowflake(repliedTo),
                     ["channel_id"] = FakeUser.Snowflake(channel.Id),
-                    ["guild_id"] = FakeUser.Snowflake(Guild.Id)
-                }
-            });
+                    ["guild_id"] = FakeUser.Snowflake(Guild.Id),
+                },
+            }
+        );
     }
 
-    private Task LearnAsync(string name, string content, bool embed = false, string? colour = null,
-        ulong[]? allow = null)
-        => this._bot.LearnCommandAsync(name, content, embed, colour, allow);
+    private Task LearnAsync(
+        string name,
+        string content,
+        bool embed = false,
+        string? colour = null,
+        ulong[]? allow = null
+    ) => this._bot.LearnCommandAsync(name, content, embed, colour, allow);
 
-    private bool IsGeneralPost(RecordedRequest request)
-        => request.Method == HttpMethod.Post && request.Path == $"channels/{Guild.General.Id}/messages";
+    private bool IsGeneralPost(RecordedRequest request) =>
+        request.Method == HttpMethod.Post
+        && request.Path == $"channels/{Guild.General.Id}/messages";
 
-    private async Task<JsonNode> WaitForPostAsync()
-        => (await this._bot.Rest.WaitForRequestAsync(IsGeneralPost)).Json!;
+    private async Task<JsonNode> WaitForPostAsync() =>
+        (await this._bot.Rest.WaitForRequestAsync(IsGeneralPost)).Json!;
 
     /// <summary>How many posts the bot made in #general, once it has settled.</summary>
-    private Task<int> GeneralPostCountAfterSettlingAsync()
-        => this._bot.AfterSettlingAsync(() => Task.FromResult(this._bot.Rest.Requests.Count(IsGeneralPost)));
+    private Task<int> GeneralPostCountAfterSettlingAsync() =>
+        this._bot.AfterSettlingAsync(() =>
+            Task.FromResult(this._bot.Rest.Requests.Count(IsGeneralPost))
+        );
 
-    private Task<bool> PostsAfterSettlingAsync()
-        => this._bot.SentAfterSettlingAsync(IsGeneralPost);
+    private Task<bool> PostsAfterSettlingAsync() => this._bot.SentAfterSettlingAsync(IsGeneralPost);
 
-    private Task<List<(ulong, string)>> WaitForUsesAsync(int count)
-        => GrimoireTestBot.EventuallyAsync(UsesAsync, uses => uses.Count >= count);
+    private Task<List<(ulong, string)>> WaitForUsesAsync(int count) =>
+        GrimoireTestBot.EventuallyAsync(UsesAsync, uses => uses.Count >= count);
 
     private Task<List<(ulong User, string Name)>> UsesAsync() => database.Rows.UsesAsync();
 }

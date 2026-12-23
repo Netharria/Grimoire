@@ -20,13 +20,12 @@ public static class MemberNameSql
     ///     The newest display name of <paramref name="user" /> in <paramref name="guild" />, and their newest username,
     ///     where both are column expressions of the query the joins are added to.
     /// </summary>
-    public static string Joins(string user, string guild) =>
-        $"""
-         LEFT JOIN LATERAL (SELECT h."DisplayName" FROM "ServerDisplayNameHistory" h
-                            WHERE h."UserId" = {user} AND h."GuildId" = {guild}
-                            ORDER BY h."Timestamp" DESC LIMIT 1) names_display ON true
-         LEFT JOIN LATERAL (SELECT h."Username" FROM "UsernameHistory" h
-                            WHERE h."UserId" = {user}
-                            ORDER BY h."Timestamp" DESC LIMIT 1) names_user ON true
-         """;
+    public static string Joins(string user, string guild) => $"""
+        LEFT JOIN LATERAL (SELECT h."DisplayName" FROM "ServerDisplayNameHistory" h
+                           WHERE h."UserId" = {user} AND h."GuildId" = {guild}
+                           ORDER BY h."Timestamp" DESC LIMIT 1) names_display ON true
+        LEFT JOIN LATERAL (SELECT h."Username" FROM "UsernameHistory" h
+                           WHERE h."UserId" = {user}
+                           ORDER BY h."Timestamp" DESC LIMIT 1) names_user ON true
+        """;
 }

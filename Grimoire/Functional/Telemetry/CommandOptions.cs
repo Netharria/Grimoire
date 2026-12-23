@@ -22,9 +22,15 @@ public static class CommandOptions
     /// <summary>Each argument with its log text and tags. Pure.</summary>
     [Pure]
     public static Seq<CommandOption> Of(IEnumerable<(string Name, object? Value)> arguments) =>
-        toSeq(arguments.Select(argument =>
-                new CommandOption(argument.Name, $"{argument.Name} '{argument.Value}' ", TagsOf(argument.Value)))
-            .ToArray());
+        toSeq(
+            arguments
+                .Select(argument => new CommandOption(
+                    argument.Name,
+                    $"{argument.Name} '{argument.Value}' ",
+                    TagsOf(argument.Value)
+                ))
+                .ToArray()
+        );
 
     /// <summary>The tags of one argument by its runtime type; the first matching case wins.</summary>
     [Pure]
@@ -37,9 +43,14 @@ public static class CommandOptions
             Enum choice => [OptionTag.Of(choice.ToString())],
             bool flag => [OptionTag.Of(flag)],
             sbyte or byte or short or ushort or int or uint or long =>
-                [OptionTag.Of(Convert.ToInt64(value, CultureInfo.InvariantCulture))],
+            [
+                OptionTag.Of(Convert.ToInt64(value, CultureInfo.InvariantCulture)),
+            ],
             ulong number => [OptionTag.Of(number.ToString(CultureInfo.InvariantCulture))],
-            float or double or decimal => [OptionTag.Of(Convert.ToDouble(value, CultureInfo.InvariantCulture))],
+            float or double or decimal =>
+            [
+                OptionTag.Of(Convert.ToDouble(value, CultureInfo.InvariantCulture)),
+            ],
             TimeSpan length => [new OptionTag("seconds", length.TotalSeconds)],
             SinId sin => [OptionTag.Of(sin.Value)],
             ChannelId channel => [OptionTag.Of(Id(channel.Value))],
@@ -51,7 +62,7 @@ public static class CommandOptions
             DiscordMessage message => [OptionTag.Of(Id(message.Id))],
             DiscordUser => [OptionTag.Of(Given)],
             ICollection collection => [new OptionTag("count", (long)collection.Count)],
-            _ => []
+            _ => [],
         };
 
     /// <summary>Ids are tagged as text, as the guild id is.</summary>
@@ -63,7 +74,11 @@ public static class CommandOptions
     /// <summary>The span tags of every option, under <c>grimoire.command.option.</c>. Pure.</summary>
     [Pure]
     public static Tags Tags(Seq<CommandOption> options) =>
-        new(options.Bind(option => option.Tags.Map(tag => (TagName(option.Name, tag.Suffix), tag.Value))));
+        new(
+            options.Bind(option =>
+                option.Tags.Map(tag => (TagName(option.Name, tag.Suffix), tag.Value))
+            )
+        );
 
     [Pure]
     public static string TagName(string name, string suffix) =>
@@ -76,7 +91,9 @@ public static class CommandOptions
     public static string LogText(Seq<CommandOption> options) =>
         options.IsEmpty
             ? string.Empty
-            : options.Fold(new StringBuilder(" "), (builder, option) => builder.Append(option.LogText)).ToString();
+            : options
+                .Fold(new StringBuilder(" "), (builder, option) => builder.Append(option.LogText))
+                .ToString();
 }
 
 /// <summary>One argument of a command: its parameter name, its text for the log line, and its span tags.</summary>

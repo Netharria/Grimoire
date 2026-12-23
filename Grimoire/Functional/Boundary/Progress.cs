@@ -42,5 +42,8 @@ public static class ProgressRules
     /// <summary>The <c>progress</c> span event's tags.</summary>
     [Pure]
     public static Tags Tags(string step, bool shown) =>
-        Telemetry.Tags.Of((TelemetryNames.ProgressStep, step), (TelemetryNames.ProgressShown, shown));
+        Telemetry.Tags.Of(
+            (TelemetryNames.ProgressStep, step),
+            (TelemetryNames.ProgressShown, shown)
+        );
 }

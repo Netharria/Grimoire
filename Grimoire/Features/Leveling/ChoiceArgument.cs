@@ -12,15 +12,17 @@ public static class ChoiceArgument
 {
     /// <summary>The choice as an <typeparamref name="T" />, when the argument is a whole number that names one.</summary>
     [Pure]
-    public static T? Of<T>(object? argument) where T : struct, Enum =>
+    public static T? Of<T>(object? argument)
+        where T : struct, Enum =>
         argument switch
         {
             int value => Named<T>(value),
             long value when value is >= int.MinValue and <= int.MaxValue => Named<T>((int)value),
-            _ => null
+            _ => null,
         };
 
     [Pure]
-    private static T? Named<T>(int value) where T : struct, Enum =>
+    private static T? Named<T>(int value)
+        where T : struct, Enum =>
         Enum.IsDefined(typeof(T), value) ? (T)Enum.ToObject(typeof(T), value) : null;
 }

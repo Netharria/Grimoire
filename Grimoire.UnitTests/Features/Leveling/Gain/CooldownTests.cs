@@ -18,8 +18,9 @@ public sealed class CooldownTests
     private static readonly XpMember _other = new(new GuildId(1), new UserId(3));
     private static readonly TimeSpan _period = TimeSpan.FromMinutes(3);
 
-    private static CoolingMembers Cooling(params (XpMember Member, DateTimeOffset Until)[] members) =>
-        new(toHashMap(members), _now);
+    private static CoolingMembers Cooling(
+        params (XpMember Member, DateTimeOffset Until)[] members
+    ) => new(toHashMap(members), _now);
 
     [Fact]
     public void AMemberWithNoCooldown_Claims()
@@ -31,8 +32,10 @@ public sealed class CooldownTests
     }
 
     [Fact]
-    public void AMemberWhoseCooldownHasEnded_Claims()
-        => Cooldown.Claim(Cooling((_member, _now)), _member, _now, _now + _period).Claimed.ShouldBeTrue();
+    public void AMemberWhoseCooldownHasEnded_Claims() =>
+        Cooldown
+            .Claim(Cooling((_member, _now)), _member, _now, _now + _period)
+            .Claimed.ShouldBeTrue();
 
     [Fact]
     public void AMemberStillCooling_DoesNotClaim_AndNothingChanges()
@@ -46,8 +49,10 @@ public sealed class CooldownTests
     }
 
     [Fact]
-    public void OtherMembers_DoNotShareACooldown()
-        => Cooldown.Claim(Cooling((_other, _now.AddMinutes(1))), _member, _now, _now + _period).Claimed.ShouldBeTrue();
+    public void OtherMembers_DoNotShareACooldown() =>
+        Cooldown
+            .Claim(Cooling((_other, _now.AddMinutes(1))), _member, _now, _now + _period)
+            .Claimed.ShouldBeTrue();
 
     [Fact]
     public void OfTwoClaimsAtOnce_TheSecondLoses()
@@ -65,7 +70,9 @@ public sealed class CooldownTests
         var cooling = new CoolingMembers(toHashMap([(_other, _now.AddSeconds(30))]), _now);
         var later = _now + Cooldown.PruneEvery;
 
-        Cooldown.Pruned(cooling, later).ShouldBe(new CoolingMembers(HashMap<XpMember, DateTimeOffset>(), later));
+        Cooldown
+            .Pruned(cooling, later)
+            .ShouldBe(new CoolingMembers(HashMap<XpMember, DateTimeOffset>(), later));
     }
 
     [Fact]
@@ -99,12 +106,18 @@ public sealed class CooldownTests
     {
         var live = new LiveXpCooldownIO();
 
-        (await live.Claim(_member, _now, _now + _period).RunAsync(TestContext.Current.CancellationToken))
-            .ShouldBeTrue();
-        (await live.Claim(_member, _now.AddMinutes(1), _now + _period).RunAsync(TestContext.Current.CancellationToken))
-            .ShouldBeFalse();
-        (await live.Claim(_member, _now + _period, _now + (_period * 2))
-            .RunAsync(TestContext.Current.CancellationToken)).ShouldBeTrue();
+        (
+            await live.Claim(_member, _now, _now + _period)
+                .RunAsync(TestContext.Current.CancellationToken)
+        ).ShouldBeTrue();
+        (
+            await live.Claim(_member, _now.AddMinutes(1), _now + _period)
+                .RunAsync(TestContext.Current.CancellationToken)
+        ).ShouldBeFalse();
+        (
+            await live.Claim(_member, _now + _period, _now + (_period * 2))
+                .RunAsync(TestContext.Current.CancellationToken)
+        ).ShouldBeTrue();
         live.Cooling.ShouldBe(1);
     }
 }

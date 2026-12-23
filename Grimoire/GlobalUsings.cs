@@ -8,14 +8,14 @@
 global using System.ComponentModel;
 global using System.Diagnostics;
 global using System.Diagnostics.Contracts;
-global using DSharpPlus.Commands.Processors.SlashCommands;
 global using DSharpPlus;
+global using DSharpPlus.Commands;
+global using DSharpPlus.Commands.Processors.SlashCommands;
 global using DSharpPlus.Entities;
 global using DSharpPlus.EventArgs;
-global using DSharpPlus.Commands;
 global using Grimoire.Domain;
-global using Grimoire.Features.Shared.Attributes;
 global using Grimoire.Extensions;
+global using Grimoire.Features.Shared.Attributes;
 global using Grimoire.Structs;
 global using Grimoire.Utilities;
 global using LanguageExt.Common;

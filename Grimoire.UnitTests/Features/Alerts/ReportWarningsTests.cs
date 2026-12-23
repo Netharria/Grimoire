@@ -20,20 +20,24 @@ public sealed class ReportScheduleTests
     private static readonly DateTimeOffset _today = new(2026, 12, 21, 0, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void Not_before_the_report_time()
-        => ReportSchedule.Due(None, _today.AddHours(8.99), _nine).ShouldBeFalse();
+    public void Not_before_the_report_time() =>
+        ReportSchedule.Due(None, _today.AddHours(8.99), _nine).ShouldBeFalse();
 
     [Fact]
-    public void From_the_report_time_when_not_done_today()
-        => ReportSchedule.Due(Some(new DateOnly(2026, 12, 20)), _today.AddHours(9), _nine).ShouldBeTrue();
+    public void From_the_report_time_when_not_done_today() =>
+        ReportSchedule
+            .Due(Some(new DateOnly(2026, 12, 20)), _today.AddHours(9), _nine)
+            .ShouldBeTrue();
 
     [Fact]
-    public void Once_a_day()
-        => ReportSchedule.Due(Some(new DateOnly(2026, 12, 21)), _today.AddHours(15), _nine).ShouldBeFalse();
+    public void Once_a_day() =>
+        ReportSchedule
+            .Due(Some(new DateOnly(2026, 12, 21)), _today.AddHours(15), _nine)
+            .ShouldBeFalse();
 
     [Fact]
-    public void The_restart_check_reads_from_todays_report_time()
-        => ReportSchedule.ReportTimeOn(new DateOnly(2026, 12, 21), _nine).ShouldBe(_today.AddHours(9));
+    public void The_restart_check_reads_from_todays_report_time() =>
+        ReportSchedule.ReportTimeOn(new DateOnly(2026, 12, 21), _nine).ShouldBe(_today.AddHours(9));
 }
 
 public sealed class FlushWarningsTests
@@ -54,12 +58,17 @@ public sealed class FlushWarningsTests
     {
         this._env.Database.Affects(AlertSql.AddName, 1);
         var first = AlertTestHelpers.Pending(2, _t, _t, 1);
-        var second = first with { Key = AlertTestHelpers.Warning().Key, Type = AlertType.SlowCommand };
+        var second = first with
+        {
+            Key = AlertTestHelpers.Warning().Key,
+            Type = AlertType.SlowCommand,
+        };
         this._env.Warnings.Has(first, second);
 
         (await this._env.Run(FlushWarnings<GrimoireRuntime>.Run)).ShouldSucceed();
 
-        this._env.Database.Calls.Map(sql => sql.Name).ShouldBe([AlertSql.AddName, AlertSql.AddName]);
+        this._env.Database.Calls.Map(sql => sql.Name)
+            .ShouldBe([AlertSql.AddName, AlertSql.AddName]);
         this._env.Journal.Entries.ShouldContain("commit");
         this._env.Warnings.Restored.ShouldBeEmpty();
     }
@@ -83,8 +92,11 @@ public sealed class ReportWarningsTests
     private static readonly ChannelId _channel = new(88);
     private static readonly DateTimeOffset _seen = new(2026, 11, 15, 8, 0, 0, TimeSpan.Zero);
 
-    private static readonly AlertSettings _settings =
-        AlertSettings.Off with { WarningChannel = Some(_channel), ReportTime = new TimeOnly(11, 0) };
+    private static readonly AlertSettings _settings = AlertSettings.Off with
+    {
+        WarningChannel = Some(_channel),
+        ReportTime = new TimeOnly(11, 0),
+    };
 
     private static readonly DateOnly _today = DateOnly.FromDateTime(TestEnv.Start.UtcDateTime);
 
@@ -93,8 +105,7 @@ public sealed class ReportWarningsTests
 
     public ReportWarningsTests()
     {
-        this._env.Database
-            .Affects(AlertSql.PruneName, 0)
+        this._env.Database.Affects(AlertSql.PruneName, 0)
             .Affects(GuildIssueSql.PruneName, 0)
             .Affects(AlertSql.MarkReportedName, 1)
             .Returns(AlertSql.ReportedSinceName, false);
@@ -111,16 +122,17 @@ public sealed class ReportWarningsTests
             FirstSeen = _seen,
             LastSeen = _seen,
             SampleMessage = "sample",
-            GuildIds = [1L]
+            GuildIds = [1L],
         };
 
-    private Task<Fin<ReportOutcome>> Run(AlertSettings? settings = null)
-        => this._env.Run(ReportWarnings<GrimoireRuntime>.Run(settings ?? _settings, this._done));
+    private Task<Fin<ReportOutcome>> Run(AlertSettings? settings = null) =>
+        this._env.Run(ReportWarnings<GrimoireRuntime>.Run(settings ?? _settings, this._done));
 
     [Fact]
     public async Task Before_the_report_time_nothing_is_read()
     {
-        (await Run(_settings with { ReportTime = new TimeOnly(13, 0) })).ShouldSucceed()
+        (await Run(_settings with { ReportTime = new TimeOnly(13, 0) }))
+            .ShouldSucceed()
             .ShouldBe(ReportOutcome.NotDue);
 
         this._env.Database.Calls.ShouldBeEmpty();
@@ -135,7 +147,10 @@ public sealed class ReportWarningsTests
 
         this._env.Discord.Sent.ShouldHaveSingleItem().Channel.ShouldBe(_channel);
         var mark = this._env.Database.Calls.Single(sql => sql.Name == AlertSql.MarkReportedName);
-        mark.Parameters!.GetType().GetProperty("Ids")!.GetValue(mark.Parameters).ShouldBe(new[] { 1L, 2L });
+        mark.Parameters!.GetType()
+            .GetProperty("Ids")!
+            .GetValue(mark.Parameters)
+            .ShouldBe(new[] { 1L, 2L });
         this._done.Value.ShouldBe(Some(_today));
         (await Run()).ShouldSucceed().ShouldBe(ReportOutcome.NotDue);
     }
@@ -147,7 +162,9 @@ public sealed class ReportWarningsTests
 
         await Run();
 
-        this._env.Database.Calls.Take(2).Map(sql => sql.Name).ShouldBe([AlertSql.PruneName, GuildIssueSql.PruneName]);
+        this._env.Database.Calls.Take(2)
+            .Map(sql => sql.Name)
+            .ShouldBe([AlertSql.PruneName, GuildIssueSql.PruneName]);
     }
 
     [Fact]
@@ -179,8 +196,11 @@ public sealed class ReportWarningsTests
 
         this._env.Discord.Sent.ShouldBeEmpty();
         var since = this._env.Database.Calls.Single(sql => sql.Name == AlertSql.ReportedSinceName);
-        since.Parameters.ShouldBe(AlertSql.ReportedSince(ReportSchedule.ReportTimeOn(_today, new TimeOnly(11, 0)))
-            .Parameters);
+        since.Parameters.ShouldBe(
+            AlertSql
+                .ReportedSince(ReportSchedule.ReportTimeOn(_today, new TimeOnly(11, 0)))
+                .Parameters
+        );
     }
 
     [Fact]
@@ -192,7 +212,8 @@ public sealed class ReportWarningsTests
         (await Run()).ShouldFail().ShouldBeOfType<NotFound>();
 
         this._env.Log.Entries.ShouldContain(entry =>
-            entry.Template == "Warning channel {Channel} not found; the report waits");
+            entry.Template == "Warning channel {Channel} not found; the report waits"
+        );
         this._env.Database.Calls.ShouldNotContain(sql => sql.Name == AlertSql.MarkReportedName);
         this._done.Value.IsNone.ShouldBeTrue();
     }
@@ -236,7 +257,10 @@ public sealed class ReportWarningsTests
     }
 
     [Fact]
-    public void A_stored_type_this_version_does_not_know_says_which()
-        => Should.Throw<InvariantViolationException>(() => (Row(7, 1) with { AlertType = "Removed" }).ToOccurrence())
+    public void A_stored_type_this_version_does_not_know_says_which() =>
+        Should
+            .Throw<InvariantViolationException>(() =>
+                (Row(7, 1) with { AlertType = "Removed" }).ToOccurrence()
+            )
             .Message.ShouldBe("Stored warning 7 has an unknown type Removed.");
 }

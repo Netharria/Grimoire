@@ -18,28 +18,28 @@ internal sealed class MessageHistoryConfiguration : IEntityTypeConfiguration<Mes
     {
         builder.HasKey(x => new { x.MessageId, x.Timestamp });
 
-        builder.HasDiscriminator<string>("Discriminator")
+        builder
+            .HasDiscriminator<string>("Discriminator")
             .HasValue<MessageCreatedEntry>("Created")
             .HasValue<MessageEditedEntry>("Edited")
             .HasValue<MessageDeletedEntry>("Deleted")
             .HasValue<MessageDeletedByModeratorEntry>("DeletedByModerator");
 
-        builder.HasOne(x => x.Message)
+        builder
+            .HasOne(x => x.Message)
             .WithMany(x => x.MessageHistory)
             .HasForeignKey(x => x.MessageId)
             .OnDelete(DeleteBehavior.Cascade)
             .IsRequired();
 
-        builder.Property(e => e.Timestamp)
-            .HasColumnName("TimeStamp");
+        builder.Property(e => e.Timestamp).HasColumnName("TimeStamp");
     }
 }
 
 [ExcludeFromCodeCoverage]
-internal sealed class
-    MessageDeletedByModeratorEntryConfiguration : IEntityTypeConfiguration<MessageDeletedByModeratorEntry>
+internal sealed class MessageDeletedByModeratorEntryConfiguration
+    : IEntityTypeConfiguration<MessageDeletedByModeratorEntry>
 {
-    public void Configure(EntityTypeBuilder<MessageDeletedByModeratorEntry> builder)
-        => builder.Property(e => e.ModeratorId)
-            .HasColumnName("ModeratorId");
+    public void Configure(EntityTypeBuilder<MessageDeletedByModeratorEntry> builder) =>
+        builder.Property(e => e.ModeratorId).HasColumnName("ModeratorId");
 }
