@@ -49,19 +49,19 @@ public static class DapperTypeHandlers
         AddWithOption(new Int64Handler<Level>(level => level.Value, value => Level.FromDatabase(checked((int)value))));
 
         AddWithOption(new TextHandler<DisplayName>(value => value.Value, DisplayName.FromDatabase));
-        AddWithOption(new TextHandler<Username>(value => value.Value, Username.Create));
+        AddWithOption(new TextHandler<Username>(value => value.Value, Username.FromDatabase));
         AddWithOption(new TextHandler<ModerationReason>(value => value.Value, ModerationReason.FromDatabase));
-        AddWithOption(new TextHandler<MessageContent>(value => value.Content, MessageContent.FromDatabase));
+        AddWithOption(new TextHandler<MessageContent>(value => value.Value, MessageContent.FromDatabase));
         AddWithOption(new TextHandler<CustomCommandName>(value => value.Value, CustomCommandName.FromDatabase));
         AddWithOption(new TextHandler<CustomCommandContent>(value => value.Value, CustomCommandContent.FromDatabase));
         AddWithOption(new TextHandler<CustomCommandEmbedColor>(value => value.Value,
             CustomCommandEmbedColor.FromDatabase));
-        AddWithOption(new TextHandler<AttachmentUrl>(value => value.Value, AttachmentUrl.Create));
-        AddWithOption(new TextHandler<AvatarFileName>(value => value.Value, AvatarFileName.Create));
+        AddWithOption(new TextHandler<AttachmentUrl>(value => value.Value, AttachmentUrl.FromDatabase));
+        AddWithOption(new TextHandler<AvatarUrl>(value => value.Value, AvatarUrl.FromDatabase));
         AddWithOption(new TextHandler<PluralKitSystemId>(value => value.Value, PluralKitSystemId.FromDatabase));
         AddWithOption(new TextHandler<PluralKitMemberId>(value => value.Value, PluralKitMemberId.FromDatabase));
-        AddWithOption(new TextHandler<InviteCode>(value => value.Value, InviteCode.Create));
-        AddWithOption(new TextHandler<InviteUrl>(value => value.Value, InviteUrl.Create));
+        AddWithOption(new TextHandler<InviteCode>(value => value.Value, InviteCode.FromDatabase));
+        AddWithOption(new TextHandler<InviteUrl>(value => value.Value, InviteUrl.FromDatabase));
         AddWithOption(new TextHandler<ReactionEmoji>(value => value.ToString(), ReactionEmoji.ParseFromDatabase));
 
         AddWithOption(new DateTimeOffsetHandler());

@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Features.Shared.Commands;
+using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.IntegrationTests.FakeDiscord;
 using LanguageExt;

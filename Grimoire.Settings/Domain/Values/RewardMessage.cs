@@ -16,10 +16,7 @@ public readonly record struct RewardMessage
 
     public string Value { get; }
 
-    internal static RewardMessage? FromDatabase(string? value) =>
-        value is not null
-            ? new RewardMessage(value)
-            : null;
+    internal static RewardMessage FromDatabase(string value) => new(value);
 
     public static Validation<Error, Option<RewardMessage>> CreateIfNotNull(string? input)
         => input is null

@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Data.Dapper;
-using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Data;
 using LanguageExt;
 
@@ -102,7 +101,7 @@ public static class UserLogSql
             WriteUsername = fields.Exists(field => field == ProfileField.Username),
             WriteDisplayName = fields.Exists(field => field == ProfileField.DisplayName),
             WriteAvatar = fields.Exists(field => field == ProfileField.Avatar),
-            At = GuildIssueSql.ToMicroseconds(at)
+            At = StoredTime.Of(at)
         });
 
     /// <summary>
@@ -133,7 +132,7 @@ public static class UserLogSql
                                                                              ORDER BY h."Timestamp" DESC LIMIT 1)
                                       ON CONFLICT DO NOTHING
                                       """,
-            new { User = user, Username = username.Value, At = GuildIssueSql.ToMicroseconds(at) });
+            new { User = user, Username = username.Value, At = StoredTime.Of(at) });
 
     /// <summary>
     ///     Records many members of one guild at once, each value only if it differs from the newest. Returns how many
@@ -189,12 +188,12 @@ public static class UserLogSql
                 DisplayNames = displayNames.Map(profile => profile.DisplayName.Value).ToArray(),
                 AvatarUsers = DatabaseColumns.Ids(avatars.Map(profile => profile.User)),
                 Avatars = avatars.Map(profile => profile.Avatar.Value).ToArray(),
-                At = GuildIssueSql.ToMicroseconds(at)
+                At = StoredTime.Of(at)
             });
     }
 
     private static StoredProfile Stored(Option<Username> username, bool hasDisplayName, Option<DisplayName> displayName,
-        Option<AvatarFileName> avatar) =>
+        Option<AvatarUrl> avatar) =>
         new(username,
             !hasDisplayName
                 ? new StoredDisplayName.Missing()
@@ -208,7 +207,7 @@ public static class UserLogSql
         Option<Username> Username,
         bool HasDisplayName,
         Option<DisplayName> DisplayName,
-        Option<AvatarFileName> Avatar)
+        Option<AvatarUrl> Avatar)
     {
         public StoredProfile ToStored() => Stored(Username, HasDisplayName, DisplayName, Avatar);
     }
@@ -219,7 +218,7 @@ public static class UserLogSql
         Option<Username> Username,
         bool HasDisplayName,
         Option<DisplayName> DisplayName,
-        Option<AvatarFileName> Avatar)
+        Option<AvatarUrl> Avatar)
     {
         public UserId User => new(unchecked((ulong)Id));
 

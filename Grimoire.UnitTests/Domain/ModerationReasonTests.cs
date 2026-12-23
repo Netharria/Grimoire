@@ -56,28 +56,4 @@ public sealed class ModerationReasonTests
     public void Create_PaddedBeyondMaxLength_IsInvalid()
         => ModerationReason.Create("   " + new string('a', 1001) + "   ")
             .ShouldFail().ShouldBeOfType<Invalid>();
-
-    [Fact]
-    public void CreateIfNotNull_Null_SucceedsWithNoReason()
-    {
-        var result = ModerationReason.CreateIfNotNull(null);
-        result.ShouldSucceed().IsNone.ShouldBeTrue();
-    }
-
-    [Fact]
-    public void CreateIfNotNull_ValidString_SucceedsWithReason()
-    {
-        var result = ModerationReason.CreateIfNotNull("harassment");
-        result.ShouldSucceed().Map(reason => reason.Value).ShouldBe(Some("harassment"));
-    }
-
-    [Fact]
-    public void CreateIfNotNull_InvalidString_IsInvalid()
-        => ModerationReason.CreateIfNotNull(new string('a', 1001))
-            .ShouldFail().ShouldBeOfType<Invalid>();
-
-    [Fact]
-    public void CreateIfNotNull_WhitespaceOnly_IsInvalid()
-        => ModerationReason.CreateIfNotNull("   ")
-            .ShouldFail().ShouldBeOfType<Invalid>();
 }

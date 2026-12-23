@@ -9,21 +9,21 @@ using JetBrains.Annotations;
 
 namespace Grimoire.Domain;
 
-/// <summary>The kinds of rows in a message's history.</summary>
-public enum MessageHistoryKind
+/// <summary>One row of a message's history, as read: each kind with exactly the fields it has.</summary>
+public closed record MessageHistoryRow(DateTimeOffset At)
 {
-    Created,
-    Edited,
-    Deleted,
-    DeletedByModerator
-}
+    /// <summary>The message as first saved.</summary>
+    public sealed record Created(DateTimeOffset At, MessageContent Content) : MessageHistoryRow(At);
 
-/// <summary>One row of a message's history, as read. <c>Content</c> is set on Created and Edited rows only.</summary>
-public sealed record MessageHistoryRow(
-    DateTimeOffset At,
-    MessageHistoryKind Kind,
-    Option<MessageContent> Content,
-    Option<ModeratorId> Moderator);
+    /// <summary>The message's text after an edit.</summary>
+    public sealed record Edited(DateTimeOffset At, MessageContent Content) : MessageHistoryRow(At);
+
+    /// <summary>A delete with no deleter recorded.</summary>
+    public sealed record Deleted(DateTimeOffset At) : MessageHistoryRow(At);
+
+    /// <summary>A delete by a moderator or the bot.</summary>
+    public sealed record DeletedByModerator(DateTimeOffset At, ModeratorId By) : MessageHistoryRow(At);
+}
 
 /// <summary>Where a saved message stands, from its history. Never stored.</summary>
 public closed record MessageState
@@ -40,21 +40,21 @@ public closed record MessageState
     [Pure]
     public static Seq<(DateTimeOffset At, MessageContent Content)> Versions(Seq<MessageHistoryRow> history) =>
         toSeq(history.OrderBy(row => row.At))
-            .Choose(row => row.Kind is MessageHistoryKind.Created or MessageHistoryKind.Edited
-                ? row.Content.Map(content => (row.At, content))
-                : None);
+            .Choose(row => row switch
+            {
+                MessageHistoryRow.Created(var at, var content) => Some((at, content)),
+                MessageHistoryRow.Edited(var at, var content) => Some((at, content)),
+                MessageHistoryRow.Deleted or MessageHistoryRow.DeletedByModerator => None
+            });
 
     private static MessageState Next(MessageState state, MessageHistoryRow row) =>
-        state switch
+        (state, row) switch
         {
-            Deleted => state,
-            Live => row.Kind switch
-            {
-                MessageHistoryKind.Created or MessageHistoryKind.Edited => new Live(row.Content),
-                MessageHistoryKind.Deleted => new Deleted(row.At, None),
-                MessageHistoryKind.DeletedByModerator => new Deleted(row.At, row.Moderator),
-                _ => state
-            }
+            (Deleted, _) => state,
+            (Live, MessageHistoryRow.Created(_, var content)) => new Live(content),
+            (Live, MessageHistoryRow.Edited(_, var content)) => new Live(content),
+            (Live, MessageHistoryRow.Deleted(var at)) => new Deleted(at, None),
+            (Live, MessageHistoryRow.DeletedByModerator(var at, var by)) => new Deleted(at, by)
         };
 
     /// <summary>Not deleted. The latest text from a Created or Edited row; None when it has no such row.</summary>

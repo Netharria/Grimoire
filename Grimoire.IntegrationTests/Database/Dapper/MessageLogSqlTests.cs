@@ -48,7 +48,7 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
     private static MessageRecord Record(ulong id, string text = "hi", UserId? author = null, GuildId? guild = null,
         Option<MessageId> replyTo = default, params (ulong Id, string Url)[] attachments) =>
         new(new MessageId(id), guild ?? _guild, _channel, author ?? _author, _at.AddTicks(7), Text(text), replyTo,
-            toSeq(attachments.Select(file => (new AttachmentId(file.Id), AttachmentUrl.Create(file.Url)))));
+            toSeq(attachments.Select(file => (new AttachmentId(file.Id), AttachmentUrl.FromDiscord(file.Url)))));
 
     private async Task<int> Save(MessageRecord record) =>
         (await this._env.Run(Db<DatabaseRuntime>.WriteReturning<int>(MessageLogSql.Save(record)), Token))
@@ -80,7 +80,7 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
         stored.CreatedAt.ShouldBe(_at);
         stored.ReplyTo.ShouldBe(Some(new MessageId(9)));
         stored.Attachments.ShouldBe(["https://cdn.test/a.png", "https://cdn.test/b.txt"]);
-        stored.History.ShouldBe([new MessageHistoryRow(_at, MessageHistoryKind.Created, Text("hello"), None)]);
+        stored.History.ShouldBe([new MessageHistoryRow.Created(_at, Text("hello"))]);
         stored.State.ShouldBe(new MessageState.Live(Text("hello")));
     }
 
@@ -91,7 +91,8 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
 
         (await Save(Record(1, "second"))).ShouldBe(0);
 
-        (await Stored(1)).History.ShouldHaveSingleItem().Content.ShouldBe(Some(Text("first")));
+        (await Stored(1)).History.ShouldHaveSingleItem().ShouldBeOfType<MessageHistoryRow.Created>().Content
+            .ShouldBe(Text("first"));
     }
 
     [Fact]
@@ -120,7 +121,7 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
             PluralKitMemberId.Create("fghij").ShouldSucceed())));
         stored.ShownAuthor.ShouldBe(_original);
         stored.Avatar.ShouldBe(Some("new.png"));
-        stored.Username.ShouldBe(Some(Username.Create("Ann")));
+        stored.Username.ShouldBe(Some(Username.FromDiscord("Ann")));
     }
 
     [Fact]
@@ -343,7 +344,7 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
 
         reactions.Map(reaction => (reaction.Message.Value, reaction.User.Value))
             .ShouldBe([(1UL, 50UL), (1UL, 51UL), (2UL, 50UL)]);
-        reactions[0].Username.ShouldBe(Some(Username.Create("ana")));
+        reactions[0].Username.ShouldBe(Some(Username.FromDiscord("ana")));
         reactions[1].Username.ShouldBe(None);
     }
 
@@ -361,8 +362,8 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
         var nobody = (await this._env.Run(Db<DatabaseRuntime>.QuerySingle<StoredReactor>(
             MessageLogSql.Reactor(_guild, new UserId(99))), Token)).ShouldSucceed();
 
-        reactor.Username.ShouldBe(Some(Username.Create("eve")));
-        reactor.Avatar.ShouldBe(Some(AvatarFileName.Create("new.png")));
+        reactor.Username.ShouldBe(Some(Username.FromDiscord("eve")));
+        reactor.Avatar.ShouldBe(Some(AvatarUrl.FromDiscord("new.png")));
         nobody.ShouldBe(new StoredReactor(None, None));
     }
 

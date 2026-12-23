@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Leveling;
 using System.Text.Json.Nodes;
 using Grimoire.Enums;
 using Grimoire.IntegrationTests.FakeDiscord;
@@ -137,7 +138,7 @@ public sealed class PersistenceTests(GrimoireCoreFactory database) : IAsyncLifet
 
     private async Task<long> XpAsync(FakeUser user)
     {
-        return (await database.Rows.EntriesAsync(new GuildId(Guild.Id), new UserId(user.Id), XpEntry.Earned.Type))
+        return (await database.Rows.EntriesAsync(new GuildId(Guild.Id), new UserId(user.Id), XpSql.Types.Earned))
             .Sum(xp => xp.Xp);
     }
 

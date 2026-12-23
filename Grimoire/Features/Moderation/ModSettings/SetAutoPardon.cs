@@ -23,7 +23,7 @@ public sealed record AutoPardonInput(ModeratorCallInput Call, Duration Unit, int
 public closed record AutoPardonChange
 {
     /// <summary>What the setting stores: none for the default.</summary>
-    public TimeSpan? Stored => this is To to ? to.Window.Length : null;
+    public AutoPardonWindow? Stored => this is To to ? to.Window : null;
 
     /// <summary>0 is the default; anything else is a window of that many units, within the window's limits.</summary>
     [Pure]

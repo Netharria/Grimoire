@@ -96,7 +96,7 @@ public sealed class CatchSpamTests
     [Fact]
     public async Task ANeverOverride_UpTheTree_StopsTheScore()
     {
-        this._env.Settings.Has(Guild, SpamFilterOverrides.Empty.With(_category, SpamFilterOverrideOption.NeverFilter));
+        this._env.Settings.Has(Guild, SpamFilterOverrides.Empty.With(_category, ChannelRule.Never));
 
         await Run();
 

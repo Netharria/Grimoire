@@ -9,86 +9,50 @@ using Grimoire.Settings.Enums;
 
 namespace Grimoire.Settings.Domain.Documents;
 
-/// <summary>A channel's message log override. No override means the channel follows its parent.</summary>
-public enum MessageLogOverrideOption
-{
-    AlwaysLog,
-    NeverLog
-}
-
-/// <summary>A channel's spam filter override. No override means the channel follows its parent.</summary>
-public enum SpamFilterOverrideOption
-{
-    AlwaysFilter,
-    NeverFilter
-}
-
 /// <summary>The channels whose messages are always or never logged.</summary>
 public sealed record MessageLogOverrides : IModuleDocument<MessageLogOverrides>
 {
-    public Map<ChannelId, MessageLogOverrideOption> Channels { get; init; }
+    public Map<ChannelId, ChannelRule> Channels { get; init; }
 
     public static SettingsDocument Kind => SettingsDocument.MessageLogOverrides;
     public static MessageLogOverrides Empty { get; } = new();
     public static Module Module => Module.MessageLog;
 
-    public Option<MessageLogOverrideOption> For(ChannelId channel) => Channels.Find(channel);
+    public Option<ChannelRule> For(ChannelId channel) => Channels.Find(channel);
 
-    /// <summary>Sets the channel's override, or with <c>None</c> clears it.</summary>
-    public MessageLogOverrides With(ChannelId channel, Option<MessageLogOverrideOption> option)
-        => this with { Channels = ChannelOverrides.With(Channels, channel, option) };
+    /// <summary>Sets the channel's rule, or with <c>None</c> clears it.</summary>
+    public MessageLogOverrides With(ChannelId channel, Option<ChannelRule> rule)
+        => this with { Channels = ChannelRules.With(Channels, channel, rule) };
 
     /// <summary>
-    ///     The first override from the channel up through its parents decides, and with none the message is logged.
-    ///     It stops after as many steps as there are channels, so a loop in the parents can't hang it.
+    ///     The nearest rule from the channel up through its parents decides (<see cref="ChannelRules.Nearest" />), and
+    ///     with none the message is logged.
     /// </summary>
     public bool ShouldLog(ChannelId channel, IReadOnlyDictionary<ChannelId, ChannelId?> parents)
-        => ChannelOverrides.Nearest(Channels, channel, parents)
-            .Match(option => option is MessageLogOverrideOption.AlwaysLog, () => true);
+        => ChannelRules.Nearest(Channels, channel, parents)
+            .Match(rule => rule is ChannelRule.Always, () => true);
 }
 
 /// <summary>The channels whose messages are always or never checked for spam.</summary>
 public sealed record SpamFilterOverrides : IModuleDocument<SpamFilterOverrides>
 {
-    public Map<ChannelId, SpamFilterOverrideOption> Channels { get; init; }
+    public Map<ChannelId, ChannelRule> Channels { get; init; }
 
     public static SettingsDocument Kind => SettingsDocument.SpamFilterOverrides;
     public static SpamFilterOverrides Empty { get; } = new();
     public static Module Module => Module.AntiSpam;
 
-    public Option<SpamFilterOverrideOption> For(ChannelId channel) => Channels.Find(channel);
+    public Option<ChannelRule> For(ChannelId channel) => Channels.Find(channel);
 
-    /// <summary>Sets the channel's override, or with <c>None</c> clears it.</summary>
-    public SpamFilterOverrides With(ChannelId channel, Option<SpamFilterOverrideOption> option)
-        => this with { Channels = ChannelOverrides.With(Channels, channel, option) };
+    /// <summary>Sets the channel's rule, or with <c>None</c> clears it.</summary>
+    public SpamFilterOverrides With(ChannelId channel, Option<ChannelRule> rule)
+        => this with { Channels = ChannelRules.With(Channels, channel, rule) };
 
     /// <summary>
-    ///     The first override from the channel up through its parents decides, and with none the message is filtered.
-    ///     Stops as <see cref="MessageLogOverrides.ShouldLog" /> does.
+    ///     The nearest rule from the channel up through its parents decides (<see cref="ChannelRules.Nearest" />), and
+    ///     with none the message is filtered.
     /// </summary>
     public bool Filters(ChannelId channel, IReadOnlyDictionary<ChannelId, ChannelId?> parents)
-        => ChannelOverrides.Nearest(Channels, channel, parents)
-            .Match(option => option is SpamFilterOverrideOption.AlwaysFilter, () => true);
-}
-
-internal static class ChannelOverrides
-{
-    internal static Map<ChannelId, T> With<T>(Map<ChannelId, T> channels, ChannelId channel, Option<T> option)
-        => option.Match(value => channels.AddOrUpdate(channel, value), () => channels.Remove(channel));
-
-    /// <summary>The override nearest the channel, walking up through its parents.</summary>
-    internal static Option<T> Nearest<T>(
-        Map<ChannelId, T> channels, ChannelId channel, IReadOnlyDictionary<ChannelId, ChannelId?> parents)
-    {
-        ChannelId? current = channel;
-        for (var step = 0; current is { } id && step <= parents.Count; step++)
-        {
-            var found = channels.Find(id);
-            if (found.IsSome)
-                return found;
-            current = parents.GetValueOrDefault(id);
-        }
-
-        return None;
-    }
+        => ChannelRules.Nearest(Channels, channel, parents)
+            .Match(rule => rule is ChannelRule.Always, () => true);
 }

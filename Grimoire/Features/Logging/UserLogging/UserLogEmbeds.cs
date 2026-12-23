@@ -45,7 +45,7 @@ public static class UserLogEmbeds
 
     /// <summary>The avatar log's lead embed: the old avatar as thumbnail; the new one is attached below it.</summary>
     [Pure]
-    public static DiscordEmbedBuilder AvatarChanged(MemberProfile member, AvatarFileName before, DateTimeOffset at) =>
+    public static DiscordEmbedBuilder AvatarChanged(MemberProfile member, AvatarUrl before, DateTimeOffset at) =>
         new DiscordEmbedBuilder()
             .WithAuthor("Avatar Updated")
             .WithDescription($"**User:** {Mention(member.User)}\n\nOld avatar in thumbnail. New avatar down below")

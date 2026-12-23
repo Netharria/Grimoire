@@ -442,7 +442,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
             MuteSql.Record(NewSin.Mute(moderator, user, guild, now, Option<ModerationReason>.None),
                 new MuteOrder(guild, user, moderator, now, _anHour, role), by)));
         await RunEffectAsync(Db<GrimoireRuntime>
-            .Execute(MuteSql.Activate(mute.SinId, mute.SetAt)));
+            .Execute(MuteSql.Activate(mute.Sin, mute.SetAt)));
         return mute;
     }
 
@@ -467,7 +467,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
                 ? new CommandFormat.Embed(Prelude.Optional(colour).Map(value => CustomCommandEmbedColor.Create(value)
                     .ShouldSucceed()))
                 : CommandFormat.PlainText,
-            CustomCommandContent.Create(content, embed).ShouldSucceed(),
+            CustomCommandContent.Create(content, embed ? ContentLimit.Embed : ContentLimit.Plain).ShouldSucceed(),
             new CommandAccess(Prelude.toHashSet((allow ?? []).Select(id => new RoleId(id))),
                 Prelude.toHashSet((deny ?? []).Select(id => new RoleId(id)))),
             new ModerationActor.Moderator(new ModeratorId((by ?? (guild ?? Guild).Admin).Id)),

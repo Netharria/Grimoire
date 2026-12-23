@@ -44,8 +44,8 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
     private static MemberProfile Profile(string username = "user1", string displayName = "user1",
         string avatar = "https://cdn.discordapp.com/avatars/40/abc.png?size=1024", GuildId? guild = null,
         UserId? user = null) =>
-        new(guild ?? _guild, user ?? _user, Username.Create(username), DisplayName.FromDiscord(displayName), false,
-            AvatarFileName.Create(avatar), avatar);
+        new(guild ?? _guild, user ?? _user, Username.FromDiscord(username), DisplayName.FromDiscord(displayName), false,
+            AvatarUrl.FromDiscord(avatar), avatar);
 
     private Task<StoredProfile> Latest(GuildId? guild = null) =>
         this._env.Run(Db<DatabaseRuntime>.QuerySingle<UserLogSql.LatestRow>(UserLogSql.Latest(guild ?? _guild, _user)),
@@ -189,7 +189,7 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
     private Task<int> RecordUsername(string name, DateTimeOffset at) =>
         this._env.Run(Db<DatabaseRuntime>.Transaction(session =>
             from _ in session.Execute(UserLogSql.Lock(_user))
-            from rows in session.Execute(UserLogSql.RecordUsername(_user, Username.Create(name), at))
+            from rows in session.Execute(UserLogSql.RecordUsername(_user, Username.FromDiscord(name), at))
             select rows), Token).ShouldSucceed();
 
     private Task<Seq<UserId>> Unnamed(ulong after = 0, int batch = 100) =>

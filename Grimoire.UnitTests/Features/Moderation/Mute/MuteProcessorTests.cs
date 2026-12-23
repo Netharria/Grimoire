@@ -21,7 +21,7 @@ using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Mute;
 
-using Mute = Settings.Domain.Mute;
+using Mute = Grimoire.Domain.Mute;
 
 /// <summary>What the processor does with each due mute.</summary>
 public sealed class MuteProcessorTests
@@ -455,7 +455,7 @@ public sealed class MuteProcessorTickTests
         this._env.Clock.Advance(At.AddMinutes(1) - this._env.Clock.Now);
         this._env.Database.Returns(MuteSql.DueName,
             Row(AMute(new ItemState.Active(At), At)),
-            Row(AMute(new ItemState.Pending(), At.AddDays(1), sin: new SinId(8)) with { UserId = new UserId(41) }));
+            Row(AMute(new ItemState.Pending(), At.AddDays(1), sin: new SinId(8)) with { User = new UserId(41) }));
 
         await Tick();
 

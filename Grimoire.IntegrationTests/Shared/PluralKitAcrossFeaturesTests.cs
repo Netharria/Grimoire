@@ -5,6 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Leveling;
+using Grimoire.Features.Logging.MessageLogging;
 using System.Net;
 using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.CustomCommands;
@@ -134,7 +136,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
     public async Task InANeverLoggedChannel_NothingIsSaved_AndPluralKitIsNotAsked()
     {
         await this._bot.UpdateSettingAsync<MessageLogOverrides>(overrides =>
-            overrides.With(new ChannelId(Channel.Id), MessageLogOverrideOption.NeverLog));
+            overrides.With(new ChannelId(Channel.Id), ChannelRule.Never));
         var original = this._bot.SendMessage(Pk, Channel, "a:hello");
         var proxy = this._bot.SendMessage(this._webhook, Channel, "hello");
         this._pluralKit.AddProxy(original, proxy, Pk, Guild, "abcde", "fghij");
@@ -346,7 +348,7 @@ public sealed class PluralKitAcrossFeaturesTests(GrimoireCoreFactory database) :
         => GrimoireTestBot.EventuallyAsync(() => XpAsync(user), earned => earned.Count >= count);
 
     private async Task<List<LevelingRows.StoredXp>> XpAsync(FakeUser user)
-        => [.. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpEntry.Earned.Type)];
+        => [.. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpSql.Types.Earned)];
 
     private bool IsPostInChannel(RecordedRequest request)
         => request.Method == HttpMethod.Post && request.Path == $"channels/{Channel.Id}/messages";

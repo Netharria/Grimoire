@@ -54,4 +54,4 @@ writes captured by xunit deadlocked under vstest and Stryker (spec 0.4, in the `
 A test runs an effect against xunit's token through `LinkedEnvIO.To(TestContext.Current.CancellationToken)` and
 `linked.Env`, never `EnvIO.New(token: …)`, which is what Rider offers for xUnit1051: in language-ext beta-78,
 disposing that `EnvIO` while the token is being cancelled throws (spec 3.1,
-`Grimoire.Domain/LinkedEnvIO.cs`).
+`Grimoire/Functional/Effects/LinkedEnvIO.cs`).

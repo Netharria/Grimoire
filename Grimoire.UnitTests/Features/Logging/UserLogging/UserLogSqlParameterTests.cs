@@ -69,8 +69,8 @@ public sealed class UserLogSqlParameterTests
     {
         Seq<InviteUsed> all =
         [
-            new InviteUsed.Invite(InviteUrl.Create("u"), 1, None), new InviteUsed.Vanity(), new InviteUsed.CannotSee(),
-            new InviteUsed.Unknown(), new InviteUsed.Several([InviteUrl.Create("u")], 2)
+            new InviteUsed.Invite(InviteUrl.FromDiscord("u"), 1, None), new InviteUsed.Vanity(), new InviteUsed.CannotSee(),
+            new InviteUsed.Unknown(), new InviteUsed.Several([InviteUrl.FromDiscord("u")], 2)
         ];
 
         all.Map(invite => invite.Tag).ShouldContain(tag);

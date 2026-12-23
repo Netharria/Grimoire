@@ -31,7 +31,7 @@ public sealed class IgnoreTests
 
     private static ModeratorCall TheCall => ModeratorCall.Of(Slash("Ignore View"), Call()).ShouldSucceed();
 
-    private static XpExclusions Rules(params (ChannelId Channel, XpChannelOption Option)[] rules) =>
+    private static XpExclusions Rules(params (ChannelId Channel, ChannelRule Option)[] rules) =>
         rules.Aggregate(XpExclusions.Empty, (document, rule) => document.With(rule.Channel, rule.Option));
 
     [Fact]
@@ -75,7 +75,7 @@ public sealed class IgnoreTests
             .Has(new ChannelSnapshot(Category, Guild, "staff", DiscordChannelType.Category, None))
             .Has(new ChannelSnapshot(General, Guild, "general", DiscordChannelType.Text, Category));
         this._env.Settings.Has(Guild,
-            Rules((Category, XpChannelOption.NeverEarn), (General, XpChannelOption.AlwaysEarn)));
+            Rules((Category, ChannelRule.Never), (General, ChannelRule.Always)));
 
         var reply = await this._env.Run(ViewIgnores<GrimoireRuntime>.Run(TheCall)).ShouldSucceed();
 
@@ -87,10 +87,10 @@ public sealed class IgnoreTests
     public void TheChannelRules_ReadAndWriteXpOptions()
     {
         var set = XpIgnoreEditors.Channels;
-        var document = set.With(XpExclusions.Empty, General, RuleOption.Always);
+        var document = set.With(XpExclusions.Empty, General, ChannelRule.Always);
 
-        document.Channels.Find(General).ShouldBe(Some(XpChannelOption.AlwaysEarn));
-        set.Rules(document).Find(General).ShouldBe(Some(RuleOption.Always));
+        document.Channels.Find(General).ShouldBe(Some(ChannelRule.Always));
+        set.Rules(document).Find(General).ShouldBe(Some(ChannelRule.Always));
         set.With(document, General, None).ShouldBe(XpExclusions.Empty);
     }
 

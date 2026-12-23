@@ -18,8 +18,11 @@ public readonly record struct InviteCode
 
     public string Value { get; }
 
-    /// <summary>Wraps the value as given, without validating it.</summary>
-    public static InviteCode Create(string value) => new(value);
+    /// <summary>The value Discord sent, as it is.</summary>
+    public static InviteCode FromDiscord(string value) => new(value);
+
+    /// <summary>Wraps a stored value as it is.</summary>
+    internal static InviteCode FromDatabase(string value) => new(value);
 
     public override string ToString() => Value;
 }
@@ -33,8 +36,11 @@ public readonly record struct InviteUrl
 
     public string Value { get; }
 
-    /// <summary>Wraps the value as given, without validating it.</summary>
-    public static InviteUrl Create(string value) => new(value);
+    /// <summary>The value Discord sent, as it is.</summary>
+    public static InviteUrl FromDiscord(string value) => new(value);
+
+    /// <summary>Wraps a stored value as it is.</summary>
+    internal static InviteUrl FromDatabase(string value) => new(value);
 
     public override string ToString() => Value;
 }

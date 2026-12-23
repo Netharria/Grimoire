@@ -28,7 +28,7 @@ public sealed record NewSin
         Actor = actor;
         User = user;
         Guild = guild;
-        At = at.AddTicks(-(at.UtcTicks % TimeSpan.TicksPerMicrosecond));
+        At = StoredTime.Of(at);
         Reason = reason;
     }
 

@@ -20,7 +20,7 @@ public sealed class CollectionDocumentTests
         => LevelRewards.Empty
             .Set(new RewardEntry(new RoleId(2), Level.FromDatabase(5), RewardMessage.FromDatabase("Well done")))
             .Document
-            .Set(new RewardEntry(new RoleId(1), Level.FromDatabase(3), null)).Document;
+            .Set(new RewardEntry(new RoleId(1), Level.FromDatabase(3), None)).Document;
 
     private static XpExclusions Exclusions()
         => XpExclusions.Empty.Add([
@@ -35,13 +35,13 @@ public sealed class CollectionDocumentTests
 
     private static MessageLogOverrides LogOverrides()
         => MessageLogOverrides.Empty
-            .With(new ChannelId(2), MessageLogOverrideOption.NeverLog)
-            .With(new ChannelId(1), MessageLogOverrideOption.AlwaysLog);
+            .With(new ChannelId(2), ChannelRule.Never)
+            .With(new ChannelId(1), ChannelRule.Always);
 
     private static SpamFilterOverrides SpamOverrides()
         => SpamFilterOverrides.Empty
-            .With(new ChannelId(2), SpamFilterOverrideOption.NeverFilter)
-            .With(new ChannelId(1), SpamFilterOverrideOption.AlwaysFilter);
+            .With(new ChannelId(2), ChannelRule.Never)
+            .With(new ChannelId(1), ChannelRule.Always);
 
     [Fact]
     public void EachDocument_RoundTripsThroughItsJson()
@@ -61,6 +61,15 @@ public sealed class CollectionDocumentTests
         SettingsJson.Parse<DiagnosticsIgnoreList>("{}").ShouldBe(DiagnosticsIgnoreList.Empty);
         SettingsJson.Parse<MessageLogOverrides>("{}").ShouldBe(MessageLogOverrides.Empty);
         SettingsJson.Parse<SpamFilterOverrides>("{}").ShouldBe(SpamFilterOverrides.Empty);
+    }
+
+    [Fact]
+    public void ARewardMessage_ThatIsNullOrMissing_ReadsAsNone()
+    {
+        var expected = new LevelRewards { Roles = Map((new RoleId(1), new Reward(Level.FromDatabase(3)))) };
+
+        SettingsJson.Parse<LevelRewards>("""{"Roles":{"1":{"Level":3,"Message":null}}}""").ShouldBe(expected);
+        SettingsJson.Parse<LevelRewards>("""{"Roles":{"1":{"Level":3}}}""").ShouldBe(expected);
     }
 
     /// <summary>An empty collection isn't written, and removing the last entry gets back to <c>{}</c>.</summary>
@@ -84,10 +93,10 @@ public sealed class CollectionDocumentTests
         SettingsJson.Serialize(Rewards())
             .ShouldBe("""{"Roles":{"1":{"Level":3},"2":{"Level":5,"Message":"Well done"}}}""");
         SettingsJson.Serialize(Exclusions())
-            .ShouldBe("""{"Channels":{"10":"NeverEarn"},"Members":["20"],"Roles":["3","30"]}""");
+            .ShouldBe("""{"Channels":{"10":"Never"},"Members":["20"],"Roles":["3","30"]}""");
         SettingsJson.Serialize(Ignores()).ShouldBe("""{"Roles":["8"],"Members":["7"]}""");
-        SettingsJson.Serialize(LogOverrides()).ShouldBe("""{"Channels":{"1":"AlwaysLog","2":"NeverLog"}}""");
-        SettingsJson.Serialize(SpamOverrides()).ShouldBe("""{"Channels":{"1":"AlwaysFilter","2":"NeverFilter"}}""");
+        SettingsJson.Serialize(LogOverrides()).ShouldBe("""{"Channels":{"1":"Always","2":"Never"}}""");
+        SettingsJson.Serialize(SpamOverrides()).ShouldBe("""{"Channels":{"1":"Always","2":"Never"}}""");
     }
 
     /// <summary>Ids sort by number, not as text: "3" before "30", and "9" before "10".</summary>
@@ -96,12 +105,12 @@ public sealed class CollectionDocumentTests
         => SettingsJson.Serialize(XpExclusions.Empty.Add([
                 new XpTarget.Channel(new ChannelId(10)), new XpTarget.Channel(new ChannelId(9))
             ]).Document)
-            .ShouldBe("""{"Channels":{"9":"NeverEarn","10":"NeverEarn"}}""");
+            .ShouldBe("""{"Channels":{"9":"Never","10":"Never"}}""");
 
     [Fact]
     public void ASnowflakeKeyAndElement_AreStringsAndExact()
     {
-        var rewards = LevelRewards.Empty.Set(new RewardEntry(new RoleId(_largest), Level.FromDatabase(1), null))
+        var rewards = LevelRewards.Empty.Set(new RewardEntry(new RoleId(_largest), Level.FromDatabase(1), None))
             .Document;
         var exclusions = XpExclusions.Empty.Add([new XpTarget.Member(new UserId(_largest))]).Document;
 
@@ -125,8 +134,8 @@ public sealed class CollectionDocumentTests
         other.ShouldBe(Exclusions());
         SettingsJson.Serialize(other).ShouldBe(SettingsJson.Serialize(Exclusions()));
         LogOverrides().ShouldBe(MessageLogOverrides.Empty
-            .With(new ChannelId(1), MessageLogOverrideOption.AlwaysLog)
-            .With(new ChannelId(2), MessageLogOverrideOption.NeverLog));
+            .With(new ChannelId(1), ChannelRule.Always)
+            .With(new ChannelId(2), ChannelRule.Never));
     }
 
     /// <summary>A collection emptied by removals equals one that never had anything.</summary>

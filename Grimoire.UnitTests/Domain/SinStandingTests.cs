@@ -15,7 +15,7 @@ namespace Grimoire.UnitTests.Domain;
 public sealed class SinStandingTests
 {
     private static readonly DateTimeOffset _now = new(2026, 11, 25, 12, 0, 0, TimeSpan.Zero);
-    private static readonly AutoPardonWindow _tenDays = AutoPardonWindow.Of(TimeSpan.FromDays(10));
+    private static readonly AutoPardonWindow _tenDays = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(10));
     private static readonly ModeratorId _moderator = new(30);
 
     internal static Sin Sin(DateTimeOffset at, Option<SinPardon> pardon = default, SinType type = SinType.Warn,
@@ -84,23 +84,30 @@ public sealed class SinStandingTests
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData(0)]
-    [InlineData(-1)]
-    public void NoSetting_OrZero_IsTheThirtyYearDefault(int? days)
+    [InlineData("{}")]
+    [InlineData("""{"AutoPardonAfterSeconds":null}""")]
+    [InlineData("""{"AutoPardonAfterSeconds":0}""")]
+    [InlineData("""{"AutoPardonAfterSeconds":-1}""")]
+    public void NoSetting_OrZeroOrLess_IsTheThirtyYearDefault(string json)
     {
-        var window = AutoPardonWindow.Of(days is { } value ? TimeSpan.FromDays(value) : null);
+        var config = SettingsJson.Parse<ModerationConfig>(json);
 
-        window.ShouldBe(AutoPardonWindow.Default);
-        window.Length.ShouldBe(TimeSpan.FromDays(10_950));
+        config.AutoPardonAfter.ShouldBeNull();
+        config.AutoPardon.ShouldBe(AutoPardonWindow.Default);
+        config.AutoPardon.Length.ShouldBe(TimeSpan.FromDays(10_950));
     }
+
+    [Fact]
+    public void AStoredWindow_ReadsAsItsSeconds()
+        => SettingsJson.Parse<ModerationConfig>("""{"AutoPardonAfterSeconds":86400}""").AutoPardon
+            .ShouldBe(AutoPardonWindow.FromDatabase(TimeSpan.FromDays(1)));
 
     [Fact]
     public void TheModerationDocument_GivesItsWindow_WithoutSerialisingIt()
     {
-        var config = new ModerationConfig { AutoPardonAfter = TimeSpan.FromDays(3) };
+        var config = new ModerationConfig { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(3)) };
 
-        config.AutoPardon.ShouldBe(AutoPardonWindow.Of(TimeSpan.FromDays(3)));
+        config.AutoPardon.ShouldBe(AutoPardonWindow.FromDatabase(TimeSpan.FromDays(3)));
         ModerationConfig.Empty.AutoPardon.ShouldBe(AutoPardonWindow.Default);
         JsonSerializer.Serialize(config, SettingsJson.Options).ShouldNotContain("AutoPardon\"");
     }

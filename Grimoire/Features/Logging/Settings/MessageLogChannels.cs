@@ -62,16 +62,9 @@ public static class MessageLogChannels
         new RuleWords("message log", "✖ Never log", "✔ Always log", "logged", "not logged"),
         Module.MessageLog,
         DiscordPermission.ManageGuild,
-        overrides => overrides.Channels.Map(Of),
-        (overrides, channel, option) => overrides.With(channel, option.Map(Of)));
+        overrides => overrides.Channels,
+        (overrides, channel, rule) => overrides.With(channel, rule));
 
-    [System.Diagnostics.Contracts.Pure]
-    public static RuleOption Of(MessageLogOverrideOption option) =>
-        option is MessageLogOverrideOption.AlwaysLog ? RuleOption.Always : RuleOption.Never;
-
-    [System.Diagnostics.Contracts.Pure]
-    public static MessageLogOverrideOption Of(RuleOption option) =>
-        option is RuleOption.Always ? MessageLogOverrideOption.AlwaysLog : MessageLogOverrideOption.NeverLog;
 
     /// <summary>The tree's lines, paged, or "None" without rules.</summary>
     [System.Diagnostics.Contracts.Pure]

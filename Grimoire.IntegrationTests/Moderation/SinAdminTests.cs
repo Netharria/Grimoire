@@ -110,8 +110,7 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
         var sin = await SeedWarnAsync(Guild.User1);
 
         await PardonAsync(sin.Id, "first");
-        var firstAt = DateTimeOffset.UtcNow.AddHours(-1)
-            .AddTicks(-(DateTimeOffset.UtcNow.UtcTicks % TimeSpan.TicksPerMicrosecond));
+        var firstAt = StoredTime.Of(DateTimeOffset.UtcNow.AddHours(-1));
         await database.Rows.Execute(ModerationRows.SetFirstPardon(sin.Id, new ModeratorId(Guild.Admin.Id), firstAt));
 
         await PardonAsync(sin.Id, "second");
@@ -326,7 +325,7 @@ public sealed class SinAdminTests(GrimoireCoreFactory database) : IAsyncLifetime
             new ModerationActor.Moderator(new ModeratorId(Guild.Admin.Id)), new UserId(user.Id), guildId ?? GuildId,
             DateTimeOffset.UtcNow.AddMinutes(-10));
         if (withUsername)
-            await database.Rows.Execute(UserLogSql.RecordUsername(new UserId(user.Id), Username.Create(user.Username),
+            await database.Rows.Execute(UserLogSql.RecordUsername(new UserId(user.Id), Username.FromDiscord(user.Username),
                 DateTimeOffset.UtcNow.AddMinutes(1)));
         return sin;
     }

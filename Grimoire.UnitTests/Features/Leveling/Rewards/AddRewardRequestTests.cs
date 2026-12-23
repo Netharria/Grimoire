@@ -69,12 +69,12 @@ public sealed class AddRewardRequestTests
         ]);
 
     [Fact]
-    public void LevelZero_IsRefused() => Refusals(Request(level: 0)).ShouldBe(["Reward Level must be at least 1."]);
+    public void LevelZero_IsRefused() => Refusals(Request(level: 0)).ShouldBe(["Level must be at least 1."]);
 
     [Fact]
     public void LevelZeroForEveryone_GivesBothRefusals()
         => Refusals(Request(Roles.Single(role => role.Id == Everyone), 0)).ShouldBe([
-            "@everyone can't be a reward: every member already has it.", "Reward Level must be at least 1."
+            "@everyone can't be a reward: every member already has it.", "Level must be at least 1."
         ]);
 
     [Fact]

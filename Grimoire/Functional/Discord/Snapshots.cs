@@ -35,7 +35,7 @@ public sealed record UserSnapshot(
     [Pure]
     public static UserSnapshot From(DiscordUser user) =>
         new(user.GetUserId(),
-            Username.Create(user.Username),
+            Username.FromDiscord(user.Username),
             Optional(user.GlobalName).Filter(name => name.Length > 0),
             user.AvatarUrl,
             user.IsBot);
@@ -389,9 +389,9 @@ public sealed record InviteSnapshot(
 {
     [Pure]
     public static InviteSnapshot From(DiscordInvite invite) =>
-        new(InviteCode.Create(invite.Code),
-            InviteUrl.Create($"https://discord.gg/{invite.Code}"),
-            Optional(invite.Inviter).Map(user => Username.Create(user.Username)),
+        new(InviteCode.FromDiscord(invite.Code),
+            InviteUrl.FromDiscord($"https://discord.gg/{invite.Code}"),
+            Optional(invite.Inviter).Map(user => Username.FromDiscord(user.Username)),
             invite.Uses,
             InviteLimit.Of(invite.MaxUses),
             InviteExpiry.Of(invite.CreatedAt, invite.MaxAge));

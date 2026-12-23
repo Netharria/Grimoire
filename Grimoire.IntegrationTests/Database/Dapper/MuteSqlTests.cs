@@ -81,11 +81,11 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
 
         var stored = (await All()).ShouldHaveSingleItem();
         stored.ShouldBe(mute);
-        (stored.State, stored.SetAt, stored.EndTime, stored.MuteRoleId)
+        (stored.State, stored.SetAt, stored.EndTime, stored.MuteRole)
             .ShouldBe((new ItemState.Pending(), _at, _at.AddMinutes(10), _role));
         stored.Retry.ShouldBe(new OutboxRetry(0, Some(_at.AddSeconds(30)), None));
         var sin = (await this._env.Query<ModerationRows.StoredSin>(ModerationRows.Sins)).ShouldHaveSingleItem();
-        (sin.SinId, sin.Type, sin.SinOn).ShouldBe((mute.SinId, SinType.Mute, _at));
+        (sin.SinId, sin.Type, sin.SinOn).ShouldBe((mute.Sin, SinType.Mute, _at));
     }
 
     /// <summary>The new mute replaces the one in force, which is Removed by its moderator at its time.</summary>
@@ -96,9 +96,9 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         var second = await Record(at: _at.AddMinutes(1), by: new ModeratorId(998)).ShouldSucceed();
 
         var all = await All();
-        all.Single(mute => mute.SinId == first.SinId).State
-            .ShouldBe(new ItemState.Removed(_at.AddMinutes(1), new ModeratorId(998), null));
-        all.Single(mute => mute.SinId == second.SinId).State.ShouldBe(new ItemState.Pending());
+        all.Single(mute => mute.Sin == first.Sin).State
+            .ShouldBe(new ItemState.Removed(_at.AddMinutes(1), new ModeratorId(998), Option<ModerationReason>.None));
+        all.Single(mute => mute.Sin == second.Sin).State.ShouldBe(new ItemState.Pending());
     }
 
     /// <summary>One transaction: a self-mute fails after the sin is inserted, and the sin goes with it.</summary>
@@ -124,7 +124,7 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     public async Task Due_TakesAnActiveMute_OnlyAtItsEnd()
     {
         var mute = await Record().ShouldSucceed();
-        (await Execute(MuteSql.Activate(mute.SinId, _at.AddSeconds(1)))).ShouldSucceed().ShouldBe(1);
+        (await Execute(MuteSql.Activate(mute.Sin, _at.AddSeconds(1)))).ShouldSucceed().ShouldBe(1);
 
         (await Due(_at.AddMinutes(9))).ShouldBeEmpty();
         (await Due(_at.AddMinutes(10))).ShouldHaveSingleItem().State.ShouldBe(new ItemState.Active(_at.AddSeconds(1)));
@@ -145,11 +145,11 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     public async Task Due_SkipsEndedMutes_AndOtherGuilds()
     {
         var ended = await Record().ShouldSucceed();
-        await Execute(MuteSql.Expire(ended.SinId, _at, None));
+        await Execute(MuteSql.Expire(ended.Sin, _at, None));
         await Record(new UserId(101), _otherGuild).ShouldSucceed();
 
         (await Due(_at.AddDays(1))).ShouldBeEmpty();
-        (await Due(_at.AddDays(1), 50, _otherGuild)).ShouldHaveSingleItem().UserId.ShouldBe(new UserId(101));
+        (await Due(_at.AddDays(1), 50, _otherGuild)).ShouldHaveSingleItem().User.ShouldBe(new UserId(101));
     }
 
     [Fact]
@@ -159,7 +159,7 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         await Record(new UserId(102), at: _at).ShouldSucceed();
         await Record(new UserId(103), at: _at.AddMinutes(1)).ShouldSucceed();
 
-        (await Due(_at.AddDays(1), 2)).Map(mute => mute.UserId).ShouldBe([new UserId(102), new UserId(103)]);
+        (await Due(_at.AddDays(1), 2)).Map(mute => mute.User).ShouldBe([new UserId(102), new UserId(103)]);
     }
 
     /// <summary>A read, so it's retried, and sent to the read-only connection.</summary>
@@ -177,8 +177,8 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         var mute = await Record().ShouldSucceed();
         await Execute(MuteSql.Failed(mute, _at.AddMinutes(1), ItemFailure.Refused));
 
-        (await Execute(MuteSql.Activate(mute.SinId, _at.AddMinutes(1)))).ShouldSucceed().ShouldBe(1);
-        (await Execute(MuteSql.Activate(mute.SinId, _at.AddMinutes(2)))).ShouldSucceed().ShouldBe(0);
+        (await Execute(MuteSql.Activate(mute.Sin, _at.AddMinutes(1)))).ShouldSucceed().ShouldBe(1);
+        (await Execute(MuteSql.Activate(mute.Sin, _at.AddMinutes(2)))).ShouldSucceed().ShouldBe(0);
 
         var stored = (await All()).Single();
         (stored.State, stored.Retry).ShouldBe(((ItemState)new ItemState.Active(_at.AddMinutes(1)), OutboxRetry.None));
@@ -191,10 +191,10 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     {
         var mute = await Record().ShouldSucceed();
         if (activated)
-            await Execute(MuteSql.Activate(mute.SinId, _at));
+            await Execute(MuteSql.Activate(mute.Sin, _at));
 
-        (await Execute(MuteSql.Expire(mute.SinId, _at.AddMinutes(10), None))).ShouldSucceed().ShouldBe(1);
-        (await Execute(MuteSql.Expire(mute.SinId, _at.AddMinutes(11), None))).ShouldSucceed().ShouldBe(0);
+        (await Execute(MuteSql.Expire(mute.Sin, _at.AddMinutes(10), None))).ShouldSucceed().ShouldBe(1);
+        (await Execute(MuteSql.Expire(mute.Sin, _at.AddMinutes(11), None))).ShouldSucceed().ShouldBe(0);
         (await Execute(MuteSql.Remove(_guild, _user, _moderator, _at.AddMinutes(11)))).ShouldSucceed().ShouldBe(0);
 
         var stored = (await All()).Single();
@@ -208,7 +208,7 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     {
         var mute = await Record().ShouldSucceed();
 
-        await Execute(MuteSql.Expire(mute.SinId, _at.AddMinutes(25), Some(ItemFailure.Refused)));
+        await Execute(MuteSql.Expire(mute.Sin, _at.AddMinutes(25), Some(ItemFailure.Refused)));
 
         var stored = (await All()).Single();
         (stored.State, stored.Retry.LastFailure)
@@ -223,7 +223,7 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         (await Execute(MuteSql.Remove(_guild, _user, _moderator, _at.AddMinutes(1)))).ShouldSucceed().ShouldBe(1);
         (await Execute(MuteSql.Remove(_guild, _user, _moderator, _at.AddMinutes(2)))).ShouldSucceed().ShouldBe(0);
 
-        (await All()).Single().State.ShouldBe(new ItemState.Removed(_at.AddMinutes(1), _moderator, null));
+        (await All()).Single().State.ShouldBe(new ItemState.Removed(_at.AddMinutes(1), _moderator, Option<ModerationReason>.None));
         (await InForce()).IsNone.ShouldBeTrue();
     }
 
@@ -234,7 +234,7 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
 
         (await Execute(MuteSql.Failed(mute, _at.AddMinutes(1), ItemFailure.Refused))).ShouldSucceed().ShouldBe(1);
         (await Execute(MuteSql.Failed(mute, _at.AddMinutes(5), ItemFailure.Defect))).ShouldSucceed().ShouldBe(1);
-        await Execute(MuteSql.Activate(mute.SinId, _at.AddMinutes(6)));
+        await Execute(MuteSql.Activate(mute.Sin, _at.AddMinutes(6)));
         (await Execute(MuteSql.Failed(mute, _at.AddMinutes(7), ItemFailure.Refused))).ShouldSucceed().ShouldBe(0);
     }
 
@@ -243,11 +243,11 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     {
         var mute = await Record().ShouldSucceed();
 
-        (await Execute(MuteSql.Park(mute.SinId, _at.AddHours(1)))).ShouldSucceed().ShouldBe(1);
+        (await Execute(MuteSql.Park(mute.Sin, _at.AddHours(1)))).ShouldSucceed().ShouldBe(1);
         (await All()).Single().Retry.ShouldBe(new OutboxRetry(0, Some(_at.AddHours(1)), None));
 
-        await Execute(MuteSql.Activate(mute.SinId, _at));
-        (await Execute(MuteSql.Park(mute.SinId, _at.AddHours(2)))).ShouldSucceed().ShouldBe(0);
+        await Execute(MuteSql.Activate(mute.Sin, _at));
+        (await Execute(MuteSql.Park(mute.Sin, _at.AddHours(2)))).ShouldSucceed().ShouldBe(0);
     }
 
     [Fact]
@@ -255,12 +255,12 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     {
         var pending = await Record().ShouldSucceed();
         var active = await Record(new UserId(101)).ShouldSucceed();
-        await Execute(MuteSql.Activate(active.SinId, _at));
+        await Execute(MuteSql.Activate(active.Sin, _at));
 
-        (await InForce()).ShouldBeSome().SinId.ShouldBe(pending.SinId);
+        (await InForce()).ShouldBeSome().Sin.ShouldBe(pending.Sin);
         var activeOnes = (await this._env.Run(Db<DatabaseRuntime>.Query<MuteSql.MuteRecord>(
             MuteSql.ActiveInGuilds([_guild], _at.AddMinutes(1))), Token)).ShouldSucceed();
-        activeOnes.ShouldHaveSingleItem().SinId.ShouldBe(active.SinId.Value);
+        activeOnes.ShouldHaveSingleItem().SinId.ShouldBe(active.Sin.Value);
         (await this._env.Run(Db<DatabaseRuntime>.Query<MuteSql.MuteRecord>(
             MuteSql.ActiveInGuilds([_guild], _at.AddMinutes(10))), Token)).ShouldSucceed().ShouldBeEmpty();
     }
@@ -304,13 +304,13 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
                 session.Query<MuteSql.StrandedMuteRecord>(MuteSql.ExpireStranded(_guild, _at.AddMinutes(12)))), Token))
             .ShouldSucceed();
 
-        expired.ShouldBe([new MuteSql.StrandedMuteRecord(stranded.SinId.Value, (long)_user.Value, _at.AddMinutes(10))]);
+        expired.ShouldBe([new MuteSql.StrandedMuteRecord(stranded.Sin.Value, (long)_user.Value, _at.AddMinutes(10))]);
         var all = await All();
-        var after = all.Single(mute => mute.SinId == stranded.SinId);
+        var after = all.Single(mute => mute.Sin == stranded.Sin);
         after.State.ShouldBe(new ItemState.Expired(_at.AddMinutes(10)));
         after.Retry.LastFailure.ShouldBe(Some(ItemFailure.BotRemoved));
-        all.Single(mute => mute.UserId == new UserId(101)).State.ShouldBe(new ItemState.Pending());
-        all.Single(mute => mute.SinId == elsewhere.SinId).State.ShouldBe(new ItemState.Pending());
+        all.Single(mute => mute.User == new UserId(101)).State.ShouldBe(new ItemState.Pending());
+        all.Single(mute => mute.Sin == elsewhere.Sin).State.ShouldBe(new ItemState.Pending());
     }
 
     private async Task<Option<Mute>> LatestUnlifted(UserId? user = null) =>
@@ -324,11 +324,11 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         await this._env.Run(Db<DatabaseRuntime>.Transaction(session =>
             session.Query<MuteSql.StrandedMuteRecord>(MuteSql.ExpireStranded(_guild, _at.AddMinutes(12)))), Token);
 
-        (await LatestUnlifted()).ShouldBeSome().SinId.ShouldBe(stranded.SinId);
+        (await LatestUnlifted()).ShouldBeSome().Sin.ShouldBe(stranded.Sin);
         (await LatestUnlifted(new UserId(101))).IsNone.ShouldBeTrue();
 
         var newer = await Record(at: _at.AddMinutes(20)).ShouldSucceed();
-        await Execute(MuteSql.Expire(newer.SinId, _at.AddMinutes(30), None)).ShouldSucceed();
+        await Execute(MuteSql.Expire(newer.Sin, _at.AddMinutes(30), None)).ShouldSucceed();
 
         (await LatestUnlifted()).IsNone.ShouldBeTrue();
     }
@@ -338,7 +338,7 @@ public sealed class MuteSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     {
         await Record().ShouldSucceed();
         var ordinary = await Record(new UserId(101)).ShouldSucceed();
-        await Execute(MuteSql.Expire(ordinary.SinId, _at.AddMinutes(10), None)).ShouldSucceed();
+        await Execute(MuteSql.Expire(ordinary.Sin, _at.AddMinutes(10), None)).ShouldSucceed();
         await this._env.Run(Db<DatabaseRuntime>.Transaction(session =>
             session.Query<MuteSql.StrandedMuteRecord>(MuteSql.ExpireStranded(_guild, _at.AddMinutes(12)))), Token);
 

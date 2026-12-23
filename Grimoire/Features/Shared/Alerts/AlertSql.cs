@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Data;
 using LanguageExt;
 
@@ -75,8 +74,8 @@ public static class AlertSql
                 Discriminator = warning.Discriminator.OrNull(),
                 ExceptionType = warning.ExceptionType.Map(type => type.Value).OrNull(),
                 Count = warning.Count.Value,
-                FirstSeen = GuildIssueSql.ToMicroseconds(warning.FirstSeen),
-                LastSeen = GuildIssueSql.ToMicroseconds(warning.LastSeen),
+                FirstSeen = StoredTime.Of(warning.FirstSeen),
+                LastSeen = StoredTime.Of(warning.LastSeen),
                 warning.Sample,
                 Guilds = warning.Guilds.Map(guild => unchecked((long)guild.Value)).ToArray(),
                 PendingWarning.MaxGuilds
@@ -97,7 +96,7 @@ public static class AlertSql
         Sql.Write(MarkReportedName, """
                                     UPDATE "AlertOccurrences" SET "ReportedAt" = @At
                                     WHERE "Id" = ANY(@Ids) AND "ReportedAt" IS NULL
-                                    """, new { Ids = ids.ToArray(), At = GuildIssueSql.ToMicroseconds(at) });
+                                    """, new { Ids = ids.ToArray(), At = StoredTime.Of(at) });
 
     /// <summary>Whether any warning was reported at or after <paramref name="since" />.</summary>
     public static Sql ReportedSince(DateTimeOffset since) =>

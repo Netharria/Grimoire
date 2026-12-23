@@ -19,6 +19,6 @@ internal sealed class MessageHistoryContentEntryConfiguration : IEntityTypeConfi
         builder.Property(e => e.Content)
             .HasColumnName("Content")
             .HasMaxLength(4000)
-            .HasConversion(c => c.Content, v => MessageContent.FromDatabase(v));
+            .HasConversion(c => c.Value, v => MessageContent.FromDatabase(v));
     }
 }

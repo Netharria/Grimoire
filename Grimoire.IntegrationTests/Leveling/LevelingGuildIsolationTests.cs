@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Leveling;
 using Grimoire.IntegrationTests.FakeDiscord;
 using XpOption = Grimoire.Features.Leveling.Awards.XpOption;
 
@@ -81,7 +82,7 @@ public sealed class LevelingGuildIsolationTests(GrimoireCoreFactory database) : 
 
     private async Task<int> EarnedRowsAsync(FakeGuild guild)
     {
-        return (await database.Rows.EntriesAsync(new GuildId(guild.Id), new UserId(A.User1.Id), XpEntry.Earned.Type))
+        return (await database.Rows.EntriesAsync(new GuildId(guild.Id), new UserId(A.User1.Id), XpSql.Types.Earned))
             .Count;
     }
 }

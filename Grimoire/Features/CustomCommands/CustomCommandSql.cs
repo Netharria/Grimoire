@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Data.Dapper;
-using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Shared.MemberNames;
 using Grimoire.Functional.Data;
 using LanguageExt;
@@ -168,7 +167,7 @@ public static class CustomCommandSql
                                  INSERT INTO "CustomCommandUsages" ("Name", "GuildId", "UserId", "UsedAt", "Uses")
                                  VALUES (@Name, @Guild, @User, @At, 1)
                                  ON CONFLICT DO NOTHING
-                                 """, new { key.Name, key.Guild, key.User, At = GuildIssueSql.ToMicroseconds(at) });
+                                 """, new { key.Name, key.Guild, key.User, At = StoredTime.Of(at) });
 
     /// <summary>
     ///     The command's uses in all, in the 30 days and the year before <paramref name="now" />, and its last use

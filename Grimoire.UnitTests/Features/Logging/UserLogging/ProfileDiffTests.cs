@@ -29,7 +29,7 @@ public sealed class ProfileDiffTests
     [Fact]
     public void ANewUsername_IsLogged() =>
         Update(Stored(), Profile("user2", "user2")).ShouldBe([
-            new ProfileChange.UsernameChanged(Username.Create("user1"), Username.Create("user2")),
+            new ProfileChange.UsernameChanged(Username.FromDiscord("user1"), Username.FromDiscord("user2")),
             new ProfileChange.DisplayNameChanged(DisplayName.FromDiscord("user1"), DisplayName.FromDiscord("user2"))
         ]);
 
@@ -49,8 +49,8 @@ public sealed class ProfileDiffTests
     [Fact]
     public void ANewAvatar_IsLogged() =>
         Update(Stored(), Profile(avatar: "new")).ShouldBe([
-            new ProfileChange.AvatarChanged(AvatarFileName.Create(UserAvatar("abc")),
-                AvatarFileName.Create(UserAvatar("new")))
+            new ProfileChange.AvatarChanged(AvatarUrl.FromDiscord(UserAvatar("abc")),
+                AvatarUrl.FromDiscord(UserAvatar("new")))
         ]);
 
     [Fact]
@@ -103,11 +103,11 @@ public sealed class ProfileDiffTests
     [InlineData("https://cdn.discordapp.com/avatars/40/other.png?size=1024", false)]
     [InlineData("https://example.com/abc.png", false)]
     public void SameAvatar_ComparesKeys(string stored, bool same) =>
-        ProfileDiff.SameAvatar(AvatarFileName.Create(stored), AvatarFileName.Create(UserAvatar("abc"))).ShouldBe(same);
+        ProfileDiff.SameAvatar(AvatarUrl.FromDiscord(stored), AvatarUrl.FromDiscord(UserAvatar("abc"))).ShouldBe(same);
 
     [Fact]
     public void SameAvatar_WithoutKeys_ComparesText() =>
-        ProfileDiff.SameAvatar(AvatarFileName.Create("x"), AvatarFileName.Create("x")).ShouldBeTrue();
+        ProfileDiff.SameAvatar(AvatarUrl.FromDiscord("x"), AvatarUrl.FromDiscord("x")).ShouldBeTrue();
 
     [Fact]
     public void StoredProfileOf_HoldsTheMembersValues() =>

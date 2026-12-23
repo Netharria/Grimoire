@@ -10,6 +10,8 @@ using System.Text.RegularExpressions;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
+using LanguageExt;
+using Grimoire.Settings.Domain.Values;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
@@ -165,7 +167,7 @@ public sealed partial class DiagnosticsIgnoreTests(GrimoireCoreFactory database)
         await AddAsync([Guild.User1], roleId);
         await this._bot.SetModuleAsync(Module.Leveling, true);
         await this._bot.UpdateSettingAsync<LevelRewards>(rewards =>
-            rewards.Set(new RewardEntry(new RoleId(roleId), Level.FromDatabase(20), null)).Document);
+            rewards.Set(new RewardEntry(new RoleId(roleId), Level.FromDatabase(20), Option<RewardMessage>.None)).Document);
 
         this._bot.Rest.DeleteRole(roleId);
 

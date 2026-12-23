@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Leveling;
 using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
@@ -165,7 +166,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
 
         reply.Description.ShouldStartWith($"{Guild.User1.Mention} has been awarded 50 xp.");
         (await XpOfAsync(Guild.User1)).ShouldBe(50);
-        (await database.Rows.EntriesAsync(GuildId, type: XpEntry.Awarded.Type)).ShouldHaveSingleItem().Awarder
+        (await database.Rows.EntriesAsync(GuildId, type: XpSql.Types.Awarded)).ShouldHaveSingleItem().Awarder
             .ShouldBe(new ModeratorId(Guild.Moderator.Id));
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                      ==
@@ -185,7 +186,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
 
         reply.Description.ShouldBe($"{taken} xp has been taken from {Guild.User1.Mention}.");
         (await XpOfAsync(Guild.User1)).ShouldBe(left);
-        (await database.Rows.EntriesAsync(GuildId, type: XpEntry.Reclaimed.Type)).ShouldHaveSingleItem().Awarder
+        (await database.Rows.EntriesAsync(GuildId, type: XpSql.Types.Reclaimed)).ShouldHaveSingleItem().Awarder
             .ShouldBe(new ModeratorId(Guild.Moderator.Id));
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                      ==

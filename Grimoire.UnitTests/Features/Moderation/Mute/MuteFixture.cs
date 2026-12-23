@@ -7,7 +7,9 @@
 
 using DSharpPlus.Entities;
 using Grimoire.Data.Dapper;
+using Grimoire.Extensions;
 using Grimoire.Features.Moderation.Mute;
+using Grimoire.Features.Moderation;
 using Grimoire.Functional.Discord;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.UnitTests.Functional.Fakes;
@@ -17,7 +19,7 @@ using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Mute;
 
-using Mute = Settings.Domain.Mute;
+using Mute = Grimoire.Domain.Mute;
 
 /// <summary>The mute tests' guild: ModerationFixture's, with the mute role at 40 and Moderation on.</summary>
 internal static class MuteFixture
@@ -67,9 +69,9 @@ internal static class MuteFixture
 
     /// <summary>The row Dapper would read for <paramref name="mute" />.</summary>
     public static MuteSql.MuteRecord Row(Mute mute) =>
-        new(mute.SinId.Value, (long)mute.GuildId.Value, (long)mute.UserId.Value,
-            mute.MuteRoleId is { } role ? (long)role.Value : null, DatabaseColumns.ActorColumn(mute.SetBy), mute.SetAt,
-            mute.EndTime, mute.State.Name,
+        new(mute.Sin.Value, (long)mute.Guild.Value, (long)mute.User.Value,
+            mute.MuteRole.Map(role => (long)role.Value).ToNullable(), DatabaseColumns.ActorColumn(mute.SetBy), mute.SetAt,
+            mute.EndTime, ItemRecords.StateName(mute.State),
             mute.State is ItemState.Active(var activated) ? activated : null,
             mute.State switch
             {

@@ -93,8 +93,10 @@ public sealed record CommandDraft(
             : CommandFormat.PlainText;
 
     private Validation<Error, (CustomCommandContent Content, CommandFormat Format, CommandAccess Access)> Parts =>
-        (CustomCommandContent.Create(Text, Format is DraftFormat.Embed), ValidFormat, ValidAccess)
+        (CustomCommandContent.Create(Text, Limit), ValidFormat, ValidAccess)
         .Apply((content, format, access) => (content, format, access)).As();
+
+    private ContentLimit Limit => Format is DraftFormat.Embed ? ContentLimit.Embed : ContentLimit.Plain;
 
     private Validation<Error, CommandFormat> ValidFormat =>
         (Format, string.IsNullOrWhiteSpace(Colour)) switch

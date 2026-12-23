@@ -5,7 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-namespace Grimoire.Settings.Domain;
+namespace Grimoire.Domain;
 
 /// <summary>
 ///     A stored channel lock: one row per lock, which moves through <see cref="ItemState" />. The permissions are the
@@ -13,10 +13,10 @@ namespace Grimoire.Settings.Domain;
 ///     was set.
 /// </summary>
 public sealed record ChannelLock(
-    GuildId GuildId,
-    ChannelId ChannelId,
-    ModerationReason? Reason,
-    ModeratorId ModeratorId,
+    GuildId Guild,
+    ChannelId Channel,
+    Option<ModerationReason> Reason,
+    ModeratorId SetBy,
     DateTimeOffset SetAt,
     DateTimeOffset EndTime,
     PreviouslyAllowedPermissions PreviouslyAllowed,
@@ -25,17 +25,6 @@ public sealed record ChannelLock(
 {
     /// <summary>The outbox's progress on it. None for a lock nothing has had to retry.</summary>
     public OutboxRetry Retry { get; init; } = OutboxRetry.None;
-
-    public bool InForce => State.InForce;
-
-    public Fin<ChannelLock> Activate(DateTimeOffset at)
-        => State.Activate(at).Map(state => this with { State = state });
-
-    public Fin<ChannelLock> Expire(DateTimeOffset at)
-        => State.Expire(at).Map(state => this with { State = state });
-
-    public Fin<ChannelLock> Remove(ModeratorId by, ModerationReason? reason, DateTimeOffset at)
-        => State.Remove(by, reason, at).Map(state => this with { State = state });
 }
 
 /// <summary>
@@ -50,7 +39,7 @@ public sealed record LockOrder
         Guild = guild;
         Channel = channel;
         SetBy = setBy;
-        SetAt = ItemState.Stored(setAt);
+        SetAt = StoredTime.Of(setAt);
         Duration = duration;
         Reason = reason;
     }

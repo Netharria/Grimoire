@@ -36,8 +36,8 @@ public static class XpIgnoreEditors
         new RuleWords("XP", "✖ Never earn", "✔ Always earn", "earns XP", "no XP"),
         Module.Leveling,
         DiscordPermission.ManageGuild,
-        exclusions => exclusions.Channels.Map(Of),
-        (exclusions, channel, option) => exclusions.With(channel, option.Map(Of))) { Tabs = _ => Tabs(true) };
+        exclusions => exclusions.Channels,
+        (exclusions, channel, rule) => exclusions.With(channel, rule)) { Tabs = _ => Tabs(true) };
 
     public static ListEditorSet<XpExclusions> Members { get; } = new(
         MembersFeature,
@@ -54,13 +54,6 @@ public static class XpIgnoreEditors
         (exclusions, picked) => Changed(picked, exclusions.Add(picked.Map(ToXp))),
         (exclusions, picked) => Changed(picked, exclusions.Remove(picked.Map(ToXp)))) { Tabs = _ => Tabs(false) };
 
-    [Pure]
-    public static RuleOption Of(XpChannelOption option) =>
-        option is XpChannelOption.AlwaysEarn ? RuleOption.Always : RuleOption.Never;
-
-    [Pure]
-    public static XpChannelOption Of(RuleOption option) =>
-        option is RuleOption.Always ? XpChannelOption.AlwaysEarn : XpChannelOption.NeverEarn;
 
     /// <summary>The ignored roles, then the ignored members, each by id.</summary>
     [Pure]

@@ -8,7 +8,6 @@
 using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.Channels.GuildLog;
 using Grimoire.Functional.Boundary;
-using Grimoire.Settings.Domain;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 

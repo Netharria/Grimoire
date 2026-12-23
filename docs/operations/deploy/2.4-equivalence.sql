@@ -222,14 +222,14 @@ CREATE TEMP VIEW overrides_legacy AS
 SELECT 'MessageLogOverrides',
        "GuildId"::bigint,
        "ChannelId"::bigint,
-       CASE "ChannelOption" WHEN 0 THEN 'AlwaysLog' ELSE 'NeverLog' END
+       CASE "ChannelOption" WHEN 0 THEN 'Always' ELSE 'Never' END
 FROM public."MessagesLogChannelOverrides"
 WHERE "ChannelOption" IN (0, 1)
 UNION ALL
 SELECT 'SpamFilterOverrides',
        "GuildId"::bigint,
        "ChannelId"::bigint,
-       CASE "ChannelOption" WHEN 0 THEN 'AlwaysFilter' ELSE 'NeverFilter' END
+       CASE "ChannelOption" WHEN 0 THEN 'Always' ELSE 'Never' END
 FROM public."SpamFilterOverrides"
 WHERE "ChannelOption" IN (0, 1);
 

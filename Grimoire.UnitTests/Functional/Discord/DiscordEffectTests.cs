@@ -24,7 +24,7 @@ public sealed class DiscordEffectTests
     private readonly TestEnv _env = new();
 
     private static MemberSnapshot Member { get; } = new(_guild,
-        new UserSnapshot(_user, Username.Create("someone"), None, "https://cdn.test/a.png", false),
+        new UserSnapshot(_user, Username.FromDiscord("someone"), None, "https://cdn.test/a.png", false),
         None, "https://cdn.test/a.png", [], 0, DiscordPermissions.None, DateTimeOffset.UnixEpoch, None);
 
     private int Calls(string operation) =>
@@ -129,7 +129,7 @@ public sealed class DiscordEffectTests
 public sealed class SnapshotTests
 {
     private static UserSnapshot User(Option<string> globalName) =>
-        new(new UserId(1), Username.Create("user_name"), globalName, "https://cdn.test/user.png", false);
+        new(new UserId(1), Username.FromDiscord("user_name"), globalName, "https://cdn.test/user.png", false);
 
     private static MemberSnapshot Member(Option<string> nickname, Option<string> globalName) =>
         new(new GuildId(1), User(globalName), nickname, "https://cdn.test/guild.png", [], 0,

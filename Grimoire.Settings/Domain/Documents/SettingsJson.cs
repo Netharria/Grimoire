@@ -28,10 +28,9 @@ public static class SettingsJson
             new SnowflakeConverter<RoleId>(id => id.Value, value => new RoleId(value)),
             new SnowflakeConverter<UserId>(id => id.Value, value => new UserId(value)),
             new RewardMessageConverter(),
-            new JsonStringEnumConverter<MessageLogOverrideOption>(),
-            new JsonStringEnumConverter<SpamFilterOverrideOption>(),
-            new JsonStringEnumConverter<XpChannelOption>(),
+            new JsonStringEnumConverter<ChannelRule>(),
             new MapConverterFactory(),
+            new OptionConverterFactory(),
             new SetConverterFactory(),
             new NumberConverter<Level>(value => value.Value, Level.FromDatabase),
             new NumberConverter<XpGainAmount>(value => value.Value, XpGainAmount.FromDatabase),
@@ -40,7 +39,7 @@ public static class SettingsJson
             new SecondsConverter<XpTimeoutPeriod>(value => value.TotalSeconds, XpTimeoutPeriod.FromDatabase),
             new SecondsConverter<QuickRemovalWindow>(value => value.TotalSeconds,
                 QuickRemovalWindow.FromDatabase),
-            new SecondsConverter<TimeSpan>(value => (long)value.TotalSeconds, TimeSpan.FromSeconds)
+            new AutoPardonConverter()
         }
     };
 
@@ -77,8 +76,8 @@ public static class SettingsJson
     {
         public override RewardMessage Read(ref Utf8JsonReader reader, Type typeToConvert,
             JsonSerializerOptions options)
-            => RewardMessage.FromDatabase(reader.GetString())
-               ?? throw new JsonException("A reward message is null.");
+            => RewardMessage.FromDatabase(reader.GetString()
+                                          ?? throw new JsonException("A reward message is null."));
 
         public override void Write(Utf8JsonWriter writer, RewardMessage value, JsonSerializerOptions options)
             => writer.WriteStringValue(value.Value);
@@ -133,6 +132,33 @@ public static class SettingsJson
         }
     }
 
+    /// <summary>
+    ///     LanguageExt's <c>Option</c> as its value, or <c>null</c> for None. A None property is left out on write, being
+    ///     the default, and a missing or <c>null</c> one reads as None.
+    /// </summary>
+    private sealed class OptionConverterFactory : JsonConverterFactory
+    {
+        public override bool CanConvert(Type typeToConvert)
+            => typeToConvert.IsGenericType && typeToConvert.GetGenericTypeDefinition() == typeof(Option<>);
+
+        public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options)
+            => (JsonConverter)Activator.CreateInstance(
+                typeof(OptionConverter<>).MakeGenericType(typeToConvert.GetGenericArguments()))!;
+    }
+
+    private sealed class OptionConverter<T> : JsonConverter<Option<T>>
+    {
+        public override bool HandleNull => true;
+
+        public override Option<T> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+            => reader.TokenType == JsonTokenType.Null ? None : Optional(JsonSerializer.Deserialize<T>(ref reader, options));
+
+        public override void Write(Utf8JsonWriter writer, Option<T> value, JsonSerializerOptions options)
+            => value.Match(
+                Some: item => JsonSerializer.Serialize(writer, item, options),
+                None: writer.WriteNullValue);
+    }
+
     /// <summary>LanguageExt's <c>Set</c> as a JSON array, in its sorted order.</summary>
     private sealed class SetConverterFactory : JsonConverterFactory
     {
@@ -152,6 +178,26 @@ public static class SettingsJson
 
         public override void Write(Utf8JsonWriter writer, Set<T> value, JsonSerializerOptions options)
             => JsonSerializer.Serialize(writer, value.ToArray(), options);
+    }
+
+    /// <summary>The auto-pardon window in whole seconds. A stored 0 or less is no setting.</summary>
+    private sealed class AutoPardonConverter : JsonConverter<AutoPardonWindow?>
+    {
+        public override bool HandleNull => true;
+
+        public override AutoPardonWindow? Read(ref Utf8JsonReader reader, Type typeToConvert,
+            JsonSerializerOptions options)
+            => reader.TokenType != JsonTokenType.Null && reader.GetInt64() is var seconds and > 0
+                ? AutoPardonWindow.FromDatabase(TimeSpan.FromSeconds(seconds))
+                : null;
+
+        public override void Write(Utf8JsonWriter writer, AutoPardonWindow? value, JsonSerializerOptions options)
+        {
+            if (value is { } window)
+                writer.WriteNumberValue((long)window.Length.TotalSeconds);
+            else
+                writer.WriteNullValue();
+        }
     }
 
     private sealed class NumberConverter<T>(Func<T, int> unwrap, Func<int, T> wrap) : JsonConverter<T>

@@ -13,7 +13,6 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
-using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using JetBrains.Annotations;
@@ -126,7 +125,7 @@ public static class MuteMember<RT>
             MuteEmbeds.DirectMessage(request))
         from ___ in ModerationTelemetry<RT>.Acted(Action, dm)
         from ____ in MuteTelemetry<RT>.Applied(application, MuteTelemetry.ViaCommand)
-        select Reply.Of(MuteEmbeds.Muted(request, mute.SinId, dm, application))
+        select Reply.Of(MuteEmbeds.Muted(request, mute.Sin, dm, application))
             .Logged(request.Call.Guild, GuildLogType.Moderation, request.Call.At);
 
     /// <summary>

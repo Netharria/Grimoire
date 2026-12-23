@@ -9,6 +9,7 @@
 using Grimoire.Features.Logging.UserLogging;
 using Grimoire.Features.Shared;
 using Grimoire.Functional.Discord;
+using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.UnitTests.Functional.Fakes;
@@ -22,8 +23,8 @@ internal static class InviteFixture
 {
     public static InviteSnapshot Invite(string code, int uses = 0, int maxUses = 0, string? inviter = "mod",
         InviteExpiry? expiry = null) =>
-        new(InviteCode.Create(code), InviteUrl.Create($"https://discord.gg/{code}"),
-            Optional(inviter).Map(Username.Create), uses, InviteLimit.Of(maxUses), expiry ?? new InviteExpiry.Never());
+        new(InviteCode.FromDiscord(code), InviteUrl.FromDiscord($"https://discord.gg/{code}"),
+            Optional(inviter).Map(Username.FromDiscord), uses, InviteLimit.Of(maxUses), expiry ?? new InviteExpiry.Never());
 
     public static InviteListing Listing(params InviteSnapshot[] invites) => new(toSeq(invites), false);
 
@@ -31,7 +32,7 @@ internal static class InviteFixture
         Some(InviteTracking.Track(None, Listing(invites), At));
 
     public static Option<GuildInvites> WithGone(Option<GuildInvites> state, string code, DateTimeOffset at) =>
-        InviteTracking.Deleted(state, InviteCode.Create(code), at).After;
+        InviteTracking.Deleted(state, InviteCode.FromDiscord(code), at).After;
 
     public static InviteMatch Match(Option<GuildInvites> before, InviteListing listing, DateTimeOffset? at = null) =>
         InviteTracking.Listed(before, listing, at ?? At).Match;
@@ -82,7 +83,7 @@ public sealed class InviteTrackingTests
         var (match, after) = InviteTracking.Listed(None, InviteFixture.Listing(InviteFixture.Invite("a", 3)), At);
 
         match.ShouldBe(new InviteMatch.Untracked());
-        after.Invites.Find(InviteCode.Create("a")).ShouldBe(Some<TrackedInvite>(
+        after.Invites.Find(InviteCode.FromDiscord("a")).ShouldBe(Some<TrackedInvite>(
             new TrackedInvite.Live(InviteFixture.Invite("a", 3))));
     }
 
@@ -299,7 +300,7 @@ public sealed class InviteTrackingTests
 
         InviteTracking.Created(Some(after), InviteFixture.Invite("new")).ShouldBeSome().Leftover
             .ShouldBe(after.Leftover);
-        InviteTracking.Deleted(Some(after), InviteCode.Create("x"), At).After.ShouldBeSome().Leftover
+        InviteTracking.Deleted(Some(after), InviteCode.FromDiscord("x"), At).After.ShouldBeSome().Leftover
             .ShouldBe(after.Leftover);
         InviteTracking.Track(Some(after), InviteFixture.Listing(), At).Leftover.ShouldBe(after.Leftover);
     }
@@ -326,7 +327,7 @@ public sealed class InviteTrackingTests
         var (match, after) = InviteTracking.Listed(before, InviteFixture.Listing(InviteFixture.Invite("a", 4)), At);
 
         match.ShouldBe(new InviteMatch.NoneFound());
-        after.Invites.Find(InviteCode.Create("a")).Map(tracked => tracked.Invite.Uses).ShouldBe(Some(5));
+        after.Invites.Find(InviteCode.FromDiscord("a")).Map(tracked => tracked.Invite.Uses).ShouldBe(Some(5));
     }
 
     [Fact]
@@ -362,7 +363,7 @@ public sealed class InviteTrackingTests
         var after = InviteTracking.Track(before, InviteFixture.Listing(InviteFixture.Invite("new")), At);
 
         after.Invites.Keys.Map(code => code.Value).ToSeq().Order().ShouldBe(["gone", "new"]);
-        after.Invites.Find(InviteCode.Create("gone")).ShouldBeSome().ShouldBeOfType<TrackedInvite.Gone>();
+        after.Invites.Find(InviteCode.FromDiscord("gone")).ShouldBeSome().ShouldBeOfType<TrackedInvite.Gone>();
     }
 
     [Fact]
@@ -370,7 +371,7 @@ public sealed class InviteTrackingTests
     {
         InviteTracking.Created(None, InviteFixture.Invite("a")).IsNone.ShouldBeTrue();
         InviteTracking.Created(InviteFixture.Tracked(), InviteFixture.Invite("a")).ShouldBeSome().Invites
-            .Find(InviteCode.Create("a"))
+            .Find(InviteCode.FromDiscord("a"))
             .ShouldBe(Some<TrackedInvite>(new TrackedInvite.Live(InviteFixture.Invite("a"))));
     }
 
@@ -378,10 +379,10 @@ public sealed class InviteTrackingTests
     public void Deleted_MarksALiveInviteGone()
     {
         var (marked, after) = InviteTracking.Deleted(InviteFixture.Tracked(InviteFixture.Invite("a")),
-            InviteCode.Create("a"), At);
+            InviteCode.FromDiscord("a"), At);
 
         marked.ShouldBeTrue();
-        after.ShouldBeSome().Invites.Find(InviteCode.Create("a"))
+        after.ShouldBeSome().Invites.Find(InviteCode.FromDiscord("a"))
             .ShouldBe(Some<TrackedInvite>(new TrackedInvite.Gone(InviteFixture.Invite("a"), At)));
     }
 
@@ -390,8 +391,8 @@ public sealed class InviteTrackingTests
     {
         var tracked = InviteFixture.Tracked(InviteFixture.Invite("a"));
 
-        InviteTracking.Deleted(tracked, InviteCode.Create("b"), At).ShouldBe((false, tracked));
-        InviteTracking.Deleted(None, InviteCode.Create("a"), At).ShouldBe((false, Option<GuildInvites>.None));
+        InviteTracking.Deleted(tracked, InviteCode.FromDiscord("b"), At).ShouldBe((false, tracked));
+        InviteTracking.Deleted(None, InviteCode.FromDiscord("a"), At).ShouldBe((false, Option<GuildInvites>.None));
     }
 }
 
@@ -421,7 +422,7 @@ public sealed class InviteUsedTests
     [Fact]
     public void AMatch_IsThatInvite() =>
         InviteUsed.Of(new InviteMatch.Found(InviteFixture.Invite("abc", 3, inviter: null), 4), true)
-            .ShouldBe(new InviteUsed.Invite(InviteUrl.Create("https://discord.gg/abc"), 4, None));
+            .ShouldBe(new InviteUsed.Invite(InviteUrl.FromDiscord("https://discord.gg/abc"), 4, None));
 
     [Fact]
     public void Several_KeepsTheFirstThree_AndTheCount() =>
@@ -429,8 +430,8 @@ public sealed class InviteUsedTests
                 InviteFixture.Invite(code)))), false)
             .ShouldBe(new InviteUsed.Several(
                 [
-                    InviteUrl.Create("https://discord.gg/a"), InviteUrl.Create("https://discord.gg/b"),
-                    InviteUrl.Create("https://discord.gg/c")
+                    InviteUrl.FromDiscord("https://discord.gg/a"), InviteUrl.FromDiscord("https://discord.gg/b"),
+                    InviteUrl.FromDiscord("https://discord.gg/c")
                 ],
                 4));
 }
@@ -451,9 +452,9 @@ public sealed class InviteEffectTests : UserLogEffectTestBase
         Env.Invites.Track(Guild, InviteFixture.Listing(InviteFixture.Invite("a", 1)), At).Run();
         Env.Discord.HasInvites(Guild, Listed);
 
-        (await Used()).ShouldBe(new InviteUsed.Invite(InviteUrl.Create("https://discord.gg/a"), 2,
-            Username.Create("mod")));
-        Env.Invites.Of(Guild).ShouldBeSome().Invites.Find(InviteCode.Create("a")).Map(tracked => tracked.Invite.Uses)
+        (await Used()).ShouldBe(new InviteUsed.Invite(InviteUrl.FromDiscord("https://discord.gg/a"), 2,
+            Username.FromDiscord("mod")));
+        Env.Invites.Of(Guild).ShouldBeSome().Invites.Find(InviteCode.FromDiscord("a")).Map(tracked => tracked.Invite.Uses)
             .ShouldBe(Some(2));
     }
 
@@ -536,9 +537,9 @@ public sealed class InviteEffectTests : UserLogEffectTestBase
     {
         Env.Invites.Track(Guild, Listed, At).Run();
 
-        await Run(TrackInvites<GrimoireRuntime>.Deleted(Guild, InviteCode.Create("a")));
+        await Run(TrackInvites<GrimoireRuntime>.Deleted(Guild, InviteCode.FromDiscord("a")));
 
-        Env.Invites.Of(Guild).ShouldBeSome().Invites.Find(InviteCode.Create("a"))
+        Env.Invites.Of(Guild).ShouldBeSome().Invites.Find(InviteCode.FromDiscord("a"))
             .ShouldBe(Some<TrackedInvite>(new TrackedInvite.Gone(InviteFixture.Invite("a", 2), At)));
         Tag(TelemetryNames.InviteDeleted).ShouldBe(Some((object)"tracked"));
         Entries.ShouldNotContain(entry => entry.Contains("Audit", StringComparison.Ordinal));
@@ -552,15 +553,15 @@ public sealed class InviteEffectTests : UserLogEffectTestBase
 
         await Run(InviteTracker<GrimoireRuntime>.Created(Guild, InviteFixture.Invite("fresh")));
 
-        Env.Invites.Of(Guild).ShouldBeSome().Invites.ContainsKey(InviteCode.Create("fresh")).ShouldBeTrue();
-        (await Used()).ShouldBe(new InviteUsed.Invite(InviteUrl.Create("https://discord.gg/fresh"), 1,
-            Username.Create("mod")));
+        Env.Invites.Of(Guild).ShouldBeSome().Invites.ContainsKey(InviteCode.FromDiscord("fresh")).ShouldBeTrue();
+        (await Used()).ShouldBe(new InviteUsed.Invite(InviteUrl.FromDiscord("https://discord.gg/fresh"), 1,
+            Username.FromDiscord("mod")));
     }
 
     [Fact]
     public async Task ADelete_InAnUntrackedGuild_ChangesNothing()
     {
-        await Run(TrackInvites<GrimoireRuntime>.Deleted(Guild, InviteCode.Create("a")));
+        await Run(TrackInvites<GrimoireRuntime>.Deleted(Guild, InviteCode.FromDiscord("a")));
 
         Env.Invites.Of(Guild).IsNone.ShouldBeTrue();
         Tag(TelemetryNames.InviteDeleted).ShouldBe(Some((object)"untracked"));

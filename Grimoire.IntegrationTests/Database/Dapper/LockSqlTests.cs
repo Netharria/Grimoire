@@ -113,7 +113,7 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
             .ShouldSucceed();
 
         var all = await AllChannelLocks();
-        all[0].State.ShouldBe(new ItemState.Removed(_at.AddMinutes(1), new ModeratorId(998), null));
+        all[0].State.ShouldBe(new ItemState.Removed(_at.AddMinutes(1), new ModeratorId(998), Option<ModerationReason>.None));
         all[1].ShouldBe(second);
         (all[1].PreviouslyAllowed.Permissions, all[1].PreviouslyDenied.Permissions).ShouldBe((2048L, 64L));
     }
@@ -136,7 +136,7 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         var second = await RecordThread(Order(_at.AddMinutes(1))).ShouldSucceed();
 
         var all = await AllThreadLocks();
-        all[0].State.ShouldBe(new ItemState.Removed(_at.AddMinutes(1), _moderator, null));
+        all[0].State.ShouldBe(new ItemState.Removed(_at.AddMinutes(1), _moderator, Option<ModerationReason>.None));
         all[1].ShouldBe(second);
         second.State.ShouldBe(new ItemState.Active(_at.AddMinutes(1)));
     }
@@ -178,7 +178,7 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         await RecordChannel(Order(guild: _otherGuild)).ShouldSucceed();
 
         (await ChannelDue(_at.AddMinutes(4))).ShouldBeEmpty();
-        (await ChannelDue(_at.AddMinutes(5))).ShouldHaveSingleItem().GuildId.ShouldBe(_guild);
+        (await ChannelDue(_at.AddMinutes(5))).ShouldHaveSingleItem().Guild.ShouldBe(_guild);
 
         await Execute(LockSql.RemoveChannel(_guild, _channel, _moderator, None, _at.AddMinutes(6)));
         (await ChannelDue(_at.AddHours(1))).ShouldBeEmpty();
@@ -191,7 +191,7 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         await RecordChannel(Order(_at, channel: new ChannelId(2))).ShouldSucceed();
         await RecordChannel(Order(_at.AddMinutes(1), channel: new ChannelId(3))).ShouldSucceed();
 
-        (await ChannelDue(_at.AddHours(1), 2)).Map(found => found.ChannelId.Value).ShouldBe([2UL, 3UL]);
+        (await ChannelDue(_at.AddHours(1), 2)).Map(found => found.Channel.Value).ShouldBe([2UL, 3UL]);
     }
 
     [Fact]

@@ -8,6 +8,7 @@
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Telemetry;
+using Grimoire.Settings.Domain.Documents;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
@@ -20,7 +21,7 @@ public static class ChannelRuleTelemetry
     [Pure]
     public static string Of(ChannelRuleChange change) => change switch
     {
-        ChannelRuleChange.Set { Option: RuleOption.Never } => ChannelRuleIds.Never,
+        ChannelRuleChange.Set { Option: ChannelRule.Never } => ChannelRuleIds.Never,
         ChannelRuleChange.Set => ChannelRuleIds.Always,
         ChannelRuleChange.Clear => ChannelRuleIds.Clear
     };

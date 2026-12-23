@@ -5,6 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Leveling;
+using Grimoire.Features.Logging.MessageLogging;
 using System.Text.Json.Nodes;
 using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Moderation.Mute;
@@ -215,7 +217,7 @@ public sealed class ModuleToggleTests(GrimoireCoreFactory database) : IAsyncLife
         => GrimoireTestBot.EventuallyAsync(() => XpOfAsync(user), xp => xp > 0);
 
     private async Task<long> XpOfAsync(FakeUser user) =>
-        (await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpEntry.Earned.Type)).Sum(xp => xp.Xp);
+        (await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpSql.Types.Earned)).Sum(xp => xp.Xp);
 
     private Task<bool> MessageSavedAsync(ulong messageId) => database.Rows.IsSavedAsync(messageId);
 

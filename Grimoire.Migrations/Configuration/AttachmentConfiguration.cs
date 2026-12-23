@@ -30,7 +30,7 @@ internal sealed class AttachmentConfiguration : IEntityTypeConfiguration<Attachm
             .HasMaxLength(2048)
             .HasConversion(
                 url => url.Value,
-                value => AttachmentUrl.Create(value))
+                value => AttachmentUrl.FromDatabase(value))
             .IsRequired();
     }
 }

@@ -137,7 +137,7 @@ public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         var overridden = where == "channel" ? Guild.General : Guild.Forum;
         await this._bot.UpdateSettingAsync<SpamFilterOverrides>(overrides =>
-            overrides.With(new ChannelId(overridden.Id), SpamFilterOverrideOption.NeverFilter));
+            overrides.With(new ChannelId(overridden.Id), ChannelRule.Never));
 
         await SpamAsync(Guild.User1, where == "channel" ? Guild.General : Guild.ForumPost);
 

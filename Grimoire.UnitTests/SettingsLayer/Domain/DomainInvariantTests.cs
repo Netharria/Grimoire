@@ -30,16 +30,16 @@ public sealed class DomainInvariantTests
     [Fact]
     public void ARewardBelowLevelOne_IsInvalidWithMessage()
     {
-        RewardEntry.Create(_roleId, 0, null).ShouldFail().ShouldBeOfType<Invalid>().Message
-            .ShouldBe("Reward Level must be at least 1.");
-        RewardEntry.Create(_roleId, -1, null).ShouldFail().ShouldBeOfType<Invalid>();
+        RewardEntry.Create(_roleId, 0, None).ShouldFail().ShouldBeOfType<Invalid>().Message
+            .ShouldBe("Level must be at least 1.");
+        RewardEntry.Create(_roleId, -1, None).ShouldFail().ShouldBeOfType<Invalid>();
     }
 
     /// <summary>The lowest reward level is 1.</summary>
     [Fact]
     public void ARewardAtLevelOne_IsValid()
-        => RewardEntry.Create(_roleId, 1, null).ShouldSucceed()
-            .ShouldBe(new RewardEntry(_roleId, Level.FromDatabase(1), null));
+        => RewardEntry.Create(_roleId, 1, None).ShouldSucceed()
+            .ShouldBe(new RewardEntry(_roleId, Level.FromDatabase(1), None));
 
     [Fact]
     public void ARewardWithAMessage_IsValid()
@@ -59,8 +59,8 @@ public sealed class DomainInvariantTests
 
         (order.Guild, order.Channel, order.SetBy, order.Reason).ShouldBe((_guildId, _channelId, _modId,
             Some(reason)));
-        order.SetAt.ShouldBe(ItemState.Stored(setAt));
-        order.EndTime.ShouldBe(ItemState.Stored(setAt) + TimeSpan.FromHours(2));
+        order.SetAt.ShouldBe(StoredTime.Of(setAt));
+        order.EndTime.ShouldBe(StoredTime.Of(setAt) + TimeSpan.FromHours(2));
 
         var channelLock = new NewChannelLock(order, new PreviouslyAllowedPermissions(1),
             new PreviouslyDeniedPermissions(2));

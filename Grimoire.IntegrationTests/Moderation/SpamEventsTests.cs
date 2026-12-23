@@ -386,9 +386,9 @@ public sealed class SpamEventsTests(GrimoireCoreFactory database) : IAsyncLifeti
             return;
         var setting = option switch
         {
-            "Always" => SpamFilterOverrideOption.AlwaysFilter,
-            "Never" => SpamFilterOverrideOption.NeverFilter,
-            _ => Option<SpamFilterOverrideOption>.None
+            "Always" => ChannelRule.Always,
+            "Never" => ChannelRule.Never,
+            _ => Option<ChannelRule>.None
         };
         await this._bot.UpdateSettingAsync<SpamFilterOverrides>(overrides =>
             overrides.With(new ChannelId(channel.Id), setting));

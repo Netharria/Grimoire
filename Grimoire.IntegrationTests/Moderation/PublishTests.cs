@@ -227,7 +227,7 @@ public sealed class PublishTests(GrimoireCoreFactory database) : IAsyncLifetime
             new UserId(target.Id), GuildId, DateTimeOffset.UtcNow.AddHours(-1), reason);
         if (withUsername)
             await database.Rows.Execute(UserLogSql.RecordUsername(new UserId(target.Id),
-                Username.Create(target.Username), DateTimeOffset.UtcNow.AddMinutes(1)));
+                Username.FromDiscord(target.Username), DateTimeOffset.UtcNow.AddMinutes(1)));
         return sin;
     }
 }

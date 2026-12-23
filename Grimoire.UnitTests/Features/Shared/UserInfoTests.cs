@@ -72,7 +72,7 @@ public sealed class UserInfoTests
     public async Task UserLog_ShowsTheNewestNames_OrUnknown()
     {
         Modules(true);
-        this._env.Database.Returns("UserInfo.Usernames", Username.Create("new"), Username.Create("old"))
+        this._env.Database.Returns("UserInfo.Usernames", Username.FromDiscord("new"), Username.FromDiscord("old"))
             .Returns<DisplayName>("UserInfo.DisplayNames");
 
         var reply = await Info().ShouldSucceed();
@@ -86,9 +86,9 @@ public sealed class UserInfoTests
     public async Task Leveling_ShowsTheLevel_TheRewardsEarned_AndWhetherTheyCanGainXp()
     {
         Modules(leveling: true);
-        this._env.Settings.Has(Guild, LevelRewards.Empty.Set(new RewardEntry(_rewardRole, Level.FromDatabase(1), null))
+        this._env.Settings.Has(Guild, LevelRewards.Empty.Set(new RewardEntry(_rewardRole, Level.FromDatabase(1), None))
             .Document
-            .Set(new RewardEntry(_laterRewardRole, Level.FromDatabase(500), null)).Document);
+            .Set(new RewardEntry(_laterRewardRole, Level.FromDatabase(500), None)).Document);
         this._env.Database.Returns("UserInfo.TotalXp", 0L);
 
         var reply = await Info().ShouldSucceed();
@@ -136,7 +136,7 @@ public sealed class UserInfoTests
     public async Task TheSinCounts_AreActiveSinsOnly()
     {
         Modules(moderation: true);
-        this._env.Settings.Has(Guild, new ModerationConfig { AutoPardonAfter = TimeSpan.FromDays(10) });
+        this._env.Settings.Has(Guild, new ModerationConfig { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(10)) });
         this._env.Database.Returns("Sins.ForUser",
             Row(1, SinType.Warn, At.AddDays(-1)),
             Row(2, SinType.Warn, At.AddDays(-1), pardonedAt: At),
@@ -170,7 +170,7 @@ public sealed class UserInfoTests
     public void EveryField_IsInline()
     {
         var embed = UserInfoEmbeds.Info(Profile.Of(User(Target), None, None),
-            new NameHistory([Username.Create("a")], []), new LevelSection(2, Some(true), []),
+            new NameHistory([Username.FromDiscord("a")], []), new LevelSection(2, Some(true), []),
             new SinCounts(1, 2, 3, 4));
 
         embed.Fields!.Select(field => (field.Name, field.Inline)).ShouldBe([

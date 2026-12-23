@@ -11,25 +11,27 @@ namespace Grimoire.Domain;
 
 public readonly record struct MessageContent
 {
-    private MessageContent(string content)
+    private MessageContent(string value)
     {
-        Content = content;
+        Value = value;
     }
 
-    public string Content { get; }
+    public string Value { get; }
 
     internal static MessageContent FromDatabase(string content) => new(content);
 
     public static Validation<Error, MessageContent> Create(string? content)
     {
-        if (content is null || content.Length > 4000)
+        if (content is null)
+            return new Invalid("Message content is missing.");
+        if (content.Length > 4000)
             return new Invalid("Message content cannot exceed 4000 characters.");
         return Success<Error, MessageContent>(new MessageContent(content));
     }
 
     [Pure]
     public bool Equals(MessageContent other, StringComparison comparison)
-        => string.Equals(Content, other.Content, comparison);
+        => string.Equals(Value, other.Value, comparison);
 
-    public override string ToString() => Content;
+    public override string ToString() => Value;
 }

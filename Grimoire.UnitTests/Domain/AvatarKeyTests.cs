@@ -13,7 +13,7 @@ public sealed class AvatarKeyTests
 {
     private const string Cdn = "https://cdn.discordapp.com";
 
-    private static Option<AvatarKey> Of(string url) => AvatarKey.Of(AvatarFileName.Create(url));
+    private static Option<AvatarKey> Of(string url) => AvatarKey.Of(AvatarUrl.FromDiscord(url));
 
     [Theory]
     [InlineData(Cdn + "/avatars/123/abc.png?size=128")]

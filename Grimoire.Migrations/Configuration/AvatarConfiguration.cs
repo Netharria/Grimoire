@@ -19,7 +19,7 @@ internal sealed class AvatarConfiguration : IEntityTypeConfiguration<Avatar>
             .HasMaxLength(2048)
             .HasConversion(
                 avatarFileName => avatarFileName.ToString(),
-                value => AvatarFileName.Create(value))
+                value => AvatarUrl.FromDatabase(value))
             .IsRequired();
 
         builder.Property(x => x.Timestamp)

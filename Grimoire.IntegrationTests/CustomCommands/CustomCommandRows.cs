@@ -44,7 +44,7 @@ internal static class CustomCommandRows
         ModeratorId author, DateTimeOffset at, params IEnumerable<ulong> allowRoleIds)
         => (await rows.WriteReturning<CustomCommandSql.Saving>(CustomCommandSql.Save(guild,
                 new LearnedCommand(CustomCommandName.Create(name).ShouldSucceed(), CommandFormat.PlainText,
-                    CustomCommandContent.Create(content).ShouldSucceed(),
+                    CustomCommandContent.Create(content, ContentLimit.Plain).ShouldSucceed(),
                     new CommandAccess([.. allowRoleIds.Select(id => new RoleId(id))], []),
                     new ModerationActor.Moderator(author), at),
                 SaveBasis.Anything)))

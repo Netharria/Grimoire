@@ -92,8 +92,8 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
             GrimoireTestBot.ComponentIdOf(editor, "xpch", "always"), Guild.General));
 
         (await SettingsRows.LatestParsed<XpExclusions>(database.Rows, GuildId)).Channels.ShouldBe(
-            Prelude.Map((new ChannelId(Guild.Category.Id), XpChannelOption.NeverEarn),
-                (new ChannelId(Guild.General.Id), XpChannelOption.AlwaysEarn)));
+            Prelude.Map((new ChannelId(Guild.Category.Id), ChannelRule.Never),
+                (new ChannelId(Guild.General.Id), ChannelRule.Always)));
         GrimoireTestBot.TextOf(editor).ShouldContain($"└ {Guild.General.Mention} · ✔ Always earn");
     }
 

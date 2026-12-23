@@ -19,17 +19,17 @@ public sealed record MemberProfile(
     Username Username,
     DisplayName DisplayName,
     bool HasNickname,
-    AvatarFileName Avatar,
+    AvatarUrl Avatar,
     string UserAvatarUrl)
 {
     [Pure]
     public static MemberProfile From(GuildId guild, DiscordMember member) =>
         new(guild,
             member.GetUserId(),
-            Username.Create(member.Username),
+            Username.FromDiscord(member.Username),
             DisplayName.FromDiscord(member.DisplayName),
             !string.IsNullOrWhiteSpace(member.Nickname),
-            AvatarFileName.Create(member.DisplayAvatarUrl),
+            AvatarUrl.FromDiscord(member.DisplayAvatarUrl),
             member.AvatarUrl);
 }
 
@@ -56,7 +56,7 @@ public closed record StoredDisplayName
 public sealed record StoredProfile(
     Option<Username> Username,
     StoredDisplayName DisplayName,
-    Option<AvatarFileName> Avatar)
+    Option<AvatarUrl> Avatar)
 {
     /// <summary>What is stored once <paramref name="profile" /> is recorded.</summary>
     [Pure]
@@ -87,7 +87,7 @@ public closed record ProfileChange
         public override ProfileField Field => ProfileField.DisplayName;
     }
 
-    public sealed record AvatarChanged(AvatarFileName Before, AvatarFileName After) : ProfileChange
+    public sealed record AvatarChanged(AvatarUrl Before, AvatarUrl After) : ProfileChange
     {
         public override ProfileField Field => ProfileField.Avatar;
     }
@@ -111,7 +111,7 @@ public static class ProfileDiff
 
     /// <summary>Whether two avatar URLs show the same avatar: by key when both have one, else by text.</summary>
     [Pure]
-    public static bool SameAvatar(AvatarFileName before, AvatarFileName after) =>
+    public static bool SameAvatar(AvatarUrl before, AvatarUrl after) =>
         (from first in AvatarKey.Of(before)
             from second in AvatarKey.Of(after)
             select first == second)
@@ -139,7 +139,7 @@ public static class ProfileDiff
 
     /// <summary>A stored or current URL with no key is recorded quietly.</summary>
     private static Option<ProfileChange>
-        AvatarChange(Option<AvatarFileName> stored, MemberProfile now, DiffMode mode) =>
+        AvatarChange(Option<AvatarUrl> stored, MemberProfile now, DiffMode mode) =>
         stored.Match(
             None: () => Some<ProfileChange>(new ProfileChange.Silent(ProfileField.Avatar)),
             Some: before => SameAvatar(before, now.Avatar)

@@ -50,15 +50,15 @@ public sealed class CleanupTests
         var moderation = new ModerationConfig { MuteRole = Stays };
         Cleanup.WithoutRole(moderation, Gone).ShouldBe((moderation, Seq<RemovedSetting>()));
 
-        var rewards = LevelRewards.Empty.Set(new RewardEntry(Stays, Level.FromDatabase(5), null)).Document;
+        var rewards = LevelRewards.Empty.Set(new RewardEntry(Stays, Level.FromDatabase(5), None)).Document;
         Cleanup.WithoutRole(rewards, Gone).ShouldBe((rewards, Seq<RemovedSetting>()));
     }
 
     [Fact]
     public void A_reward_reports_its_level()
     {
-        var rewards = LevelRewards.Empty.Set(new RewardEntry(Gone, Level.FromDatabase(20), null)).Document
-            .Set(new RewardEntry(Stays, Level.FromDatabase(5), null)).Document;
+        var rewards = LevelRewards.Empty.Set(new RewardEntry(Gone, Level.FromDatabase(20), None)).Document
+            .Set(new RewardEntry(Stays, Level.FromDatabase(5), None)).Document;
 
         var (document, removed) = Cleanup.WithoutRole(rewards, Gone);
 
@@ -116,8 +116,8 @@ public sealed class CleanupTests
     public void A_deleted_channel_loses_its_xp_rule_whichever_it_is()
     {
         var exclusions = XpExclusions.Empty
-            .With(new ChannelId(1), XpChannelOption.AlwaysEarn)
-            .With(new ChannelId(2), XpChannelOption.NeverEarn);
+            .With(new ChannelId(1), ChannelRule.Always)
+            .With(new ChannelId(2), ChannelRule.Never);
 
         var (document, removed) = Cleanup.Without(exclusions,
             new DeletedTargets([new ChannelId(1), new ChannelId(2), new ChannelId(3)], []),

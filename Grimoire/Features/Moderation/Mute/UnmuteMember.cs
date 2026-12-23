@@ -21,7 +21,7 @@ using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.Mute;
 
-using Mute = Settings.Domain.Mute;
+using Mute = Domain.Mute;
 
 /// <summary><c>/Unmute</c>: the shell. It takes any user, and cancels a waiting mute too.</summary>
 [RequireGuild]
@@ -72,7 +72,7 @@ public closed record UnmuteCase
     /// <summary>The stranded mute's role, when the member still holds it.</summary>
     [Pure]
     public static Option<RoleId> HeldStrandedRole(Option<Mute> stranded, Option<MemberSnapshot> member) =>
-        stranded.Bind(found => Optional(found.MuteRoleId))
+        stranded.Bind(found => found.MuteRole)
             .Filter(role => member.Exists(present => MuteRoles.Holds(present, role)));
 
     [Pure]
@@ -132,7 +132,7 @@ public static class UnmuteMember<RT>
     private static Eff<RT, Option<RoleId>> RecordedRole(UnmuteRequest request, Option<Mute> inForce,
         Option<MemberSnapshot> member) =>
         inForce.IsSome || member.IsNone
-            ? Eff<RT, Option<RoleId>>.Pure(inForce.Bind(found => Optional(found.MuteRoleId)))
+            ? Eff<RT, Option<RoleId>>.Pure(inForce.Bind(found => found.MuteRole))
             : Db<RT>.QueryOptional<MuteSql.MuteRecord>(MuteSql.LatestUnlifted(request.Call.Guild, request.Target.Id))
                 .Map(latest => UnmuteCase.HeldStrandedRole(latest.Map(record => record.ToMute()), member));
 

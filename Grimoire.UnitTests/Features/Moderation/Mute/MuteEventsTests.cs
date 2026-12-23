@@ -19,7 +19,7 @@ using static Grimoire.UnitTests.Features.Moderation.Mute.MuteFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Mute;
 
-using Mute = Settings.Domain.Mute;
+using Mute = Grimoire.Domain.Mute;
 
 /// <summary>A member joins: leaving and rejoining doesn't escape a mute.</summary>
 public sealed class MuteRejoinedTests
@@ -192,7 +192,7 @@ public sealed class MuteRestoreTests
     }
 
     private static Mute Active(UserId? user = null) =>
-        AMute(new ItemState.Active(At), At.AddHours(1)) with { UserId = user ?? Target };
+        AMute(new ItemState.Active(At), At.AddHours(1)) with { User = user ?? Target };
 
     [Fact]
     public async Task AMemberWithoutTheRole_GetsItBack_AndItsLogged()

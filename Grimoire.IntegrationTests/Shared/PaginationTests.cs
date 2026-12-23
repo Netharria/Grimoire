@@ -60,7 +60,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         var channels = AnswerForExtraChannels(150);
         foreach (var channel in channels)
             await this._bot.UpdateSettingAsync<SpamFilterOverrides>(overrides =>
-                overrides.With(new ChannelId(channel), SpamFilterOverrideOption.NeverFilter));
+                overrides.With(new ChannelId(channel), ChannelRule.Never));
 
         var pages = await FollowUpPagesAsync("spam_filter", SlashOption.Subcommand("view"));
 
@@ -148,7 +148,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         var channels = AnswerForExtraChannels(count);
         foreach (var channel in channels)
             await this._bot.UpdateSettingAsync<MessageLogOverrides>(overrides =>
-                overrides.With(new ChannelId(channel), MessageLogOverrideOption.NeverLog));
+                overrides.With(new ChannelId(channel), ChannelRule.Never));
         return channels;
     }
 

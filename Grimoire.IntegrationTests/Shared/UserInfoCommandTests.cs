@@ -151,7 +151,7 @@ public sealed class UserInfoCommandTests(GrimoireCoreFactory database) : IAsyncL
     public async Task SinCounts_ArePerType_AndExcludeSinsOlderThanTheAutoPardonWindow()
     {
         await this._bot.UpdateSettingAsync<ModerationConfig>(moderation =>
-            moderation with { AutoPardonAfter = TimeSpan.FromDays(30) });
+            moderation with { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(30)) });
         var now = DateTimeOffset.UtcNow;
         await SeedSinsAsync(
             (SinType.Warn, now.AddDays(-1)), (SinType.Warn, now.AddDays(-2)), (SinType.Mute, now.AddDays(-3)),

@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Leveling;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Grimoire.Enums;
@@ -194,7 +195,7 @@ public sealed class LevelSettingsGapTests(GrimoireCoreFactory database) : IAsync
 
     private async Task<List<LevelingRows.StoredXp>> EarnedAsync(FakeUser user) =>
     [
-        .. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpEntry.Earned.Type)
+        .. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpSql.Types.Earned)
     ];
 
     private static string Field(JsonNode embed, string name)

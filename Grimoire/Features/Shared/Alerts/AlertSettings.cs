@@ -64,9 +64,8 @@ public sealed record AlertSettings(
     {
         if (string.IsNullOrWhiteSpace(value))
             return (Option<ChannelId>.None, Some($"{off}: {key} is not set."));
-        return ChannelId.TryParse(value) is { } channel
-            ? (Some(channel), Option<string>.None)
-            : (Option<ChannelId>.None, Some($"{off}: {key} is not a channel id."));
+        var channel = ChannelId.TryParse(value);
+        return (channel, channel.IsSome ? Option<string>.None : Some($"{off}: {key} is not a channel id."));
     }
 
     private static (TimeOnly Time, Option<string> Problem) Time(string? value)

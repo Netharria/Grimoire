@@ -14,7 +14,7 @@ using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Mute;
 
-using Mute = Settings.Domain.Mute;
+using Mute = Domain.Mute;
 
 /// <summary>
 ///     The mute statements. Pure: each builds a <see cref="Sql" /> value. Every transition names the states it moves
@@ -159,7 +159,7 @@ public static class MuteSql
 
     private static object PendingParameters(NewMute mute) => new
     {
-        Sin = mute.SinId,
+        Sin = mute.Sin,
         mute.Order.Guild,
         mute.Order.User,
         Role = mute.Order.MuteRole,
@@ -204,7 +204,7 @@ public static class MuteSql
                               SET "Attempts" = "Attempts" + 1, "NextAttemptAt" = @Next, "LastFailure" = @Failure
                               WHERE "SinId" = @Sin AND "State" = @State
                               """,
-            new { Sin = mute.SinId, Next = next, Failure = failure.ToString(), State = mute.State.Name });
+            new { Sin = mute.Sin, Next = next, Failure = failure.ToString(), State = ItemRecords.StateName(mute.State) });
 
     /// <summary>An absent member's Pending mute waits; no try is used.</summary>
     public static Sql Park(SinId sin, DateTimeOffset next) =>
@@ -256,7 +256,7 @@ public static class MuteSql
 
     /// <summary>The mute as the insert left it: Pending, leased.</summary>
     private static Mute Recorded(NewMute mute) =>
-        new(mute.Order.Guild, mute.Order.User, mute.SinId, mute.Order.MuteRole, mute.Order.SetBy, mute.Order.SetAt,
+        new(mute.Order.Guild, mute.Order.User, mute.Sin, mute.Order.MuteRole, mute.Order.SetBy, mute.Order.SetAt,
             mute.Order.EndTime, new ItemState.Pending())
         {
             Retry = OutboxRetry.None with { NextAttempt = mute.Order.SetAt + OutboxSchedule.Lease }
@@ -297,7 +297,7 @@ public static class MuteSql
         public Mute ToMute() =>
             new(new GuildId(unchecked((ulong)GuildId)), new UserId(unchecked((ulong)UserId)),
                 new SinId(SinId),
-                MuteRoleId is { } role ? new RoleId(unchecked((ulong)role)) : null,
+                Optional(MuteRoleId).Map(role => new RoleId(unchecked((ulong)role))),
                 DatabaseColumns.Actor(ModeratorId), SetAt, EndTime,
                 ItemRecords.State(State, ActivatedAt, EndedAt, RemovedBy, RemoveReason,
                     "Mutes")) { Retry = ItemRecords.Retry(Attempts, NextAttemptAt, LastFailure) };

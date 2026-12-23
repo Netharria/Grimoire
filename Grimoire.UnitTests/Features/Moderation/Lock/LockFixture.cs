@@ -6,7 +6,9 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
+using Grimoire.Extensions;
 using Grimoire.Features.Moderation.Lock;
+using Grimoire.Features.Moderation;
 using Grimoire.Features.Shared.Messages;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
@@ -98,19 +100,19 @@ internal static class LockFixture
 
     public static ChannelLock AChannelLock(ItemState state, DateTimeOffset end, long allowed = 0, long denied = 0,
         int attempts = 0, ChannelId? channel = null, Option<ItemFailure> failure = default) =>
-        new(Guild, channel ?? TextId, null, new ModeratorId(Moderator.Value), At, end,
+        new(Guild, channel ?? TextId, None, new ModeratorId(Moderator.Value), At, end,
             new PreviouslyAllowedPermissions(allowed), new PreviouslyDeniedPermissions(denied), state)
         {
             Retry = new OutboxRetry(attempts, None, failure)
         };
 
     public static ThreadLock AThreadLock(DateTimeOffset end) =>
-        new(Guild, ThreadId, null, new ModeratorId(Moderator.Value), At, end, new ItemState.Active(At));
+        new(Guild, ThreadId, None, new ModeratorId(Moderator.Value), At, end, new ItemState.Active(At));
 
     /// <summary>The Dapper record of <paramref name="channelLock" />, for the fake database to return.</summary>
     public static LockSql.ChannelLockRecord RecordOf(ChannelLock channelLock) =>
-        new((long)channelLock.GuildId.Value, (long)channelLock.ChannelId.Value, channelLock.SetAt, null,
-            (long)channelLock.ModeratorId.Value, channelLock.EndTime, channelLock.State.Name,
+        new((long)channelLock.Guild.Value, (long)channelLock.Channel.Value, channelLock.SetAt, null,
+            (long)channelLock.SetBy.Value, channelLock.EndTime, ItemRecords.StateName(channelLock.State),
             channelLock.State is ItemState.Active(var at) ? at : null,
             channelLock.State switch
             {
@@ -123,7 +125,7 @@ internal static class LockFixture
             channelLock.PreviouslyAllowed.Permissions, channelLock.PreviouslyDenied.Permissions);
 
     public static LockSql.ThreadLockRecord RecordOf(ThreadLock threadLock) =>
-        new((long)threadLock.GuildId.Value, (long)threadLock.ChannelId.Value, threadLock.SetAt, null,
-            (long)threadLock.ModeratorId.Value, threadLock.EndTime, threadLock.State.Name,
+        new((long)threadLock.Guild.Value, (long)threadLock.Channel.Value, threadLock.SetAt, null,
+            (long)threadLock.SetBy.Value, threadLock.EndTime, ItemRecords.StateName(threadLock.State),
             threadLock.State is ItemState.Active(var at) ? at : null, null, null, null, 0, null, null);
 }

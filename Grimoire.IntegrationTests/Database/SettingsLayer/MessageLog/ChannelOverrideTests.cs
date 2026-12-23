@@ -20,7 +20,7 @@ public sealed class ChannelOverrideTests(SettingsTestsFactory factory) : IAsyncL
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
     public async ValueTask DisposeAsync() => await factory.ResetDatabase();
 
-    private static Func<MessageLogOverrides, MessageLogOverrides> Set(MessageLogOverrideOption option)
+    private static Func<MessageLogOverrides, MessageLogOverrides> Set(ChannelRule option)
         => overrides => overrides.With(_channelId, option);
 
     [Fact]
@@ -28,7 +28,7 @@ public sealed class ChannelOverrideTests(SettingsTestsFactory factory) : IAsyncL
     {
         var guildB = new GuildId(2UL);
         (await LiveSettingsFactory.Create(factory.ConnectionString)
-            .Update(guildB, _modId, Set(MessageLogOverrideOption.NeverLog))).ShouldBeSaved();
+            .Update(guildB, _modId, Set(ChannelRule.Never))).ShouldBeSaved();
 
         var overrides = await LiveSettingsFactory.Create(factory.ConnectionString)
             .ReadAsync<MessageLogOverrides>(_guildId);
@@ -44,9 +44,9 @@ public sealed class ChannelOverrideTests(SettingsTestsFactory factory) : IAsyncL
     public async Task TheLatestVersion_Decides()
     {
         await SettingsRows.AddNextVersion(factory.Rows, _guildId,
-            MessageLogOverrides.Empty.With(_channelId, MessageLogOverrideOption.AlwaysLog));
+            MessageLogOverrides.Empty.With(_channelId, ChannelRule.Always));
         await SettingsRows.AddNextVersion(factory.Rows, _guildId,
-            MessageLogOverrides.Empty.With(_channelId, MessageLogOverrideOption.NeverLog));
+            MessageLogOverrides.Empty.With(_channelId, ChannelRule.Never));
 
         var overrides = await LiveSettingsFactory.Create(factory.ConnectionString)
             .ReadAsync<MessageLogOverrides>(_guildId);
@@ -61,15 +61,15 @@ public sealed class ChannelOverrideTests(SettingsTestsFactory factory) : IAsyncL
     public async Task AnUnchangedWrite_StillRefreshesTheCache()
     {
         var settings = LiveSettingsFactory.Create(factory.ConnectionString);
-        (await settings.Update(_guildId, _modId, Set(MessageLogOverrideOption.AlwaysLog))).ShouldBeSaved();
+        (await settings.Update(_guildId, _modId, Set(ChannelRule.Always))).ShouldBeSaved();
         (await settings.ReadAsync<MessageLogOverrides>(_guildId)).For(_channelId)
-            .ShouldBe(MessageLogOverrideOption.AlwaysLog);
+            .ShouldBe(ChannelRule.Always);
         await SettingsRows.AddNextVersion(factory.Rows, _guildId,
-            MessageLogOverrides.Empty.With(_channelId, MessageLogOverrideOption.NeverLog));
+            MessageLogOverrides.Empty.With(_channelId, ChannelRule.Never));
 
-        (await settings.Update(_guildId, _modId, Set(MessageLogOverrideOption.NeverLog))).ShouldBeUnchanged();
+        (await settings.Update(_guildId, _modId, Set(ChannelRule.Never))).ShouldBeUnchanged();
 
         (await settings.ReadAsync<MessageLogOverrides>(_guildId)).For(_channelId)
-            .ShouldBe(MessageLogOverrideOption.NeverLog);
+            .ShouldBe(ChannelRule.Never);
     }
 }

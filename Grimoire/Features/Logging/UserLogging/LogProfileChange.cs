@@ -92,8 +92,8 @@ public static class LogProfileChange<RT>
         };
 
     /// <summary>The avatar log, with the new avatar downloaded and attached.</summary>
-    private static Eff<RT, GuildLogMessage> AvatarLog(MemberProfile profile, AvatarFileName before,
-        AvatarFileName after, DateTimeOffset at) =>
+    private static Eff<RT, GuildLogMessage> AvatarLog(MemberProfile profile, AvatarUrl before,
+        AvatarUrl after, DateTimeOffset at) =>
         Attachments<RT>.Download([after.Value]).Map(files => GuildLogMessage.Of(profile.Guild,
             GuildLogType.AvatarUpdated, at,
             AttachmentEmbeds.Build(UserLogEmbeds.AvatarChanged(profile, before, at), profile.User, files, false)));

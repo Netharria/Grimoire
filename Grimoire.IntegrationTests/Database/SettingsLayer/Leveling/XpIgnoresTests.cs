@@ -40,7 +40,7 @@ public sealed class XpIgnoresTests(SettingsTestsFactory factory) : IAsyncLifetim
         var versions = await factory.Rows.Query<SettingsRows.StoredDocument>(
             SettingsRows.Versions(_guildId, SettingsDocument.XpExclusions));
         versions.Select(row => (row.Version, row.SetBy, row.Value)).ShouldBe([
-            (1, _modId, """{"Channels": {"200": "NeverEarn"}}"""),
+            (1, _modId, """{"Channels": {"200": "Never"}}"""),
             (2, new ModeratorId(5UL), "{}")
         ]);
     }

@@ -80,7 +80,7 @@ internal static class LoggingRows
         => (await rows.WriteReturning<int>(MessageLogSql.Save(new MessageRecord(new MessageId(id), guild, channel,
             author, createdAt, MessageContent.Create(content).ShouldSucceed(), Option<MessageId>.None,
             Prelude.toSeq(attachments).Map(file =>
-                (new AttachmentId(file.Id), AttachmentUrl.Create(file.Url))))))).ShouldBe(1);
+                (new AttachmentId(file.Id), AttachmentUrl.FromDiscord(file.Url))))))).ShouldBe(1);
 
     /// <summary>A message's recorded reactions, present or removed, as the delete logs read them.</summary>
     public static async Task<Seq<StoredReaction>> ReactionsAsync(this DatabaseTestEnv rows, ulong message)
@@ -113,7 +113,7 @@ internal static class LoggingRows
     /// <summary>Records the user's username with the production statement, if it differs from the newest.</summary>
     public static Task RecordUsernameAsync(this DatabaseTestEnv rows, UserId user, string username,
         DateTimeOffset at)
-        => rows.Execute(UserLogSql.RecordUsername(user, Username.Create(username), at));
+        => rows.Execute(UserLogSql.RecordUsername(user, Username.FromDiscord(username), at));
 
     /// <summary>A display name row with no name, as stored.</summary>
     public static Sql AddEmptyDisplayName(GuildId guild, UserId user, DateTimeOffset at) =>
@@ -135,8 +135,8 @@ internal static class LoggingRows
 
     private static MemberProfile Profile(GuildId guild, UserId user, string username, string displayName,
         string avatar)
-        => new(guild, user, Username.Create(username), DisplayName.FromDiscord(displayName), true,
-            AvatarFileName.Create(avatar), avatar);
+        => new(guild, user, Username.FromDiscord(username), DisplayName.FromDiscord(displayName), true,
+            AvatarUrl.FromDiscord(avatar), avatar);
 
     /// <summary>The user's usernames, oldest first.</summary>
     public static Task<Seq<string>> UsernamesAsync(this DatabaseTestEnv rows, UserId user)

@@ -5,7 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-namespace Grimoire.Settings.Domain;
+namespace Grimoire.Domain;
 
 /// <summary>
 ///     Where a mute, channel lock or thread lock is in its life. Each state holds exactly the who/when it
@@ -17,33 +17,17 @@ public closed record ItemState
     /// <summary>In force: recorded, and either applied (Active) or waiting to be (Pending).</summary>
     public bool InForce => this is Pending or Active;
 
-    /// <summary>The stored name, as in the <c>State</c> column.</summary>
-    public string Name => this switch
-    {
-        Pending => nameof(Pending),
-        Active => nameof(Active),
-        Expired => nameof(Expired),
-        Removed => nameof(Removed)
-    };
-
     public Fin<ItemState> Activate(DateTimeOffset at)
         => this is Pending ? new Active(at) : Refused("activated");
 
     public Fin<ItemState> Expire(DateTimeOffset at)
         => InForce ? new Expired(at) : Refused("expired");
 
-    public Fin<ItemState> Remove(ModeratorId by, ModerationReason? reason, DateTimeOffset at)
+    public Fin<ItemState> Remove(ModeratorId by, Option<ModerationReason> reason, DateTimeOffset at)
         => InForce ? new Removed(at, by, reason) : Refused("removed");
 
     private Fin<ItemState> Refused(string transition)
-        => new Invalid($"An item that is {Name} can't be {transition}.");
-
-    /// <summary>
-    ///     A time as Postgres stores it, truncated to the microsecond, so the value the code holds equals the stored
-    ///     one.
-    /// </summary>
-    public static DateTimeOffset Stored(DateTimeOffset time)
-        => time.AddTicks(-(time.UtcTicks % TimeSpan.TicksPerMicrosecond));
+        => new Invalid($"An item that is {GetType().Name} can't be {transition}.");
 
     /// <summary>Recorded and not applied yet.</summary>
     public sealed record Pending : ItemState;
@@ -54,5 +38,5 @@ public closed record ItemState
     public sealed record Expired(DateTimeOffset At) : ItemState;
 
     /// <summary>A moderator ended it, or a newer mute or lock of the same member or channel replaced it.</summary>
-    public sealed record Removed(DateTimeOffset At, ModeratorId By, ModerationReason? Reason) : ItemState;
+    public sealed record Removed(DateTimeOffset At, ModeratorId By, Option<ModerationReason> Reason) : ItemState;
 }

@@ -185,7 +185,7 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
         inForce.State.ShouldBe(new ItemState.Active(_sinOn));
         inForce.SetBy.ShouldBe(new ModerationActor.Moderator(new ModeratorId(Moderator)));
         inForce.SetAt.ShouldBe(_sinOn);
-        inForce.MuteRoleId.ShouldBe(new RoleId(MuteRole));
+        inForce.MuteRole.ShouldBe(Prelude.Some(new RoleId(MuteRole)));
         inForce.Retry.ShouldBe(OutboxRetry.None);
 
         var overdue = await MuteOf(rows, Configured, 101);
@@ -195,7 +195,7 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
         var orphan = await MuteOf(rows, Untouched, 103);
         orphan.SetBy.ShouldBe(new ModerationActor.Moderator(new ModeratorId(0)));
         orphan.SetAt.ShouldBe(DateTimeOffset.MinValue);
-        orphan.MuteRoleId.ShouldBeNull();
+        orphan.MuteRole.IsNone.ShouldBeTrue();
     }
 
     [Fact]
@@ -213,10 +213,10 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
         var channelLock = (await env.Run(Db<DatabaseRuntime>.QueryOptional<LockSql.ChannelLockRecord>(
                 LockSql.ChannelInForce(new GuildId(Configured), new ChannelId(30))), Token))
             .ShouldSucceed().ShouldBeSome().ToLock();
-        channelLock.InForce.ShouldBeTrue();
+        channelLock.State.InForce.ShouldBeTrue();
         channelLock.Retry.ShouldBe(OutboxRetry.None);
-        channelLock.Reason.ShouldBeNull();
-        channelLock.ModeratorId.ShouldBe(new ModeratorId(0));
+        channelLock.Reason.IsNone.ShouldBeTrue();
+        channelLock.SetBy.ShouldBe(new ModeratorId(0));
         channelLock.PreviouslyAllowed.Permissions.ShouldBe(2048);
         channelLock.PreviouslyDenied.Permissions.ShouldBe(64);
     }
@@ -247,10 +247,10 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
 
         (await settings.ReadAsync<LevelRewards>(guild)).Entries.ShouldBe([
             new RewardEntry(new RoleId(40), Level.FromDatabase(5), RewardMessage.FromDatabase("Well done")),
-            new RewardEntry(new RoleId(41), Level.FromDatabase(1), null)
+            new RewardEntry(new RoleId(41), Level.FromDatabase(1), Option<RewardMessage>.None)
         ], true);
         (await settings.ReadAsync<LevelRewards>(new GuildId(3))).Entries
-            .ShouldBe([new RewardEntry(new RoleId(LargeChannel), Level.FromDatabase(10), null)]);
+            .ShouldBe([new RewardEntry(new RoleId(LargeChannel), Level.FromDatabase(10), Option<RewardMessage>.None)]);
 
         (await settings.ReadAsync<XpExclusions>(guild)).Targets.ShouldBe([
             new XpTarget.Channel(new ChannelId(9)), new XpTarget.Channel(new ChannelId(50)),
@@ -259,13 +259,13 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
 
         (await settings.ReadAsync<MessageLogOverrides>(guild)).Channels.ShouldBe(
             Prelude.toMap([
-                (new ChannelId(60), MessageLogOverrideOption.AlwaysLog),
-                (new ChannelId(61), MessageLogOverrideOption.NeverLog)
+                (new ChannelId(60), ChannelRule.Always),
+                (new ChannelId(61), ChannelRule.Never)
             ]));
         (await settings.ReadAsync<SpamFilterOverrides>(guild)).Channels.ShouldBe(
             Prelude.toMap([
-                (new ChannelId(70), SpamFilterOverrideOption.AlwaysFilter),
-                (new ChannelId(71), SpamFilterOverrideOption.NeverFilter)
+                (new ChannelId(70), ChannelRule.Always),
+                (new ChannelId(71), ChannelRule.Never)
             ]));
 
         await using var rows = new DatabaseTestEnv(ConnectionString);
@@ -296,7 +296,7 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
         rewards.Version.ShouldBe(1);
         rewards.SetBy.ShouldBe(new ModeratorId(0));
         rewards.Parse<LevelRewards>().ShouldBe(LevelRewards.Empty
-            .Set(new RewardEntry(new RoleId(41), Level.FromDatabase(3), null)).Document
+            .Set(new RewardEntry(new RoleId(41), Level.FromDatabase(3), Option<RewardMessage>.None)).Document
             .Set(new RewardEntry(new RoleId(40), Level.FromDatabase(5), RewardMessage.FromDatabase("Well done")))
             .Document);
         var exclusions = (await SettingsRows.LatestDocument(rows, new GuildId(Configured),

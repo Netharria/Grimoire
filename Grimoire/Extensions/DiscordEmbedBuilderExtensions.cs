@@ -51,7 +51,7 @@ public static partial class DiscordEmbedBuilderExtensions
             return embedBuilder;
         }
 
-        public DiscordEmbedBuilder WithThumbnail(AvatarFileName avatarFileName)
+        public DiscordEmbedBuilder WithThumbnail(AvatarUrl avatarFileName)
             => embedBuilder.WithThumbnail(avatarFileName.Value);
     }
 }

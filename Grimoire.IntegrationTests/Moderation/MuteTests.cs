@@ -74,8 +74,8 @@ public sealed class MuteTests(GrimoireCoreFactory database) : IAsyncLifetime
         Field(embed, "Sin Id").ShouldBe($"**{sin.Id.Value.ToString(CultureInfo.InvariantCulture)}**");
         var mute = (await this._bot.MuteInForceAsync(GuildId, new UserId(Guild.User1.Id))).ShouldBeSome();
         mute.State.ShouldBeOfType<ItemState.Active>();
-        mute.SinId.ShouldBe(sin.Id);
-        mute.MuteRoleId.ShouldBe(new RoleId(this._muteRoleId));
+        mute.Sin.ShouldBe(sin.Id);
+        mute.MuteRole.ShouldBe(new RoleId(this._muteRoleId));
         mute.EndTime.ShouldBeInRange(before.AddMinutes(2).AddMilliseconds(-1), DateTimeOffset.UtcNow.AddMinutes(2));
         mute.Retry.NextAttempt.IsNone.ShouldBeTrue("activating clears the lease");
 

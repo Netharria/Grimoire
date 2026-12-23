@@ -14,15 +14,6 @@ using LanguageExt;
 namespace Grimoire.Features.Shared.ChannelRules;
 
 /// <summary>A channel's rule in a setting that follows the channel hierarchy. No rule means it follows its parent.</summary>
-public enum RuleOption
-{
-    /// <summary>The setting applies here, whatever is above.</summary>
-    Always,
-
-    /// <summary>The setting doesn't apply here, whatever is above.</summary>
-    Never
-}
-
 /// <summary>How a setting's rules read: "✖ Never log", "logged", and so on.</summary>
 /// <param name="Noun">What the setting is, mid-sentence: "message log".</param>
 /// <param name="Never">A Never rule's label: "✖ Never log".</param>
@@ -32,10 +23,10 @@ public enum RuleOption
 public sealed record RuleWords(string Noun, string Never, string Always, string Applies, string Skipped)
 {
     [Pure]
-    public string Label(RuleOption option) => option is RuleOption.Always ? Always : Never;
+    public string Label(ChannelRule option) => option is ChannelRule.Always ? Always : Never;
 
     [Pure]
-    public string Effect(RuleOption option) => option is RuleOption.Always ? Applies : Skipped;
+    public string Effect(ChannelRule option) => option is ChannelRule.Always ? Applies : Skipped;
 }
 
 /// <summary>
@@ -54,8 +45,8 @@ public sealed record ChannelRuleSet<TDoc>(
     RuleWords Words,
     Module Module,
     DiscordPermission Permission,
-    Func<TDoc, Map<ChannelId, RuleOption>> Rules,
-    Func<TDoc, ChannelId, Option<RuleOption>, TDoc> With)
+    Func<TDoc, Map<ChannelId, ChannelRule>> Rules,
+    Func<TDoc, ChannelId, Option<ChannelRule>, TDoc> With)
     where TDoc : class, ISettingsDocument<TDoc>
 {
     /// <summary>Buttons beside the pager: another view of the same editor.</summary>
@@ -124,7 +115,7 @@ public closed record ChannelRuleChange
     ///     whose rule differs, a Clear one that has a rule.
     /// </summary>
     [Pure]
-    public (Map<ChannelId, RuleOption> Rules, Seq<ChannelId> Changed) Apply(Map<ChannelId, RuleOption> rules) =>
+    public (Map<ChannelId, ChannelRule> Rules, Seq<ChannelId> Changed) Apply(Map<ChannelId, ChannelRule> rules) =>
         Picked.Distinct().Fold((Rules: rules, Changed: Seq<ChannelId>()), (state, channel) =>
             (this, state.Rules.Find(channel)) switch
             {
@@ -135,7 +126,7 @@ public closed record ChannelRuleChange
             });
 
     /// <summary>Gives each channel the rule.</summary>
-    public sealed record Set(Seq<ChannelId> Channels, RuleOption Option) : ChannelRuleChange;
+    public sealed record Set(Seq<ChannelId> Channels, ChannelRule Option) : ChannelRuleChange;
 
     /// <summary>Removes each channel's rule.</summary>
     public sealed record Clear(Seq<ChannelId> Channels) : ChannelRuleChange;

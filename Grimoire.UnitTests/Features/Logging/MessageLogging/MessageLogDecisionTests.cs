@@ -23,7 +23,7 @@ public sealed class MessageRecordTests
         new(Guild, GuildName, Channel, false, new Dictionary<ChannelId, ChannelId?>(), TheMessage, MessageKind.Regular,
             new Poster.Webhook(), new MessageFacts(TheMessage, Created, content.Length, 0, 0, false, 0, 0),
             new MessageCopy(Author, Created, content, replyTo,
-                [(new AttachmentId(7), AttachmentUrl.Create("https://cdn.test/a.png"))]));
+                [(new AttachmentId(7), AttachmentUrl.FromDiscord("https://cdn.test/a.png"))]));
 
     [Fact]
     public void AMessage_IsCopiedWhole()
@@ -31,7 +31,7 @@ public sealed class MessageRecordTests
         var record = MessageRecord.Of(Context("hi", new MessageId(5))).ShouldSucceed();
 
         record.ShouldBe(new MessageRecord(TheMessage, Guild, Channel, Author, Created, Text("hi"), new MessageId(5),
-            [(new AttachmentId(7), AttachmentUrl.Create("https://cdn.test/a.png"))]));
+            [(new AttachmentId(7), AttachmentUrl.FromDiscord("https://cdn.test/a.png"))]));
     }
 
     [Fact]

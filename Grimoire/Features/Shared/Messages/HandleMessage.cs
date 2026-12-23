@@ -124,7 +124,7 @@ public sealed record MessageContext(
                 Optional(args.Message.ReferencedMessage).Map(reply => reply.GetMessageId()),
                 toSeq(args.Message.Attachments
                     .Where(attachment => !string.IsNullOrWhiteSpace(attachment.Url))
-                    .Select(attachment => (new AttachmentId(attachment.Id), AttachmentUrl.Create(attachment.Url!)))))
+                    .Select(attachment => (new AttachmentId(attachment.Id), AttachmentUrl.FromDiscord(attachment.Url!)))))
             {
                 Mentions = new MessageMentions(
                     toSeq(args.Message.MentionedUsers.Select(user => user.GetUserId())),

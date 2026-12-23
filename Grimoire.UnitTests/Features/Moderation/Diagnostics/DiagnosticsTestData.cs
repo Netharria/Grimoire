@@ -80,7 +80,7 @@ internal static class DiagnosticsTestData
         new(new ChannelSnapshot(id, Some(TestGuild), $"c{id.Value}", type, parent), toSeq(overwrites));
 
     public static MemberSnapshot Bot(DiscordPermissions? permissions = null, int top = 10) =>
-        new(TestGuild, new UserSnapshot(BotUser, Username.Create("grimoire"), None, "https://cdn.test/b.png", true),
+        new(TestGuild, new UserSnapshot(BotUser, Username.FromDiscord("grimoire"), None, "https://cdn.test/b.png", true),
             None, "https://cdn.test/b.png", [BotRole], top,
             permissions ?? Only(DiscordPermission.Administrator), DateTimeOffset.UnixEpoch, None);
 

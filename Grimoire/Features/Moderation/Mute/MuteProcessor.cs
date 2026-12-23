@@ -15,7 +15,6 @@ using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Functional.Workers;
-using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using LanguageExt;
@@ -24,7 +23,7 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Mute;
 
-using Mute = Settings.Domain.Mute;
+using Mute = Domain.Mute;
 
 /// <summary>
 ///     The mute outbox's worker. Every 5 seconds it reads the due mutes of the bot's guilds and runs each as its own
@@ -63,7 +62,7 @@ internal sealed class MuteProcessor(GrimoireEnv env, OutboxBacklog backlog)
     /// <summary>Each due mute as its own item, one after another.</summary>
     private Eff<GrimoireRuntime, Unit> ProcessMutes(Seq<Mute> mutes, DateTimeOffset now) =>
         mutes.Fold(Effect.Done<GrimoireRuntime>(), (done, mute) => done.Bind(_ =>
-            Items.Item($"mute {mute.SinId.Value}", MuteProcessing<GrimoireRuntime>.Process(mute, now))));
+            Items.Item($"mute {mute.Sin.Value}", MuteProcessing<GrimoireRuntime>.Process(mute, now))));
 }
 
 /// <summary>
@@ -81,10 +80,10 @@ public static class MuteProcessing<RT>
     public static Eff<RT, Unit> Process(Mute mute, DateTimeOffset now) =>
         MuteWork.Decide(mute, now) switch
         {
-            MuteWork.Apply => Configured(mute.GuildId).Bind(configured =>
+            MuteWork.Apply => Configured(mute.Guild).Bind(configured =>
                 MuteActions<RT>.Apply(mute, configured, "Mute applied")
                     .Bind(application => AfterApply(mute, application, now))),
-            MuteWork.Lift => Configured(mute.GuildId).Bind(configured =>
+            MuteWork.Lift => Configured(mute.Guild).Bind(configured =>
                 MuteActions<RT>.Lift(mute, configured)
                     .Bind(outcome => AfterLift(mute, configured, outcome, now))),
             MuteWork.Nothing => Effect.Done<RT>()
@@ -104,11 +103,11 @@ public static class MuteProcessing<RT>
         {
             MuteApplication.Applied applied =>
                 from _ in MuteTelemetry<RT>.Applied(applied, via)
-                from __ in Log(mute.GuildId, now, MuteEmbeds.NowInForceLog(mute.UserId))
+                from __ in Log(mute.Guild, now, MuteEmbeds.NowInForceLog(mute.User))
                 select unit,
             MuteApplication.AwaitingRejoin
                 or MuteApplication.Queued(_, { IsSome: true, Case: ItemFailure.TargetGone }) =>
-                Db<RT>.Execute(MuteSql.Park(mute.SinId, OutboxSchedule.Parked(now, mute.EndTime))).Map(_ => unit),
+                Db<RT>.Execute(MuteSql.Park(mute.Sin, OutboxSchedule.Parked(now, mute.EndTime))).Map(_ => unit),
             MuteApplication.Queued(var error, var failure) => failure.Match(
                 None: () => Eff<RT, Unit>.Fail(error),
                 Some: stored =>
@@ -123,8 +122,8 @@ public static class MuteProcessing<RT>
     private static Eff<RT, Unit> ReportRefusal(Mute mute, ItemFailure stored) =>
         stored switch
         {
-            ItemFailure.Refused => Report(GuildIssueCatalog.CannotMuteMember(mute.GuildId, mute.UserId)),
-            ItemFailure.RoleGone => Report(GuildIssueCatalog.MuteRoleMissing(mute.GuildId)),
+            ItemFailure.Refused => Report(GuildIssueCatalog.CannotMuteMember(mute.Guild, mute.User)),
+            ItemFailure.RoleGone => Report(GuildIssueCatalog.MuteRoleMissing(mute.Guild)),
             _ => Effect.Done<RT>()
         };
 
@@ -153,11 +152,11 @@ public static class MuteProcessing<RT>
     /// <summary>The role is off: the DM and the log, unless the mute was never applied.</summary>
     private static Eff<RT, Unit> Expired(Mute mute, MemberSnapshot member, DateTimeOffset now) =>
         mute.State is ItemState.Pending
-            ? Log(mute.GuildId, now, MuteEmbeds.EndedUnappliedLog(mute.UserId))
-            : from name in GuildName(mute.GuildId)
-            from _ in ModerationDirectMessages<RT>.Send("mute expiry", mute.GuildId, member.User, Some(member),
+            ? Log(mute.Guild, now, MuteEmbeds.EndedUnappliedLog(mute.User))
+            : from name in GuildName(mute.Guild)
+            from _ in ModerationDirectMessages<RT>.Send("mute expiry", mute.Guild, member.User, Some(member),
                 MuteEmbeds.Ended(name))
-            from __ in Log(mute.GuildId, now, MuteEmbeds.ExpiredLog(mute.UserId))
+            from __ in Log(mute.Guild, now, MuteEmbeds.ExpiredLog(mute.User))
             select unit;
 
     /// <summary>
@@ -167,9 +166,9 @@ public static class MuteProcessing<RT>
     private static Eff<RT, Unit> NothingLifted(Mute mute, Option<RoleId> configured, ItemFailure why,
         DateTimeOffset now) =>
         from _ in Effect.When(why is ItemFailure.RoleGone && configured.IsSome,
-            Report(GuildIssueCatalog.MuteRoleMissing(mute.GuildId)))
+            Report(GuildIssueCatalog.MuteRoleMissing(mute.Guild)))
         from __ in Effect.When(mute.State is ItemState.Pending,
-            Log(mute.GuildId, now, MuteEmbeds.EndedUnappliedLog(mute.UserId)))
+            Log(mute.Guild, now, MuteEmbeds.EndedUnappliedLog(mute.User)))
         select unit;
 
     /// <summary>A refused or failed lift: try again at about 1, 5 and 15 minutes, then give up.</summary>
@@ -180,13 +179,13 @@ public static class MuteProcessing<RT>
                 from expired in Expire(mute, now, Some(failure))
                 from __ in Effect.When(expired,
                     from counted in MuteTelemetry<RT>.Transition("gave_up", MuteTelemetry.ViaProcessor)
-                    from logged in GuildLogs<RT>.Post(mute.GuildId, GuildLogType.Moderation,
-                        Eff<RT, GuildLogMessage>.Pure(GuildLogMessage.Text(mute.GuildId, GuildLogType.Moderation,
-                            now, MuteEmbeds.GaveUpLog(mute.UserId, failure), GrimoireColor.Red, "Mute ended")))
+                    from logged in GuildLogs<RT>.Post(mute.Guild, GuildLogType.Moderation,
+                        Eff<RT, GuildLogMessage>.Pure(GuildLogMessage.Text(mute.Guild, GuildLogType.Moderation,
+                            now, MuteEmbeds.GaveUpLog(mute.User, failure), GrimoireColor.Red, "Mute ended")))
                     select logged)
                 select unit)
         from __ in Effect.When(failure is ItemFailure.Refused,
-            Report(GuildIssueCatalog.CannotUnmuteMember(mute.GuildId, mute.UserId)))
+            Report(GuildIssueCatalog.CannotUnmuteMember(mute.Guild, mute.User)))
         from ___ in Effect.When(failure is ItemFailure.Defect, Eff<RT, Unit>.Fail(error))
         select unit;
 
@@ -195,8 +194,8 @@ public static class MuteProcessing<RT>
     ///     role may just have been taken off by this lift, so it's given again.
     /// </summary>
     private static Eff<RT, Unit> ReapplyNewer(Mute mute, Option<RoleId> configured, DateTimeOffset now) =>
-        from current in Db<RT>.QueryOptional<MuteSql.MuteRecord>(MuteSql.InForce(mute.GuildId, mute.UserId))
-        from _ in Effect.ForSome(current.Map(row => row.ToMute()).Filter(newer => newer.SinId != mute.SinId),
+        from current in Db<RT>.QueryOptional<MuteSql.MuteRecord>(MuteSql.InForce(mute.Guild, mute.User))
+        from _ in Effect.ForSome(current.Map(row => row.ToMute()).Filter(newer => newer.Sin != mute.Sin),
             newer => MuteActions<RT>.Apply(newer, configured, "Mute applied").Map(_ => unit))
         select unit;
 
@@ -205,7 +204,7 @@ public static class MuteProcessing<RT>
     ///     give-up (a refusal or a defect) is counted by its caller as <c>gave_up</c>.
     /// </summary>
     private static Eff<RT, bool> Expire(Mute mute, DateTimeOffset now, Option<ItemFailure> why) =>
-        from rows in Db<RT>.Execute(MuteSql.Expire(mute.SinId, now, why))
+        from rows in Db<RT>.Execute(MuteSql.Expire(mute.Sin, now, why))
         from _ in Effect.When(rows == 1 && !why.Exists(failure => failure is ItemFailure.Refused or ItemFailure.Defect),
             MuteTelemetry<RT>.Transition("expired", MuteTelemetry.ViaProcessor))
         select rows == 1;

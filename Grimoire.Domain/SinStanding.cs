@@ -34,13 +34,8 @@ public readonly record struct AutoPardonWindow
         : length > TimeSpan.FromDays(MaxDays) ? new Invalid(TooLong)
         : new AutoPardonWindow(length);
 
-    /// <summary>
-    ///     From the stored setting. <see cref="Create" /> refuses more than 100 years. Unset, zero and negative
-    ///     settings all mean <see cref="Default" />.
-    /// </summary>
-    [Pure]
-    public static AutoPardonWindow Of(TimeSpan? setting) =>
-        setting is { } length && length > TimeSpan.Zero ? new AutoPardonWindow(length) : Default;
+    /// <summary>Wraps a stored window without checking today's limits.</summary>
+    internal static AutoPardonWindow FromDatabase(TimeSpan length) => new(length);
 
     /// <summary>When a sin committed at <paramref name="at" /> stops counting.</summary>
     [Pure]

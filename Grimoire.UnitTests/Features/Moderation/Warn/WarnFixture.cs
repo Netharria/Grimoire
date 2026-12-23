@@ -27,7 +27,7 @@ internal static class WarnFixture
         DiscordPermissions.None, At);
 
     public static UserSnapshot User(UserId id, bool bot = false) =>
-        new(id, Username.Create("someone"), None, "https://cdn.test/a.png", bot);
+        new(id, Username.FromDiscord("someone"), None, "https://cdn.test/a.png", bot);
 
     public static MemberSnapshot MemberOf(UserSnapshot user) =>
         new(Guild, user, None, user.AvatarUrl, [], 0, DiscordPermissions.None, DateTimeOffset.UnixEpoch, None);

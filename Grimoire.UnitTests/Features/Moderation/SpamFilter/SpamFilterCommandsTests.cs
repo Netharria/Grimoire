@@ -46,9 +46,9 @@ public sealed class ViewSpamFilterOverridesTests
     public async Task EachRule_IsListed_AndADeletedChannelMarked()
     {
         this._env.Settings.Has(Guild, SpamFilterOverrides.Empty
-            .With(Channel(20), SpamFilterOverrideOption.NeverFilter)
-            .With(Channel(21), SpamFilterOverrideOption.AlwaysFilter)
-            .With(new ChannelId(22), SpamFilterOverrideOption.NeverFilter));
+            .With(Channel(20), ChannelRule.Never)
+            .With(Channel(21), ChannelRule.Always)
+            .With(new ChannelId(22), ChannelRule.Never));
 
         var reply = await View().ShouldSucceed();
 
@@ -79,7 +79,7 @@ public sealed class ViewSpamFilterOverridesTests
     public async Task ManyRules_ArePaged()
     {
         var overrides = Enumerable.Range(100, 150).Aggregate(SpamFilterOverrides.Empty,
-            (document, id) => document.With(Channel((ulong)id), SpamFilterOverrideOption.NeverFilter));
+            (document, id) => document.With(Channel((ulong)id), ChannelRule.Never));
         this._env.Settings.Has(Guild, overrides);
 
         var reply = await View().ShouldSucceed();
@@ -92,10 +92,10 @@ public sealed class ViewSpamFilterOverridesTests
     public void TheChannelRules_ReadAndWriteFilterOptions()
     {
         var set = SpamFilterChannels.Rules;
-        var document = set.With(SpamFilterOverrides.Empty, new ChannelId(20), RuleOption.Never);
+        var document = set.With(SpamFilterOverrides.Empty, new ChannelId(20), ChannelRule.Never);
 
-        document.Channels.Find(new ChannelId(20)).ShouldBe(Some(SpamFilterOverrideOption.NeverFilter));
-        set.Rules(document).Find(new ChannelId(20)).ShouldBe(Some(RuleOption.Never));
+        document.Channels.Find(new ChannelId(20)).ShouldBe(Some(ChannelRule.Never));
+        set.Rules(document).Find(new ChannelId(20)).ShouldBe(Some(ChannelRule.Never));
         (set.Module, set.Permission).ShouldBe((Module.AntiSpam,
             DiscordPermission.ManageChannels));
     }

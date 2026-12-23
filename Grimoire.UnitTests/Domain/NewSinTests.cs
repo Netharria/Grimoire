@@ -51,9 +51,12 @@ public sealed class NewSinTests
     }
 
     [Fact]
-    public void At_KeepsItsOffset()
-        => NewSin.Warn(_moderator, _user, _guild, _at.ToOffset(TimeSpan.FromHours(2)), _reason).At.Offset
-            .ShouldBe(TimeSpan.FromHours(2));
+    public void At_IsTheSameInstant_InUtc()
+    {
+        var at = NewSin.Warn(_moderator, _user, _guild, _at.ToOffset(TimeSpan.FromHours(2)), _reason).At;
+
+        (at.Offset, at).ShouldBe((TimeSpan.Zero, StoredTime.Of(_at)));
+    }
 
     [Theory]
     [MemberData(nameof(Factories))]

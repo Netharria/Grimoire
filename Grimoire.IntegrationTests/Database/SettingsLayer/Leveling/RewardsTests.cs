@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Settings.Domain.Documents;
+using Grimoire.Settings.Domain.Values;
 using LanguageExt;
 
 namespace Grimoire.IntegrationTests.Database.SettingsLayer.Leveling;
@@ -29,7 +30,7 @@ public sealed class RewardsTests(SettingsTestsFactory factory) : IAsyncLifetime
     public async Task ConcurrentRemovals_OfTheSameReward_RemoveItOnce()
     {
         (await LiveSettingsFactory.Create(factory.ConnectionString).Change<LevelRewards, RewardChange>(_guildId,
-            _modId, rewards => rewards.Set(new RewardEntry(_roleId, Level.FromDatabase(5), null)))).ShouldBeSaved();
+            _modId, rewards => rewards.Set(new RewardEntry(_roleId, Level.FromDatabase(5), Option<RewardMessage>.None)))).ShouldBeSaved();
 
         var results = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ =>
             LiveSettingsFactory.Create(factory.ConnectionString).Change<LevelRewards, Set<RoleId>>(_guildId, _modId,

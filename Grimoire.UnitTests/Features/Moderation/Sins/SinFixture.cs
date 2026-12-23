@@ -32,7 +32,7 @@ internal static class SinFixture
     {
         var row = Row(SinNumber.Value, type, at, reason, 30, pardonedAt, pardonReason);
         return new SinSql.FoundRow(row.Id, row.Type, row.UserId, row.GuildId, row.ActorId, row.SinOn, row.Reason,
-            row.PardonedBy, row.PardonedAt, row.PardonReason, Optional(username).Map(Username.Create), muteInForce,
+            row.PardonedBy, row.PardonedAt, row.PardonReason, Optional(username).Map(Username.FromDiscord), muteInForce,
             published);
     }
 }

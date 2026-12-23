@@ -80,7 +80,7 @@ public sealed class SpamEscalationTests
         var mutes = Seq(Mute(1, At.AddHours(-1)), Mute(2, At.AddHours(-2), true), Mute(3, At.AddHours(-3)));
 
         SpamEscalation.Counted(mutes, AutoPardonWindow.Default, At).ShouldBe(2);
-        SpamEscalation.Counted(mutes, AutoPardonWindow.Of(TimeSpan.FromMinutes(90)), At).ShouldBe(1);
+        SpamEscalation.Counted(mutes, AutoPardonWindow.FromDatabase(TimeSpan.FromMinutes(90)), At).ShouldBe(1);
     }
 }
 
@@ -94,7 +94,7 @@ public sealed class SpamFilterOverridesTests
     private static readonly IReadOnlyDictionary<ChannelId, ChannelId?> _tree =
         new Dictionary<ChannelId, ChannelId?> { [_thread] = _channel, [_channel] = _category, [_category] = null };
 
-    private static SpamFilterOverrides With(params (ChannelId Channel, SpamFilterOverrideOption Option)[] entries) =>
+    private static SpamFilterOverrides With(params (ChannelId Channel, ChannelRule Option)[] entries) =>
         entries.Aggregate(SpamFilterOverrides.Empty, (overrides, entry) => overrides.With(entry.Channel, entry.Option));
 
     [Fact]
@@ -102,20 +102,20 @@ public sealed class SpamFilterOverridesTests
 
     [Fact]
     public void ANeverOnTheCategory_StopsIt()
-        => With((_category, SpamFilterOverrideOption.NeverFilter)).Filters(_channel, _tree).ShouldBeFalse();
+        => With((_category, ChannelRule.Never)).Filters(_channel, _tree).ShouldBeFalse();
 
     [Fact]
     public void TheNearestOverride_Wins()
     {
-        With((_category, SpamFilterOverrideOption.NeverFilter), (_channel, SpamFilterOverrideOption.AlwaysFilter))
+        With((_category, ChannelRule.Never), (_channel, ChannelRule.Always))
             .Filters(_channel, _tree).ShouldBeTrue();
-        With((_channel, SpamFilterOverrideOption.NeverFilter), (_thread, SpamFilterOverrideOption.AlwaysFilter))
+        With((_channel, ChannelRule.Never), (_thread, ChannelRule.Always))
             .Filters(_thread, _tree).ShouldBeTrue();
     }
 
     [Fact]
     public void ANeverOnTheParent_CoversItsThreads()
-        => With((_channel, SpamFilterOverrideOption.NeverFilter)).Filters(_thread, _tree).ShouldBeFalse();
+        => With((_channel, ChannelRule.Never)).Filters(_thread, _tree).ShouldBeFalse();
 
     [Fact]
     public void ALoopInTheTree_Ends()

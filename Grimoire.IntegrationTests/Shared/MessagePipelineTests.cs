@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Leveling;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.IntegrationTests.Leveling;
 using Grimoire.IntegrationTests.Logging;
@@ -78,6 +79,6 @@ public sealed class MessagePipelineTests(GrimoireCoreFactory database) : IAsyncL
     private async Task<int> EarnedAsync()
     {
         return (await database.Rows.EntriesAsync(new GuildId(Guild.Id), new UserId(Guild.User1.Id),
-            XpEntry.Earned.Type)).Count;
+            XpSql.Types.Earned)).Count;
     }
 }

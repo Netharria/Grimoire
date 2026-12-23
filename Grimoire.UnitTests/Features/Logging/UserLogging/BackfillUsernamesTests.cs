@@ -27,7 +27,7 @@ public sealed class BackfillUsernamesTests
         toSeq(Enumerable.Range(first, count).Select(id => new UserId((ulong)id)));
 
     private void Named(UserId id, string username) =>
-        this._env.Discord.Has(User(id) with { Username = Username.Create(username) });
+        this._env.Discord.Has(User(id) with { Username = Username.FromDiscord(username) });
 
     [Theory]
     [InlineData("someone", 1, BackfillOutcome.Recorded)]
@@ -35,7 +35,7 @@ public sealed class BackfillUsernamesTests
     [InlineData("someone", 0, BackfillOutcome.Unchanged)]
     [InlineData("deleted_user_5a1b", 0, BackfillOutcome.Unchanged)]
     public void Outcome(string username, int rows, BackfillOutcome outcome)
-        => BackfillUsernames.Outcome(Username.Create(username), rows).ShouldBe(outcome);
+        => BackfillUsernames.Outcome(Username.FromDiscord(username), rows).ShouldBe(outcome);
 
     [Fact]
     public void EveryOutcome_HasATag()

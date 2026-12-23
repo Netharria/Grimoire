@@ -9,7 +9,6 @@ using System.Numerics;
 using System.Text.RegularExpressions;
 using Grimoire.Features.Shared.Diagnostics;
 using Grimoire.Functional.Discord;
-using Grimoire.Settings.Domain;
 using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Lock;

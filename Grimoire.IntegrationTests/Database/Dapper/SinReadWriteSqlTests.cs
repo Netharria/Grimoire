@@ -109,8 +109,8 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
     public async Task Find_GivesTheNewestUsername()
     {
         var sin = await Warn();
-        await this._env.Execute(UserLogSql.RecordUsername(_user, Username.Create("old"), _at));
-        await this._env.Execute(UserLogSql.RecordUsername(_user, Username.Create("new"), _at.AddDays(1)));
+        await this._env.Execute(UserLogSql.RecordUsername(_user, Username.FromDiscord("old"), _at));
+        await this._env.Execute(UserLogSql.RecordUsername(_user, Username.FromDiscord("new"), _at.AddDays(1)));
 
         (await Find(sin)).ShownName.ShouldBe("new");
     }
@@ -125,11 +125,11 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
             new MuteOrder(_guild, _user, new ModerationActor.Moderator(_moderator), _at, duration, new RoleId(300UL)),
             _moderator)), Token).ShouldSucceed();
 
-        (await Find(mute.SinId)).MuteInForce.ShouldBeTrue();
+        (await Find(mute.Sin)).MuteInForce.ShouldBeTrue();
 
-        await this._env.Run(Db<DatabaseRuntime>.Execute(MuteSql.Expire(mute.SinId, _at.AddMinutes(10), None)), Token)
+        await this._env.Run(Db<DatabaseRuntime>.Execute(MuteSql.Expire(mute.Sin, _at.AddMinutes(10), None)), Token)
             .ShouldSucceed();
-        (await Find(mute.SinId)).MuteInForce.ShouldBeFalse();
+        (await Find(mute.Sin)).MuteInForce.ShouldBeFalse();
     }
 
     [Fact]
@@ -268,7 +268,7 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
     public async Task UserInfo_ReadsTheNewestNames_AndThisGuildsXp()
     {
         foreach (var i in Enumerable.Range(0, 4))
-            await this._env.Execute(UserLogSql.RecordUsername(_user, Username.Create($"name{i}"), _at.AddDays(i)));
+            await this._env.Execute(UserLogSql.RecordUsername(_user, Username.FromDiscord($"name{i}"), _at.AddDays(i)));
         await this._env.Execute(XpSql.Earn(
             new XpEntry.Earned(_guild, _user, _at, PositiveXpAmount.Create(30).ShouldSucceed()), _at));
         await this._env.Execute(XpSql.Earn(

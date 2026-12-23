@@ -46,7 +46,7 @@ public sealed record LevelRewards : IModuleDocument<LevelRewards>
 }
 
 /// <summary>A role's reward: the level it's given at, and the message sent with it.</summary>
-public sealed record Reward(Level Level, RewardMessage? Message = null);
+public sealed record Reward(Level Level, Option<RewardMessage> Message = default);
 
 /// <summary>
 ///     What <see cref="LevelRewards.Set" /> did, decided against the version it replaced.

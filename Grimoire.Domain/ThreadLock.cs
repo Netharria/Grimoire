@@ -5,17 +5,17 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-namespace Grimoire.Settings.Domain;
+namespace Grimoire.Domain;
 
 /// <summary>
 ///     A stored thread lock: one row per lock, which moves through <see cref="ItemState" />. Its key is the thread
 ///     and the time it was set.
 /// </summary>
 public sealed record ThreadLock(
-    GuildId GuildId,
-    ChannelId ChannelId,
-    ModerationReason? Reason,
-    ModeratorId ModeratorId,
+    GuildId Guild,
+    ChannelId Channel,
+    Option<ModerationReason> Reason,
+    ModeratorId SetBy,
     DateTimeOffset SetAt,
     DateTimeOffset EndTime,
     ItemState State)
@@ -24,17 +24,6 @@ public sealed record ThreadLock(
     ///     Never retried; an Expired lock's failure says its thread was deleted. None otherwise.
     /// </summary>
     public OutboxRetry Retry { get; init; } = OutboxRetry.None;
-
-    public bool InForce => State.InForce;
-
-    public Fin<ThreadLock> Activate(DateTimeOffset at)
-        => State.Activate(at).Map(state => this with { State = state });
-
-    public Fin<ThreadLock> Expire(DateTimeOffset at)
-        => State.Expire(at).Map(state => this with { State = state });
-
-    public Fin<ThreadLock> Remove(ModeratorId by, ModerationReason? reason, DateTimeOffset at)
-        => State.Remove(by, reason, at).Map(state => this with { State = state });
 }
 
 /// <summary>

@@ -201,19 +201,19 @@ public static class LockSql
                                        SET "State" = 'Active', "ActivatedAt" = @At, "Attempts" = 0, "NextAttemptAt" = NULL, "LastFailure" = NULL
                                        WHERE "GuildId" = @Guild AND "ChannelId" = @Channel AND "SetAt" = @SetAt AND "State" = 'Pending'
                                        """,
-            new { Guild = channelLock.GuildId, Channel = channelLock.ChannelId, channelLock.SetAt, At = at });
+            new { Guild = channelLock.Guild, Channel = channelLock.Channel, channelLock.SetAt, At = at });
 
     /// <summary>
     ///     In force → Expired. <paramref name="gaveUp" /> is why when the expiry couldn't do its work. 0 rows: removed
     ///     meanwhile.
     /// </summary>
     public static Sql ExpireChannel(ChannelLock channelLock, DateTimeOffset at, Option<ItemFailure> gaveUp) =>
-        Expire(ChannelExpireName, "ChannelLocks", channelLock.GuildId, channelLock.ChannelId, channelLock.SetAt, at,
+        Expire(ChannelExpireName, "ChannelLocks", channelLock.Guild, channelLock.Channel, channelLock.SetAt, at,
             gaveUp);
 
     /// <summary>In force → Expired; <c>TargetGone</c> when the thread was deleted. 0 rows: removed meanwhile.</summary>
     public static Sql ExpireThread(ThreadLock threadLock, DateTimeOffset at, Option<ItemFailure> gaveUp) =>
-        Expire(ThreadExpireName, "ThreadLocks", threadLock.GuildId, threadLock.ChannelId, threadLock.SetAt, at,
+        Expire(ThreadExpireName, "ThreadLocks", threadLock.Guild, threadLock.Channel, threadLock.SetAt, at,
             gaveUp);
 
     /// <summary>
@@ -236,12 +236,12 @@ public static class LockSql
                                      """,
             new
             {
-                Guild = channelLock.GuildId,
-                Channel = channelLock.ChannelId,
+                Guild = channelLock.Guild,
+                Channel = channelLock.Channel,
                 channelLock.SetAt,
                 Next = next,
                 Failure = failure.ToString(),
-                State = channelLock.State.Name
+                State = ItemRecords.StateName(channelLock.State)
             });
 
     /// <summary>The servers the bot isn't in that hold a channel or thread lock in force past its end.</summary>
@@ -319,7 +319,7 @@ public static class LockSql
 
     /// <summary>The channel lock as the insert left it: Pending, leased.</summary>
     private static ChannelLock RecordedChannel(NewChannelLock channelLock) =>
-        new(channelLock.Order.Guild, channelLock.Order.Channel, channelLock.Order.Reason.ToNullable(),
+        new(channelLock.Order.Guild, channelLock.Order.Channel, channelLock.Order.Reason,
             channelLock.Order.SetBy, channelLock.Order.SetAt, channelLock.Order.EndTime, channelLock.PreviouslyAllowed,
             channelLock.PreviouslyDenied, new ItemState.Pending())
         {
@@ -327,7 +327,7 @@ public static class LockSql
         };
 
     private static ThreadLock RecordedThread(NewThreadLock threadLock) =>
-        new(threadLock.Order.Guild, threadLock.Order.Channel, threadLock.Order.Reason.ToNullable(),
+        new(threadLock.Order.Guild, threadLock.Order.Channel, threadLock.Order.Reason,
             threadLock.Order.SetBy, threadLock.Order.SetAt, threadLock.Order.EndTime,
             new ItemState.Active(threadLock.Order.SetAt));
 

@@ -53,7 +53,7 @@ public static class ApplyChannelRule
     /// <summary>The editor redrawn with the status, logged when something changed.</summary>
     [Pure]
     public static Answer Redrawn<TDoc>(ChannelRuleSet<TDoc> set, ChannelRuleChange change, Seq<ChannelId> changed,
-        Map<ChannelId, RuleOption> rules, GuildLayout layout, int page, ModeratorCall call)
+        Map<ChannelId, ChannelRule> rules, GuildLayout layout, int page, ModeratorCall call)
         where TDoc : class, ISettingsDocument<TDoc>
     {
         var view = ChannelRulesView.Of(set, ChannelRuleTree.Of(rules, layout), page,
@@ -69,7 +69,7 @@ public static class ApplyChannelRule
     /// </summary>
     [Pure]
     public static string Status(RuleWords words, ChannelRuleChange change, Seq<ChannelId> changed,
-        Map<ChannelId, RuleOption> rules, GuildLayout layout)
+        Map<ChannelId, ChannelRule> rules, GuildLayout layout)
     {
         var picked = change.Picked.Distinct();
         var changedSet = toHashSet(changed);

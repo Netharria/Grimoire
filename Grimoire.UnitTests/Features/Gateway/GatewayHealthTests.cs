@@ -7,6 +7,7 @@
 
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.Gateway;
+using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.UnitTests.Functional.Fakes;

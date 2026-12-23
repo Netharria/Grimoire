@@ -60,7 +60,7 @@ public closed record EditDecision
     [Pure]
     public static EditDecision Of(StoredMessage stored, MessageContent after) => stored.State switch
     {
-        MessageState.Live(var before) when before.Map(text => text.Content) == Some(after.Content) =>
+        MessageState.Live(var before) when before.Map(text => text.Value) == Some(after.Value) =>
             new Ignore(MessageLogged.Unchanged),
         MessageState.Live(var before) => new Record(before, after),
         MessageState.Deleted => new Ignore(MessageLogged.AlreadyDeleted)

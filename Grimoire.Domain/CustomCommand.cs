@@ -66,6 +66,16 @@ public readonly partial record struct CustomCommandEmbedColor
     }
 }
 
+/// <summary>Which length limit a custom command's text is checked against.</summary>
+public enum ContentLimit
+{
+    /// <summary>A plain message: <see cref="CustomCommandContent.PlainMaxLength" /> characters.</summary>
+    Plain,
+
+    /// <summary>An embed's description: <see cref="CustomCommandContent.EmbedMaxLength" /> characters.</summary>
+    Embed
+}
+
 public readonly record struct CustomCommandContent
 {
     /// <summary>The longest text a plain message command may have: a Discord message's limit.</summary>
@@ -90,12 +100,12 @@ public readonly record struct CustomCommandContent
     ///     Not blank, kept exactly as typed, and at most <see cref="PlainMaxLength" /> characters for a plain message
     ///     or <see cref="EmbedMaxLength" /> for an embed.
     /// </summary>
-    public static Validation<Error, CustomCommandContent> Create(string? value, bool embed = false)
+    public static Validation<Error, CustomCommandContent> Create(string? value, ContentLimit limit)
     {
         if (string.IsNullOrWhiteSpace(value))
             return new Invalid("Command content cannot be empty.");
-        var limit = embed ? EmbedMaxLength : PlainMaxLength;
-        return value.Length > limit
+        var embed = limit is ContentLimit.Embed;
+        return value.Length > (embed ? EmbedMaxLength : PlainMaxLength)
             ? new Invalid(embed
                 ? $"An embed command cannot exceed {EmbedMaxLength} characters."
                 : $"A plain message command cannot exceed {PlainMaxLength} characters. "

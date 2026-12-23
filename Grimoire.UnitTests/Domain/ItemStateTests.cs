@@ -5,7 +5,9 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-namespace Grimoire.UnitTests.SettingsLayer.Domain;
+using Grimoire.Features.Moderation;
+
+namespace Grimoire.UnitTests.Domain;
 
 /// <summary>
 ///     Mutes and locks move only forward, Pending → Active, and Pending or Active → Expired or Removed. The tables'
@@ -25,7 +27,7 @@ public sealed class ItemStateTests
     private static ItemState Pending => new ItemState.Pending();
     private static ItemState Active => new ItemState.Active(_at.AddMinutes(-10));
     private static ItemState Expired => new ItemState.Expired(_at.AddMinutes(-5));
-    private static ItemState Removed => new ItemState.Removed(_at.AddMinutes(-5), _moderator, null);
+    private static ItemState Removed => new ItemState.Removed(_at.AddMinutes(-5), _moderator, None);
 
     [Fact]
     public void OnlyPending_CanBeActivated()
@@ -45,13 +47,13 @@ public sealed class ItemStateTests
         if (state.InForce)
         {
             state.Expire(_at).ShouldSucceed().ShouldBe(new ItemState.Expired(_at));
-            state.Remove(_moderator, null, _at).ShouldSucceed().ShouldBe(new ItemState.Removed(_at, _moderator, null));
+            state.Remove(_moderator, None, _at).ShouldSucceed().ShouldBe(new ItemState.Removed(_at, _moderator, None));
         }
         else
         {
             state.Expire(_at).ShouldFail().ShouldBeOfType<Invalid>().Message
                 .ShouldBe($"An item that is {name} can't be expired.");
-            state.Remove(_moderator, null, _at).ShouldFail().ShouldBeOfType<Invalid>();
+            state.Remove(_moderator, None, _at).ShouldFail().ShouldBeOfType<Invalid>();
         }
     }
 
@@ -59,18 +61,8 @@ public sealed class ItemStateTests
     public void ARefusal_SaysWhatCannotHappen()
     {
         Active.Activate(_at).ShouldFail().Message.ShouldBe("An item that is Active can't be activated.");
-        Expired.Remove(_moderator, null, _at).ShouldFail().Message
+        Expired.Remove(_moderator, None, _at).ShouldFail().Message
             .ShouldBe("An item that is Expired can't be removed.");
-    }
-
-    /// <summary>A lock's set time is held to the microsecond, as Postgres stores it.</summary>
-    [Fact]
-    public void Stored_TruncatesToTheMicrosecond()
-    {
-        var time = _at.AddTicks((TimeSpan.TicksPerMicrosecond * 3) + 7);
-
-        ItemState.Stored(time).ShouldBe(_at.AddTicks(TimeSpan.TicksPerMicrosecond * 3));
-        ItemState.Stored(_at).ShouldBe(_at);
     }
 
     [Theory]
@@ -81,33 +73,7 @@ public sealed class ItemStateTests
     [Theory]
     [MemberData(nameof(AllStates))]
     public void TheStoredName_IsTheStatesName(string name)
-        => StateNamed(name).Name.ShouldBe(name);
-
-    [Fact]
-    public void AMute_TakesItsNewState()
-    {
-        var mute = new Mute(new GuildId(2), new UserId(3), new SinId(4), null,
-            new ModerationActor.Moderator(_moderator), _at,
-            _at.AddHours(1), Active);
-
-        mute.InForce.ShouldBeTrue();
-        var removed = mute.Remove(_moderator, null, _at.AddMinutes(5)).ShouldSucceed();
-        removed.State.ShouldBe(new ItemState.Removed(_at.AddMinutes(5), _moderator, null));
-        removed.InForce.ShouldBeFalse();
-        removed.Expire(_at).ShouldFail().ShouldBeOfType<Invalid>();
-    }
-
-    [Fact]
-    public void ALock_TakesItsNewState()
-    {
-        var channelLock = new ChannelLock(new GuildId(2), new ChannelId(3), null, _moderator, _at,
-            _at.AddHours(1), new PreviouslyAllowedPermissions(1), new PreviouslyDeniedPermissions(2), Active);
-        var threadLock = new ThreadLock(new GuildId(2), new ChannelId(4), null, _moderator, _at,
-            _at.AddHours(1), Pending);
-
-        channelLock.Expire(_at).ShouldSucceed().State.ShouldBe(new ItemState.Expired(_at));
-        threadLock.Activate(_at).ShouldSucceed().State.ShouldBe(new ItemState.Active(_at));
-    }
+        => ItemRecords.StateName(StateNamed(name)).ShouldBe(name);
 
     private static ItemState StateNamed(string name)
         => name switch

@@ -61,16 +61,9 @@ public static class SpamFilterChannels
         new RuleWords("spam filter", "✖ Never filter", "✔ Always filter", "filtered", "not filtered"),
         Module.AntiSpam,
         DiscordPermission.ManageChannels,
-        overrides => overrides.Channels.Map(Of),
-        (overrides, channel, option) => overrides.With(channel, option.Map(Of)));
+        overrides => overrides.Channels,
+        (overrides, channel, rule) => overrides.With(channel, rule));
 
-    [System.Diagnostics.Contracts.Pure]
-    public static RuleOption Of(SpamFilterOverrideOption option) =>
-        option is SpamFilterOverrideOption.AlwaysFilter ? RuleOption.Always : RuleOption.Never;
-
-    [System.Diagnostics.Contracts.Pure]
-    public static SpamFilterOverrideOption Of(RuleOption option) =>
-        option is RuleOption.Always ? SpamFilterOverrideOption.AlwaysFilter : SpamFilterOverrideOption.NeverFilter;
 }
 
 /// <summary>Answers the spam filter's channel rules editor.</summary>

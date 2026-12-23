@@ -134,16 +134,8 @@ public sealed class ValueObjectTests
         => RewardMessage.Create(string.Empty).ShouldFail().ShouldBeOfType<Invalid>();
 
     [Fact]
-    public void RewardMessage_FromDatabase_Null_ReturnsNull()
-        => RewardMessage.FromDatabase(null).ShouldBeNull();
-
-    [Fact]
     public void RewardMessage_FromDatabase_ValidString_ReturnsValue()
-    {
-        var result = RewardMessage.FromDatabase("hello");
-        result.ShouldNotBeNull();
-        result.Value.Value.ShouldBe("hello");
-    }
+        => RewardMessage.FromDatabase("hello").Value.ShouldBe("hello");
 
     /// <summary>A stored positive value outside the current limits is kept.</summary>
     [Fact]

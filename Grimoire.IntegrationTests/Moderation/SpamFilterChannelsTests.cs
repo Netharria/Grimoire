@@ -58,8 +58,8 @@ public sealed class SpamFilterChannelsTests(GrimoireCoreFactory database) : IAsy
 
         var rules = await RulesAsync();
         rules.Count.ShouldBe(2);
-        rules[new ChannelId(Guild.Category.Id)].ShouldBe(SpamFilterOverrideOption.NeverFilter);
-        rules[new ChannelId(Guild.General.Id)].ShouldBe(SpamFilterOverrideOption.AlwaysFilter);
+        rules[new ChannelId(Guild.Category.Id)].ShouldBe(ChannelRule.Never);
+        rules[new ChannelId(Guild.General.Id)].ShouldBe(ChannelRule.Always);
         var text = GrimoireTestBot.TextOf(editor);
         text.ShouldContain($"📁 {Guild.Category.Mention} · ✖ Never filter");
         text.ShouldContain($"└ {Guild.General.Mention} · ✔ Always filter");
@@ -186,7 +186,7 @@ public sealed class SpamFilterChannelsTests(GrimoireCoreFactory database) : IAsy
         => this._bot.OpenEditorAsync(Guild.Admin, "spam_filter", SlashOption.Subcommand("channels"));
 
     /// <summary>The rules in the guild's stored document, read past the cache.</summary>
-    private async Task<Dictionary<ChannelId, SpamFilterOverrideOption>> RulesAsync()
+    private async Task<Dictionary<ChannelId, ChannelRule>> RulesAsync()
     {
         return (await SettingsRows.LatestDocument(database.Rows, new GuildId(Guild.Id),
                 SettingsDocument.SpamFilterOverrides))

@@ -118,7 +118,7 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         await MuteByHandAsync(Guild.User1, true);
         foreach (var mute in await database.Rows.AllMutes())
-            await database.Rows.Execute(MuteSql.Expire(mute.SinId, mute.EndTime, ItemFailure.BotRemoved));
+            await database.Rows.Execute(MuteSql.Expire(mute.Sin, mute.EndTime, ItemFailure.BotRemoved));
         var newRole = this._bot.Rest.CreateRole("Muted again");
         await this._bot.SetMuteRoleAsync(newRole);
 

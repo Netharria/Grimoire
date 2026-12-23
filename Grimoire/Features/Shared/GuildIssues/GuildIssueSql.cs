@@ -48,7 +48,7 @@ public static class GuildIssueSql
             issue.Summary,
             issue.SuggestedFix,
             Check = IssueCheckJson.Serialize(issue.Check),
-            At = ToMicroseconds(at)
+            At = StoredTime.Of(at)
         });
 
     /// <summary>The guild's issues last seen at or after <paramref name="since" />, newest first, at most 25.</summary>
@@ -83,9 +83,4 @@ public static class GuildIssueSql
         Sql.Write(PruneName, """
                              DELETE FROM "GuildIssues" WHERE "LastSeen" < @Cutoff
                              """, new { Cutoff = cutoff });
-
-    /// <summary>The time as Postgres stores it: whole microseconds, UTC.</summary>
-    [Pure]
-    public static DateTimeOffset ToMicroseconds(DateTimeOffset at) =>
-        new(at.UtcTicks - (at.UtcTicks % 10), TimeSpan.Zero);
 }

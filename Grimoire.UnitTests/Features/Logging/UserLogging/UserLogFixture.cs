@@ -20,14 +20,14 @@ internal static class UserLogFixture
 
     public static MemberProfile Profile(string username = "user1", string displayName = "user1",
         bool hasNickname = false, string avatar = "abc", GuildId? guild = null) =>
-        new(guild ?? Guild, TheMember, Username.Create(username), DisplayName.FromDiscord(displayName), hasNickname,
-            AvatarFileName.Create(UserAvatar(avatar)), UserAvatar(avatar));
+        new(guild ?? Guild, TheMember, Username.FromDiscord(username), DisplayName.FromDiscord(displayName), hasNickname,
+            AvatarUrl.FromDiscord(UserAvatar(avatar)), UserAvatar(avatar));
 
     public static StoredProfile Stored(string? username = "user1", StoredDisplayName? displayName = null,
         string? avatarUrl = null) =>
-        new(Optional(username).Map(Username.Create),
+        new(Optional(username).Map(Username.FromDiscord),
             displayName ?? Name("user1"),
-            Optional(avatarUrl ?? UserAvatar("abc")).Map(AvatarFileName.Create));
+            Optional(avatarUrl ?? UserAvatar("abc")).Map(AvatarUrl.FromDiscord));
 
     public static StoredDisplayName Name(string name) => new StoredDisplayName.Name(DisplayName.FromDiscord(name));
 

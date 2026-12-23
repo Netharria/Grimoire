@@ -104,7 +104,8 @@ internal static class SettingsHistoryView
 
     public static Seq<string> Changes(ModerationConfig before, ModerationConfig after) =>
         Field("Public ban log", before.PublicModerationLogChannel, after.PublicModerationLogChannel, Channel, "off")
-        + Field("Auto-pardon after", before.AutoPardonAfter, after.AutoPardonAfter, Duration, "never")
+        + Field("Auto-pardon after", before.AutoPardonAfter, after.AutoPardonAfter,
+            window => Duration(window.Length), "never")
         + Field("Mute role", before.MuteRole, after.MuteRole, Role, "none");
 
     public static Seq<string> Changes(UserLogConfig before, UserLogConfig after) =>
@@ -128,10 +129,10 @@ internal static class SettingsHistoryView
         + Members("XP ignored", before.Members, after.Members, User);
 
     public static Seq<string> Changes(MessageLogOverrides before, MessageLogOverrides after) =>
-        Entries(before.Channels, after.Channels, Channel, Override, (_, now) => $"now {Override(now)}");
+        Entries(before.Channels, after.Channels, Channel, LogRule, (_, now) => $"now {LogRule(now)}");
 
     public static Seq<string> Changes(SpamFilterOverrides before, SpamFilterOverrides after) =>
-        Entries(before.Channels, after.Channels, Channel, Override, (_, now) => $"now {Override(now)}");
+        Entries(before.Channels, after.Channels, Channel, SpamRule, (_, now) => $"now {SpamRule(now)}");
 
     public static Seq<string> Changes(DiagnosticsIgnoreList before, DiagnosticsIgnoreList after) =>
         Members("Diagnostics ignore", before.Roles, after.Roles, Role)
@@ -160,14 +161,14 @@ internal static class SettingsHistoryView
             Some: was => Equals(was, pair.Value) ? None : Some($"{key(pair.Key)} {changed(was, pair.Value)}")))
         + before.Keys.ToSeq().Filter(old => !after.ContainsKey(old)).Map(old => $"{key(old)} removed");
 
-    private static string Rule(XpChannelOption option) =>
-        option is XpChannelOption.AlwaysEarn ? "always earning XP" : "never earning XP";
+    private static string Rule(ChannelRule rule) =>
+        rule is ChannelRule.Always ? "always earning XP" : "never earning XP";
 
-    private static string Override(MessageLogOverrideOption option) =>
-        option is MessageLogOverrideOption.AlwaysLog ? "always logged" : "never logged";
+    private static string LogRule(ChannelRule rule) =>
+        rule is ChannelRule.Always ? "always logged" : "never logged";
 
-    private static string Override(SpamFilterOverrideOption option) =>
-        option is SpamFilterOverrideOption.AlwaysFilter ? "always filtered" : "never filtered";
+    private static string SpamRule(ChannelRule rule) =>
+        rule is ChannelRule.Always ? "always filtered" : "never filtered";
 
     private static string Channel(ChannelId id) => $"<#{id.Value}>";
     private static string Role(RoleId id) => $"<@&{id.Value}>";

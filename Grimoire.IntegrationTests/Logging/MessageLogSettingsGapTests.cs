@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Logging.MessageLogging;
 using System.Text.Json.Nodes;
 using Grimoire.Enums;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
@@ -236,5 +237,5 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
     private Task<Seq<LoggingRows.StoredHistory>> HistoryOfAsync(ulong messageId, MessageHistoryKind kind)
         => database.Rows.HistoryAsync(messageId, kind);
 
-    private sealed record OverrideRow(ChannelId ChannelId, MessageLogOverrideOption ChannelOption);
+    private sealed record OverrideRow(ChannelId ChannelId, ChannelRule ChannelOption);
 }

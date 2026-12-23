@@ -24,6 +24,6 @@ internal sealed class UsernameHistoryConfiguration : IEntityTypeConfiguration<Us
             .HasDefaultValueSql("now()");
 
         builder.Property(e => e.Username)
-            .HasConversion(e => e.Value, value => Username.Create(value));
+            .HasConversion(e => e.Value, value => Username.FromDatabase(value));
     }
 }

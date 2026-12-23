@@ -14,7 +14,6 @@ using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
-using Grimoire.Settings.Domain;
 using Grimoire.Settings.Domain.Documents;
 using Grimoire.Settings.Enums;
 using LanguageExt;
@@ -76,7 +75,7 @@ public closed record SpamOutcome
         : SpamOutcome;
 
     /// <summary>The member already has a mute in force, which stands. Nothing recorded.</summary>
-    public sealed record AlreadyMuted(Settings.Domain.Mute InForce) : SpamOutcome;
+    public sealed record AlreadyMuted(Domain.Mute InForce) : SpamOutcome;
 
     /// <summary>Deleted only.</summary>
     public sealed record NotMuted(NotMutedBecause Why) : SpamOutcome;
@@ -128,7 +127,7 @@ public static class CatchSpam<RT>
     /// </summary>
     public static Eff<RT, Unit> Catch(SpamMessage message) =>
         from at in Clock<RT>.UtcNow
-        from outcome in Act(message, ItemState.Stored(at))
+        from outcome in Act(message, StoredTime.Of(at))
         from _ in Boundary<RT>.Quietly(GuildLogs<RT>.Post(LogOf(message, outcome, at)), Category,
             "Could not queue the spam filter's log in guild {GuildId}", message.Guild.Value)
         from __ in Delete(message)
@@ -187,10 +186,10 @@ public static class CatchSpam<RT>
         };
 
     /// <summary><c>/Mute</c>'s order after the record: the first try at the role, then the DM.</summary>
-    private static Eff<RT, SpamOutcome> Muted(SpamMessage message, Settings.Domain.Mute mute, RoleId role,
+    private static Eff<RT, SpamOutcome> Muted(SpamMessage message, Domain.Mute mute, RoleId role,
         ModerationDuration duration) =>
         from application in MuteActions<RT>.Give(mute, message.Author, role, Reason.Value)
-        let notice = new MuteNotice(message.Guild, message.GuildName, message.Author.User.Id, mute.SinId,
+        let notice = new MuteNotice(message.Guild, message.GuildName, message.Author.User.Id, mute.Sin,
             mute.SetBy, duration, Some(Reason), mute.SetAt)
         from dm in ModerationDirectMessages<RT>.Send(Action, message.Guild, message.Author.User,
             Some(message.Author), SpamEmbeds.DirectMessage(notice))

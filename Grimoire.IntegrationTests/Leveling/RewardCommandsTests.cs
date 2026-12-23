@@ -9,6 +9,7 @@ using System.Net;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
+using LanguageExt;
 
 namespace Grimoire.IntegrationTests.Leveling;
 
@@ -44,9 +45,8 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         (await AddAsync(Guild.KickerRoleId, 3, "well done")).Description.ShouldBe(expected);
 
         var reward = (await RewardsAsync()).ShouldHaveSingleItem();
-        (reward.RoleId, reward.RewardLevel.Value, reward.RewardMessage?.Value).ShouldBe((new RoleId(Guild.KickerRoleId),
-            3,
-            "well done"));
+        (reward.RoleId, reward.RewardLevel.Value, reward.RewardMessage.Map(message => message.Value))
+            .ShouldBe((new RoleId(Guild.KickerRoleId), 3, Prelude.Some("well done")));
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                      ==
                                                      $"{Guild.Admin.Mention} added <@&{Guild.KickerRoleId}> as a reward at level 3.");
@@ -64,7 +64,7 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
             $"<@&{Guild.KickerRoleId}> moved from level 3 to level 7. Members who already have it keep it.");
 
         var reward = (await RewardsAsync()).ShouldHaveSingleItem();
-        (reward.RewardLevel.Value, reward.RewardMessage).ShouldBe((7, null));
+        (reward.RewardLevel.Value, reward.RewardMessage.IsNone).ShouldBe((7, true));
         await this._bot.WaitForModLogEmbedAsync(e => e["description"]?.GetValue<string>()
                                                      ==
                                                      $"{Guild.Admin.Mention} moved the <@&{Guild.KickerRoleId}> reward from level 3 to level 7.");
@@ -79,7 +79,7 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         (await AddAsync(Guild.KickerRoleId, 3, "new")).Description.ShouldBe(
             $"Updated the message for the <@&{Guild.KickerRoleId}> reward (level 3).");
 
-        (await RewardsAsync()).ShouldHaveSingleItem().RewardMessage?.Value.ShouldBe("new");
+        (await RewardsAsync()).ShouldHaveSingleItem().RewardMessage.ShouldBeSome().Value.ShouldBe("new");
     }
 
     /// <summary>Adding the reward already set says so in yellow and logs nothing.</summary>
@@ -263,7 +263,7 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
 
         var reward = await GrimoireTestBot.EventuallyAsync(async () => (await RewardsAsync()).SingleOrDefault(),
             found => found is not null);
-        reward!.RewardMessage?.Value.ShouldBe("Well done, you made it");
+        reward!.RewardMessage.ShouldBeSome().Value.ShouldBe("Well done, you made it");
         reward.RewardLevel.Value.ShouldBe(5);
     }
 

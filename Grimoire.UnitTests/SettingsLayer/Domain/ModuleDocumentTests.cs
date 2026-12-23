@@ -127,7 +127,7 @@ public sealed class ModuleDocumentTests
             ModerationConfig.Empty,
             new ModerationConfig
             {
-                PublicModerationLogChannel = _channel, AutoPardonAfter = TimeSpan.FromDays(30), MuteRole = _role
+                PublicModerationLogChannel = _channel, AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(30)), MuteRole = _role
             }
         ],
         SettingsDocument.UserLog =>
@@ -156,8 +156,8 @@ public sealed class ModuleDocumentTests
             XpExclusions.Empty,
             new XpExclusions
             {
-                Channels = Map((_channel, XpChannelOption.NeverEarn),
-                    (new ChannelId(44), XpChannelOption.AlwaysEarn)),
+                Channels = Map((_channel, ChannelRule.Never),
+                    (new ChannelId(44), ChannelRule.Always)),
                 Members = Set(_user),
                 Roles = Set(_role)
             }
@@ -167,14 +167,14 @@ public sealed class ModuleDocumentTests
             MessageLogOverrides.Empty,
             new MessageLogOverrides
             {
-                Channels = Map((_channel, MessageLogOverrideOption.NeverLog),
-                    (new ChannelId(9), MessageLogOverrideOption.AlwaysLog))
+                Channels = Map((_channel, ChannelRule.Never),
+                    (new ChannelId(9), ChannelRule.Always))
             }
         ],
         SettingsDocument.SpamFilterOverrides =>
         [
             SpamFilterOverrides.Empty,
-            new SpamFilterOverrides { Channels = Map((_channel, SpamFilterOverrideOption.NeverFilter)) }
+            new SpamFilterOverrides { Channels = Map((_channel, ChannelRule.Never)) }
         ],
         SettingsDocument.DiagnosticsIgnores =>
         [

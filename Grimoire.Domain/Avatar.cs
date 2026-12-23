@@ -10,20 +10,23 @@ using JetBrains.Annotations;
 
 namespace Grimoire.Domain;
 
-public readonly record struct AvatarFileName
+public readonly record struct AvatarUrl
 {
-    private AvatarFileName(string value)
+    private AvatarUrl(string value)
     {
         Value = value;
     }
 
     public string Value { get; }
 
-    /// <summary>Wraps the value as given, without validating it.</summary>
-    public static AvatarFileName Create(string value) => new(value);
+    /// <summary>The value Discord sent, as it is.</summary>
+    public static AvatarUrl FromDiscord(string value) => new(value);
+
+    /// <summary>Wraps a stored value as it is.</summary>
+    internal static AvatarUrl FromDatabase(string value) => new(value);
 
     [Pure]
-    public bool Equals(AvatarFileName other, StringComparison comparison)
+    public bool Equals(AvatarUrl other, StringComparison comparison)
         => string.Equals(Value, other.Value, comparison);
 
     public override string ToString() => Value;
@@ -34,7 +37,7 @@ public closed record AvatarKey
 {
     /// <summary>The key of a Discord CDN avatar URL; None for anything else. The extension and query don't count.</summary>
     [Pure]
-    public static Option<AvatarKey> Of(AvatarFileName url)
+    public static Option<AvatarKey> Of(AvatarUrl url)
     {
         if (!Uri.TryCreate(url.Value, UriKind.Absolute, out var uri))
             return None;

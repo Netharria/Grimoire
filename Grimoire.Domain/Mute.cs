@@ -5,22 +5,22 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-namespace Grimoire.Settings.Domain;
+namespace Grimoire.Domain;
 
 /// <summary>
 ///     A stored mute: one row per mute, which moves through <see cref="ItemState" />. Its key is its sin: every mute
 ///     comes from exactly one.
 /// </summary>
 /// <param name="SetBy">Who set it: a moderator, or the system for the spam filter's mutes.</param>
-/// <param name="MuteRoleId">
+/// <param name="MuteRole">
 ///     The role given to the member, which is the one taken off again even if the server's mute role has changed
-///     since. Empty when it wasn't recorded: the expiry then uses the server's current role.
+///     since. None when it wasn't recorded: the expiry then uses the server's current role.
 /// </param>
 public sealed record Mute(
-    GuildId GuildId,
-    UserId UserId,
-    SinId SinId,
-    RoleId? MuteRoleId,
+    GuildId Guild,
+    UserId User,
+    SinId Sin,
+    Option<RoleId> MuteRole,
     ModerationActor SetBy,
     DateTimeOffset SetAt,
     DateTimeOffset EndTime,
@@ -28,15 +28,6 @@ public sealed record Mute(
 {
     /// <summary>The outbox's progress on it. None for a mute nothing has had to retry.</summary>
     public OutboxRetry Retry { get; init; } = OutboxRetry.None;
-
-    public bool InForce => State.InForce;
-
-    public Fin<Mute> Activate(DateTimeOffset at) => State.Activate(at).Map(state => this with { State = state });
-
-    public Fin<Mute> Expire(DateTimeOffset at) => State.Expire(at).Map(state => this with { State = state });
-
-    public Fin<Mute> Remove(ModeratorId by, ModerationReason? reason, DateTimeOffset at)
-        => State.Remove(by, reason, at).Map(state => this with { State = state });
 }
 
 /// <summary>
@@ -52,7 +43,7 @@ public sealed record MuteOrder
         Guild = guild;
         User = user;
         SetBy = setBy;
-        SetAt = ItemState.Stored(setAt);
+        SetAt = StoredTime.Of(setAt);
         Duration = duration;
         MuteRole = muteRole;
     }
@@ -77,11 +68,11 @@ public sealed record NewMute
     private NewMute(MuteOrder order, SinId sin)
     {
         Order = order;
-        SinId = sin;
+        Sin = sin;
     }
 
     public MuteOrder Order { get; }
-    public SinId SinId { get; }
+    public SinId Sin { get; }
 
     /// <summary>
     ///     Fails with <see cref="Invalid" /> only for a self-mute, which every command's validation refuses first.

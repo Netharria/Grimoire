@@ -5,7 +5,9 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-namespace Grimoire.Domain;
+using LanguageExt;
+
+namespace Grimoire.Functional.Effects;
 
 /// <summary>
 ///     An <see cref="EnvIO" /> cancelled by a longer-lived token, safe to dispose while that token is being cancelled.

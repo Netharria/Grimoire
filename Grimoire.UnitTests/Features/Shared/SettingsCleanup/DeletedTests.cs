@@ -37,7 +37,7 @@ public sealed class ChannelDeletedTests
     {
         var env = Env();
         env.Settings.Has(Guild, new MessageLogConfig { DeleteLogChannel = Gone, EditLogChannel = new ChannelId(9) })
-            .Has(Guild, MessageLogOverrides.Empty.With(Gone, MessageLogOverrideOption.NeverLog));
+            .Has(Guild, MessageLogOverrides.Empty.With(Gone, ChannelRule.Never));
 
         await Run(env).ShouldSucceed();
 
@@ -68,7 +68,7 @@ public sealed class ChannelDeletedTests
     public async Task Entries_alone_are_a_plain_line_with_the_channels_name()
     {
         var env = Env();
-        env.Settings.Has(Guild, SpamFilterOverrides.Empty.With(Gone, SpamFilterOverrideOption.NeverFilter))
+        env.Settings.Has(Guild, SpamFilterOverrides.Empty.With(Gone, ChannelRule.Never))
             .Has(Guild, XpExclusions.Empty.Add([new XpTarget.Channel(Gone)]).Document);
 
         await Run(env).ShouldSucceed();
@@ -196,12 +196,12 @@ public sealed class RoleDeletedTests
     public async Task The_mute_role_is_cleared_and_raises_an_issue()
     {
         var env = Env();
-        env.Settings.Has(Guild, new ModerationConfig { MuteRole = Helpers, AutoPardonAfter = TimeSpan.FromDays(3) });
+        env.Settings.Has(Guild, new ModerationConfig { MuteRole = Helpers, AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(3)) });
 
         await Run(env).ShouldSucceed();
 
         env.Settings.Versions<ModerationConfig>(Guild).Last().Document
-            .ShouldBe(new ModerationConfig { AutoPardonAfter = TimeSpan.FromDays(3) });
+            .ShouldBe(new ModerationConfig { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(3)) });
         var issue = env.GuildIssues.Reported.ShouldHaveSingleItem();
         issue.Summary.ShouldBe("The mute role (@Helpers) was deleted, so there's no mute role now.");
         issue.SuggestedFix.ShouldContain("/Mutes Create");
@@ -212,7 +212,7 @@ public sealed class RoleDeletedTests
     public async Task A_reward_and_its_exclusion_go_in_one_line()
     {
         var env = Env();
-        env.Settings.Has(Guild, LevelRewards.Empty.Set(new RewardEntry(Helpers, Level.FromDatabase(20), null)).Document)
+        env.Settings.Has(Guild, LevelRewards.Empty.Set(new RewardEntry(Helpers, Level.FromDatabase(20), None)).Document)
             .Has(Guild, XpExclusions.Empty.Add([new XpTarget.Role(Helpers)]).Document);
 
         await Run(env).ShouldSucceed();
@@ -229,7 +229,7 @@ public sealed class RoleDeletedTests
     {
         var env = Env(leveling: false);
         env.Settings.Has(Guild,
-            LevelRewards.Empty.Set(new RewardEntry(Helpers, Level.FromDatabase(20), null)).Document);
+            LevelRewards.Empty.Set(new RewardEntry(Helpers, Level.FromDatabase(20), None)).Document);
 
         await Run(env).ShouldSucceed();
 

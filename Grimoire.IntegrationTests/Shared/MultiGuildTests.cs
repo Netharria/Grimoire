@@ -192,6 +192,6 @@ public sealed class MultiGuildTests(GrimoireCoreFactory database) : IAsyncLifeti
         (await this._bot.SentAfterSettlingAsync(request =>
                 request.Path.StartsWith($"channels/{B.General.Id}/permissions/", StringComparison.Ordinal)))
             .ShouldBeFalse();
-        (await database.Rows.AllChannelLocks()).Map(channelLock => channelLock.GuildId).ShouldBe([new GuildId(A.Id)]);
+        (await database.Rows.AllChannelLocks()).Map(channelLock => channelLock.Guild).ShouldBe([new GuildId(A.Id)]);
     }
 }

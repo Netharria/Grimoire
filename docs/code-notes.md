@@ -9,9 +9,9 @@ does history. Entries name code as `Type.Member` with the file path, never line 
 
 ### Times truncated to the microsecond
 
-`NewSin.At`, `PardonReasonHistory.Create`, `LockOrder`, `ItemState.Stored` and `ModeratorCall.At` truncate to the
-microsecond. .NET keeps 100 ns ticks, which Postgres rounds away, and these times are part of a key compared with what
-Postgres stored.
+`StoredTime.Of` truncates to the microsecond, in UTC; `NewSin.At`, `PardonReasonHistory.Create`, the mute and lock
+orders, `ModeratorCall.At` and the SQL modules' time parameters go through it. .NET keeps 100 ns ticks, which Postgres
+rounds away, and these times are part of a key compared with what Postgres stored.
 
 ### `Errors` (`Grimoire.Domain/Errors.cs`)
 
@@ -25,7 +25,7 @@ Postgres stored.
 
 - Used instead of `System.Diagnostics.UnreachableException` so it can't be confused with one thrown by a library.
 
-### `LinkedEnvIO` (`Grimoire.Domain/LinkedEnvIO.cs`)
+### `LinkedEnvIO` (`Grimoire/Functional/Effects/LinkedEnvIO.cs`)
 
 - language-ext beta-78's `EnvIO.New(token: …)` isn't safe to dispose while the parent token cancels on another thread:
   the parent's `Cancel()` throws `ObjectDisposedException` (5,430 times in 20,000 runs of a stress test; it surfaced
@@ -40,9 +40,18 @@ Postgres stored.
 - `CustomCommandContent.FromDatabase` reads content as stored: rerunning `Create` would unescape it again on every read.
 - `CustomCommandContent.Create`: slash options can't hold a newline, so the two characters `\n` stand for one. Nothing
   else is unescaped, because a backslash is usually meant literally, as in `C:\temp`.
-- The `Create` factories of `AttachmentUrl`, `AvatarFileName`, `InviteCode`, `InviteUrl` and `Username` don't validate:
-  their values come from Discord or a stored row.
+- `AttachmentUrl`, `AvatarUrl`, `InviteCode`, `InviteUrl` and `Username` have `FromDiscord` instead of `Create`: their
+  values come only from Discord or a stored row, so there is nothing to validate.
+- `AutoPardonWindow.FromDatabase` is read only from the moderation document's JSON, so the Dapper handler test skips
+  it. A stored window of 0 or less reads as no setting.
+- `MessageLogSql.History` reads a row with no content as dropped and a moderator delete with no moderator as a plain
+  delete: `MessageHistory` has no check constraint to rule them out.
 - Old `AttachmentUrl` rows hold only the file name, not a full signed URL.
+
+### Channel rules (`Grimoire.Settings/Domain/Documents/ChannelRules.cs`)
+
+- Every channel rule map stores `ChannelRule` by name ("Always", "Never"), in the XP exclusions, the message log and
+  spam filter overrides alike. Renaming a case needs a data migration of all three documents.
 
 ### `ModerationDuration` (`Grimoire.Domain/ModerationDuration.cs`)
 

@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Settings.Domain;
 using LanguageExt;
 
 namespace Grimoire.Features.Moderation;
@@ -28,15 +27,24 @@ public static class ItemRecords
         _ => throw new InvariantViolationException($"A stored row of {table} has an unknown state, {state}.")
     };
 
+    /// <summary>The state's name, as the <c>State</c> column stores it.</summary>
+    [Pure]
+    public static string StateName(ItemState state) => state switch
+    {
+        ItemState.Pending => nameof(ItemState.Pending),
+        ItemState.Active => nameof(ItemState.Active),
+        ItemState.Expired => nameof(ItemState.Expired),
+        ItemState.Removed => nameof(ItemState.Removed)
+    };
+
     [Pure]
     public static OutboxRetry Retry(int attempts, DateTimeOffset? nextAttemptAt, string? lastFailure) =>
         new(attempts, Optional(nextAttemptAt), Optional(lastFailure).Map(Enum.Parse<ItemFailure>));
 
     /// <summary>A stored reason; one that fails the check reads as no reason.</summary>
     [Pure]
-    public static ModerationReason? Reason(string? stored) =>
-        ModerationReason.CreateIfNotBlank(stored).ToFin()
-            .Match(reason => reason.ToNullable(), _ => null);
+    public static Option<ModerationReason> Reason(string? stored) =>
+        ModerationReason.CreateIfNotBlank(stored).ToFin().IfFail(None);
 
     private static T Required<T>(T? value, string table) where T : struct =>
         value ?? throw new InvariantViolationException(

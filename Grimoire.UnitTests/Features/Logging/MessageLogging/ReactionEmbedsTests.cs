@@ -30,8 +30,8 @@ public sealed class ReactionEmbedsTests
     private static RemovedReaction Removal(ulong user = 7) => new(Key(user, Party), "general");
 
     private static StoredReactor Reactor(string? name = "eve", string? avatar = "https://cdn.example/eve.png") =>
-        new(Optional(name).Map(value => Username.Create(value)),
-            Optional(avatar).Map(value => AvatarFileName.Create(value)));
+        new(Optional(name).Map(value => Username.FromDiscord(value)),
+            Optional(avatar).Map(value => AvatarUrl.FromDiscord(value)));
 
     private static string Field(DiscordEmbedBuilder embed, string name) =>
         embed.Fields.Single(field => field.Name == name).Value!;

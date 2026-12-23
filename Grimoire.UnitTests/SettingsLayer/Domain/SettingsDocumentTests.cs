@@ -38,7 +38,7 @@ public sealed class SettingsDocumentTests
         RoundTrip(new ModerationConfig
         {
             PublicModerationLogChannel = new ChannelId(7),
-            AutoPardonAfter = TimeSpan.FromDays(30),
+            AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(30)),
             MuteRole = new RoleId(8)
         });
         RoundTrip(new UserLogConfig
@@ -85,7 +85,7 @@ public sealed class SettingsDocumentTests
     [Fact]
     public void Durations_AreWholeSeconds()
     {
-        SettingsJson.Serialize(new ModerationConfig { AutoPardonAfter = TimeSpan.FromDays(1) })
+        SettingsJson.Serialize(new ModerationConfig { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(1)) })
             .ShouldBe("""{"AutoPardonAfterSeconds":86400}""");
         SettingsJson.Serialize(new LevelingConfig { XpTimeout = XpTimeoutPeriod.FromDatabase(180) })
             .ShouldBe("""{"XpTimeoutSeconds":180}""");

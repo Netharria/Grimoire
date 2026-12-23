@@ -26,7 +26,7 @@ namespace Grimoire.UnitTests.Features.Moderation.Sins;
 public sealed class SinLogTests
 {
     private static readonly UserSnapshot _member = User(Target);
-    private static readonly AutoPardonWindow _tenDays = AutoPardonWindow.Of(TimeSpan.FromDays(10));
+    private static readonly AutoPardonWindow _tenDays = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(10));
 
     private readonly TestEnv _env = new();
 
@@ -129,7 +129,7 @@ public sealed class SinLogTests
     [Fact]
     public async Task ALog_ReadsTheWindow_ThenTheSins_AndListsThem()
     {
-        this._env.Settings.Has(Guild, new ModerationConfig { AutoPardonAfter = TimeSpan.FromDays(10) });
+        this._env.Settings.Has(Guild, new ModerationConfig { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(10)) });
         this._env.Database.Returns("Sins.ForUser", Row(at: At.AddDays(-1)));
 
         var reply = await Run(Input()).ShouldSucceed();
@@ -163,7 +163,7 @@ public sealed class SinLogTests
     [Fact]
     public async Task OnlyOldSins_SaysNothingRecent_AndSumsThemUp()
     {
-        this._env.Settings.Has(Guild, new ModerationConfig { AutoPardonAfter = TimeSpan.FromDays(10) });
+        this._env.Settings.Has(Guild, new ModerationConfig { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(10)) });
         this._env.Database.Returns("Sins.ForUser", Row(at: At.AddDays(-30)), Row(8, at: At.AddDays(-20)));
 
         (await Run(Input()).ShouldSucceed()).Embed.Description.ShouldBe(

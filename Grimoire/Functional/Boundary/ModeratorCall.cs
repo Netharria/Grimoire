@@ -8,7 +8,6 @@
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
-using Grimoire.Settings.Domain;
 using LanguageExt;
 using LanguageExt.Traits;
 
@@ -51,7 +50,7 @@ public sealed record ModeratorCall
     public static Validation<Error, ModeratorCall> Of(Invocation invocation, ModeratorCallInput input) =>
         invocation.Guild.Match(
             guild => Success<Error, ModeratorCall>(new ModeratorCall(guild, input.GuildName, input.Acting,
-                ItemState.Stored(invocation.CreatedAt))),
+                StoredTime.Of(invocation.CreatedAt))),
             () => Fail<Error, ModeratorCall>(new Invalid(NotInAGuild)));
 }
 

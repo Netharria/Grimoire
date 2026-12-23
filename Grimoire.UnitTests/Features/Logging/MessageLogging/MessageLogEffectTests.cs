@@ -92,7 +92,7 @@ public sealed class SaveMessageTests : MessageLogEffectTestBase
     public async Task AChannelAnOverrideExcludes_IsNotSaved()
     {
         Env.Settings.Has(Guild,
-            new MessageLogOverrides { Channels = Map((Channel, MessageLogOverrideOption.NeverLog)) });
+            new MessageLogOverrides { Channels = Map((Channel, ChannelRule.Never)) });
 
         await Run(SaveMessage<GrimoireRuntime>.Run(Context()));
 

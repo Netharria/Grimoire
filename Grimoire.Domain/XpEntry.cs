@@ -61,9 +61,6 @@ public readonly record struct XpTotal
     public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
 }
 
-/// <summary>An XP ledger row as stored: its type, its signed amount and the moderator column.</summary>
-public sealed record XpRow(string Type, long Xp, ModeratorId? AwarderId);
-
 /// <summary>One entry of a member's XP ledger. The amount's type carries its sign.</summary>
 public closed record XpEntry
 {
@@ -80,24 +77,13 @@ public closed record XpEntry
     /// <summary>When the entry was recorded.</summary>
     public DateTimeOffset At { get; }
 
-    /// <summary>The stored row: the type, the signed amount and who did it.</summary>
-    public abstract XpRow Row { get; }
-
     /// <summary>XP earned by a message.</summary>
     public sealed record Earned(GuildId Guild, UserId User, DateTimeOffset At, PositiveXpAmount Amount)
-        : XpEntry(Guild, User, At)
-    {
-        public const string Type = "Earned";
-        public override XpRow Row => new(Type, Amount.Value, null);
-    }
+        : XpEntry(Guild, User, At);
 
     /// <summary>XP a moderator gave.</summary>
     public sealed record Awarded(GuildId Guild, UserId User, DateTimeOffset At, PositiveXpAmount Amount, ModeratorId By)
-        : XpEntry(Guild, User, At)
-    {
-        public const string Type = "Awarded";
-        public override XpRow Row => new(Type, Amount.Value, By);
-    }
+        : XpEntry(Guild, User, At);
 
     /// <summary>XP taken away. A stored reclaim with no moderator is the system's.</summary>
     public sealed record Reclaimed(
@@ -105,27 +91,13 @@ public closed record XpEntry
         UserId User,
         DateTimeOffset At,
         NegativeXpAmount Amount,
-        ModerationActor By) : XpEntry(Guild, User, At)
-    {
-        public const string Type = "Reclaimed";
-
-        public override XpRow Row => new(Type, Amount.Value,
-            By is ModerationActor.Moderator moderator ? moderator.Id : null);
-    }
+        ModerationActor By) : XpEntry(Guild, User, At);
 
     /// <summary>XP carried over from Anubis, the previous bot. Never written.</summary>
     public sealed record Migrated(GuildId Guild, UserId User, DateTimeOffset At, PositiveXpAmount Amount)
-        : XpEntry(Guild, User, At)
-    {
-        public const string Type = "Migrated";
-        public override XpRow Row => new(Type, Amount.Value, null);
-    }
+        : XpEntry(Guild, User, At);
 
     /// <summary>A member's earned entries older than the compaction cutoff, folded into one.</summary>
     public sealed record EarnedCompacted(GuildId Guild, UserId User, DateTimeOffset At, PositiveXpAmount Amount)
-        : XpEntry(Guild, User, At)
-    {
-        public const string Type = "EarnedCompacted";
-        public override XpRow Row => new(Type, Amount.Value, null);
-    }
+        : XpEntry(Guild, User, At);
 }

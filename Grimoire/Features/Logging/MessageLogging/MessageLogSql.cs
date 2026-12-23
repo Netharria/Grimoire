@@ -6,11 +6,19 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Data.Dapper;
-using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Data;
 using LanguageExt;
 
 namespace Grimoire.Features.Logging.MessageLogging;
+
+/// <summary>The kinds of rows in a message's history, by the name the <c>Discriminator</c> column stores.</summary>
+public enum MessageHistoryKind
+{
+    Created,
+    Edited,
+    Deleted,
+    DeletedByModerator
+}
 
 /// <summary>A saved message as the edit, delete and bulk delete logs read it.</summary>
 /// <param name="Author">Who posted it: a webhook's own id for a PluralKit proxy.</param>
@@ -46,7 +54,7 @@ public sealed record StoredReaction(
     Option<Username> Username);
 
 /// <summary>A reactor's newest stored username, and newest stored avatar in the guild.</summary>
-public sealed record StoredReactor(Option<Username> Username, Option<AvatarFileName> Avatar);
+public sealed record StoredReactor(Option<Username> Username, Option<AvatarUrl> Avatar);
 
 public static class MessageLogSql
 {
@@ -122,7 +130,7 @@ public static class MessageLogSql
             record.Author,
             record.Guild,
             record.Channel,
-            CreatedAt = GuildIssueSql.ToMicroseconds(record.CreatedAt),
+            CreatedAt = StoredTime.Of(record.CreatedAt),
             record.ReplyTo,
             record.Content,
             AttachmentIds = record.Attachments.Map(file => unchecked((long)file.Id.Value)).ToArray(),
@@ -162,7 +170,7 @@ public static class MessageLogSql
                                   SELECT "Id", @At, 'Edited', @Content FROM found
                                   ON CONFLICT DO NOTHING
                                   """,
-            new { Message = message, At = GuildIssueSql.ToMicroseconds(at), Content = content });
+            new { Message = message, At = StoredTime.Of(at), Content = content });
 
     /// <summary>The delete, with the moderator or bot when one is named. 0 rows when the message was purged.</summary>
     public static Sql RecordDelete(MessageId message, Option<ModeratorId> by, DateTimeOffset at) =>
@@ -175,7 +183,7 @@ public static class MessageLogSql
             new
             {
                 Message = message,
-                At = GuildIssueSql.ToMicroseconds(at),
+                At = StoredTime.Of(at),
                 Kind = by.IsSome
                     ? nameof(MessageHistoryKind.DeletedByModerator)
                     : nameof(MessageHistoryKind.Deleted),
@@ -190,7 +198,7 @@ public static class MessageLogSql
                                      SELECT "Id", @At, 'Deleted' FROM found
                                      ON CONFLICT DO NOTHING
                                      """,
-            new { Messages = DatabaseColumns.Ids(messages), At = GuildIssueSql.ToMicroseconds(at) });
+            new { Messages = DatabaseColumns.Ids(messages), At = StoredTime.Of(at) });
 
     /// <summary>
     ///     Links a PluralKit proxy to the original it replaced, when both are saved. 0 rows when either was purged or
@@ -233,7 +241,7 @@ public static class MessageLogSql
                 key.Guild,
                 key.User,
                 key.Emoji,
-                At = GuildIssueSql.ToMicroseconds(at)
+                At = StoredTime.Of(at)
             });
 
     /// <summary>
@@ -250,7 +258,7 @@ public static class MessageLogSql
                                       )
                                       SELECT (SELECT "ReactedAt" FROM removed) AS "ReactedAt"
                                       """,
-            new { key.Message, key.User, key.Emoji, At = GuildIssueSql.ToMicroseconds(at) });
+            new { key.Message, key.User, key.Emoji, At = StoredTime.Of(at) });
 
     /// <summary>Marks every present reaction on the message removed, or only those with this emoji.</summary>
     public static Sql ClearReactions(MessageId message, Option<ReactionEmoji> emoji, DateTimeOffset at) =>
@@ -259,7 +267,7 @@ public static class MessageLogSql
                                       WHERE "MessageId" = @Message AND "RemovedAt" IS NULL
                                         AND (@Emoji::varchar IS NULL OR "Emoji" = @Emoji::varchar)
                                       """,
-            new { Message = message, Emoji = emoji, At = GuildIssueSql.ToMicroseconds(at) });
+            new { Message = message, Emoji = emoji, At = StoredTime.Of(at) });
 
     /// <summary>
     ///     Every recorded reaction on these messages, present or removed, with the reactor's newest username: by
@@ -310,7 +318,7 @@ public static class MessageLogSql
         Option<UserId> ProxyAuthor,
         Option<PluralKitSystemId> SystemId,
         Option<PluralKitMemberId> MemberId,
-        Option<AvatarFileName> Avatar,
+        Option<AvatarUrl> Avatar,
         Option<Username> Username,
         Array Attachments,
         Array HistoryAt,
@@ -333,17 +341,35 @@ public static class MessageLogSql
                 toSeq(Attachments.Cast<string>()),
                 History());
 
-        /// <summary>The four history arrays, zipped back into rows.</summary>
+        /// <summary>
+        ///     The four history arrays, zipped back into rows. A text row without text is left out, and a moderator
+        ///     delete without a moderator reads as a delete.
+        /// </summary>
         private Seq<MessageHistoryRow> History()
         {
             var kinds = HistoryKind.Cast<string>().ToArray();
             var contents = HistoryContent.Cast<string?>().ToArray();
             var moderators = HistoryModerator.Cast<long>().ToArray();
-            return toSeq(HistoryAt.Cast<DateTime>().Select((at, index) => new MessageHistoryRow(
+            return toSeq(HistoryAt.Cast<DateTime>().Select((at, index) => Row(
                 new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)),
                 Enum.Parse<MessageHistoryKind>(kinds[index]),
                 Optional(contents[index]).Bind(text => MessageContent.Create(text).ToOption()),
-                moderators[index] == 0 ? None : Some(new ModeratorId(unchecked((ulong)moderators[index]))))));
+                moderators[index] == 0 ? None : Some(new ModeratorId(unchecked((ulong)moderators[index])))))).Somes();
         }
+
+        private static Option<MessageHistoryRow> Row(DateTimeOffset at, MessageHistoryKind kind,
+            Option<MessageContent> content, Option<ModeratorId> moderator) =>
+            kind switch
+            {
+                MessageHistoryKind.Created =>
+                    content.Map(MessageHistoryRow (text) => new MessageHistoryRow.Created(at, text)),
+                MessageHistoryKind.Edited =>
+                    content.Map(MessageHistoryRow (text) => new MessageHistoryRow.Edited(at, text)),
+                MessageHistoryKind.Deleted => new MessageHistoryRow.Deleted(at),
+                MessageHistoryKind.DeletedByModerator => moderator.Match<MessageHistoryRow>(
+                    by => new MessageHistoryRow.DeletedByModerator(at, by),
+                    () => new MessageHistoryRow.Deleted(at)),
+                _ => throw new InvariantViolationException($"A stored message history row has an unknown kind, {kind}.")
+            };
     }
 }

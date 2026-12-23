@@ -5,9 +5,10 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Functional.Effects;
 using LanguageExt;
 
-namespace Grimoire.UnitTests.Domain;
+namespace Grimoire.UnitTests.Functional;
 
 /// <summary>The safely linked <c>EnvIO</c>.</summary>
 public sealed class LinkedEnvIOTests

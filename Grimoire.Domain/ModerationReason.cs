@@ -18,11 +18,6 @@ public readonly record struct ModerationReason
 
     internal static ModerationReason FromDatabase(string value) => new(value);
 
-    public static Validation<Error, Option<ModerationReason>> CreateIfNotNull(string? input)
-        => input is null
-            ? Option<ModerationReason>.None
-            : Create(input).Map(Optional);
-
     /// <summary>For an optional reason: none given, or only whitespace, means no reason.</summary>
     public static Validation<Error, Option<ModerationReason>> CreateIfNotBlank(string? input)
         => string.IsNullOrWhiteSpace(input)

@@ -46,7 +46,7 @@ public sealed record AddRewardRequest
         ModeratorCall.Of(invocation, input.Call).Bind(call =>
             (Grantable(call.Acting.Bot, input.Role),
                 RewardMessage.CreateIfNotNull(input.Message)
-                    .Bind(message => RewardEntry.Create(input.Role.Id, input.Level, message.ToNullable())))
+                    .Bind(message => RewardEntry.Create(input.Role.Id, input.Level, message)))
             .Apply((role, reward) => new AddRewardRequest(call, role, reward))
             .As());
 

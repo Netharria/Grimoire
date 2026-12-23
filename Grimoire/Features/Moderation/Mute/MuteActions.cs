@@ -9,14 +9,13 @@ using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
-using Grimoire.Settings.Domain;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Mute;
 
-using Mute = Settings.Domain.Mute;
+using Mute = Domain.Mute;
 
 /// <summary>What happened when a mute's role was to be given. Never a failure.</summary>
 public closed record MuteApplication
@@ -164,11 +163,11 @@ public static class MuteActions<RT>
     /// </summary>
     public static Eff<RT, MuteApplication> Apply(Mute mute, Option<RoleId> configured, string auditReason) =>
         Settled(
-            from member in Discord<RT>.FindMember(mute.GuildId, mute.UserId)
+            from member in Discord<RT>.FindMember(mute.Guild, mute.User)
             from application in member.Match(
                 None: () => Eff<RT, MuteApplication>.Pure(new MuteApplication.AwaitingRejoin()),
                 Some: present =>
-                    from role in ResolveRole(mute.GuildId, Optional(mute.MuteRoleId), configured)
+                    from role in ResolveRole(mute.Guild, mute.MuteRole, configured)
                     from given in role.Match(
                         found => Give(mute, present, found, auditReason),
                         () => Eff<RT, MuteApplication>.Pure(new MuteApplication.Queued(
@@ -183,7 +182,7 @@ public static class MuteActions<RT>
     public static Eff<RT, MuteApplication> Give(Mute mute, MemberSnapshot member, RoleId role, string auditReason) =>
         Settled(
             from _ in Effect.Unless(MuteRoles.Holds(member, role),
-                Discord<RT>.GrantRole(mute.GuildId, mute.UserId, role,
+                Discord<RT>.GrantRole(mute.Guild, mute.User, role,
                     Optional(auditReason).Filter(text => text.Length > 0)))
             from at in Clock<RT>.UtcNow
             from activated in ActivateIfPending(mute, at)
@@ -201,15 +200,15 @@ public static class MuteActions<RT>
     /// </summary>
     public static Eff<RT, LiftOutcome> Lift(Mute mute, Option<RoleId> configured) =>
         Settled(
-            from member in Discord<RT>.FindMember(mute.GuildId, mute.UserId)
+            from member in Discord<RT>.FindMember(mute.Guild, mute.User)
             from outcome in member.Match(
                 None: () => Eff<RT, LiftOutcome>.Pure(new LiftOutcome.NothingToLift(ItemFailure.TargetGone)),
                 Some: present =>
-                    from role in ResolveRole(mute.GuildId, Optional(mute.MuteRoleId), configured)
+                    from role in ResolveRole(mute.Guild, mute.MuteRole, configured)
                     from lifted in role.Match(
                         None: () => Eff<RT, LiftOutcome>.Pure(new LiftOutcome.NothingToLift(ItemFailure.RoleGone)),
                         Some: found => MuteRoles.Holds(present, found)
-                            ? Discord<RT>.RevokeRole(mute.GuildId, mute.UserId, found, Some("Mute expired"))
+                            ? Discord<RT>.RevokeRole(mute.Guild, mute.User, found, Some("Mute expired"))
                                 .Map(_ => (LiftOutcome)new LiftOutcome.Lifted(present))
                             : Eff<RT, LiftOutcome>.Pure(new LiftOutcome.Lifted(present)))
                     select lifted)
@@ -222,13 +221,13 @@ public static class MuteActions<RT>
     ///     shutdown.
     /// </summary>
     private static Eff<RT, bool> Activate(Mute mute, DateTimeOffset at) =>
-        Boundary<RT>.Attempt(Db<RT>.Execute(MuteSql.Activate(mute.SinId, at)))
+        Boundary<RT>.Attempt(Db<RT>.Execute(MuteSql.Activate(mute.Sin, at)))
             .Bind(result => result.Match(
                 _ => Eff<RT, bool>.Pure(true),
                 error => Rethrow<bool>(error).Bind(_ =>
                     Log<RT>.Warning(Category, Boundary<RT>.ExceptionOf(error),
                             "Gave the mute role to user {UserId} in guild {GuildId}, but could not mark mute {SinId} "
-                            + "Active: {Reason}", mute.UserId.Value, mute.GuildId.Value, mute.SinId.Value,
+                            + "Active: {Reason}", mute.User.Value, mute.Guild.Value, mute.Sin.Value,
                             error.Message)
                         .Map(_ => false))));
 

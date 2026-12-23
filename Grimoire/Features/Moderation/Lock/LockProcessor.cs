@@ -15,7 +15,6 @@ using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Functional.Workers;
-using Grimoire.Settings.Domain;
 using Grimoire.Settings.Enums;
 using LanguageExt;
 using LanguageExt.Traits;
@@ -65,13 +64,13 @@ internal sealed class LockProcessor(GrimoireEnv env, OutboxBacklog backlog)
     /// <summary>Each due channel lock as its own item, one after another.</summary>
     private Eff<GrimoireRuntime, Unit> ProcessChannels(Seq<ChannelLock> channelLocks, DateTimeOffset now) =>
         channelLocks.Fold(Effect.Done<GrimoireRuntime>(), (done, channelLock) => done.Bind(_ =>
-            Items.Item($"channel lock {channelLock.ChannelId.Value}",
+            Items.Item($"channel lock {channelLock.Channel.Value}",
                 LockProcessing<GrimoireRuntime>.Process(channelLock, now))));
 
     /// <summary>Each ended thread lock as its own item, one after another.</summary>
     private Eff<GrimoireRuntime, Unit> ExpireThreads(Seq<ThreadLock> threadLocks, DateTimeOffset now) =>
         threadLocks.Fold(Effect.Done<GrimoireRuntime>(), (done, threadLock) => done.Bind(_ =>
-            Items.Item($"thread lock {threadLock.ChannelId.Value}",
+            Items.Item($"thread lock {threadLock.Channel.Value}",
                 LockProcessing<GrimoireRuntime>.Expire(threadLock, now))));
 }
 
@@ -100,13 +99,13 @@ public static class LockProcessing<RT>
 
     /// <summary>A thread lock's end: Expired, out of the index, then the announcement.</summary>
     public static Eff<RT, Unit> Expire(ThreadLock threadLock, DateTimeOffset now) =>
-        from channel in Effect.OrNone(Discord<RT>.GetChannel(threadLock.ChannelId))
+        from channel in Effect.OrNone(Discord<RT>.GetChannel(threadLock.Channel))
         from rows in Db<RT>.Execute(LockSql.ExpireThread(threadLock, now,
             channel.IsNone ? Some(ItemFailure.TargetGone) : None))
-        from _ in ThreadLocks<RT>.Remove(threadLock.GuildId, threadLock.ChannelId)
+        from _ in ThreadLocks<RT>.Remove(threadLock.Guild, threadLock.Channel)
         from __ in Effect.When(rows == 1,
             from counted in LockTelemetry<RT>.Transition("expired", Via, LockTelemetry.Thread)
-            from announced in Effect.ForSome(channel, found => Announce(threadLock.GuildId, found, now))
+            from announced in Effect.ForSome(channel, found => Announce(threadLock.Guild, found, now))
             select unit)
         select unit;
 
@@ -115,7 +114,7 @@ public static class LockProcessing<RT>
         {
             LockApplication.Applied applied =>
                 from _ in Effect.When(applied.Activated, LockTelemetry<RT>.Transition("activated", Via, Channel))
-                from __ in Log(channelLock.GuildId, now, LockEmbeds.NowInForceLog(channelLock.ChannelId))
+                from __ in Log(channelLock.Guild, now, LockEmbeds.NowInForceLog(channelLock.Channel))
                 select unit,
             LockApplication.ChannelGone =>
                 Expire(channelLock, now, Some(ItemFailure.TargetGone)).Map(_ => unit),
@@ -125,7 +124,7 @@ public static class LockProcessing<RT>
                     from _ in Failed(channelLock,
                         OutboxSchedule.NextApply(channelLock.Retry.Attempts + 1, now, channelLock.EndTime), stored)
                     from __ in Effect.When(stored is ItemFailure.Refused,
-                        Report(GuildIssueCatalog.CannotLockChannel(channelLock.GuildId, channelLock.ChannelId)))
+                        Report(GuildIssueCatalog.CannotLockChannel(channelLock.Guild, channelLock.Channel)))
                     from ___ in Effect.When(stored is ItemFailure.Defect, Eff<RT, Unit>.Fail(error))
                     select unit)
         };
@@ -138,8 +137,8 @@ public static class LockProcessing<RT>
         DateTimeOffset now) =>
         expired
             ? channelLock.State is ItemState.Pending
-                ? Log(channelLock.GuildId, now, LockEmbeds.EndedUnappliedLog(channelLock.ChannelId))
-                : Announce(channelLock.GuildId, channel, now)
+                ? Log(channelLock.Guild, now, LockEmbeds.EndedUnappliedLog(channelLock.Channel))
+                : Announce(channelLock.Guild, channel, now)
             : ReapplyNewer(channelLock, now);
 
     private static Eff<RT, Unit> AfterLift(ChannelLock channelLock, RestoreOutcome outcome, DateTimeOffset now) =>
@@ -163,13 +162,13 @@ public static class LockProcessing<RT>
             () =>
                 from expired in Expire(channelLock, now, Some(failure))
                 from __ in Effect.When(expired,
-                    GuildLogs<RT>.Post(channelLock.GuildId, GuildLogType.Moderation,
-                        Eff<RT, GuildLogMessage>.Pure(GuildLogMessage.Text(channelLock.GuildId,
-                            GuildLogType.Moderation, now, LockEmbeds.GaveUpLog(channelLock.ChannelId, failure),
+                    GuildLogs<RT>.Post(channelLock.Guild, GuildLogType.Moderation,
+                        Eff<RT, GuildLogMessage>.Pure(GuildLogMessage.Text(channelLock.Guild,
+                            GuildLogType.Moderation, now, LockEmbeds.GaveUpLog(channelLock.Channel, failure),
                             GrimoireColor.Red, "Lock ended"))))
                 select unit)
         from __ in Effect.When(failure is ItemFailure.Refused,
-            Report(GuildIssueCatalog.CannotUnlockChannel(channelLock.GuildId, channelLock.ChannelId)))
+            Report(GuildIssueCatalog.CannotUnlockChannel(channelLock.Guild, channelLock.Channel)))
         from ___ in Effect.When(failure is ItemFailure.Defect, Eff<RT, Unit>.Fail(error))
         select unit;
 
@@ -179,7 +178,7 @@ public static class LockProcessing<RT>
     /// </summary>
     private static Eff<RT, Unit> ReapplyNewer(ChannelLock channelLock, DateTimeOffset now) =>
         from current in Db<RT>.QueryOptional<LockSql.ChannelLockRecord>(
-            LockSql.ChannelInForce(channelLock.GuildId, channelLock.ChannelId))
+            LockSql.ChannelInForce(channelLock.Guild, channelLock.Channel))
         from _ in Effect.ForSome(
             current.Map(row => row.ToLock()).Filter(newer => newer.SetAt != channelLock.SetAt),
             newer => LockActions<RT>.Apply(newer, "Lock applied").Map(_ => unit))

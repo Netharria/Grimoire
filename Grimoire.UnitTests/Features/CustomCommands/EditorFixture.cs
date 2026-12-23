@@ -26,7 +26,8 @@ internal static class EditorFixture
     public static LearnedCommand Command(string name, string content, CommandFormat? format = null,
         CommandAccess? access = null, DateTimeOffset? createdAt = null) =>
         new(CustomCommandFixture.Name(name), format ?? CommandFormat.PlainText,
-            CustomCommandContent.Create(content, format is CommandFormat.Embed).ShouldSucceed(),
+            CustomCommandContent.Create(content,
+                format is CommandFormat.Embed ? ContentLimit.Embed : ContentLimit.Plain).ShouldSucceed(),
             access ?? CommandAccess.Everyone, new ModerationActor.Moderator(new ModeratorId(7UL)),
             createdAt ?? CustomCommandFixture.Created);
 

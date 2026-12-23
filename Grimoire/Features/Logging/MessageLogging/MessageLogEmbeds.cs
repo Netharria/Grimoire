@@ -84,8 +84,8 @@ public static class MessageLogEmbeds
         var lead = Lead(stored, $"Message edited in #{edit.ChannelName}", edit.Channel, edit.Message, edit.At)
             .WithDescription($"**[Jump Url]({JumpLink(edit.Guild, edit.Channel, edit.Message)})**")
             .WithColor(GrimoireColor.Yellow);
-        var beforeText = before.Map(content => content.Content).IfNone(string.Empty);
-        var afterText = after.Content;
+        var beforeText = before.Map(content => content.Value).IfNone(string.Empty);
+        var afterText = after.Value;
         return beforeText.Length + afterText.Length >= EditSplitLength
             ? [Before(new DiscordEmbedBuilder(lead), beforeText), After(lead, afterText)]
             : [After(Before(lead, beforeText), afterText)];
@@ -104,7 +104,7 @@ public static class MessageLogEmbeds
         DeletedBy(deleter, bot).IfSome(text => embed.AddField("Deleted By", text, true));
         stored.ReplyTo.IfSome(reply => embed.WithDescription(
             $"**[Reply To]({JumpLink(deleted.Guild, deleted.Channel, reply)})**"));
-        var content = stored.State is MessageState.Live(var text) ? text.Map(found => found.Content) : None;
+        var content = stored.State is MessageState.Live(var text) ? text.Map(found => found.Value) : None;
         embed.AddMessageTextToFields("**Content**", content.IfNone(string.Empty), false);
         const string name = "Reactions";
         var room = Math.Min(FieldLimit, EmbedTextLimit - TextLength(embed) - reserved - name.Length);
@@ -168,7 +168,7 @@ public static class MessageLogEmbeds
             .WithTimestamp(at)
             .WithColor(GrimoireColor.Orange);
         stored.IfSome(message => embed.AddField("Message", message.State is MessageState.Live(var text)
-                                                           && text.Map(found => found.Content).Filter(found =>
+                                                           && text.Map(found => found.Value).Filter(found =>
                                                                    !string.IsNullOrWhiteSpace(found)) is
                                                                { IsSome: true } shown
             ? MarkdownText.Fence(Preview(shown.IfNone(string.Empty))).TrimEnd('\n')
@@ -322,7 +322,7 @@ public static class BulkDump
         var text = Render(messages, withHistory, reactions);
         var longestFirst = toSeq(messages
             .Filter(message => Earlier(message).Count > 0)
-            .OrderByDescending(message => Earlier(message).Sum(version => version.Content.Content.Length)));
+            .OrderByDescending(message => Earlier(message).Sum(version => version.Content.Value.Length)));
         foreach (var message in longestFirst)
         {
             if (Encoding.UTF8.GetByteCount(text) <= maxBytes)
@@ -394,7 +394,7 @@ public static class BulkDump
     }
 
     private static string Last(StoredMessage message) =>
-        MessageState.Versions(message.History).Last.Map(version => version.Content.Content).IfNone(string.Empty);
+        MessageState.Versions(message.History).Last.Map(version => version.Content.Value).IfNone(string.Empty);
 
     /// <summary>Every version before the last, oldest first.</summary>
     private static Seq<(DateTimeOffset At, MessageContent Content)> Earlier(StoredMessage message) =>
@@ -410,7 +410,7 @@ public static class BulkDump
         foreach (var (version, index) in earlier.Select((version, index) => (version, index)))
             text.Append(version.At.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss")).Append(" UTC")
                 .Append(index == 0 ? " (original)" : string.Empty).Append("\n\n")
-                .Append(MarkdownText.Fence(version.Content.Content)).Append('\n');
+                .Append(MarkdownText.Fence(version.Content.Value)).Append('\n');
         return text.Append("</details>\n").ToString();
     }
 }

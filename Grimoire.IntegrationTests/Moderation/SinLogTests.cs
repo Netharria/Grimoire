@@ -104,7 +104,7 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task SinsOlderThanTheAutoPardonWindow_AreLeftOut()
     {
         await this._bot.UpdateSettingAsync<ModerationConfig>(config =>
-            config with { AutoPardonAfter = TimeSpan.FromDays(30) });
+            config with { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(30)) });
         var recent = await SeedSinAsync(SinType.Warn, Guild.User1, Guild.Moderator);
         var old = await SeedSinAsync(SinType.Warn, Guild.User1, Guild.Moderator,
             at: DateTimeOffset.UtcNow.AddDays(-40));
@@ -121,7 +121,7 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task ShowFull_ListsTheOlderSins_AsLapsed()
     {
         await this._bot.UpdateSettingAsync<ModerationConfig>(config =>
-            config with { AutoPardonAfter = TimeSpan.FromDays(30) });
+            config with { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(30)) });
         var old = await SeedSinAsync(SinType.Warn, Guild.User1, Guild.Moderator,
             at: DateTimeOffset.UtcNow.AddDays(-40));
 
@@ -142,7 +142,7 @@ public sealed class SinLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task ShowFull_AsText(string command)
     {
         await this._bot.UpdateSettingAsync<ModerationConfig>(config =>
-            config with { AutoPardonAfter = TimeSpan.FromDays(30) });
+            config with { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(30)) });
         var old = await SeedSinAsync(SinType.Warn, Guild.User1, Guild.Moderator,
             at: DateTimeOffset.UtcNow.AddDays(-40));
 

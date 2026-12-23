@@ -49,9 +49,9 @@ public static class ChannelRuleRoutes<RT>
             ChannelRuleIds.Page => Some<Func<Interaction, ModeratorCall, Eff<RT, Answer>>>((_, call) =>
                 OpenChannelRules<RT>.View(set, call, page, string.Empty)
                     .Map(Answer (view) => new Answer.Update(view))),
-            ChannelRuleIds.Never => Change(set, page, picked => new ChannelRuleChange.Set(picked, RuleOption.Never)),
+            ChannelRuleIds.Never => Change(set, page, picked => new ChannelRuleChange.Set(picked, ChannelRule.Never)),
             ChannelRuleIds.Always => Change(set, page,
-                picked => new ChannelRuleChange.Set(picked, RuleOption.Always)),
+                picked => new ChannelRuleChange.Set(picked, ChannelRule.Always)),
             ChannelRuleIds.Clear => Change(set, page, picked => new ChannelRuleChange.Clear(picked)),
             _ => None
         };

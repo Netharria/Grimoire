@@ -14,9 +14,13 @@ public sealed class MessageStateTests
 
     private static MessageContent Text(string text) => MessageContent.Create(text).ShouldSucceed();
 
-    private static MessageHistoryRow Row(int minutes, MessageHistoryKind kind, string? text = null,
-        ModeratorId? moderator = null) =>
-        new(_at.AddMinutes(minutes), kind, Optional(text).Map(Text), Optional(moderator));
+    private static MessageHistoryRow Created(int minutes, string text) =>
+        new MessageHistoryRow.Created(_at.AddMinutes(minutes), Text(text));
+
+    private static MessageHistoryRow Edited(int minutes, string text) =>
+        new MessageHistoryRow.Edited(_at.AddMinutes(minutes), Text(text));
+
+    private static MessageHistoryRow Deleted(int minutes) => new MessageHistoryRow.Deleted(_at.AddMinutes(minutes));
 
     [Fact]
     public void NoRows_IsLiveWithoutText() =>
@@ -24,33 +28,33 @@ public sealed class MessageStateTests
 
     [Fact]
     public void CreatedOnly_IsLiveWithItsText() =>
-        MessageState.Of([Row(0, MessageHistoryKind.Created, "hi")]).ShouldBe(new MessageState.Live(Text("hi")));
+        MessageState.Of([Created(0, "hi")]).ShouldBe(new MessageState.Live(Text("hi")));
 
     [Fact]
     public void TheNewestEdit_Wins_InAnyOrder() =>
         MessageState.Of([
-            Row(5, MessageHistoryKind.Edited, "third"), Row(0, MessageHistoryKind.Created, "first"),
-            Row(2, MessageHistoryKind.Edited, "second")
+            Edited(5, "third"), Created(0, "first"),
+            Edited(2, "second")
         ]).ShouldBe(new MessageState.Live(Text("third")));
 
     [Fact]
     public void ADelete_IsFinal_EvenBeforeALaterStampedEdit() =>
         MessageState.Of([
-            Row(0, MessageHistoryKind.Created, "hi"), Row(1, MessageHistoryKind.Deleted),
-            Row(2, MessageHistoryKind.Edited, "late")
+            Created(0, "hi"), Deleted(1),
+            Edited(2, "late")
         ]).ShouldBe(new MessageState.Deleted(_at.AddMinutes(1), None));
 
     [Fact]
     public void ADeleteByAModerator_CarriesTheModerator() =>
         MessageState.Of([
-            Row(0, MessageHistoryKind.Created, "hi"),
-            Row(1, MessageHistoryKind.DeletedByModerator, moderator: _moderator)
+            Created(0, "hi"),
+            new MessageHistoryRow.DeletedByModerator(_at.AddMinutes(1), _moderator)
         ]).ShouldBe(new MessageState.Deleted(_at.AddMinutes(1), _moderator));
 
     [Fact]
     public void Versions_AreTheTexts_OldestFirst_WithoutDeletes() =>
         MessageState.Versions([
-            Row(3, MessageHistoryKind.Deleted), Row(2, MessageHistoryKind.Edited, "b"),
-            Row(0, MessageHistoryKind.Created, "a")
+            Deleted(3), Edited(2, "b"),
+            Created(0, "a")
         ]).ShouldBe([(_at, Text("a")), (_at.AddMinutes(2), Text("b"))]);
 }

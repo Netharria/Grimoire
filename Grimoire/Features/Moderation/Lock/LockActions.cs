@@ -9,7 +9,6 @@ using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
-using Grimoire.Settings.Domain;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
@@ -131,7 +130,7 @@ public static class LockActions<RT>
     /// <summary>The replaced lock (if any) and an Active one, then the index, so the next message is deleted.</summary>
     public static Eff<RT, ThreadLock> Record(NewThreadLock threadLock) =>
         from recorded in Db<RT>.Transaction(LockSql.RecordThread(threadLock))
-        from _ in ThreadLocks<RT>.Add(recorded.GuildId, recorded.ChannelId, recorded.EndTime)
+        from _ in ThreadLocks<RT>.Add(recorded.Guild, recorded.Channel, recorded.EndTime)
         select recorded;
 
     /// <summary>@everyone's overwrite on the channel, as it is now.</summary>
@@ -147,7 +146,7 @@ public static class LockActions<RT>
         string auditReason) =>
         OutboxSteps<RT>.Settled(
             from _ in Effect.Unless(LockPermissions.IsLocked(current, lockSet),
-                Discord<RT>.SetEveryoneOverwrite(channelLock.GuildId, channelLock.ChannelId,
+                Discord<RT>.SetEveryoneOverwrite(channelLock.Guild, channelLock.Channel,
                     LockPermissions.Locked(current, lockSet), auditReason))
             from at in Clock<RT>.UtcNow
             from activated in ActivateIfPending(channelLock, at)
@@ -157,10 +156,10 @@ public static class LockActions<RT>
     /// <summary>Looks the channel and its overwrite up, then <see cref="Set" />s it. Never fails. The processor's apply.</summary>
     public static Eff<RT, LockApplication> Apply(ChannelLock channelLock, string auditReason) =>
         OutboxSteps<RT>.Settled(
-            from channel in Discord<RT>.GetChannel(channelLock.ChannelId)
+            from channel in Discord<RT>.GetChannel(channelLock.Channel)
             from application in LockTarget.Of(channel).ToFin().Match(
                 target => target is LockTarget.Channel locked
-                    ? EveryoneOf(channelLock.GuildId, channelLock.ChannelId)
+                    ? EveryoneOf(channelLock.Guild, channelLock.Channel)
                         .Bind(current => Set(channelLock, locked.LockSet, current, auditReason))
                     : Eff<RT, LockApplication>.Pure(new LockApplication.ChannelGone()),
                 _ => Eff<RT, LockApplication>.Pure(new LockApplication.ChannelGone()))
@@ -177,10 +176,10 @@ public static class LockActions<RT>
         if (LockTarget.Of(channel).ToFin() is not Fin<LockTarget>.Succ(LockTarget.Channel target))
             return Effect.Done<RT>();
 
-        return from current in EveryoneOf(channelLock.GuildId, channelLock.ChannelId)
+        return from current in EveryoneOf(channelLock.Guild, channelLock.Channel)
             from _ in Effect.Unless(
                 LockPermissions.IsRestored(current, CapturedOverwrite.Of(channelLock), target.LockSet),
-                Discord<RT>.SetEveryoneOverwrite(channelLock.GuildId, channelLock.ChannelId,
+                Discord<RT>.SetEveryoneOverwrite(channelLock.Guild, channelLock.Channel,
                     LockPermissions.Restored(current, CapturedOverwrite.Of(channelLock), target.LockSet),
                     auditReason))
             select unit;
@@ -189,7 +188,7 @@ public static class LockActions<RT>
     /// <summary>Restores an ended lock's channel. Never fails: the processor decides about retries.</summary>
     public static Eff<RT, RestoreOutcome> Lift(ChannelLock channelLock) =>
         OutboxSteps<RT>.Settled(
-            from channel in Discord<RT>.GetChannel(channelLock.ChannelId)
+            from channel in Discord<RT>.GetChannel(channelLock.Channel)
             from _ in Restore(channelLock, channel, ExpiredReason)
             select (RestoreOutcome)new RestoreOutcome.Restored(channel),
             error => error is NotFound ? new RestoreOutcome.ChannelGone() : new RestoreOutcome.Failed(error));
@@ -213,6 +212,6 @@ public static class LockActions<RT>
                 error => OutboxSteps<RT>.RethrowAtShutdown(error).Bind(_ =>
                     Log<RT>.Warning(Category, Boundary<RT>.ExceptionOf(error),
                             "Locked channel {ChannelId} in guild {GuildId}, but could not mark its lock Active: "
-                            + "{Reason}", channelLock.ChannelId.Value, channelLock.GuildId.Value, error.Message)
+                            + "{Reason}", channelLock.Channel.Value, channelLock.Guild.Value, error.Message)
                         .Map(_ => false))));
 }

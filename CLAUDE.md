@@ -80,8 +80,9 @@ Seven projects in the solution:
   `internal` factory methods (`FromDatabase`, `ParseFromDatabase`).
 - **Grimoire.Settings** — The per-guild settings domain, in the `Settings` schema. No EF. Guild settings are versioned JSON documents, one per
   module plus `Modules` for the on/off flags (`Domain/Documents`, C13), and the settings collections (rewards, XP
-  exclusions, the two channel override lists, the diagnostics ignores) are documents too (C14, spec 2.5); mutes and locks are one state row each
-  (`ItemState`, TD-1, spec 2.2). The documents are read and written through
+  exclusions, the two channel override lists, the diagnostics ignores) are documents too (C14, spec 2.5); mutes and locks are one state row each in
+  that schema (`ItemState`, TD-1, spec 2.2), though their types (`Mute`, `ChannelLock`, `ThreadLock`, `ItemState`,
+  `OutboxRetry`) live in `Grimoire.Domain`. The documents are read and written through
   `ISettingsIO` (in `Grimoire/Functional/Capabilities`; live implementation `LiveSettingsIO` in
   `Grimoire/Functional/Settings`, over Dapper), cached in the named FusionCache `Settings` (`SettingsCache`, beside
   it; spec 3.1).
@@ -146,7 +147,7 @@ General helpers live outside `Features/`, in `Grimoire/Extensions` and `Grimoire
   go through `InteractionRunner.Run(args, routes)`, with custom ids `feature:action:token` and a pure route table
   (`EditorRoutes`, spec 3.17, `docs/architecture.md` section 4.5), never their own handler logic; as a text command it
   takes a launcher (`EditorLauncher.Of`), a public message whose button opens the editor privately. A channel setting
-  with a hierarchy is a map of Always/Never rules (nearest rule wins) edited through the channel rules editor
+  with a hierarchy is a `Map<ChannelId, ChannelRule>` of Always/Never rules (nearest rule wins, `ChannelRules.Nearest`) edited through the channel rules editor
   (`ChannelRuleSet<TDoc>`), and a list of members and roles through the list editor (`ListEditorSet<TDoc>`), both in
   `Features/Shared`, never a command with a long argument list (spec 3.17c). A reply can carry one text file
   (`Reply.WithFile`), and a long command shows its progress with `Command<RT>.Progress` (milestones at once, counted

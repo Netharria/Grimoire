@@ -6,7 +6,6 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using Grimoire.Data.Dapper;
-using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Data;
 using LanguageExt;
 
@@ -38,7 +37,7 @@ public static class SettingsScanSql
                               INSERT INTO "Settings"."SettingsScans" ("GuildId", "ScannedAt")
                               VALUES (@Guild, @At)
                               ON CONFLICT ("GuildId") DO UPDATE SET "ScannedAt" = EXCLUDED."ScannedAt"
-                              """, new { Guild = guild, At = GuildIssueSql.ToMicroseconds(at) });
+                              """, new { Guild = guild, At = StoredTime.Of(at) });
 
     /// <summary>A due guild, as <see cref="Due" /> reads it.</summary>
     public sealed record DueGuild(long GuildId)

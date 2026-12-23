@@ -47,7 +47,7 @@ public sealed class ModSettingsTests(GrimoireCoreFactory database) : IAsyncLifet
     public async Task View_ShowsTheConfiguredValues()
     {
         await this._bot.UpdateSettingAsync<ModerationConfig>(config =>
-            config with { AutoPardonAfter = TimeSpan.FromDays(60) });
+            config with { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(60)) });
         await this._bot.SetLogChannelAsync(GuildLogType.PublicModeration, Guild.General);
 
         (await ModSettingsAsync(Guild.Admin, SlashOption.Subcommand("view"))).Description

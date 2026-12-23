@@ -50,7 +50,7 @@ public sealed class PickVersionTests
         new()
         {
             Name = CustomCommandFixture.Name("hello"),
-            Content = CustomCommandContent.Create(content).ShouldSucceed(),
+            Content = CustomCommandContent.Create(content, ContentLimit.Plain).ShouldSucceed(),
             ModeratorId = 7,
             CreatedAt = at
         };

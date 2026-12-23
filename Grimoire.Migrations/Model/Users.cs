@@ -27,7 +27,7 @@ internal sealed record ServerDisplayNameHistory
 /// <summary>An <c>Avatars</c> row.</summary>
 internal sealed record Avatar
 {
-    public required AvatarFileName FileName { get; init; }
+    public required AvatarUrl FileName { get; init; }
     public required DateTimeOffset Timestamp { get; init; }
     public required UserId UserId { get; init; }
     public required GuildId GuildId { get; init; }

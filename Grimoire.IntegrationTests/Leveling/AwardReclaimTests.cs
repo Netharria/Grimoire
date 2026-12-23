@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Leveling;
 using System.Text.Json.Nodes;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
@@ -87,7 +88,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
         foreach (var member in new[] { Guild.Moderator, Guild.Admin, Guild.Higher })
             (await AwardAsync(member, 7)).Description.ShouldStartWith($"{member.Mention} has been awarded 7 xp.");
 
-        (await database.Rows.EntriesAsync(GuildId, type: XpEntry.Awarded.Type)).Map(xp => unchecked((ulong)xp.UserId))
+        (await database.Rows.EntriesAsync(GuildId, type: XpSql.Types.Awarded)).Map(xp => unchecked((ulong)xp.UserId))
             .ShouldBe([Guild.Moderator.Id, Guild.Admin.Id, Guild.Higher.Id], true);
     }
 
@@ -148,7 +149,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
         (await ReclaimAsync(Guild.User1, XpOption.All)).Description
             .ShouldBe($"40 xp has been taken from {Guild.User1.Mention}.");
 
-        (await database.Rows.EntriesAsync(GuildId, type: XpEntry.Reclaimed.Type)).ShouldHaveSingleItem().Xp
+        (await database.Rows.EntriesAsync(GuildId, type: XpSql.Types.Reclaimed)).ShouldHaveSingleItem().Xp
             .ShouldBe(-40);
         (await XpOfAsync(Guild.User1)).ShouldBe(0);
     }

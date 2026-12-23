@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Leveling;
 using System.Text.Json.Nodes;
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.Functional.Runtime;
@@ -169,7 +170,7 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
         => GrimoireTestBot.EventuallyAsync(() => EarnedCountAsync(user), isDone);
 
     private async Task<int> EarnedCountAsync(FakeUser user) =>
-        (await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpEntry.Earned.Type)).Count;
+        (await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpSql.Types.Earned)).Count;
 
     private async Task SpamAsync()
     {

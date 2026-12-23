@@ -166,8 +166,8 @@ public static class GrantRewards<RT>
     /// <summary>One DM per granted reward with a message. A failed DM is logged and counted, never a failure.</summary>
     private static Eff<RT, Seq<RewardResult>> DirectMessages(MemberSnapshot member, string guildName,
         Option<string> guildIcon, Seq<RewardGiven> given) =>
-        given.Choose(result => result is RewardGiven.Granted { Reward.RewardMessage: { } message } granted
-                ? Some((granted, message))
+        given.Choose(result => result is RewardGiven.Granted granted
+                ? granted.Reward.RewardMessage.Map(message => (granted, message))
                 : None)
             .Traverse(pair => DirectMessage(member, guildName, guildIcon, pair.granted, pair.message))
             .As()

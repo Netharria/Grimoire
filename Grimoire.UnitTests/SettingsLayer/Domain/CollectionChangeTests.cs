@@ -16,7 +16,7 @@ namespace Grimoire.UnitTests.SettingsLayer.Domain;
 public sealed class CollectionChangeTests
 {
     private static readonly RoleId _role = new(1);
-    private static readonly RewardMessage? _message = RewardMessage.FromDatabase("Well done");
+    private static readonly RewardMessage _message = RewardMessage.FromDatabase("Well done");
 
     private static readonly UserId _member = new(20);
     private static readonly RoleId _excludedRole = new(30);
@@ -34,16 +34,16 @@ public sealed class CollectionChangeTests
     [Fact]
     public void ARewardForANewRole_IsAdded()
     {
-        var (rewards, change) = LevelRewards.Empty.Set(new RewardEntry(_role, Level.FromDatabase(5), null));
+        var (rewards, change) = LevelRewards.Empty.Set(new RewardEntry(_role, Level.FromDatabase(5), None));
 
         change.ShouldBeOfType<RewardChange.Added>();
-        rewards.Entries.ShouldBe([new RewardEntry(_role, Level.FromDatabase(5), null)]);
+        rewards.Entries.ShouldBe([new RewardEntry(_role, Level.FromDatabase(5), None)]);
     }
 
     [Fact]
     public void ARewardAtAnotherLevel_IsMoved_AndSaysFromWhere()
     {
-        var start = LevelRewards.Empty.Set(new RewardEntry(_role, Level.FromDatabase(3), null)).Document;
+        var start = LevelRewards.Empty.Set(new RewardEntry(_role, Level.FromDatabase(3), None)).Document;
 
         var (rewards, change) = start.Set(new RewardEntry(_role, Level.FromDatabase(5), _message));
 
@@ -54,7 +54,7 @@ public sealed class CollectionChangeTests
     [Fact]
     public void ARewardWithANewMessage_AtTheSameLevel_IsAMessageChange()
     {
-        var start = LevelRewards.Empty.Set(new RewardEntry(_role, Level.FromDatabase(5), null)).Document;
+        var start = LevelRewards.Empty.Set(new RewardEntry(_role, Level.FromDatabase(5), None)).Document;
 
         var (rewards, change) = start.Set(new RewardEntry(_role, Level.FromDatabase(5), _message));
 
@@ -76,7 +76,7 @@ public sealed class CollectionChangeTests
     [Fact]
     public void RemovingRewards_ReturnsOnlyTheRolesThatHadOne()
     {
-        var start = LevelRewards.Empty.Set(new RewardEntry(_role, Level.FromDatabase(5), null)).Document;
+        var start = LevelRewards.Empty.Set(new RewardEntry(_role, Level.FromDatabase(5), None)).Document;
 
         var (rewards, removed) = start.Remove([_role, new RoleId(2)]);
 
@@ -155,8 +155,8 @@ public sealed class CollectionChangeTests
     public void AnAlwaysEarnChannel_InANeverEarnCategory_Earns_WithItsThreads_AndNothingElseInTheCategory()
     {
         var exclusions = XpExclusions.Empty
-            .With(_category, XpChannelOption.NeverEarn)
-            .With(_text, XpChannelOption.AlwaysEarn);
+            .With(_category, ChannelRule.Never)
+            .With(_text, ChannelRule.Always);
         var sibling = new ChannelId(70);
         var parents = new Dictionary<ChannelId, ChannelId?>(_parents) { [sibling] = _category };
 
@@ -170,9 +170,9 @@ public sealed class CollectionChangeTests
     public void ANeverEarnThread_InAnAlwaysEarnChannel_IsExcluded_AndTheChannelIsNot()
     {
         var exclusions = XpExclusions.Empty
-            .With(_category, XpChannelOption.NeverEarn)
-            .With(_text, XpChannelOption.AlwaysEarn)
-            .With(_thread, XpChannelOption.NeverEarn);
+            .With(_category, ChannelRule.Never)
+            .With(_text, ChannelRule.Always)
+            .With(_thread, ChannelRule.Never);
 
         exclusions.ExcludesChannel(_thread, _parents).ShouldBeTrue();
         exclusions.ExcludesChannel(_text, _parents).ShouldBeFalse();
@@ -181,7 +181,7 @@ public sealed class CollectionChangeTests
     [Fact]
     public void AnAlwaysEarnRule_IsNotAnExclusion()
     {
-        var exclusions = XpExclusions.Empty.With(_channel, XpChannelOption.AlwaysEarn);
+        var exclusions = XpExclusions.Empty.With(_channel, ChannelRule.Always);
 
         exclusions.Excludes(new XpTarget.Channel(_channel)).ShouldBeFalse();
         exclusions.Targets.ShouldBeEmpty();
@@ -268,12 +268,12 @@ public sealed class CollectionChangeTests
     [Fact]
     public void WithNone_ClearsTheOverride_AndSettingTheSameValueChangesNothing()
     {
-        var overrides = MessageLogOverrides.Empty.With(_text, MessageLogOverrideOption.NeverLog);
+        var overrides = MessageLogOverrides.Empty.With(_text, ChannelRule.Never);
 
-        overrides.For(_text).ShouldBe(Some(MessageLogOverrideOption.NeverLog));
+        overrides.For(_text).ShouldBe(Some(ChannelRule.Never));
         overrides.With(_text, None).ShouldBe(MessageLogOverrides.Empty);
-        overrides.With(_text, MessageLogOverrideOption.NeverLog).ShouldBe(overrides);
-        SpamFilterOverrides.Empty.With(_text, SpamFilterOverrideOption.NeverFilter).With(_text, None)
+        overrides.With(_text, ChannelRule.Never).ShouldBe(overrides);
+        SpamFilterOverrides.Empty.With(_text, ChannelRule.Never).With(_text, None)
             .ShouldBe(SpamFilterOverrides.Empty);
     }
 
@@ -286,23 +286,23 @@ public sealed class CollectionChangeTests
     [InlineData(2UL, false)]
     [InlineData(3UL, false)]
     public void AnOverride_OnTheChannelOrAnyParent_Decides(ulong where, bool expected)
-        => MessageLogOverrides.Empty.With(new ChannelId(where), MessageLogOverrideOption.NeverLog)
+        => MessageLogOverrides.Empty.With(new ChannelId(where), ChannelRule.Never)
             .ShouldLog(_thread, _parents).ShouldBe(expected);
 
     [Fact]
     public void TheNearestOverride_Wins()
     {
         var overrides = MessageLogOverrides.Empty
-            .With(_category, MessageLogOverrideOption.NeverLog)
-            .With(_text, MessageLogOverrideOption.AlwaysLog);
+            .With(_category, ChannelRule.Never)
+            .With(_text, ChannelRule.Always);
 
         overrides.ShouldLog(_thread, _parents).ShouldBeTrue();
-        overrides.With(_thread, MessageLogOverrideOption.NeverLog).ShouldLog(_thread, _parents).ShouldBeFalse();
+        overrides.With(_thread, ChannelRule.Never).ShouldLog(_thread, _parents).ShouldBeFalse();
     }
 
     [Fact]
     public void AChannelMissingFromTheMap_IsItsOwnRoot()
-        => MessageLogOverrides.Empty.With(_category, MessageLogOverrideOption.NeverLog)
+        => MessageLogOverrides.Empty.With(_category, ChannelRule.Never)
             .ShouldLog(new ChannelId(50), _parents).ShouldBeTrue();
 
     /// <summary>The walk reaches the last parent in the map: one step per entry, plus the channel itself.</summary>
@@ -311,7 +311,7 @@ public sealed class CollectionChangeTests
     {
         Dictionary<ChannelId, ChannelId?> parents = new() { [_thread] = _text };
 
-        MessageLogOverrides.Empty.With(_text, MessageLogOverrideOption.NeverLog)
+        MessageLogOverrides.Empty.With(_text, ChannelRule.Never)
             .ShouldLog(_thread, parents).ShouldBeFalse();
     }
 
@@ -321,7 +321,7 @@ public sealed class CollectionChangeTests
     {
         Dictionary<ChannelId, ChannelId?> loop = new() { [_text] = _thread, [_thread] = _text };
 
-        MessageLogOverrides.Empty.With(_category, MessageLogOverrideOption.NeverLog)
+        MessageLogOverrides.Empty.With(_category, ChannelRule.Never)
             .ShouldLog(_thread, loop).ShouldBeTrue();
     }
 

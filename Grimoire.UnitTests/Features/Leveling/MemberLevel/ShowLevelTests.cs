@@ -83,7 +83,7 @@ public sealed class ShowLevelTests
     [Fact]
     public async Task AUserWhoLeft_ShowsTheirUsername_InBlurple()
     {
-        var gone = User(new UserId(77)) with { Username = Username.Create("gone") };
+        var gone = User(new UserId(77)) with { Username = Username.FromDiscord("gone") };
 
         var embed = await EmbedAsync(0, gone);
 

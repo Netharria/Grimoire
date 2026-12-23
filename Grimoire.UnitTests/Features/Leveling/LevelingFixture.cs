@@ -50,7 +50,7 @@ internal static class LevelingFixture
         new(id, Guild, name, position, DiscordPermissions.None, managed);
 
     public static RewardEntry Reward(RoleId role, int level, string? message = null) =>
-        new(role, Level.FromDatabase(level), message is null ? null : RewardMessage.Create(message).ShouldSucceed());
+        new(role, Level.FromDatabase(level), Optional(message).Map(text => RewardMessage.Create(text).ShouldSucceed()));
 
     public static LevelRewards RewardsOf(params RewardEntry[] rewards) =>
         rewards.Aggregate(LevelRewards.Empty, (document, reward) => document.Set(reward).Document);

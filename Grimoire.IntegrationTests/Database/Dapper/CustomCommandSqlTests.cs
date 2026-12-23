@@ -47,7 +47,8 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
 
     private static LearnedCommand Command(string name, string content, DateTimeOffset at,
         CommandAccess? access = null, CommandFormat? format = null) =>
-        new(Name(name), format ?? CommandFormat.PlainText, CustomCommandContent.Create(content, true).ShouldSucceed(),
+        new(Name(name), format ?? CommandFormat.PlainText,
+            CustomCommandContent.Create(content, ContentLimit.Embed).ShouldSucceed(),
             access ?? CommandAccess.Everyone, new ModerationActor.Moderator(new ModeratorId(7UL)), at);
 
     private Task<CustomCommandSql.Saving>

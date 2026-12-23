@@ -99,36 +99,6 @@ public sealed class XpEntryTests
     private static readonly DateTimeOffset _at = new(2026, 12, 16, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void Earned_IsPositive_WithNoAwarder()
-        => new XpEntry.Earned(_guild, _user, _at, PositiveXpAmount.FromDatabase(5)).Row
-            .ShouldBe(new XpRow("Earned", 5, null));
-
-    [Fact]
-    public void Awarded_NamesTheModerator()
-        => new XpEntry.Awarded(_guild, _user, _at, PositiveXpAmount.FromDatabase(50), new ModeratorId(9)).Row
-            .ShouldBe(new XpRow("Awarded", 50, new ModeratorId(9)));
-
-    [Fact]
-    public void Reclaimed_ByAModerator_IsNegative_AndNamesThem()
-        => new XpEntry.Reclaimed(_guild, _user, _at, NegativeXpAmount.FromDatabase(-20),
-                new ModerationActor.Moderator(new ModeratorId(9))).Row
-            .ShouldBe(new XpRow("Reclaimed", -20, new ModeratorId(9)));
-
-    [Fact]
-    public void Reclaimed_ByTheSystem_HasNoAwarder()
-        => new XpEntry.Reclaimed(_guild, _user, _at, NegativeXpAmount.FromDatabase(-20), new ModerationActor.System())
-            .Row.AwarderId.ShouldBeNull();
-
-    [Fact]
-    public void Migrated_AndCompacted_HaveTheirTypes()
-    {
-        new XpEntry.Migrated(_guild, _user, _at, PositiveXpAmount.FromDatabase(7)).Row
-            .ShouldBe(new XpRow("Migrated", 7, null));
-        new XpEntry.EarnedCompacted(_guild, _user, _at, PositiveXpAmount.FromDatabase(70)).Row
-            .ShouldBe(new XpRow("EarnedCompacted", 70, null));
-    }
-
-    [Fact]
     public void AnEntry_KeepsItsMemberAndTime()
     {
         XpEntry entry = new XpEntry.Earned(_guild, _user, _at, PositiveXpAmount.FromDatabase(5));

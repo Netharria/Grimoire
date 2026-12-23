@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Leveling;
 using Grimoire.IntegrationTests.Database.SettingsLayer;
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.Settings.Domain.Documents;
@@ -125,6 +126,6 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
 
     private async Task<List<LevelingRows.StoredXp>> EarnedAsync(FakeUser user) =>
     [
-        .. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpEntry.Earned.Type)
+        .. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpSql.Types.Earned)
     ];
 }

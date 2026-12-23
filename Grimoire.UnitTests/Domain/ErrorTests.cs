@@ -51,7 +51,7 @@ public sealed class ErrorTests
     [Fact]
     public void Validation_collects_every_failed_check()
     {
-        var both = (CustomCommandContent.Create(""), CustomCommandName.Create("has space"))
+        var both = (CustomCommandContent.Create("", ContentLimit.Plain), CustomCommandName.Create("has space"))
             .Apply((content, name) => (content, name))
             .As();
 
@@ -64,7 +64,7 @@ public sealed class ErrorTests
     [Fact]
     public void ToFin_keeps_every_error_of_a_failed_validation()
     {
-        var both = (CustomCommandContent.Create(""), CustomCommandName.Create("has space"))
+        var both = (CustomCommandContent.Create("", ContentLimit.Plain), CustomCommandName.Create("has space"))
             .Apply((content, name) => (content, name))
             .As();
 

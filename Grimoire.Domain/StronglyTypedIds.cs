@@ -5,6 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license.See LICENSE file in the project root for full license information.
 
+using System.Globalization;
+
 namespace Grimoire.Domain;
 
 public readonly record struct MessageId(ulong Value) : IComparable<MessageId>
@@ -44,8 +46,11 @@ public readonly record struct ChannelId(ulong Value) : IComparable<ChannelId>
     /// <summary>Orders by value.</summary>
     public int CompareTo(ChannelId other) => Value.CompareTo(other.Value);
 
-    public static ChannelId? TryParse(string? value)
-        => ulong.TryParse(value, out var id) ? new ChannelId(id) : null;
+    /// <summary>The id a number names; None for anything that isn't one.</summary>
+    public static Option<ChannelId> TryParse(string? value)
+        => ulong.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)
+            ? Some(new ChannelId(id))
+            : None;
 
     public override string ToString() => Value.ToString();
 }

@@ -29,13 +29,13 @@ internal static class CallFixture
 
     /// <summary>Named "mod", so an audit-log reason in a test reads "Locked by mod".</summary>
     public static MemberSnapshot TheModerator =>
-        Member(Moderator, 20) with { User = User(Moderator) with { Username = Username.Create("mod") } };
+        Member(Moderator, 20) with { User = User(Moderator) with { Username = Username.FromDiscord("mod") } };
 
     public static Invocation Slash(string command) =>
         new(command, InvocationKind.Slash, Guild, new ChannelId(20), Moderator, DiscordPermissions.None, At);
 
     public static UserSnapshot User(UserId id, bool bot = false) =>
-        new(id, Username.Create("someone"), None, "https://cdn.test/a.png", bot);
+        new(id, Username.FromDiscord("someone"), None, "https://cdn.test/a.png", bot);
 
     /// <summary>A member whose top role is at <paramref name="top" />, holding a role there, plus any others.</summary>
     public static MemberSnapshot Member(UserId id, int top, bool bot = false, params (RoleId Role, int Position)[] more)

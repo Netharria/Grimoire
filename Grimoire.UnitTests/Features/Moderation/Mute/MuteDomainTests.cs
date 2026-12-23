@@ -12,7 +12,7 @@ using static Grimoire.UnitTests.Features.Moderation.ModerationFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Mute;
 
-using Mute = Settings.Domain.Mute;
+using Mute = Grimoire.Domain.Mute;
 
 /// <summary>A duration of 1 to 36,500 of one unit.</summary>
 public sealed class ModerationDurationTests
@@ -133,7 +133,7 @@ public sealed class NewMuteTests
     public void ANewMute_HoldsItsOrderAndSin()
     {
         var mute = NewMute.Create(Order(), SinNumber).ShouldSucceed();
-        (mute.SinId, mute.Order.User, mute.Order.MuteRole).ShouldBe((SinNumber, Target, MuteRole));
+        (mute.Sin, mute.Order.User, mute.Order.MuteRole).ShouldBe((SinNumber, Target, MuteRole));
     }
 
     [Fact]

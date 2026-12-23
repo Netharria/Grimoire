@@ -43,7 +43,7 @@ public sealed class RetentionSqlTests(GrimoireCoreFactory factory) : IAsyncLifet
         this._env.Run(Db<DatabaseRuntime>.WriteReturning<int>(MessageLogSql.Save(new MessageRecord(
             new MessageId(id), _guild, _channel, _author, createdAt, MessageContent.Create("hi").ShouldSucceed(),
             None, toSeq(attachments.Select(file =>
-                (new AttachmentId(file.Id), AttachmentUrl.Create(file.Url))))))), Token).ShouldSucceed();
+                (new AttachmentId(file.Id), AttachmentUrl.FromDiscord(file.Url))))))), Token).ShouldSucceed();
 
     private Task<int> Purge(int batch = 10) =>
         this._env.Run(Db<DatabaseRuntime>.Execute(RetentionSql.PurgeMessages(_cutoff, batch)), Token)

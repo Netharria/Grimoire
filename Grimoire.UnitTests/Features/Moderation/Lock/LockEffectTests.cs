@@ -495,7 +495,7 @@ public sealed class LockProcessorTests
     [Fact]
     public async Task ADeletedThreadsEnd_RecordsTargetGone_Quietly()
     {
-        var gone = AThreadLock(_end) with { ChannelId = new ChannelId(9) };
+        var gone = AThreadLock(_end) with { Channel = new ChannelId(9) };
 
         await this._env.Run(LockProcessing<GrimoireRuntime>.Expire(gone, _end)).ShouldSucceed();
 

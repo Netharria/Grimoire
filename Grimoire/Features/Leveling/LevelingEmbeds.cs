@@ -60,7 +60,7 @@ public static class LevelingEmbeds
     public static Seq<string> RewardLines(LevelRewards rewards) =>
         toSeq(rewards.Entries.OrderBy(reward => reward.RewardLevel).ThenBy(reward => reward.RoleId.Value)
             .Select(reward => $"Level:{reward.RewardLevel} Role:{RoleExtensions.Mention(reward.RoleId)}"
-                              + (reward.RewardMessage is { } message ? $" Reward Message: {message.Value}" : "")
+                              + reward.RewardMessage.Map(message => $" Reward Message: {message.Value}").IfNone("")
                               + "\n"));
 
     /// <summary><c>/LevelSettings View</c>: whether the module is on, each setting by what it does, and both logs.</summary>

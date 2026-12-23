@@ -26,7 +26,8 @@ public sealed class ModSettingsTests
     private readonly TestEnv _env = new();
 
     private TimeSpan? Stored =>
-        this._env.Settings.Versions<ModerationConfig>(Guild).Last.Map(version => version.Document.AutoPardonAfter)
+        this._env.Settings.Versions<ModerationConfig>(Guild).Last
+            .Map(version => version.Document.AutoPardonAfter?.Length)
             .IfNone((TimeSpan?)null);
 
     private static Validation<Error, AutoPardonRequest> Request(Duration unit, int amount) =>
@@ -49,7 +50,7 @@ public sealed class ModSettingsTests
     [Fact]
     public async Task Zero_ResetsToTheDefault()
     {
-        this._env.Settings.Has(Guild, new ModerationConfig { AutoPardonAfter = TimeSpan.FromDays(10) });
+        this._env.Settings.Has(Guild, new ModerationConfig { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(10)) });
 
         var reply = await Set(Duration.Days, 0).ShouldSucceed();
 
@@ -60,7 +61,7 @@ public sealed class ModSettingsTests
     [Fact]
     public async Task TheWindowItIsAlready_SaysSo_InYellow()
     {
-        this._env.Settings.Has(Guild, new ModerationConfig { AutoPardonAfter = TimeSpan.FromDays(365) });
+        this._env.Settings.Has(Guild, new ModerationConfig { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(365)) });
 
         var reply = await Set(Duration.Years, 1).ShouldSucceed();
 

@@ -115,7 +115,7 @@ internal static class ModerationRows
             NewSin.Mute(moderator, user, guild, setAt, Option<ModerationReason>.None),
             new MuteOrder(guild, user, moderator, setAt,
                 ModerationDuration.From(DurationType.Minutes, minutes).ShouldSucceed(), role), by)));
-        (await rows.Execute(MuteSql.Activate(mute.SinId, setAt))).ShouldBe(1);
+        (await rows.Execute(MuteSql.Activate(mute.Sin, setAt))).ShouldBe(1);
         return mute;
     }
 

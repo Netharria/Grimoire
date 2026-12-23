@@ -22,10 +22,17 @@ public readonly record struct Username
     public string Value { get; }
 
     /// <summary>Whether this is the username Discord gives a deleted account.</summary>
-    public bool IsDeletedAccount => Value.StartsWith(DeletedPrefix, StringComparison.Ordinal);
+    public bool IsDeletedAccount => IsDeleted(Value);
 
-    /// <summary>Wraps the value as given, without validating it.</summary>
-    public static Username Create(string value) => new(value);
+    /// <summary>Whether <paramref name="username" /> is the username Discord gives a deleted account.</summary>
+    [Pure]
+    public static bool IsDeleted(string username) => username.StartsWith(DeletedPrefix, StringComparison.Ordinal);
+
+    /// <summary>The value Discord sent, as it is.</summary>
+    public static Username FromDiscord(string value) => new(value);
+
+    /// <summary>Wraps a stored value as it is.</summary>
+    internal static Username FromDatabase(string value) => new(value);
 
     [Pure]
     public bool Equals(Username other, StringComparison comparison)

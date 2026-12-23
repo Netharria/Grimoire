@@ -7,7 +7,6 @@
 
 using Grimoire.Data.Dapper;
 using Grimoire.Features.Leveling.Gain;
-using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Functional.Data;
 using LanguageExt;
 
@@ -27,6 +26,19 @@ public static class XpSql
 
     /// <summary>The first key of the reclaim lock: the class of every member's reclaim lock.</summary>
     public const int ReclaimLockClass = 3_150;
+
+    /// <summary>The entry's stored columns: its type, its signed amount and the moderator, if one did it.</summary>
+    [Pure]
+    public static (string Type, long Xp, ModeratorId? AwarderId) Columns(XpEntry entry) =>
+        entry switch
+        {
+            XpEntry.Earned earned => (Types.Earned, earned.Amount.Value, null),
+            XpEntry.Awarded awarded => (Types.Awarded, awarded.Amount.Value, awarded.By),
+            XpEntry.Reclaimed reclaimed => (Types.Reclaimed, reclaimed.Amount.Value,
+                reclaimed.By is ModerationActor.Moderator moderator ? moderator.Id : null),
+            XpEntry.Migrated migrated => (Types.Migrated, migrated.Amount.Value, null),
+            XpEntry.EarnedCompacted compacted => (Types.EarnedCompacted, compacted.Amount.Value, null)
+        };
 
     /// <summary>
     ///     Records the earned entry unless the member has an earned entry after <paramref name="cooledSince" /> (the
@@ -54,10 +66,10 @@ public static class XpSql
             {
                 entry.Guild,
                 entry.User,
-                At = GuildIssueSql.ToMicroseconds(entry.At),
-                entry.Row.Type,
-                entry.Row.Xp,
-                CooledSince = GuildIssueSql.ToMicroseconds(cooledSince)
+                At = StoredTime.Of(entry.At),
+                Columns(entry).Type,
+                Columns(entry).Xp,
+                CooledSince = StoredTime.Of(cooledSince)
             });
 
     /// <summary>The member's total over every entry; 0 with none. A negative legacy sum is returned as it is.</summary>
@@ -90,10 +102,10 @@ public static class XpSql
             {
                 entry.Guild,
                 entry.User,
-                At = GuildIssueSql.ToMicroseconds(entry.At),
-                entry.Row.Type,
-                entry.Row.Xp,
-                entry.Row.AwarderId
+                At = StoredTime.Of(entry.At),
+                Columns(entry).Type,
+                Columns(entry).Xp,
+                Columns(entry).AwarderId
             });
 
     /// <summary>
@@ -132,8 +144,8 @@ public static class XpSql
             {
                 Guild = guild,
                 User = user,
-                At = GuildIssueSql.ToMicroseconds(at),
-                XpEntry.Reclaimed.Type,
+                At = StoredTime.Of(at),
+                Type = Types.Reclaimed,
                 Amount = amount.Map(xp => (long?)xp.Value).IfNone((long?)null),
                 AwarderId = DatabaseColumns.ActorColumn(by)
             });
@@ -154,8 +166,8 @@ public static class XpSql
                                            """,
             new
                 {
-                    Earned = XpEntry.Earned.Type,
-                    Compacted = XpEntry.EarnedCompacted.Type,
+                    Earned = Types.Earned,
+                    Compacted = Types.EarnedCompacted,
                     Cutoff = cutoff,
                     Batch = batch
                 });
@@ -195,8 +207,8 @@ public static class XpSql
             {
                 Guilds = DatabaseColumns.Ids(members.Map(member => member.Guild)),
                 Users = DatabaseColumns.Ids(members.Map(member => member.User)),
-                Earned = XpEntry.Earned.Type,
-                Compacted = XpEntry.EarnedCompacted.Type,
+                Earned = Types.Earned,
+                Compacted = Types.EarnedCompacted,
                 Cutoff = cutoff
             });
 
@@ -226,4 +238,14 @@ public static class XpSql
 
     /// <summary>What <see cref="Fold" /> returns.</summary>
     public sealed record Folded(int Members, int Rows);
+
+    /// <summary>The stored <c>Type</c> of each kind of entry.</summary>
+    public static class Types
+    {
+        public const string Earned = "Earned";
+        public const string Awarded = "Awarded";
+        public const string Reclaimed = "Reclaimed";
+        public const string Migrated = "Migrated";
+        public const string EarnedCompacted = "EarnedCompacted";
+    }
 }

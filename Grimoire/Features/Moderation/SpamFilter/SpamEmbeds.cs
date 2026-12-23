@@ -7,7 +7,6 @@
 
 using Grimoire.Features.Moderation.Mute;
 using Grimoire.Features.Shared;
-using Grimoire.Settings.Domain;
 
 namespace Grimoire.Features.Moderation.SpamFilter;
 
@@ -37,7 +36,7 @@ public static class SpamEmbeds
     ///     them in that channel. Pending: the role isn't on yet.
     /// </summary>
     [Pure]
-    public static string AlreadyMuted(UserId user, ChannelId channel, Settings.Domain.Mute inForce) =>
+    public static string AlreadyMuted(UserId user, ChannelId channel, Domain.Mute inForce) =>
         inForce.State is ItemState.Pending
             ? $"{Deleted(user, channel)} Their mute until {Timestamp(inForce.EndTime)} isn't in force yet: I couldn't "
               + "give the mute role, and I'm still trying."

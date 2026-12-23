@@ -20,11 +20,8 @@ public sealed class DapperTypeHandlerTests
 {
     private const ulong Snowflake = 1_290_123_456_789_012_345;
 
-    /// <summary>Value types without a <c>FromDatabase</c> factory, read through <c>Create</c>.</summary>
-    private static readonly Type[] _createOnly =
-    [
-        typeof(Username), typeof(AttachmentUrl), typeof(AvatarFileName), typeof(InviteCode), typeof(InviteUrl)
-    ];
+    /// <summary>Value types with a <c>FromDatabase</c> factory that are stored only inside settings documents.</summary>
+    private static readonly Type[] _settingsOnly = [typeof(AutoPardonWindow)];
 
     static DapperTypeHandlerTests()
     {
@@ -41,7 +38,7 @@ public sealed class DapperTypeHandlerTests
         var factories = domain.Where(type => type
             .GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
             .Any(method => method.Name is "FromDatabase" or "ParseFromDatabase"));
-        return new TheoryData<Type>(ids.Concat(factories).Concat(_createOnly).Distinct());
+        return new TheoryData<Type>(ids.Concat(factories).Distinct().Except(_settingsOnly));
     }
 
     [Theory]
@@ -61,6 +58,8 @@ public sealed class DapperTypeHandlerTests
         types.ShouldContain(typeof(SinId));
         types.ShouldContain(typeof(ModerationReason));
         types.ShouldContain(typeof(ReactionEmoji));
+        types.ShouldContain(typeof(Username));
+        types.ShouldNotContain(typeof(AutoPardonWindow));
     }
 
     [Fact]

@@ -20,8 +20,11 @@ public readonly record struct AttachmentUrl
 
     public string Value { get; }
 
-    /// <summary>Wraps the value as given, without validating it.</summary>
-    public static AttachmentUrl Create(string value) => new(value);
+    /// <summary>The value Discord sent, as it is.</summary>
+    public static AttachmentUrl FromDiscord(string value) => new(value);
+
+    /// <summary>Wraps a stored value as it is.</summary>
+    internal static AttachmentUrl FromDatabase(string value) => new(value);
 
     public override string ToString() => Value;
 }

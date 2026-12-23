@@ -67,7 +67,7 @@ public sealed class SettingsHistoryViewTests
         var after = new XpExclusions
         {
             Channels = toMap(Enumerable.Range(1, 8)
-                .Select(id => (new ChannelId((ulong)id), XpChannelOption.NeverEarn)))
+                .Select(id => (new ChannelId((ulong)id), ChannelRule.Never)))
         };
 
         var page = Page(SettingsHistoryView.Render("XP ignore",
@@ -116,7 +116,7 @@ public sealed class SettingsHistoryViewTests
     public void Durations_AreInWholeUnits()
     {
         SettingsHistoryView.Changes(ModerationConfig.Empty,
-                new ModerationConfig { AutoPardonAfter = TimeSpan.FromDays(30) })
+                new ModerationConfig { AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(30)) })
             .ShouldBe(["Auto-pardon after: never → 30 days"]);
         SettingsHistoryView.Duration(TimeSpan.FromHours(1)).ShouldBe("1 hour");
         SettingsHistoryView.Duration(TimeSpan.FromMinutes(3)).ShouldBe("3 minutes");
@@ -160,7 +160,7 @@ public sealed class SettingsHistoryViewTests
                 new XpExclusions { Roles = Set(new RoleId(1)) },
                 new XpExclusions
                 {
-                    Channels = Map((new ChannelId(2), XpChannelOption.NeverEarn)), Members = Set(new UserId(3))
+                    Channels = Map((new ChannelId(2), ChannelRule.Never)), Members = Set(new UserId(3))
                 })
             .ShouldBe(["<#2> added never earning XP", "<@&1> removed from XP ignored", "<@3> added to XP ignored"]);
 
@@ -168,11 +168,11 @@ public sealed class SettingsHistoryViewTests
     public void XpChannelRules_AddedChangedAndRemoved()
     {
         SettingsHistoryView.Changes(
-                new XpExclusions { Channels = Map((new ChannelId(1), XpChannelOption.NeverEarn)) },
-                new XpExclusions { Channels = Map((new ChannelId(1), XpChannelOption.AlwaysEarn)) })
+                new XpExclusions { Channels = Map((new ChannelId(1), ChannelRule.Never)) },
+                new XpExclusions { Channels = Map((new ChannelId(1), ChannelRule.Always)) })
             .ShouldBe(["<#1> now always earning XP"]);
         SettingsHistoryView.Changes(
-                new XpExclusions { Channels = Map((new ChannelId(1), XpChannelOption.NeverEarn)) },
+                new XpExclusions { Channels = Map((new ChannelId(1), ChannelRule.Never)) },
                 XpExclusions.Empty)
             .ShouldBe(["<#1> removed"]);
     }
@@ -181,14 +181,14 @@ public sealed class SettingsHistoryViewTests
     public void Overrides_AddedChangedAndRemoved()
     {
         SettingsHistoryView.Changes(
-                new MessageLogOverrides { Channels = Map((new ChannelId(1), MessageLogOverrideOption.AlwaysLog)) },
-                new MessageLogOverrides { Channels = Map((new ChannelId(1), MessageLogOverrideOption.NeverLog)) })
+                new MessageLogOverrides { Channels = Map((new ChannelId(1), ChannelRule.Always)) },
+                new MessageLogOverrides { Channels = Map((new ChannelId(1), ChannelRule.Never)) })
             .ShouldBe(["<#1> now never logged"]);
         SettingsHistoryView.Changes(SpamFilterOverrides.Empty,
-                new SpamFilterOverrides { Channels = Map((new ChannelId(2), SpamFilterOverrideOption.AlwaysFilter)) })
+                new SpamFilterOverrides { Channels = Map((new ChannelId(2), ChannelRule.Always)) })
             .ShouldBe(["<#2> added always filtered"]);
         SettingsHistoryView.Changes(
-                new SpamFilterOverrides { Channels = Map((new ChannelId(2), SpamFilterOverrideOption.NeverFilter)) },
+                new SpamFilterOverrides { Channels = Map((new ChannelId(2), ChannelRule.Never)) },
                 SpamFilterOverrides.Empty)
             .ShouldBe(["<#2> removed"]);
     }

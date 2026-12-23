@@ -322,7 +322,7 @@ public partial class Initial : Migration
                                      FROM (
                                          SELECT i."GuildId", i.kind,
                                              CASE i.kind
-                                                 WHEN 'Channels' THEN jsonb_object_agg(i.id::bigint::text, 'NeverEarn')
+                                                 WHEN 'Channels' THEN jsonb_object_agg(i.id::bigint::text, 'Never')
                                                  ELSE jsonb_agg(i.id::bigint::text ORDER BY i.id)
                                              END AS ids
                                          FROM (SELECT "GuildId", 'Channels' AS kind, "ChannelId" AS id FROM public."IgnoredChannels"
@@ -342,7 +342,7 @@ public partial class Initial : Migration
                                      INSERT INTO "Settings"."GuildSettings" ("GuildId", "Document", "Version", "Value", "SetBy", "SetAt")
                                      SELECT "GuildId"::bigint, 'MessageLogOverrides', 1,
                                          jsonb_build_object('Channels', jsonb_object_agg("ChannelId"::bigint::text,
-                                             CASE "ChannelOption" WHEN 0 THEN 'AlwaysLog' ELSE 'NeverLog' END)),
+                                             CASE "ChannelOption" WHEN 0 THEN 'Always' ELSE 'Never' END)),
                                          0, '0001-01-01T00:00:00Z'
                                      FROM public."MessagesLogChannelOverrides"
                                      WHERE "ChannelOption" IN (0, 1)
@@ -359,7 +359,7 @@ public partial class Initial : Migration
                                      INSERT INTO "Settings"."GuildSettings" ("GuildId", "Document", "Version", "Value", "SetBy", "SetAt")
                                      SELECT "GuildId"::bigint, 'SpamFilterOverrides', 1,
                                          jsonb_build_object('Channels', jsonb_object_agg("ChannelId"::bigint::text,
-                                             CASE "ChannelOption" WHEN 0 THEN 'AlwaysFilter' ELSE 'NeverFilter' END)),
+                                             CASE "ChannelOption" WHEN 0 THEN 'Always' ELSE 'Never' END)),
                                          0, '0001-01-01T00:00:00Z'
                                      FROM public."SpamFilterOverrides"
                                      WHERE "ChannelOption" IN (0, 1)

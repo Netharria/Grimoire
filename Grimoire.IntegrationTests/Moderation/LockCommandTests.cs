@@ -83,7 +83,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
 
         EveryoneOverwrite(Guild.General).ShouldBe((SendMessages, AddReactions | EmbedLinks));
         var removed = (await database.Rows.AllChannelLocks()).ShouldHaveSingleItem();
-        removed.State.ShouldBeOfType<ItemState.Removed>().Reason!.Value.Value.ShouldBe("all clear");
+        removed.State.ShouldBeOfType<ItemState.Removed>().Reason.ShouldBeSome().Value.ShouldBe("all clear");
         await this._bot.WaitForModLogEmbedAsync(embed => embed["author"]?["name"]?.GetValue<string>() == "Unlock");
     }
 

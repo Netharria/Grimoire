@@ -23,7 +23,7 @@ namespace Grimoire.UnitTests.Features.Moderation.Mute;
 /// <summary>What /Unmute does in each case of a mute and the member's role.</summary>
 public sealed class UnmuteCaseTests
 {
-    private static readonly Settings.Domain.Mute _mute = AMute(new ItemState.Active(At), At.AddHours(1));
+    private static readonly Grimoire.Domain.Mute _mute = AMute(new ItemState.Active(At), At.AddHours(1));
 
     [Fact]
     public void NoMute_NoMember_IsNotMuted() =>
@@ -62,7 +62,7 @@ public sealed class UnmuteCaseTests
     public void AMute_AMember_NoRoleLeft_IsExplained() =>
         UnmuteCase.Of(_mute, Some(Muted()), None).ShouldBeOfType<UnmuteCase.NoRoleLeft>();
 
-    private static Settings.Domain.Mute Stranded(RoleId role) =>
+    private static Grimoire.Domain.Mute Stranded(RoleId role) =>
         AMute(new ItemState.Expired(At.AddHours(1)), At.AddHours(1), role) with
         {
             Retry = new OutboxRetry(0, None, Some(ItemFailure.BotRemoved))
@@ -87,7 +87,7 @@ public sealed class UnmuteMemberTests
     private const string Remove = "db Mutes.Remove";
     private readonly TestEnv _env = Env();
 
-    private Task<Fin<Reply>> Unmute(Option<MemberSnapshot> target, Option<Settings.Domain.Mute> mute)
+    private Task<Fin<Reply>> Unmute(Option<MemberSnapshot> target, Option<Grimoire.Domain.Mute> mute)
     {
         target.IfSome(member => this._env.Discord.Has(member));
         mute.IfSome(found => this._env.Database.Returns(MuteSql.InForceName, Row(found)));
@@ -95,7 +95,7 @@ public sealed class UnmuteMemberTests
             new UnmuteInput(Call(), User(Target))).ShouldSucceed()));
     }
 
-    private static Settings.Domain.Mute Active(RoleId? role = null) =>
+    private static Grimoire.Domain.Mute Active(RoleId? role = null) =>
         AMute(new ItemState.Active(At), At.AddHours(1), role);
 
     [Fact]

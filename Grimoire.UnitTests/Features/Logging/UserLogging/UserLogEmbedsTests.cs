@@ -21,7 +21,7 @@ public sealed class UserLogEmbedsTests
     [Fact]
     public void Username_ShowsBeforeAndAfter_WithTheUsersOwnAvatar()
     {
-        var embed = UserLogEmbeds.UsernameChanged(Profile(), Username.Create("old"), Username.Create("new"), At);
+        var embed = UserLogEmbeds.UsernameChanged(Profile(), Username.FromDiscord("old"), Username.FromDiscord("new"), At);
 
         embed.Author!.Name.ShouldBe("Username Updated");
         Field(embed, "User").ShouldBe("<@40>");
@@ -45,7 +45,7 @@ public sealed class UserLogEmbedsTests
     public void Avatar_ShowsTheOldOneAsThumbnail()
     {
         var embed = UserLogEmbeds.AvatarChanged(Profile(),
-            AvatarFileName.Create("https://cdn.discordapp.com/avatars/40/old.png?size=128"), At).Build();
+            AvatarUrl.FromDiscord("https://cdn.discordapp.com/avatars/40/old.png?size=128"), At).Build();
 
         embed.Author!.Name.ShouldBe("Avatar Updated");
         embed.Thumbnail!.Url!.ToString().ShouldBe("https://cdn.discordapp.com/avatars/40/old.png?size=128");
@@ -57,7 +57,7 @@ public sealed class UserLogEmbedsTests
     {
         var joined = new JoinedMember(Profile(), At.AddYears(-1), 42);
         var embed = UserLogEmbeds.Joined(joined,
-            new InviteUsed.Invite(InviteUrl.Create("https://discord.gg/abc"), 3, Username.Create("inviter")), At);
+            new InviteUsed.Invite(InviteUrl.FromDiscord("https://discord.gg/abc"), 3, Username.FromDiscord("inviter")), At);
 
         embed.Color.ShouldBe(GrimoireColor.Green);
         Field(embed, "Invite Used").ShouldBe("https://discord.gg/abc (3 uses)\n**Created By:** inviter");
@@ -85,7 +85,7 @@ public sealed class UserLogEmbedsTests
         UserLogEmbeds.InviteText(new InviteUsed.CannotSee()).ShouldBe("Unknown (I need Manage Server to see invites)");
         UserLogEmbeds.InviteText(new InviteUsed.Unknown()).ShouldBe("Unknown Invite");
         UserLogEmbeds.InviteText(new InviteUsed.Vanity()).ShouldBe("Vanity Invite");
-        UserLogEmbeds.InviteText(new InviteUsed.Invite(InviteUrl.Create("u"), 1, None))
+        UserLogEmbeds.InviteText(new InviteUsed.Invite(InviteUrl.FromDiscord("u"), 1, None))
             .ShouldBe("u (1 uses)\n**Created By:** Unknown");
     }
 
@@ -125,12 +125,12 @@ public sealed class UserLogEmbedsTests
     public void SeveralInvites_AreListed()
     {
         UserLogEmbeds.InviteText(new InviteUsed.Several(
-                [InviteUrl.Create("https://discord.gg/a"), InviteUrl.Create("https://discord.gg/b")], 2))
+                [InviteUrl.FromDiscord("https://discord.gg/a"), InviteUrl.FromDiscord("https://discord.gg/b")], 2))
             .ShouldBe("Unknown Invite (one of https://discord.gg/a, https://discord.gg/b)");
         UserLogEmbeds.InviteText(new InviteUsed.Several(
             [
-                InviteUrl.Create("https://discord.gg/a"), InviteUrl.Create("https://discord.gg/b"),
-                InviteUrl.Create("https://discord.gg/c")
+                InviteUrl.FromDiscord("https://discord.gg/a"), InviteUrl.FromDiscord("https://discord.gg/b"),
+                InviteUrl.FromDiscord("https://discord.gg/c")
             ], 5))
             .ShouldBe(
                 "Unknown Invite (one of https://discord.gg/a, https://discord.gg/b, https://discord.gg/c and 2 more)");

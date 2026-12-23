@@ -50,7 +50,7 @@ internal sealed class InviteEvents(EventRunner runner)
     public Task HandleEventAsync(DiscordClient sender, InviteDeletedEventArgs args)
     {
         var guild = args.Guild.GetGuildId();
-        var code = InviteCode.Create(args.Invite.Code);
+        var code = InviteCode.FromDiscord(args.Invite.Code);
         return runner.Run(TrackInvites<GrimoireRuntime>.DeletedHandler, guild,
             () => TrackInvites<GrimoireRuntime>.Deleted(guild, code));
     }

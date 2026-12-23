@@ -13,7 +13,6 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
-using Grimoire.Settings.Domain;
 using Grimoire.Settings.Enums;
 using JetBrains.Annotations;
 using LanguageExt;

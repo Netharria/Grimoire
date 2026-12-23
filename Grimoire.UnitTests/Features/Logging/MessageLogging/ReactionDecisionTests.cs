@@ -27,7 +27,7 @@ internal static class ReactionFixture
         string? username = null, MessageId? message = null) =>
         new(message ?? TheMessage, new UserId(user), emoji, Created.AddSeconds(seconds),
             ReactionState.Of(removedAfter is { } after ? Created.AddSeconds(seconds + after) : null),
-            Optional(username).Map(name => Username.Create(name)));
+            Optional(username).Map(name => Username.FromDiscord(name)));
 
     public static MessageLogSql.StoredReactionRow Row(StoredReaction reaction) =>
         new(reaction.Message, reaction.User, reaction.Emoji, reaction.ReactedAt,

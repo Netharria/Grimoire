@@ -37,7 +37,7 @@ public static class MemberName
         var display = displayName.Filter(name => !string.IsNullOrWhiteSpace(name));
         var name = username.Filter(stored => !string.IsNullOrWhiteSpace(stored));
 
-        if (name.Exists(stored => Username.Create(stored).IsDeletedAccount))
+        if (name.Exists(Username.IsDeleted))
             return (Deleted, MemberNameKind.Deleted);
 
         return (display.Case, name.Case) switch
