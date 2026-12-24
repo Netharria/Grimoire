@@ -55,6 +55,8 @@ dotnet csharpier check .        # changes nothing; fails if a file isn't formatt
 # every production project too)
 dotnet stryker --since:main     # only code changed since main
 dotnet stryker                  # everything
+# Then check that every mutated file scores at least 60% (wiring files are excluded in stryker-config.json)
+dotnet run tools/MutationFloor.cs -- StrykerOutput/<run>/reports/mutation-report.json
 
 # Docker (full stack with PostgreSQL + pgAdmin)
 docker-compose up -d
