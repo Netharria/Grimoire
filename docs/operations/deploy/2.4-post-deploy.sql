@@ -14,7 +14,7 @@ SET LOCAL lock_timeout = '2s';
 DO
 $$
     DECLARE
-        outcome text := 'OK'; reason text := ''; expected constant text := '20261119220145_GrimoireSchema'; last text;
+        outcome text := 'OK'; reason text := ''; expected constant text := '20261223224849_LeaderboardRefreshTime'; last text;
     BEGIN
         SELECT max("MigrationId") INTO last FROM "__EFMigrationsHistory";
         IF last IS DISTINCT FROM expected THEN
