@@ -47,6 +47,7 @@ using Grimoire.Features.Shared.SettingsHistory;
 using Grimoire.Features.Shared.UserInfo;
 using Grimoire.Functional;
 using Grimoire.Functional.Boundary;
+using Grimoire.Functional.Data;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.PluralKit;
 using Grimoire.Functional.Telemetry;
@@ -69,18 +70,7 @@ internal static class GrimoireServiceRegistration
         public IServiceCollection AddGrimoire(IConfiguration configuration)
         {
             var token = configuration.GetValue<string>("token")!;
-            var connectionString = configuration.GetConnectionString("Grimoire");
-            if (string.IsNullOrWhiteSpace(connectionString))
-            {
-                var section = configuration.GetSection("ConnectionProperties");
-                var hostname = section["Hostname"];
-                var port = section["Port"];
-                var dbName = section["DbName"];
-                var username = section["Username"];
-                var password = section["Password"];
-                connectionString =
-                    $"Host={hostname}; Port={port}; Database={dbName}; Username={username}; Password={password}; SSL Mode=Require; Trust Server Certificate=true";
-            }
+            var database = DatabaseSettings.Of(configuration);
 
             services
                 .AddSerilog(x =>
@@ -93,7 +83,8 @@ internal static class GrimoireServiceRegistration
                     options.SlidingMessageCacheExpiration = MessageCacheSliding;
                     options.AbsoluteMessageCacheExpiration = MessageCacheAbsolute;
                 })
-                .AddSingleton(_ => DataSource(connectionString))
+                .AddSingleton(database)
+                .AddSingleton(_ => DataSource(database))
                 .AddMigrations()
                 .AddSingleton(TimeProvider.System)
                 .AddSingleton<GuildDownload>()
@@ -257,11 +248,11 @@ internal static class GrimoireServiceRegistration
     /// <summary>
     ///     The one data source, named <c>grimoire</c>. Connections aren't reset when returned to the pool. The pool
     ///     holds at most <see cref="MaxPoolSize" /> and statements are prepared automatically, each unless the
-    ///     connection string sets its own value.
+    ///     connection string sets its own value. A verified connection checks the server against the given CA.
     /// </summary>
-    internal static NpgsqlDataSource DataSource(string connectionString)
+    internal static NpgsqlDataSource DataSource(DatabaseSettings database)
     {
-        var builder = new NpgsqlDataSourceBuilder(connectionString) { Name = "grimoire" };
+        var builder = new NpgsqlDataSourceBuilder(database.ConnectionString) { Name = "grimoire" };
         var settings = builder.ConnectionStringBuilder;
         var defaults = new NpgsqlConnectionStringBuilder();
         settings.NoResetOnClose = true;
@@ -272,6 +263,8 @@ internal static class GrimoireServiceRegistration
             settings.MaxAutoPrepare = MaxAutoPrepare;
             settings.AutoPrepareMinUsages = AutoPrepareMinUsages;
         }
+        if (database.Tls is DatabaseTls.Verified(var authorities))
+            builder.UseRootCertificates(authorities);
         return builder.Build();
     }
 }

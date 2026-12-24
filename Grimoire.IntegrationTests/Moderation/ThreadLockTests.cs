@@ -7,6 +7,7 @@
 
 using Grimoire.IntegrationTests.FakeDiscord;
 using Grimoire.IntegrationTests.Logging;
+using Grimoire.Settings.Domain.Documents;
 
 namespace Grimoire.IntegrationTests.Moderation;
 
@@ -181,6 +182,63 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
         (await AnythingDeletedAsync(thread)).ShouldBeFalse();
     }
 
+    /// <summary>A member's text command in a locked thread is deleted by the lock and gets no answer.</summary>
+    [Fact]
+    public async Task AMembersTextCommand_InALockedThread_IsNotAnswered()
+    {
+        var thread = await this.LevelCommandsInAsync();
+        await this._bot.LockThreadAsync(thread, TimeSpan.FromMinutes(2));
+
+        var messageId = this._bot.SendMessage(Guild.User1, thread, "!level");
+
+        await this._bot.Rest.WaitForRequestAsync(IsMessageDelete(thread, messageId));
+        (await this._bot.SentAfterSettlingAsync(IsPostIn(thread))).ShouldBeFalse();
+    }
+
+    /// <summary>A moderator's text command in a locked thread is answered there.</summary>
+    [Fact]
+    public async Task AModeratorsTextCommand_InALockedThread_IsAnswered()
+    {
+        var thread = await this.LevelCommandsInAsync();
+        await this._bot.LockThreadAsync(thread, TimeSpan.FromMinutes(2));
+
+        this._bot.SendMessage(Guild.Moderator, thread, "!level");
+
+        await this._bot.Rest.WaitForRequestAsync(IsPostIn(thread));
+    }
+
+    /// <summary>A member's slash command in a locked thread replies privately, where it would reply publicly.</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task AMembersSlashCommand_InALockedThread_RepliesPrivately(
+        bool locked,
+        bool ephemeral
+    )
+    {
+        var thread = await this.LevelCommandsInAsync();
+        if (locked)
+            await this._bot.LockThreadAsync(thread, TimeSpan.FromMinutes(2));
+
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(thread, "level", Guild.User1);
+
+        reply.IsEphemeral.ShouldBe(ephemeral);
+    }
+
+    /// <summary>Leveling on, with the public thread as the user command channel, where <c>level</c> answers publicly.</summary>
+    private async Task<FakeChannel> LevelCommandsInAsync()
+    {
+        var thread = Guild.PublicThread;
+        await this._bot.SetModuleAsync(Module.Leveling, true);
+        await this._bot.UpdateSettingAsync<GeneralConfig>(general =>
+            general with
+            {
+                UserCommandChannel = new ChannelId(thread.Id),
+            }
+        );
+        return thread;
+    }
+
     [Fact]
     public async Task MemberMessageInAThreadThatIsNotLocked_Stays()
     {
@@ -234,6 +292,10 @@ public sealed class ThreadLockTests(GrimoireCoreFactory database) : IAsyncLifeti
         request =>
             request.Method == HttpMethod.Delete
             && request.Path == $"channels/{thread.Id}/messages/{FakeUser.Snowflake(messageId)}";
+
+    private static Func<RecordedRequest, bool> IsPostIn(FakeChannel thread) =>
+        request =>
+            request.Method == HttpMethod.Post && request.Path == $"channels/{thread.Id}/messages";
 
     /// <summary>Whether the bot deletes anything in the thread, watched over a window.</summary>
     private Task<bool> AnythingDeletedAsync(FakeChannel thread) =>

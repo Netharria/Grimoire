@@ -97,6 +97,9 @@ public enum CommandOutcome
 
     /// <summary>A private command run as text: reacted 🔒 and didn't run.</summary>
     PrivateOnText,
+
+    /// <summary>A text command from a member a thread lock applies to: didn't run and didn't answer.</summary>
+    ThreadLocked,
     Invalid,
     NotFound,
     Forbidden,

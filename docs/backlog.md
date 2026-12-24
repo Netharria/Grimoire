@@ -5,8 +5,6 @@ decisions are in the `docs-archive` tag (`git show docs-archive:docs/...`).
 
 ## Features
 
-- **Built-in text commands in a locked thread.** `!level` in a locked thread is deleted by the lock and still
-  answered: DSharpPlus.Commands' text processor isn't a step of `HandleMessage`. Suggested: a runner check.
 - **Leaderboard and `/Reclaim` UX pass.** Both still take an `option` parameter (Q40 kept it for now).
 
 ## Operations

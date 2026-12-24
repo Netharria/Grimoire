@@ -33,6 +33,7 @@ public sealed class WarnUserTests
     public WarnUserTests()
     {
         this._env.Database.Returns("Sins.Insert", SinNumber);
+        this._env.ThreadLocks.Has(Guild);
     }
 
     private string DmTag =>
@@ -259,6 +260,7 @@ public sealed class WarnUserTests
         var replied = this._env.Command.Calls[1].ShouldBeOfType<Replied>();
         Field(replied.Embed, "Notified").ShouldBe("By DM");
         this._env.Journal.Entries.ShouldBe([
+            "index Enforces",
             "settings.read Modules",
             "deferred",
             GetMember,

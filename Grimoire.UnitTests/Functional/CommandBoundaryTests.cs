@@ -35,6 +35,12 @@ public sealed class CommandBoundaryTests
         .Logged(_guild, GuildLogType.Moderation, _ranAt);
 
     private readonly TestEnv _env = new();
+
+    public CommandBoundaryTests()
+    {
+        this._env.ThreadLocks.Has(_guild);
+    }
+
     private bool _acted;
 
     private static Invocation Slash { get; } =
@@ -94,6 +100,7 @@ public sealed class CommandBoundaryTests
             new Replied(Delivery.Public, _done.Embed, []),
         ]);
         this._env.Journal.Entries.ShouldBe([
+            "index Enforces",
             "deferred",
             "replied",
             "guild log gate Moderation",
@@ -277,7 +284,12 @@ public sealed class CommandBoundaryTests
         );
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Unavailable);
-        this._env.Journal.Entries.ShouldBe(["deferred", "alert Unavailable", "refused"]);
+        this._env.Journal.Entries.ShouldBe([
+            "index Enforces",
+            "deferred",
+            "alert Unavailable",
+            "refused",
+        ]);
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
         alert.Severity.ShouldBe(AlertSeverity.Urgent);
         alert.Discriminator.ShouldBe("Probe");

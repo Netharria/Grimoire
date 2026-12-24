@@ -56,7 +56,10 @@ it names are in [`deploy/`](deploy/).
 5. **Back up.** pgAdmin's Backup dialog on production, format **Custom**. Check that the file is readable:
    `pg_restore --list <file> | head`. This file is the rollback point. Keep it until the release has run for a week.
 
-6. **Deploy the new image** in App Platform, and watch its runtime logs:
+6. **Deploy the new image** in App Platform, and watch its runtime logs. With it, set
+   `CONNECTIONPROPERTIES__CACERTIFICATE` on the worker to the attached database's `${<db>.CA_CERT}`, so the bot
+   verifies the database server.
+    - Expect no "database server's certificate isn't verified" warning: it means the variable is missing or empty.
     - Expect `Applied pending migrations in N ms`, then the bot connecting.
     - A migration error stops the host: the failed migration is rolled back, the ones before it stay applied (spec
       2.0). **Don't let App Platform keep restarting it**: stop the worker and go to step 10, or fix the cause (a
@@ -64,10 +67,11 @@ it names are in [`deploy/`](deploy/).
 
 7. **If App Platform kills the worker while it migrates** (it isn't expected to, spec 2.1 OQ-4): stop the worker, then
    finish the chain from the owner's machine. The command-line tool doesn't use the bot's 30-minute timeout, so the
-   connection string must set one:
+   connection string must set one. Download the CA certificate from the database's page in DigitalOcean, and verify
+   the server with it:
 
    ```bash
-   ConnectionStrings__Grimoire="Host=<host>;Port=<port>;Database=<db>;Username=<user>;Password=<password>;SSL Mode=Require;Command Timeout=1800" \
+   ConnectionStrings__Grimoire="Host=<host>;Port=<port>;Database=<db>;Username=<user>;Password=<password>;SSL Mode=VerifyFull;Root Certificate=<ca-certificate.crt>;Command Timeout=1800" \
      dotnet ef database update --context GrimoireMigrationsDbContext --project Grimoire.Migrations --startup-project Grimoire
    ```
 

@@ -144,7 +144,8 @@ General helpers live outside `Features/`, in `Grimoire/Extensions` and `Grimoire
   handler (`MessageEvents`, spec 3.9) whose features are ordered steps of `HandleMessage<RT>`, each with a pure gate in
   `MessageGates` and reported by name through `EventRunner.RunSteps`: a feature adds a step, never its own
   `IEventHandler<MessageCreatedEventArgs>`; workers derive from
-  `EffectBackgroundService` and run items through `Items.Item(key, work)`. A command whose first response is a modal
+  `EffectBackgroundService` and run items through `Items.Item(key, work)`. A command from a member a thread lock applies to is answered by
+  `ThreadLockGate` in the runner: silent as text, privately as slash. A command whose first response is a modal
   or a message with components calls `CommandRunner.Open` (no defer); that message's buttons, menus and modal submits
   go through `InteractionRunner.Run(args, routes)`, with custom ids `feature:action:token` and a pure route table
   (`EditorRoutes`, spec 3.17, `docs/architecture.md` section 4.5), never their own handler logic; as a text command it
@@ -249,8 +250,11 @@ embed service throws without it. PluralKit lookups are off unless all three `plu
 Telemetry export uses the standard environment variables `OTEL_EXPORTER_OTLP_ENDPOINT` and
 `OTEL_EXPORTER_OTLP_HEADERS` (the basic-auth header); without the endpoint nothing is exported.
 
-`ConnectionProperties` is used only when `ConnectionStrings:Grimoire` is empty, and builds a connection string with
-SSL required and without `Include Error Detail` (Postgres's `Detail` holds row values; the error logs carry the rest).
+`ConnectionProperties` is used only when `ConnectionStrings:Grimoire` is empty (production uses it), and builds a
+connection string without `Include Error Detail` (Postgres's `Detail` holds row values; the error logs carry the rest).
+`ConnectionProperties:CaCertificate` holds the database CA's PEM: with it the connection verifies the server
+(`VerifyFull`), without it it's encrypted but unverified (`Require`) and the host warns at startup; a value holding no
+certificate stops the host. The CA is trusted for a full `ConnectionStrings:Grimoire` too.
 A development database can add it to its own `ConnectionStrings:Grimoire`. Serilog is configured from the `Serilog` section. `guildId` may still appear in older settings files, but
 nothing reads it.
 

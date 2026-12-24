@@ -25,6 +25,12 @@ public sealed class CommandBoundaryReadTests
     private static readonly Reply _done = Reply.Of(GrimoireColor.Purple, "done");
 
     private readonly TestEnv _env = new();
+
+    public CommandBoundaryReadTests()
+    {
+        this._env.ThreadLocks.Has(_guild);
+    }
+
     private bool _acted;
     private Option<string> _validatedWith;
 
@@ -78,7 +84,7 @@ public sealed class CommandBoundaryReadTests
 
         this._validatedWith.ShouldBe(Some("acting"));
         this._acted.ShouldBeTrue();
-        this._env.Journal.Entries.ShouldBe(["read", "deferred", "replied"]);
+        this._env.Journal.Entries.ShouldBe(["index Enforces", "read", "deferred", "replied"]);
     }
 
     [Fact]
@@ -89,6 +95,7 @@ public sealed class CommandBoundaryReadTests
         await Run(Reads("acting"), Module.Moderation);
 
         this._env.Journal.Entries.ShouldBe([
+            "index Enforces",
             "settings.read Modules",
             "read",
             "deferred",
@@ -103,7 +110,7 @@ public sealed class CommandBoundaryReadTests
             .ShouldSucceed()
             .ShouldBe(CommandOutcome.Forbidden);
 
-        this._env.Journal.Entries.ShouldBe(["settings.read Modules", "refused"]);
+        this._env.Journal.Entries.ShouldBe(["index Enforces", "settings.read Modules", "refused"]);
         this._validatedWith.ShouldBe(None);
     }
 
@@ -138,7 +145,12 @@ public sealed class CommandBoundaryReadTests
         this._env.Command.Calls.ShouldHaveSingleItem()
             .ShouldBeOfType<Refused>()
             .Embed.Description.ShouldBe(Replies.Generic("Probe", FakeTelemetry.Id).Description);
-        this._env.Journal.Entries.ShouldBe(["read", "alert Unavailable", "refused"]);
+        this._env.Journal.Entries.ShouldBe([
+            "index Enforces",
+            "read",
+            "alert Unavailable",
+            "refused",
+        ]);
         this._validatedWith.ShouldBe(None);
         this._acted.ShouldBeFalse();
     }

@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Functional.Data;
 using Grimoire.Migrations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
@@ -12,15 +13,18 @@ using Microsoft.Extensions.Logging;
 
 namespace Grimoire;
 
-internal sealed class DiscordStartService(
+internal sealed partial class DiscordStartService(
     DiscordClient discordClient,
+    DatabaseSettings database,
     IDbContextFactory<GrimoireMigrationsDbContext> migrationsContextFactory,
     ILogger<DiscordStartService> logger
 ) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        await ApplyDatabaseMigrations(cancellationToken);
+        if (database.WarnUnverified)
+            LogServerUnverified(logger, DatabaseTls.Setting);
+        await this.ApplyDatabaseMigrations(cancellationToken);
         await discordClient.ConnectAsync();
     }
 
@@ -30,4 +34,10 @@ internal sealed class DiscordStartService(
     /// <summary>Applies the one migration chain of both schemas before the bot connects.</summary>
     private Task ApplyDatabaseMigrations(CancellationToken cancellationToken) =>
         MigrationRunner.ApplyPendingAsync(migrationsContextFactory, logger, cancellationToken);
+
+    [LoggerMessage(
+        LogLevel.Warning,
+        "The database server's certificate isn't verified: set {Setting} to the database's CA certificate"
+    )]
+    private static partial void LogServerUnverified(ILogger logger, string setting);
 }

@@ -150,6 +150,11 @@ rounds away, and these times are part of a key compared with what Postgres store
   DSharpPlus.
 - `CommandBoundary` logs and alerts an outage or a defect before the reply, because the reply is the step most likely
   to fail.
+- `ThreadLockGate` runs before the delivery is chosen: a text command from a member a thread lock applies to gets no
+  reply or reaction (the lock already deletes the message), and a slash command replies privately. DSharpPlus's text
+  processor isn't a step of `HandleMessage`, so the lock's own step can't stop the reply. A failed lock or permission
+  lookup runs the command as usual: an outage there mustn't stop every command, and the lock still deletes the
+  message. Channel locks aren't checked: a member they apply to can't post, so their commands never arrive.
 - `Outcome.Classify`: some language-ext errors (`Errors.None` among them) iterate as nothing at all; they are still a
   defect.
 
@@ -695,12 +700,24 @@ on, and `/UserInfo` checks each part's module before asking it for its fields.
   pool is 10: during a deploy the old and new instance both hold one, and migrations and the console need the rest.
   Auto-prepare (50 statements, after 2 uses) needs a direct connection; `NoResetOnClose` skips the reset on each
   return to the pool. A connection string that sets the pool size or auto-prepare keeps its own values.
+- `ConnectionProperties:CaCertificate` holds the database CA's PEM (on App Platform, bound to the database's
+  `${<db>.CA_CERT}`). With it the `ConnectionProperties` string uses `VerifyFull` and the data source trusts that CA;
+  without it, `Require` (encrypted, unverified) and a startup warning, so docker-compose's self-signed Postgres still
+  works. A value that holds no certificate stops the host: it's a mistake, not a choice. `Trust Server Certificate` is
+  gone: Npgsql ignores it since 6.0. The string is built with `NpgsqlConnectionStringBuilder`, so any password works.
+  `DatabaseSettings.ToString` leaves out the connection string, which holds the password.
 - The gateway intents are listed one by one, for the events the bot handles: `AllUnprivileged` also brought typing,
   voice states, polls and others that were parsed and cached for nothing. A new event handler may need its intent
   added.
 - DSharpPlus's message cache keeps a message 5 minutes after its last use and at most an hour. Edits and deletes of
   older messages come from the database.
-- `InvariantGlobalization` is on: nothing formats by culture. The image is published ReadyToRun for startup.
+- `InvariantGlobalization` is on: nothing formats by culture.
+- The image isn't published ReadyToRun: crossgen2 in SDK 11.0.101 crashes on language-ext's generics
+  (`IndexOutOfRangeException` in `GenericCycleDetection`, after about 8 minutes), natively as well as in Docker. It
+  saved only a second or two of startup. Try it again on a later SDK; the restore must then pass
+  `PublishReadyToRun` too, or the publish can't find the runtime pack (NETSDK1094).
+- The image runs as the runtime image's `app` user (`$APP_UID`, 1654). The bot writes nothing to disk: logs go to the
+  console and files are built in memory. A feature that writes a file needs a writable directory first.
 - `GatewayClientOptions.ZombiedThreshold` is 1, Discord's documented rule: DSharpPlus's default of 5 is about 3.5
   minutes, past the watchdog's two-minute `DownAfter`; with 1 a zombied connection resumes within about 83 s and shows
   as a gap warning, not an urgent alert.

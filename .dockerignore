@@ -23,3 +23,12 @@
 **/values.dev.yaml
 LICENSE
 README.md
+Grimoire.UnitTests
+Grimoire.IntegrationTests
+docs
+deploy
+StrykerOutput
+TestResults
+**/.idea
+.claude
+.config

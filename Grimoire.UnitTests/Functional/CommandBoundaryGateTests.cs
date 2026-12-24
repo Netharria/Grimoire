@@ -26,6 +26,12 @@ public sealed class CommandBoundaryGateTests
     private static readonly Reply _done = Reply.Of(GrimoireColor.Purple, "done");
 
     private readonly TestEnv _env = new();
+
+    public CommandBoundaryGateTests()
+    {
+        this._env.ThreadLocks.Has(_guild);
+    }
+
     private bool _acted;
     private bool _validated;
 
@@ -72,7 +78,12 @@ public sealed class CommandBoundaryGateTests
         (await Run(Slash, Module.Leveling)).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
         this._acted.ShouldBeTrue();
-        this._env.Journal.Entries.ShouldBe(["settings.read Modules", "deferred", "replied"]);
+        this._env.Journal.Entries.ShouldBe([
+            "index Enforces",
+            "settings.read Modules",
+            "deferred",
+            "replied",
+        ]);
     }
 
     [Fact]
@@ -86,7 +97,7 @@ public sealed class CommandBoundaryGateTests
         refused.Embed.Color.ShouldBe(GrimoireColor.Red);
         this._validated.ShouldBeFalse();
         this._acted.ShouldBeFalse();
-        this._env.Journal.Entries.ShouldBe(["settings.read Modules", "refused"]);
+        this._env.Journal.Entries.ShouldBe(["index Enforces", "settings.read Modules", "refused"]);
         this._env.Alerts.Sent.ShouldBeEmpty();
         this._env.GuildIssues.Reported.ShouldBeEmpty();
     }
@@ -103,6 +114,7 @@ public sealed class CommandBoundaryGateTests
             .ShouldBeOfType<Refused>()
             .Embed.Description!.ShouldContain(FakeTelemetry.Id);
         this._env.Journal.Entries.ShouldBe([
+            "index Enforces",
             "settings.read Modules",
             "alert Unavailable",
             "refused",
@@ -126,7 +138,7 @@ public sealed class CommandBoundaryGateTests
     {
         await Run(Slash, Module.General);
 
-        this._env.Journal.Entries.ShouldBe(["deferred", "replied"]);
+        this._env.Journal.Entries.ShouldBe(["index Enforces", "deferred", "replied"]);
     }
 
     [Fact]
@@ -142,7 +154,7 @@ public sealed class CommandBoundaryGateTests
         );
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.PrivateOnText);
-        this._env.Journal.Entries.ShouldBe(["reacted"]);
+        this._env.Journal.Entries.ShouldBe(["index Enforces", "reacted"]);
     }
 
     [Fact]

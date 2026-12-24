@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.Moderation.Lock;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
@@ -31,7 +32,10 @@ public static class CommandBoundary<RT>
         Has<Eff<RT>, ITelemetryIO>,
         Has<Eff<RT>, IGuildIssueIO>,
         Has<Eff<RT>, ITimeIO>,
-        Has<Eff<RT>, ISettingsIO>
+        Has<Eff<RT>, ISettingsIO>,
+        Has<Eff<RT>, IThreadLockIO>,
+        Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, IDiscordIO>
 {
     /// <summary>
     ///     The whole run inside the command's root span, so every call it makes nests under it and the
@@ -102,15 +106,48 @@ public static class CommandBoundary<RT>
                 privacyRead.Match(
                     Fail: error => Failed(invocation, Delivery.Public, error),
                     Succ: chosen =>
-                        DeliveryRules
-                            .For(chosen, invocation.Kind)
-                            .Match(
-                                None: () => PrivateOnText(invocation),
-                                Some: delivery =>
-                                    Gate(invocation, delivery, gate, read, input, finish)
+                        ThreadLockGate<RT>
+                            .Applies(invocation)
+                            .Bind(applies =>
+                                Locked(
+                                    invocation,
+                                    ThreadLockGate.Decide(applies, invocation.Kind, chosen),
+                                    gate,
+                                    read,
+                                    input,
+                                    finish
+                                )
                             )
                 )
             );
+
+    private static Eff<RT, CommandOutcome> Locked<TRead, TIn>(
+        Invocation invocation,
+        LockedCall call,
+        Option<Module> gate,
+        Func<Invocation, Eff<RT, TRead>> read,
+        Func<Invocation, TRead, Validation<Error, TIn>> input,
+        Func<Invocation, Delivery, TIn, Eff<RT, CommandOutcome>> finish
+    ) =>
+        call switch
+        {
+            LockedCall.Silent => SilentInLockedThread(invocation),
+            LockedCall.Run(var privacy) => DeliveryRules
+                .For(privacy, invocation.Kind)
+                .Match(
+                    None: () => PrivateOnText(invocation),
+                    Some: delivery => Gate(invocation, delivery, gate, read, input, finish)
+                ),
+        };
+
+    private static Eff<RT, CommandOutcome> SilentInLockedThread(Invocation invocation) =>
+        from _ in Log<RT>.Debug(
+            Category,
+            "Command {Command} came from a member a thread lock applies to; not answered in guild {GuildId}",
+            invocation.Command,
+            GuildOf(invocation)
+        )
+        select CommandOutcome.ThreadLocked;
 
     private static Eff<RT, CommandOutcome> Failed(
         Invocation invocation,
