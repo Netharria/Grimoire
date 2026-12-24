@@ -30,14 +30,21 @@ public sealed partial class InteractionRunner(
     public Task Run(
         ComponentInteractionCreatedEventArgs args,
         Func<InteractionId, Seq<string>, Option<InteractionRoute<GrimoireRuntime>>> routes
-    ) => Run(args.Interaction, InteractionSource.Component, toSeq(args.Values ?? []), [], routes);
+    ) =>
+        this.Run(
+            args.Interaction,
+            InteractionSource.Component,
+            toSeq(args.Values ?? []),
+            [],
+            routes
+        );
 
     /// <summary>A modal's submit; its text inputs become the interaction's fields.</summary>
     public Task Run(
         ModalSubmittedEventArgs args,
         Func<InteractionId, Seq<string>, Option<InteractionRoute<GrimoireRuntime>>> routes
     ) =>
-        Run(
+        this.Run(
             args.Interaction,
             InteractionSource.Modal,
             [],
@@ -61,7 +68,7 @@ public sealed partial class InteractionRunner(
             select (id, route)
         ).Match(
             found =>
-                Execute(
+                this.Execute(
                     new Interaction(
                         InvocationOf(interaction, found.route.Name),
                         found.id,

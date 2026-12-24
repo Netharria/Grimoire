@@ -28,7 +28,7 @@ internal sealed class SettingsScanService(GrimoireEnv env)
 {
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         from downloaded in Discord<GrimoireRuntime>.GuildsDownloaded
-        from _ in Effect.When(downloaded, ScanDue())
+        from _ in Effect.When(downloaded, this.ScanDue())
         select unit;
 
     /// <summary>How long a scan holds before the guild is due again.</summary>
@@ -40,7 +40,7 @@ internal sealed class SettingsScanService(GrimoireEnv env)
         from due in Db<GrimoireRuntime>.Query<SettingsScanSql.DueGuild>(
             SettingsScanSql.Due(joined, now - Every, Limit)
         )
-        from _ in ScanEach(due.Map(row => row.GuildId))
+        from _ in this.ScanEach(due.Map(row => row.GuildId))
         select unit;
 
     /// <summary>The most guilds one tick scans.</summary>
@@ -49,7 +49,10 @@ internal sealed class SettingsScanService(GrimoireEnv env)
     private Eff<GrimoireRuntime, Unit> ScanEach(Seq<GuildId> guilds) =>
         guilds.Fold(Effect.Done<GrimoireRuntime>(), (done, guild) =>
             done.Bind(_ =>
-                Items.Item($"settings scan {guild.Value}", SettingsScan<GrimoireRuntime>.Run(guild))
+                this.Items.Item(
+                    $"settings scan {guild.Value}",
+                    SettingsScan<GrimoireRuntime>.Run(guild)
+                )
             )
         );
 }
@@ -281,7 +284,7 @@ public static class SettingsScan
             _ => throw new ArgumentOutOfRangeException(nameof(collection), collection, null),
         };
 
-    private static readonly Seq<SettingsCollection> EntryOrder =
+    private static readonly Seq<SettingsCollection> _entryOrder =
     [
         SettingsCollection.MessageLogOverrides,
         SettingsCollection.SpamFilterOverrides,
@@ -331,7 +334,7 @@ public static class SettingsScan
                 [
                     $"the {SettingsCleanupEmbeds.And(levels.Map(level => $"level {level}"))} {(levels.Count == 1 ? "reward" : "rewards")}",
                 ],
-            .. EntryOrder.Choose(collection =>
+            .. _entryOrder.Choose(collection =>
                 entries.Count(entry => entry == collection) is var count and > 0
                     ? Some(Counted(collection, count))
                     : None

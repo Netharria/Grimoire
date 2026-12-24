@@ -177,37 +177,41 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     public Schedule ReadRetry => Schedule.recurs(3);
 
     public IO<GuildSnapshot> GetGuild(GuildId guild) =>
-        Call("Discord.GetGuild", () => this._guilds.Value.Find(guild), "That server");
+        this.Call("Discord.GetGuild", () => this._guilds.Value.Find(guild), "That server");
 
     public IO<ChannelSnapshot> GetChannel(ChannelId channel) =>
-        Call("Discord.GetChannel", () => this._channels.Value.Find(channel), "That channel");
+        this.Call("Discord.GetChannel", () => this._channels.Value.Find(channel), "That channel");
 
     public IO<UserSnapshot> GetUser(UserId user) =>
-        Call("Discord.GetUser", () => this._users.Value.Find(user), "That user");
+        this.Call("Discord.GetUser", () => this._users.Value.Find(user), "That user");
 
     public IO<MemberSnapshot> GetMember(GuildId guild, UserId user) =>
-        Call("Discord.GetMember", () => this._members.Value.Find((guild, user)), "That member");
+        this.Call(
+            "Discord.GetMember",
+            () => this._members.Value.Find((guild, user)),
+            "That member"
+        );
 
     /// <summary>The member set by <see cref="HasBot" />; <c>NotFound</c> without one.</summary>
     public IO<MemberSnapshot> GetBotMember(GuildId guild) =>
-        Call(
+        this.Call(
             "Discord.GetBotMember",
             () => this._bots.Value.Find(guild).Bind(bot => this._members.Value.Find((guild, bot))),
             "My own member"
         );
 
     public IO<RoleSnapshot> GetRole(GuildId guild, RoleId role) =>
-        Call("Discord.GetRole", () => this._roles.Value.Find((guild, role)), "That role");
+        this.Call("Discord.GetRole", () => this._roles.Value.Find((guild, role)), "That role");
 
     public IO<MessageSnapshot> GetMessage(ChannelId channel, MessageId message) =>
-        Call(
+        this.Call(
             "Discord.GetMessage",
             () => this._messages.Value.Find((channel, message)),
             "That message"
         );
 
     public IO<MessageId> SendMessage(ChannelId channel, DiscordMessageBuilder message) =>
-        Call(
+        this.Call(
             "Discord.SendMessage",
             () =>
             {
@@ -223,7 +227,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
         MessageId message,
         DiscordMessageBuilder content
     ) =>
-        Call(
+        this.Call(
             "Discord.EditMessage",
             () =>
                 this
@@ -237,7 +241,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
         );
 
     public IO<Unit> SendDirectMessage(UserId user, DiscordMessageBuilder message) =>
-        Call(
+        this.Call(
             "Discord.SendDirectMessage",
             () =>
             {
@@ -249,7 +253,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
 
     /// <summary>Like the live one: a message that's already gone counts as deleted.</summary>
     public IO<Unit> DeleteMessage(ChannelId channel, MessageId message, string reason) =>
-        Call(
+        this.Call(
             "Discord.DeleteMessage",
             () =>
             {
@@ -266,7 +270,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
         Option<MessageId> before,
         int limit
     ) =>
-        Call(
+        this.Call(
             "Discord.GetMessages",
             () =>
                 this
@@ -290,7 +294,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
 
     /// <summary>Removes the messages and records the request; refuses fewer than 2 or more than 100, as Discord.</summary>
     public IO<Unit> BulkDelete(ChannelId channel, Seq<MessageId> messages, string reason) =>
-        Call(
+        this.Call(
             "Discord.BulkDelete",
             () =>
                 this._channels.Value.Find(channel).Map(_ => this.Remove(channel, messages, reason)),
@@ -314,7 +318,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
 
     /// <summary>Like Discord: anyone can be banned, member or not; a banned member leaves the guild.</summary>
     public IO<Unit> Ban(GuildId guild, UserId user, Option<string> reason) =>
-        Call(
+        this.Call(
             "Discord.Ban",
             () =>
             {
@@ -332,7 +336,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
 
     /// <summary><c>NotFound</c> for someone who isn't banned, as Discord's 404.</summary>
     public IO<Unit> Unban(GuildId guild, UserId user) =>
-        Call(
+        this.Call(
             "Discord.Unban",
             () =>
                 this
@@ -349,7 +353,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
         );
 
     public IO<Unit> Kick(GuildId guild, UserId user, Option<string> reason) =>
-        Call(
+        this.Call(
             "Discord.Kick",
             () =>
                 this
@@ -367,20 +371,20 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
 
     /// <summary>Like Discord: <c>NotFound</c> for a member or role it doesn't hold; giving a held role is a no-op.</summary>
     public IO<Unit> GrantRole(GuildId guild, UserId user, RoleId role, Option<string> reason) =>
-        Call(
+        this.Call(
             "Discord.GrantRole",
             () =>
-                ChangeRole(guild, user, role, reason, "grant", roles =>
+                this.ChangeRole(guild, user, role, reason, "grant", roles =>
                     roles.Exists(held => held == role) ? roles : roles.Add(role)
                 ),
             "That member or role"
         );
 
     public IO<Unit> RevokeRole(GuildId guild, UserId user, RoleId role, Option<string> reason) =>
-        Call(
+        this.Call(
             "Discord.RevokeRole",
             () =>
-                ChangeRole(guild, user, role, reason, "revoke", roles =>
+                this.ChangeRole(guild, user, role, reason, "revoke", roles =>
                     roles.Filter(held => held != role)
                 ),
             "That member or role"
@@ -388,7 +392,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
 
     /// <summary>What a test gave the member in the channel; <c>NotFound</c> for a channel or member it doesn't hold.</summary>
     public IO<DiscordPermissions> PermissionsIn(GuildId guild, ChannelId channel, UserId user) =>
-        Call(
+        this.Call(
             "Discord.PermissionsIn",
             () =>
                 this
@@ -401,9 +405,9 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
         );
 
     public IO<Seq<OverwriteSnapshot>> GetOverwrites(ChannelId channel) =>
-        Call(
+        this.Call(
             "Discord.GetOverwrites",
-            () => this._channels.Value.Find(channel).Map(_ => OverwritesOf(channel)),
+            () => this._channels.Value.Find(channel).Map(_ => this.OverwritesOf(channel)),
             "That channel"
         );
 
@@ -418,7 +422,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
         Overwrite overwrite,
         string reason
     ) =>
-        Call(
+        this.Call(
             "Discord.SetOverwrite",
             () =>
                 this
@@ -438,7 +442,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
         this._overwrites.Swap(all =>
             all.AddOrUpdate(
                 channel,
-                OverwritesOf(channel)
+                this.OverwritesOf(channel)
                     .Filter(entry => entry.Target != target)
                     .Add(new OverwriteSnapshot(target, overwrite))
             )
@@ -456,7 +460,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
         DiscordPermissions permissions,
         string reason
     ) =>
-        Call(
+        this.Call(
             "Discord.CreateRole",
             () =>
             {
@@ -469,8 +473,8 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
                     false
                 );
                 this._createdRoles.Swap(created => created.Add((role, reason)));
-                if (!HidesCreatedRoles)
-                    Has(role);
+                if (!this.HidesCreatedRoles)
+                    this.Has(role);
                 return Some(role);
             },
             "That server"
@@ -478,7 +482,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
 
     /// <summary>Records the reaction; reacting twice keeps one.</summary>
     public IO<Unit> AddReaction(ChannelId channel, MessageId message, string emoji) =>
-        Call(
+        this.Call(
             "Discord.AddReaction",
             () =>
             {
@@ -500,7 +504,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
         UserId user,
         string reason
     ) =>
-        Call(
+        this.Call(
             "Discord.DeleteReaction",
             () =>
             {
@@ -518,7 +522,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     ///     member set by <see cref="HasBot" />. <c>NotFound</c> without one.
     /// </summary>
     public IO<GuildLayout> GetLayout(GuildId guild) =>
-        Call(
+        this.Call(
             "Discord.GetLayout",
             () =>
                 this
@@ -538,7 +542,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
                                 .OrderBy(channel => channel.Id.Value)
                                 .Select(channel => new ChannelLayout(
                                     channel,
-                                    OverwritesOf(channel.Id)
+                                    this.OverwritesOf(channel.Id)
                                 ))
                         ),
                         bot
@@ -548,7 +552,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
 
     public IO<Seq<GuildId>> JoinedGuilds =>
         IO.lift(() =>
-            Guilds.IfNone(() =>
+            this.Guilds.IfNone(() =>
                 toSeq(
                     this._members.Value.Keys.Select(key => key.Item1)
                         .Concat(this._roles.Value.Keys.Select(key => key.Item1))
@@ -557,14 +561,14 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
             )
         );
 
-    public IO<bool> GuildsDownloaded => IO.lift(() => Downloaded);
+    public IO<bool> GuildsDownloaded => IO.lift(() => this.Downloaded);
 
     /// <summary>
     ///     The answer set by <see cref="Answers" />; otherwise <c>Present</c> for a channel or role the fake holds (a
     ///     channel of another guild is <c>OtherGuild</c>) and <c>Deleted</c> for one it doesn't.
     /// </summary>
     public IO<TargetExistence> Existence(GuildId guild, SettingTarget target) =>
-        Call(
+        this.Call(
             "Discord.Existence",
             () => Some(this._existence.Value.Find(target).IfNone(() => this.Held(guild, target))),
             "That channel or role"
@@ -589,21 +593,21 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
 
     /// <summary>True unless <see cref="NotJoined" /> named the guild.</summary>
     public IO<bool> ConfirmJoined(GuildId guild) =>
-        Call(
+        this.Call(
             "Discord.ConfirmJoined",
             () => Some(!this._notJoined.Value.Contains(guild)),
             "That server"
         );
 
     public IO<BanSnapshot> GetBan(GuildId guild, UserId user) =>
-        Call("Discord.GetBan", () => this._bans.Value.Find((guild, user)), "That ban");
+        this.Call("Discord.GetBan", () => this._bans.Value.Find((guild, user)), "That ban");
 
     public IO<Option<AuditLogSnapshot>> FindAuditLogEntry(
         GuildId guild,
         AuditLogAction action,
         UserId target
     ) =>
-        Call(
+        this.Call(
             "Discord.FindAuditLogEntry",
             () =>
                 Some(
@@ -614,7 +618,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
         );
 
     public IO<Seq<DeleteAuditEntry>> RecentDeletes(GuildId guild, DeleteAuditKind kind) =>
-        Call(
+        this.Call(
             "Discord.RecentDeletes",
             () => Some(this._deletes.Value.Find((guild, kind)).IfNone(Seq<DeleteAuditEntry>())),
             "That entry"
@@ -622,10 +626,10 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
 
     /// <summary>The listing set by <see cref="HasInvites" />; <c>NotFound</c> without one.</summary>
     public IO<InviteListing> GetInvites(GuildId guild) =>
-        Call("Discord.GetInvites", () => this._invites.Value.Find(guild), "That server");
+        this.Call("Discord.GetInvites", () => this._invites.Value.Find(guild), "That server");
 
     public IO<Unit> ShowStatus(string watching) =>
-        Call(
+        this.Call(
             "Discord.ShowStatus",
             () =>
             {
@@ -655,7 +659,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
 
     /// <summary>@everyone's overwrite on the channel; None/None when it has none.</summary>
     public Overwrite EveryoneOverwrite(GuildId guild, ChannelId channel) =>
-        OverwritesOf(channel)
+        this.OverwritesOf(channel)
             .Find(entry => entry.Target == new OverwriteTarget.Role(new RoleId(guild.Value)))
             .Map(entry => entry.Value)
             .IfNone(Overwrite.None);
@@ -676,7 +680,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
         this._overwrites.Swap(all =>
             all.AddOrUpdate(
                 channel,
-                OverwritesOf(channel)
+                this.OverwritesOf(channel)
                     .Filter(entry => entry.Target != overwrite.Target)
                     .Add(overwrite)
             )
@@ -687,7 +691,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     /// <summary>The bot in its guild, for <see cref="GetLayout" />; it is held as a member too.</summary>
     public FakeDiscord HasBot(MemberSnapshot bot)
     {
-        Has(bot);
+        this.Has(bot);
         this._bots.Swap(bots => bots.AddOrUpdate(bot.Guild, bot.User.Id));
         return this;
     }
@@ -795,7 +799,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     public FakeDiscord Has(MemberSnapshot member)
     {
         this._members.Swap(members => members.AddOrUpdate((member.Guild, member.User.Id), member));
-        return Has(member.User);
+        return this.Has(member.User);
     }
 
     public FakeDiscord Has(RoleSnapshot role)
@@ -858,7 +862,7 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
         IO.lift<Fin<A>>(() =>
             {
                 journal.Add($"discord {operation}");
-                if (TakeFailure(operation).Case is Error error)
+                if (this.TakeFailure(operation).Case is Error error)
                     return Fin.Fail<A>(error);
                 if (failure.Case is Error inTarget)
                     return Fin.Fail<A>(inTarget);

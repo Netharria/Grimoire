@@ -163,7 +163,7 @@ public sealed class WatchGatewayTests
         this._env.GatewayHealth.Saw(TestEnv.Start);
         this._env.Clock.Advance(TimeSpan.FromSeconds(30));
 
-        await Tick();
+        await this.Tick();
 
         this._env.Alerts.Sent.ShouldBeEmpty();
     }
@@ -174,7 +174,7 @@ public sealed class WatchGatewayTests
         this._env.GatewayHealth.Saw(TestEnv.Start);
         this._env.Clock.Advance(TimeSpan.FromMinutes(3));
 
-        await Tick();
+        await this.Tick();
 
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
         alert.Severity.ShouldBe(AlertSeverity.Urgent);
@@ -191,7 +191,7 @@ public sealed class WatchGatewayTests
         this._env.GatewayHealth.Saw(TestEnv.Start.AddSeconds(100));
         this._env.Clock.Advance(TimeSpan.FromSeconds(115));
 
-        await Tick();
+        await this.Tick();
 
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
         alert.Type.ShouldBe(AlertType.GatewayResumed);
@@ -212,7 +212,7 @@ public sealed class WatchGatewayTests
         (await this._env.Run(WatchGateway<GrimoireRuntime>.SessionCreated(2))).ShouldSucceed();
         this._env.Clock.Advance(TimeSpan.FromSeconds(390));
 
-        await Tick();
+        await this.Tick();
 
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
         alert.Type.ShouldBe(AlertType.GatewaySessionRecreated);
@@ -238,7 +238,7 @@ public sealed class WatchGatewayTests
         this._env.GatewayHealth.Saw(TestEnv.Start.AddSeconds(100));
         this._env.Clock.Advance(TimeSpan.FromSeconds(115));
 
-        await Tick();
+        await this.Tick();
 
         this._env.Log.Entries.ShouldContain(entry =>
             entry.Template == "Gateway was silent for {GapSeconds}s, then the session resumed"
@@ -254,7 +254,7 @@ public sealed class WatchGatewayTests
         (await this._env.Run(WatchGateway<GrimoireRuntime>.SessionCreated(2))).ShouldSucceed();
         this._env.Clock.Advance(TimeSpan.FromSeconds(390));
 
-        await Tick();
+        await this.Tick();
 
         this._env.Log.Entries.ShouldContain(entry =>
             entry.Template.StartsWith(

@@ -14,10 +14,10 @@ namespace Grimoire.UnitTests.Features.Shared.Diagnostics;
 
 public sealed class BotWritesTests
 {
-    private static readonly ChannelId Category = new(200);
-    private static readonly ChannelId Inside = new(201);
+    private static readonly ChannelId _category = new(200);
+    private static readonly ChannelId _inside = new(201);
 
-    private static readonly DiscordPermissions Edits = Only(
+    private static readonly DiscordPermissions _edits = Only(
         DiscordPermission.ViewChannel,
         DiscordPermission.ManageRoles
     );
@@ -35,14 +35,14 @@ public sealed class BotWritesTests
         CanWrite(
                 Guild(
                     [Channel(overwrites: BotMember(Only(DiscordPermission.ManageRoles)))],
-                    bot: Edits
+                    bot: _edits
                 )
             )
             .ShouldBe(DiscordPermissions.All);
         CanWrite(
                 Guild(
                     [Channel(overwrites: Role(BotRole, Only(DiscordPermission.ManageRoles)))],
-                    bot: Edits
+                    bot: _edits
                 )
             )
             .ShouldBe(DiscordPermissions.All);
@@ -50,8 +50,8 @@ public sealed class BotWritesTests
 
     [Fact]
     public void Otherwise_only_what_it_holds_in_the_server() =>
-        CanWrite(Guild([Channel()], bot: Edits | Only(DiscordPermission.SendMessages)))
-            .ShouldBe(Edits | Only(DiscordPermission.SendMessages));
+        CanWrite(Guild([Channel()], bot: _edits | Only(DiscordPermission.SendMessages)))
+            .ShouldBe(_edits | Only(DiscordPermission.SendMessages));
 
     [Fact]
     public void A_bit_allowed_in_the_category_counts_but_not_one_in_the_channel_itself()
@@ -59,10 +59,10 @@ public sealed class BotWritesTests
         var inCategory = Role(BotRole, Only(DiscordPermission.Speak));
         var layout = Guild(
             [
-                Channel(Category, DiscordChannelType.Category, None, inCategory),
-                Channel(Inside, DiscordChannelType.Text, Some(Category), inCategory),
+                Channel(_category, DiscordChannelType.Category, None, inCategory),
+                Channel(_inside, DiscordChannelType.Text, Some(_category), inCategory),
             ],
-            bot: Edits
+            bot: _edits
         );
 
         CanWrite(layout, 1).HasPermission(DiscordPermission.Speak).ShouldBeTrue();
@@ -72,12 +72,12 @@ public sealed class BotWritesTests
     [Fact]
     public void Nothing_on_a_voice_channel_without_connect_there()
     {
-        CanWrite(Guild([Channel(DiscordChannelType.Voice)], bot: Edits))
+        CanWrite(Guild([Channel(DiscordChannelType.Voice)], bot: _edits))
             .ShouldBe(DiscordPermissions.None);
         CanWrite(
                 Guild(
                     [Channel(DiscordChannelType.Stage)],
-                    bot: Edits | Only(DiscordPermission.Connect)
+                    bot: _edits | Only(DiscordPermission.Connect)
                 )
             )
             .HasPermission(DiscordPermission.Connect)
@@ -90,10 +90,10 @@ public sealed class BotWritesTests
         var inCategory = Role(BotRole, Only(DiscordPermission.Speak));
         var layout = Guild(
             [
-                Channel(Category, DiscordChannelType.Category, None, inCategory),
-                Channel(Inside, DiscordChannelType.Text, Some(Category), inCategory),
+                Channel(_category, DiscordChannelType.Category, None, inCategory),
+                Channel(_inside, DiscordChannelType.Text, Some(_category), inCategory),
             ],
-            bot: Edits
+            bot: _edits
         );
 
         BotWrites

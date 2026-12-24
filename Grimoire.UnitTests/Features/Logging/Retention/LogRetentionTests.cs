@@ -47,7 +47,7 @@ public sealed class RetentionTelemetryTests
 }
 
 /// <summary>The worker's tick: the purge every tick, the trim on the first tick and then daily.</summary>
-public sealed class LogRetentionTests
+public sealed class LogRetentionTests : IDisposable
 {
     private readonly TestEnv _env = new();
     private readonly LogRetention _worker;
@@ -59,6 +59,8 @@ public sealed class LogRetentionTests
             .Returns(RetentionSql.TrimHistoryName, new RetentionSql.TrimmedCounts(1, 0, 3));
     }
 
+    public void Dispose() => this._worker.Dispose();
+
     private Seq<string> Statements => this._env.Database.Calls.Map(call => call.Name);
 
     private Task Tick() => this._worker.RunTickAsync(CancellationToken.None);
@@ -69,9 +71,9 @@ public sealed class LogRetentionTests
     [Fact]
     public async Task The_first_tick_purges_messages_older_than_31_days_then_trims_the_history()
     {
-        await Tick();
+        await this.Tick();
 
-        Statements.ShouldBe([RetentionSql.PurgeMessagesName, RetentionSql.TrimHistoryName]);
+        this.Statements.ShouldBe([RetentionSql.PurgeMessagesName, RetentionSql.TrimHistoryName]);
         var purge = this._env.Database.Calls.Head.ShouldBeSome();
         Parameter(purge, "Cutoff").ShouldBe(TestEnv.Start - TimeSpan.FromDays(31));
         Parameter(purge, "Batch").ShouldBe(LogRetention.MessageBatch);
@@ -82,7 +84,7 @@ public sealed class LogRetentionTests
     [Fact]
     public async Task The_purge_and_the_trim_are_separate_items()
     {
-        await Tick();
+        await this.Tick();
 
         this._env.Telemetry.Spans.Filter(span => span.Name == "worker.item")
             .Map(span =>
@@ -94,17 +96,17 @@ public sealed class LogRetentionTests
     [Fact]
     public async Task The_trim_runs_again_only_after_a_day()
     {
-        await Tick();
+        await this.Tick();
         this._env.Clock.Advance(TimeSpan.FromHours(23));
-        await Tick();
+        await this.Tick();
 
-        Statements.Filter(name => name == RetentionSql.TrimHistoryName).Count.ShouldBe(1);
-        Statements.Filter(name => name == RetentionSql.PurgeMessagesName).Count.ShouldBe(2);
+        this.Statements.Filter(name => name == RetentionSql.TrimHistoryName).Count.ShouldBe(1);
+        this.Statements.Filter(name => name == RetentionSql.PurgeMessagesName).Count.ShouldBe(2);
 
         this._env.Clock.Advance(TimeSpan.FromHours(1));
-        await Tick();
+        await this.Tick();
 
-        Statements.Filter(name => name == RetentionSql.TrimHistoryName).Count.ShouldBe(2);
+        this.Statements.Filter(name => name == RetentionSql.TrimHistoryName).Count.ShouldBe(2);
     }
 
     [Fact]
@@ -112,11 +114,11 @@ public sealed class LogRetentionTests
     {
         this._env.Database.Fails(RetentionSql.TrimHistoryName, Error.New("boom"), 1);
 
-        await Tick();
+        await this.Tick();
         this._env.Clock.Advance(TimeSpan.FromMinutes(1));
-        await Tick();
+        await this.Tick();
 
-        Statements.Filter(name => name == RetentionSql.TrimHistoryName).Count.ShouldBe(2);
+        this.Statements.Filter(name => name == RetentionSql.TrimHistoryName).Count.ShouldBe(2);
     }
 
     [Fact]
@@ -124,9 +126,9 @@ public sealed class LogRetentionTests
     {
         this._env.Database.Fails(RetentionSql.PurgeMessagesName, Error.New("boom"));
 
-        await Tick();
+        await this.Tick();
 
-        Statements.ShouldContain(RetentionSql.TrimHistoryName);
+        this.Statements.ShouldContain(RetentionSql.TrimHistoryName);
     }
 
     [Fact]
@@ -137,16 +139,16 @@ public sealed class LogRetentionTests
             new Unavailable("The database is down.")
         );
 
-        await Tick();
+        await this.Tick();
 
-        Statements.ShouldNotContain(RetentionSql.TrimHistoryName);
+        this.Statements.ShouldNotContain(RetentionSql.TrimHistoryName);
         this._worker.State.ConsecutiveFailures.ShouldBe(1);
     }
 
     [Fact]
     public async Task The_deleted_rows_are_counted_by_table_and_tables_with_none_are_left_out()
     {
-        await Tick();
+        await this.Tick();
 
         this._env.Telemetry.Added.Map(added =>
                 (

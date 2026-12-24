@@ -40,7 +40,7 @@ public sealed class ModerationDirectMessagesTests
     [Fact]
     public async Task AMember_IsSent_TheEmbed()
     {
-        (await Send(User(Target)).ShouldSucceed()).ShouldBeOfType<DirectMessageOutcome.Sent>();
+        (await this.Send(User(Target)).ShouldSucceed()).ShouldBeOfType<DirectMessageOutcome.Sent>();
 
         this._env.Discord.DirectMessages.ShouldHaveSingleItem()
             .Message.Embeds.ShouldHaveSingleItem()
@@ -51,7 +51,7 @@ public sealed class ModerationDirectMessagesTests
     public async Task ANonMember_IsNotSentAnything()
     {
         (
-            await Send(User(Target), false).ShouldSucceed()
+            await this.Send(User(Target), false).ShouldSucceed()
         ).ShouldBeOfType<DirectMessageOutcome.NotInServer>();
 
         this._env.Journal.Entries.ShouldBeEmpty();
@@ -60,7 +60,9 @@ public sealed class ModerationDirectMessagesTests
     [Fact]
     public async Task ABot_IsNotSentAnything_EvenAsAMember()
     {
-        (await Send(User(Target, true)).ShouldSucceed()).ShouldBeOfType<DirectMessageOutcome.Bot>();
+        (
+            await this.Send(User(Target, true)).ShouldSucceed()
+        ).ShouldBeOfType<DirectMessageOutcome.Bot>();
 
         this._env.Journal.Entries.ShouldBeEmpty();
     }
@@ -70,7 +72,9 @@ public sealed class ModerationDirectMessagesTests
     {
         this._env.Discord.Fails("Discord.SendDirectMessage", new Forbidden("closed"));
 
-        (await Send(User(Target)).ShouldSucceed()).ShouldBeOfType<DirectMessageOutcome.Refused>();
+        (
+            await this.Send(User(Target)).ShouldSucceed()
+        ).ShouldBeOfType<DirectMessageOutcome.Refused>();
     }
 
     [Theory]
@@ -87,7 +91,9 @@ public sealed class ModerationDirectMessagesTests
         };
         this._env.Discord.Fails("Discord.SendDirectMessage", error);
 
-        (await Send(User(Target)).ShouldSucceed()).ShouldBeOfType<DirectMessageOutcome.Failed>();
+        (
+            await this.Send(User(Target)).ShouldSucceed()
+        ).ShouldBeOfType<DirectMessageOutcome.Failed>();
 
         this._env.Alerts.Sent.Count.ShouldBe(kind == "defect" ? 1 : 0);
     }
@@ -97,7 +103,7 @@ public sealed class ModerationDirectMessagesTests
     {
         this._env.Discord.Fails("Discord.SendDirectMessage", new Forbidden("closed"));
 
-        await Send(User(Target)).ShouldSucceed();
+        await this.Send(User(Target)).ShouldSucceed();
 
         var entry = this._env.Log.Entries.ShouldHaveSingleItem();
         (entry.Level, entry.Category, entry.Template).ShouldBe(
@@ -115,7 +121,7 @@ public sealed class ModerationDirectMessagesTests
     {
         this._env.Discord.Fails("Discord.SendDirectMessage", FakeDiscord.Outage());
 
-        await Send(User(Target)).ShouldSucceed();
+        await this.Send(User(Target)).ShouldSucceed();
 
         var entry = this._env.Log.Entries.ShouldHaveSingleItem();
         (entry.Level, entry.Category, entry.Template).ShouldBe(
@@ -137,7 +143,7 @@ public sealed class ModerationDirectMessagesTests
             Error.New(new InvalidOperationException("boom"))
         );
 
-        await Send(User(Target)).ShouldSucceed();
+        await this.Send(User(Target)).ShouldSucceed();
 
         var entry = this._env.Log.Entries.ShouldHaveSingleItem();
         (entry.Level, entry.Category, entry.Template).ShouldBe(

@@ -25,7 +25,7 @@ namespace Grimoire.Features.Moderation.Diagnostics;
 /// </summary>
 public static class ModerationDiagnostics
 {
-    private static readonly Seq<DiscordPermission> NeededToReply =
+    private static readonly Seq<DiscordPermission> _neededToReply =
     [
         DiscordPermission.ViewChannel,
         DiscordPermission.SendMessages,
@@ -430,7 +430,7 @@ public static class ModerationDiagnostics
             : None;
         var reply =
             CanReply(type) && cannotLock.IsNone
-                ? NeededToReply.Find(permission =>
+                ? _neededToReply.Find(permission =>
                     !EffectivePermissions
                         .OfBot(scope.Layout, Locked(scope.Layout.Guild, channel, set))
                         .HasPermission(permission)

@@ -50,8 +50,8 @@ public sealed record SetMuteRoleRequest
 {
     private SetMuteRoleRequest(ModeratorCall call, RoleSnapshot role)
     {
-        Call = call;
-        Role = role;
+        this.Call = call;
+        this.Role = role;
     }
 
     public ModeratorCall Call { get; }

@@ -85,11 +85,11 @@ public sealed class LockDetailTests
             )
             .ShouldSucceed();
 
-        await Probed(LockChannel<CommandRuntime>.Run(request)).ShouldSucceed();
+        await this.Probed(LockChannel<CommandRuntime>.Run(request)).ShouldSucceed();
 
-        RootTag(LockTelemetry.LockApplicationTag).ShouldBe(Some((object)"applied"));
-        RootTag(LockTelemetry.LockKind).ShouldBe(Some((object)"channel"));
-        var activated = Transitions("activated").ShouldHaveSingleItem();
+        this.RootTag(LockTelemetry.LockApplicationTag).ShouldBe(Some((object)"applied"));
+        this.RootTag(LockTelemetry.LockKind).ShouldBe(Some((object)"channel"));
+        var activated = this.Transitions("activated").ShouldHaveSingleItem();
         activated.Tags.Find(LockTelemetry.LockVia).ShouldBe(Some((object)"command"));
         activated.Tags.Find(LockTelemetry.LockKind).ShouldBe(Some((object)"channel"));
     }
@@ -105,10 +105,10 @@ public sealed class LockDetailTests
             )
             .ShouldSucceed();
 
-        await Probed(LockChannel<CommandRuntime>.Run(request)).ShouldSucceed();
+        await this.Probed(LockChannel<CommandRuntime>.Run(request)).ShouldSucceed();
 
-        Transitions("activated").ShouldBeEmpty();
-        RootTag(LockTelemetry.LockApplicationTag).ShouldBe(Some((object)"queued"));
+        this.Transitions("activated").ShouldBeEmpty();
+        this.RootTag(LockTelemetry.LockApplicationTag).ShouldBe(Some((object)"queued"));
     }
 
     /// <summary>A re-lock of an Active lock has nothing to activate: no update is sent.</summary>
@@ -183,11 +183,11 @@ public sealed class LockDetailTests
     [Fact]
     public async Task TheProcessorsApply_UsesItsAuditReason_AndCountsTheActivation()
     {
-        await Process(AChannelLock(new ItemState.Pending(), _end), At.AddMinutes(1))
+        await this.Process(AChannelLock(new ItemState.Pending(), _end), At.AddMinutes(1))
             .ShouldSucceed();
 
         this._env.Discord.OverwriteChanges.ShouldHaveSingleItem().Reason.ShouldBe("Lock applied");
-        Transitions("activated")
+        this.Transitions("activated")
             .ShouldHaveSingleItem()
             .Tags.Find(LockTelemetry.LockVia)
             .ShouldBe(Some((object)"processor"));
@@ -198,10 +198,10 @@ public sealed class LockDetailTests
     {
         this._env.Database.Fails(LockSql.ChannelActivateName, FakeDiscord.Outage());
 
-        await Process(AChannelLock(new ItemState.Pending(), _end), At.AddMinutes(1))
+        await this.Process(AChannelLock(new ItemState.Pending(), _end), At.AddMinutes(1))
             .ShouldSucceed();
 
-        Transitions("activated").ShouldBeEmpty();
+        this.Transitions("activated").ShouldBeEmpty();
     }
 
     [Fact]
@@ -210,7 +210,7 @@ public sealed class LockDetailTests
         this._env.Discord.Fails("Discord.SetOverwrite", Error.New("boom"));
 
         (
-            await Process(
+            await this.Process(
                 AChannelLock(new ItemState.Pending(), _end, attempts: 1),
                 At.AddMinutes(1)
             )
@@ -237,7 +237,9 @@ public sealed class LockDetailTests
         this._env.Discord.HasOverwrite(TextId, Everyone(DiscordPermissions.None, TextSet));
         this._env.Discord.Fails("Discord.SetOverwrite", Error.New("boom"));
 
-        (await Process(AChannelLock(new ItemState.Active(At), _end, 1L << 11), _end)).ShouldFail();
+        (
+            await this.Process(AChannelLock(new ItemState.Active(At), _end, 1L << 11), _end)
+        ).ShouldFail();
 
         Value(
                 this
@@ -256,12 +258,15 @@ public sealed class LockDetailTests
         this._env.Discord.Fails("Discord.SetOverwrite", Error.New("boom"));
 
         (
-            await Process(AChannelLock(new ItemState.Active(At), _end, 1L << 11, attempts: 3), _end)
+            await this.Process(
+                AChannelLock(new ItemState.Active(At), _end, 1L << 11, attempts: 3),
+                _end
+            )
         ).ShouldFail();
 
-        Transitions("gave_up").ShouldHaveSingleItem();
-        Transitions("expired").ShouldBeEmpty();
-        var log = Logs.ShouldHaveSingleItem().Message.Embeds[0];
+        this.Transitions("gave_up").ShouldHaveSingleItem();
+        this.Transitions("expired").ShouldBeEmpty();
+        var log = this.Logs.ShouldHaveSingleItem().Message.Embeds[0];
         (log.Author!.Name, log.Description, log.Color!.Value.Value).ShouldBe(
             (
                 "Lock ended",
@@ -281,19 +286,22 @@ public sealed class LockDetailTests
         );
         this._env.Database.Affects(LockSql.ChannelExpireName, 0);
 
-        await Process(AChannelLock(new ItemState.Active(At), _end, 1L << 11, attempts: 3), _end)
+        await this.Process(
+                AChannelLock(new ItemState.Active(At), _end, 1L << 11, attempts: 3),
+                _end
+            )
             .ShouldSucceed();
 
-        Logs.ShouldBeEmpty();
-        Transitions("gave_up").ShouldBeEmpty();
+        this.Logs.ShouldBeEmpty();
+        this.Transitions("gave_up").ShouldBeEmpty();
     }
 
     [Fact]
     public async Task ANormalExpiry_IsCountedExpired_ByTheProcessor()
     {
-        await Process(AChannelLock(new ItemState.Active(At), _end), _end).ShouldSucceed();
+        await this.Process(AChannelLock(new ItemState.Active(At), _end), _end).ShouldSucceed();
 
-        var expired = Transitions("expired").ShouldHaveSingleItem();
+        var expired = this.Transitions("expired").ShouldHaveSingleItem();
         expired.Tags.Find(LockTelemetry.LockVia).ShouldBe(Some((object)"processor"));
         expired.Tags.Find(LockTelemetry.LockKind).ShouldBe(Some((object)"channel"));
     }
@@ -301,11 +309,14 @@ public sealed class LockDetailTests
     [Fact]
     public async Task ADeletedChannelsExpiry_IsCountedExpired_NotGaveUp()
     {
-        await Process(AChannelLock(new ItemState.Active(At), _end, channel: new ChannelId(9)), _end)
+        await this.Process(
+                AChannelLock(new ItemState.Active(At), _end, channel: new ChannelId(9)),
+                _end
+            )
             .ShouldSucceed();
 
-        Transitions("expired").ShouldHaveSingleItem();
-        Transitions("gave_up").ShouldBeEmpty();
+        this.Transitions("expired").ShouldHaveSingleItem();
+        this.Transitions("gave_up").ShouldBeEmpty();
     }
 
     [Fact]
@@ -315,10 +326,10 @@ public sealed class LockDetailTests
         var same = AChannelLock(new ItemState.Active(At), _end);
         this._env.Database.Returns(LockSql.ChannelInForceName, RecordOf(same));
 
-        await Process(same, _end).ShouldSucceed();
+        await this.Process(same, _end).ShouldSucceed();
 
         this._env.Discord.OverwriteChanges.ShouldBeEmpty();
-        Transitions("expired").ShouldBeEmpty();
+        this.Transitions("expired").ShouldBeEmpty();
     }
 
     [Fact]
@@ -332,7 +343,7 @@ public sealed class LockDetailTests
         };
         this._env.Database.Returns(LockSql.ChannelInForceName, RecordOf(newer));
 
-        await Process(AChannelLock(new ItemState.Active(At), _end), _end).ShouldSucceed();
+        await this.Process(AChannelLock(new ItemState.Active(At), _end), _end).ShouldSucceed();
 
         this._env.Discord.OverwriteChanges.Map(change => change.Reason)
             .ShouldBe([LockActions<GrimoireRuntime>.ExpiredReason, "Lock applied"]);
@@ -354,7 +365,7 @@ public sealed class LockDetailTests
                 "GaveUp"
             )
             .ShouldBeNull();
-        Transitions("expired")
+        this.Transitions("expired")
             .ShouldHaveSingleItem()
             .Tags.Find(LockTelemetry.LockKind)
             .ShouldBe(Some((object)"thread"));
@@ -369,9 +380,9 @@ public sealed class LockDetailTests
             ._env.Run(LockProcessing<GrimoireRuntime>.Expire(AThreadLock(_end), _end))
             .ShouldSucceed();
 
-        Transitions("expired").ShouldBeEmpty();
+        this.Transitions("expired").ShouldBeEmpty();
         this._env.Discord.Sent.ShouldBeEmpty();
-        Logs.ShouldBeEmpty();
+        this.Logs.ShouldBeEmpty();
     }
 
     [Fact]
@@ -391,7 +402,7 @@ public sealed class LockDetailTests
         await this._env.Run(UnlockChannel<CommandRuntime>.Run(request)).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldNotContain($"db {LockSql.ChannelLatestName}");
-        var removed = Transitions("removed").ShouldHaveSingleItem();
+        var removed = this.Transitions("removed").ShouldHaveSingleItem();
         removed.Tags.Find(LockTelemetry.LockVia).ShouldBe(Some((object)"command"));
     }
 
@@ -737,6 +748,6 @@ public sealed class LockDetailTests
     {
         public DateTimeOffset Now { get; set; } = start;
 
-        public override DateTimeOffset GetUtcNow() => Now;
+        public override DateTimeOffset GetUtcNow() => this.Now;
     }
 }

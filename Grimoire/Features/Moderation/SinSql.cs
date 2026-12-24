@@ -274,16 +274,16 @@ public static class SinSql
     {
         public Sin ToSin() =>
             new(
-                Id,
-                (SinType)Type,
-                UserId,
-                GuildId,
-                DatabaseColumns.Actor(ActorId),
-                SinOn,
-                Reason,
-                from pardoner in PardonedBy
-                from at in PardonedAt
-                select new SinPardon(pardoner, at, PardonReason)
+                this.Id,
+                (SinType)this.Type,
+                this.UserId,
+                this.GuildId,
+                DatabaseColumns.Actor(this.ActorId),
+                this.SinOn,
+                this.Reason,
+                from pardoner in this.PardonedBy
+                from at in this.PardonedAt
+                select new SinPardon(pardoner, at, this.PardonReason)
             );
     }
 
@@ -307,27 +307,27 @@ public static class SinSql
         public FoundSin ToFound() =>
             new(
                 new SinRow(
-                    Id,
-                    Type,
-                    UserId,
-                    GuildId,
-                    ActorId,
-                    SinOn,
-                    Reason,
-                    PardonedBy,
-                    PardonedAt,
-                    PardonReason
+                    this.Id,
+                    this.Type,
+                    this.UserId,
+                    this.GuildId,
+                    this.ActorId,
+                    this.SinOn,
+                    this.Reason,
+                    this.PardonedBy,
+                    this.PardonedAt,
+                    this.PardonReason
                 ).ToSin(),
-                LatestUsername,
-                MuteInForce,
-                Published
+                this.LatestUsername,
+                this.MuteInForce,
+                this.Published
             );
     }
 
     /// <summary>A row of <see cref="CountsByModerator" />.</summary>
     public sealed record CountRow(int Type, int Count)
     {
-        public (SinType Type, int Count) ToCount() => ((SinType)Type, Count);
+        public (SinType Type, int Count) ToCount() => ((SinType)this.Type, this.Count);
     }
 
     /// <summary>A row of <see cref="Pardon" />: whether the sin was there, and whether this was its first pardon.</summary>
@@ -336,7 +336,8 @@ public static class SinSql
     /// <summary>A row of <see cref="LatestBan" />, as Dapper reads it.</summary>
     public sealed record LatestBanRow(long Id, long? ModeratorId)
     {
-        public LatestBan ToLatestBan() => new(new SinId(Id), DatabaseColumns.Actor(ModeratorId));
+        public LatestBan ToLatestBan() =>
+            new(new SinId(this.Id), DatabaseColumns.Actor(this.ModeratorId));
     }
 }
 
@@ -350,5 +351,6 @@ public sealed record LatestBan(SinId Sin, ModerationActor BannedBy);
 public sealed record FoundSin(Sin Sin, Option<Username> Username, bool MuteInForce, bool Published)
 {
     /// <summary>The newest username, or the mention when the user has no history.</summary>
-    public string ShownName => Username.Match(name => name.Value, () => MentionText.Of(Sin.User));
+    public string ShownName =>
+        this.Username.Match(name => name.Value, () => MentionText.Of(this.Sin.User));
 }

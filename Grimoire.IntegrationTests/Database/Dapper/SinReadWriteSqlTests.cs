@@ -115,16 +115,16 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
         ModeratorId? by = null,
         GuildId? guild = null
     ) =>
-        Write<SinSql.PardonRow>(
+        this.Write<SinSql.PardonRow>(
             SinSql.Pardon(guild ?? _guild, sin, by ?? _moderator, Reason(reason), at)
         );
 
     [Fact]
     public async Task Find_GivesTheNewestReason_AndTheSinsFields()
     {
-        var sin = await Warn();
+        var sin = await this.Warn();
         (
-            await Write<bool>(
+            await this.Write<bool>(
                 SinSql.AddReason(
                     _guild,
                     sin,
@@ -137,7 +137,7 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
             .ShouldSucceed()
             .ShouldBeTrue();
 
-        var found = await Find(sin);
+        var found = await this.Find(sin);
 
         found.Sin.ShouldBe(
             new Sin(
@@ -160,11 +160,11 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
     [Fact]
     public async Task Find_GivesTheFirstPardon_WithTheNewestPardonReason()
     {
-        var sin = await Warn();
-        await Pardon(sin, "first", _at.AddHours(1)).ShouldSucceed();
-        await Pardon(sin, "second", _at.AddHours(2), _otherModerator).ShouldSucceed();
+        var sin = await this.Warn();
+        await this.Pardon(sin, "first", _at.AddHours(1)).ShouldSucceed();
+        await this.Pardon(sin, "second", _at.AddHours(2), _otherModerator).ShouldSucceed();
 
-        (await Find(sin)).Sin.Pardon.ShouldBe(
+        (await this.Find(sin)).Sin.Pardon.ShouldBe(
             new SinPardon(_moderator, _at.AddHours(1), Reason("second"))
         );
     }
@@ -172,9 +172,9 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
     [Fact]
     public async Task Find_LeavesOutAnotherGuildsSin_AndReadsNoModeratorAsSystem()
     {
-        var sin = await Warn(actor: new ModerationActor.System());
+        var sin = await this.Warn(actor: new ModerationActor.System());
 
-        (await Find(sin)).Sin.Actor.ShouldBeOfType<ModerationActor.System>();
+        (await this.Find(sin)).Sin.Actor.ShouldBeOfType<ModerationActor.System>();
         (
             await this._env.Run(
                 Db<DatabaseRuntime>.QueryOptional<SinSql.FoundRow>(SinSql.Find(_otherGuild, sin)),
@@ -188,13 +188,13 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
     [Fact]
     public async Task Find_GivesTheNewestUsername()
     {
-        var sin = await Warn();
+        var sin = await this.Warn();
         await this._env.Execute(UserLogSql.RecordUsername(_user, Username.FromDiscord("old"), _at));
         await this._env.Execute(
             UserLogSql.RecordUsername(_user, Username.FromDiscord("new"), _at.AddDays(1))
         );
 
-        (await Find(sin)).ShownName.ShouldBe("new");
+        (await this.Find(sin)).ShownName.ShouldBe("new");
     }
 
     /// <summary>Only a Pending or Active mute is in force.</summary>
@@ -228,7 +228,7 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
             )
             .ShouldSucceed();
 
-        (await Find(mute.Sin)).MuteInForce.ShouldBeTrue();
+        (await this.Find(mute.Sin)).MuteInForce.ShouldBeTrue();
 
         await this
             ._env.Run(
@@ -236,30 +236,30 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
                 Token
             )
             .ShouldSucceed();
-        (await Find(mute.Sin)).MuteInForce.ShouldBeFalse();
+        (await this.Find(mute.Sin)).MuteInForce.ShouldBeFalse();
     }
 
     [Fact]
     public async Task Find_SaysWhetherItWasPublished()
     {
-        var sin = await Warn();
+        var sin = await this.Warn();
         (
-            await Write<bool>(PublishSql.Remember(sin, PublishType.Ban, new MessageId(5UL)))
+            await this.Write<bool>(PublishSql.Remember(sin, PublishType.Ban, new MessageId(5UL)))
         ).ShouldSucceed();
 
-        (await Find(sin)).Published.ShouldBeTrue();
+        (await this.Find(sin)).Published.ShouldBeTrue();
     }
 
     [Fact]
     public async Task ForUser_ListsThisUsersSinsHere_ByIdAndType()
     {
-        var first = await Warn();
-        var kick = await Warn(reason: null);
-        await Warn(_otherGuild);
-        await Warn(user: new UserId(101UL));
+        var first = await this.Warn();
+        var kick = await this.Warn(reason: null);
+        await this.Warn(_otherGuild);
+        await this.Warn(user: new UserId(101UL));
 
-        (await ForUser()).Map(sin => sin.Id).ShouldBe([first, kick]);
-        (await ForUser(SinType.Kick))
+        (await this.ForUser()).Map(sin => sin.Id).ShouldBe([first, kick]);
+        (await this.ForUser(SinType.Kick))
             .Map(sin => (sin.Id, sin.Reason))
             .ShouldBe([(kick, Option<ModerationReason>.None)]);
     }
@@ -267,11 +267,11 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
     [Fact]
     public async Task CountsByModerator_CountsThisModeratorsSinsHere_ByType()
     {
-        await Warn();
-        await Warn();
-        await Warn(reason: null);
-        await Warn(_otherGuild);
-        await Warn(actor: new ModerationActor.System());
+        await this.Warn();
+        await this.Warn();
+        await this.Warn(reason: null);
+        await this.Warn(_otherGuild);
+        await this.Warn(actor: new ModerationActor.System());
 
         var rows = (
             await this._env.Run(
@@ -288,12 +288,12 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
     [Fact]
     public async Task Pardon_First_ThenAgain_KeepsThePardon_AndAddsAReason()
     {
-        var sin = await Warn();
+        var sin = await this.Warn();
 
-        (await Pardon(sin, "first", _at.AddHours(1)))
+        (await this.Pardon(sin, "first", _at.AddHours(1)))
             .ShouldSucceed()
             .ShouldBe(new SinSql.PardonRow(true, true));
-        (await Pardon(sin, "second", _at.AddHours(2), _otherModerator))
+        (await this.Pardon(sin, "second", _at.AddHours(2), _otherModerator))
             .ShouldSucceed()
             .ShouldBe(new SinSql.PardonRow(true, false));
 
@@ -307,9 +307,11 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
     [Fact]
     public async Task Pardon_OfAnotherGuildsSin_FindsNothing_AndWritesNothing()
     {
-        var sin = await Warn(_otherGuild);
+        var sin = await this.Warn(_otherGuild);
 
-        (await Pardon(sin, "x", _at)).ShouldSucceed().ShouldBe(new SinSql.PardonRow(false, false));
+        (await this.Pardon(sin, "x", _at))
+            .ShouldSucceed()
+            .ShouldBe(new SinSql.PardonRow(false, false));
 
         var counts = await this._env.CountsAsync();
         (counts.Pardons, counts.PardonReasons).ShouldBe((0, 0));
@@ -319,11 +321,11 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
     [Fact]
     public async Task TwoFirstPardonsAtOnce_LeaveOnePardonAndTwoReasons()
     {
-        var sin = await Warn();
+        var sin = await this.Warn();
 
         var results = await Task.WhenAll(
-            Pardon(sin, "one", _at.AddHours(1)),
-            Pardon(sin, "two", _at.AddHours(1).AddMilliseconds(1), _otherModerator)
+            this.Pardon(sin, "one", _at.AddHours(1)),
+            this.Pardon(sin, "two", _at.AddHours(1).AddMilliseconds(1), _otherModerator)
         );
 
         results.Select(result => result.ShouldSucceed().First).Count(first => first).ShouldBe(1);
@@ -334,10 +336,10 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
     [Fact]
     public async Task AddReason_OfAnotherGuildsSin_FindsNothing()
     {
-        var sin = await Warn(_otherGuild);
+        var sin = await this.Warn(_otherGuild);
 
         (
-            await Write<bool>(
+            await this.Write<bool>(
                 SinSql.AddReason(_guild, sin, new ModerationActor.System(), Reason("x"), _at)
             )
         )
@@ -348,10 +350,10 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
     [Fact]
     public async Task Forget_DeletesTheSin_WithItsReasonsPardonsAndPublishedPosts()
     {
-        var sin = await Warn();
-        await Pardon(sin, "sorry", _at.AddHours(1)).ShouldSucceed();
+        var sin = await this.Warn();
+        await this.Pardon(sin, "sorry", _at.AddHours(1)).ShouldSucceed();
         (
-            await Write<bool>(PublishSql.Remember(sin, PublishType.Ban, new MessageId(5UL)))
+            await this.Write<bool>(PublishSql.Remember(sin, PublishType.Ban, new MessageId(5UL)))
         ).ShouldSucceed();
 
         (await this._env.Run(Db<DatabaseRuntime>.Execute(SinSql.Forget(_guild, sin)), Token))
@@ -371,7 +373,7 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
     [Fact]
     public async Task Forget_OfAnotherGuildsSin_DeletesNothing()
     {
-        var sin = await Warn(_otherGuild);
+        var sin = await this.Warn(_otherGuild);
 
         (await this._env.Run(Db<DatabaseRuntime>.Execute(SinSql.Forget(_guild, sin)), Token))
             .ShouldSucceed()
@@ -381,13 +383,13 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
     [Fact]
     public async Task Remember_InsertsThenReplaces_OneRowPerType()
     {
-        var sin = await Warn();
+        var sin = await this.Warn();
 
-        await Write<bool>(PublishSql.Remember(sin, PublishType.Ban, new MessageId(5UL)))
+        await this.Write<bool>(PublishSql.Remember(sin, PublishType.Ban, new MessageId(5UL)))
             .ShouldSucceed();
-        await Write<bool>(PublishSql.Remember(sin, PublishType.Ban, new MessageId(6UL)))
+        await this.Write<bool>(PublishSql.Remember(sin, PublishType.Ban, new MessageId(6UL)))
             .ShouldSucceed();
-        await Write<bool>(PublishSql.Remember(sin, PublishType.Unban, new MessageId(7UL)))
+        await this.Write<bool>(PublishSql.Remember(sin, PublishType.Unban, new MessageId(7UL)))
             .ShouldSucceed();
 
         (
@@ -407,7 +409,7 @@ public sealed class SinReadWriteSqlTests(GrimoireCoreFactory factory) : IAsyncLi
     public async Task Remember_OfAForgottenSin_WritesNothing()
     {
         (
-            await Write<bool>(
+            await this.Write<bool>(
                 PublishSql.Remember(new SinId(12345), PublishType.Ban, new MessageId(5UL))
             )
         )

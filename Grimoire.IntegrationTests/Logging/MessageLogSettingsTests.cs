@@ -22,7 +22,7 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
+    private GuildId GuildId => new(this.Guild.Id);
 
     public async ValueTask InitializeAsync()
     {
@@ -37,7 +37,7 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task View_OnAFreshGuild_ShowsNoLogChannels_Ephemerally()
     {
-        var reply = await MessageAsync(SlashOption.Subcommand("view"));
+        var reply = await this.MessageAsync(SlashOption.Subcommand("view"));
 
         reply.IsEphemeral.ShouldBeTrue();
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Message log settings");
@@ -61,18 +61,20 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
         string label
     )
     {
-        (await SetAsync(setting, ChannelOption.SelectChannel, Guild.General)).Description.ShouldBe(
-            $"Updated {MessageLogs.Of(setting).Name} to {Guild.General.Mention}"
+        (
+            await this.SetAsync(setting, ChannelOption.SelectChannel, this.Guild.General)
+        ).Description.ShouldBe(
+            $"Updated {MessageLogs.Of(setting).Name} to {this.Guild.General.Mention}"
         );
 
-        (await LogChannelAsync(logType)).ShouldBe(Guild.General.Id);
+        (await this.LogChannelAsync(logType)).ShouldBe(this.Guild.General.Id);
         await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]?.GetValue<string>()
-            == $"{Guild.Admin.Mention} updated {MessageLogs.Of(setting).Name} to {Guild.General.Mention}."
+            == $"{this.Guild.Admin.Mention} updated {MessageLogs.Of(setting).Name} to {this.Guild.General.Mention}."
         );
-        (await MessageAsync(SlashOption.Subcommand("view")))
+        (await this.MessageAsync(SlashOption.Subcommand("view")))
             .Description.ShouldNotBeNull()
-            .ShouldContain($"**{label}:** {Guild.General.Mention}");
+            .ShouldContain($"**{label}:** {this.Guild.General.Mention}");
     }
 
     /// <summary>The reaction removal window is stored, logged and shown by View.</summary>
@@ -80,7 +82,7 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
     public async Task ReactionWindow_SetsTheWindow_LogsIt_AndViewShowsIt()
     {
         (
-            await MessageAsync(
+            await this.MessageAsync(
                 SlashOption.Subcommand("reaction_window", SlashOption.Integer("seconds", 45))
             )
         ).Description.ShouldBe(
@@ -89,9 +91,9 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
 
         await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]?.GetValue<string>()
-            == $"{Guild.Admin.Mention} set the reaction removal window to 45 seconds."
+            == $"{this.Guild.Admin.Mention} set the reaction removal window to 45 seconds."
         );
-        (await MessageAsync(SlashOption.Subcommand("view")))
+        (await this.MessageAsync(SlashOption.Subcommand("view")))
             .Description.ShouldNotBeNull()
             .ShouldEndWith("**Reaction removal window:** 45 seconds");
     }
@@ -99,22 +101,22 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task Set_Off_ClearsTheChannel()
     {
-        await SetAsync(LogSetting.EditLog, ChannelOption.SelectChannel, Guild.General);
+        await this.SetAsync(LogSetting.EditLog, ChannelOption.SelectChannel, this.Guild.General);
 
-        (await SetAsync(LogSetting.EditLog, ChannelOption.Off, Guild.General)).Description.ShouldBe(
-            "Disabled the edit log."
-        );
+        (
+            await this.SetAsync(LogSetting.EditLog, ChannelOption.Off, this.Guild.General)
+        ).Description.ShouldBe("Disabled the edit log.");
 
-        (await LogChannelAsync(GuildLogType.MessageEdited)).ShouldBeNull();
+        (await this.LogChannelAsync(GuildLogType.MessageEdited)).ShouldBeNull();
     }
 
     [Fact]
     public async Task Set_CurrentChannel_UsesTheChannelTheCommandRanIn()
     {
         await this._bot.RunSlashCommandAndWaitAsync(
-            Guild.ModLog,
+            this.Guild.ModLog,
             "log",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Group(
                 "message",
                 SlashOption.Subcommand(
@@ -125,7 +127,7 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
             )
         );
 
-        (await LogChannelAsync(GuildLogType.MessageDeleted)).ShouldBe(Guild.ModLog.Id);
+        (await this.LogChannelAsync(GuildLogType.MessageDeleted)).ShouldBe(this.Guild.ModLog.Id);
     }
 
     [Fact]
@@ -141,45 +143,53 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
         await this._bot.ConfigureMessageLogAsync();
 
         (
-            await SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, Guild.Private)
+            await this.SetAsync(
+                LogSetting.DeleteLog,
+                ChannelOption.SelectChannel,
+                this.Guild.Private
+            )
         ).Description.ShouldBe(
-            $"{Guild.Bot.Mention} doesn't have permission to send messages in that channel."
+            $"{this.Guild.Bot.Mention} doesn't have permission to send messages in that channel."
         );
-        (await LogChannelAsync(GuildLogType.MessageDeleted)).ShouldBeNull();
+        (await this.LogChannelAsync(GuildLogType.MessageDeleted)).ShouldBeNull();
     }
 
     [Fact]
     public async Task Set_SelectChannelWithoutAChannel_IsRejected() =>
-        (await SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel)).Description.ShouldBe(
-            "Select a channel when using the Select Channel option."
-        );
+        (
+            await this.SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel)
+        ).Description.ShouldBe("Select a channel when using the Select Channel option.");
 
     [Fact]
     public async Task View_WithADeletedChannel_SaysSo()
     {
-        await SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, Guild.Announcements);
-        await this._bot.DeleteChannelWhileOffAsync(Guild.Announcements, Module.MessageLog);
+        await this.SetAsync(
+            LogSetting.DeleteLog,
+            ChannelOption.SelectChannel,
+            this.Guild.Announcements
+        );
+        await this._bot.DeleteChannelWhileOffAsync(this.Guild.Announcements, Module.MessageLog);
 
-        (await MessageAsync(SlashOption.Subcommand("view")))
+        (await this.MessageAsync(SlashOption.Subcommand("view")))
             .Description.ShouldNotBeNull()
-            .ShouldContain($"**Delete log:** deleted channel (`{Guild.Announcements.Id}`)");
+            .ShouldContain($"**Delete log:** deleted channel (`{this.Guild.Announcements.Id}`)");
     }
 
     /// <summary>Never stops a channel being logged, ViewChannels lists it, and removing the rule puts logging back.</summary>
     [Fact]
     public async Task NeverLog_StopsLogging_AndRemovingTheRuleRestoresIt()
     {
-        await RuleAsync("never", Guild.General);
-        var hidden = this._bot.SendMessage(Guild.User1, Guild.General, "hidden");
-        (await this._bot.AfterSettlingAsync(() => MessageSavedAsync(hidden))).ShouldBeFalse();
-        (await MessageAsync(SlashOption.Subcommand("view_channels")))
+        await this.RuleAsync("never", this.Guild.General);
+        var hidden = this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hidden");
+        (await this._bot.AfterSettlingAsync(() => this.MessageSavedAsync(hidden))).ShouldBeFalse();
+        (await this.MessageAsync(SlashOption.Subcommand("view_channels")))
             .Description.ShouldNotBeNull()
-            .ShouldContain($"{Guild.General.Mention} · ✖ Never log");
+            .ShouldContain($"{this.Guild.General.Mention} · ✖ Never log");
 
-        await RuleAsync("clear", Guild.General);
+        await this.RuleAsync("clear", this.Guild.General);
         (
-            await WaitForMessageSavedAsync(
-                this._bot.SendMessage(Guild.User1, Guild.General, "shown")
+            await this.WaitForMessageSavedAsync(
+                this._bot.SendMessage(this.Guild.User1, this.Guild.General, "shown")
             )
         ).ShouldBeTrue();
     }
@@ -188,17 +198,17 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task AlwaysLogOnAThread_WinsOverItsParent()
     {
-        await RuleAsync("never", Guild.Forum);
-        var hidden = this._bot.SendMessage(Guild.User1, Guild.ForumPost, "hidden");
-        (await this._bot.AfterSettlingAsync(() => MessageSavedAsync(hidden))).ShouldBeFalse(
+        await this.RuleAsync("never", this.Guild.Forum);
+        var hidden = this._bot.SendMessage(this.Guild.User1, this.Guild.ForumPost, "hidden");
+        (await this._bot.AfterSettlingAsync(() => this.MessageSavedAsync(hidden))).ShouldBeFalse(
             "the parent's Never applies to its threads"
         );
 
-        await RuleAsync("always", Guild.ForumPost);
+        await this.RuleAsync("always", this.Guild.ForumPost);
 
         (
-            await WaitForMessageSavedAsync(
-                this._bot.SendMessage(Guild.User1, Guild.ForumPost, "shown")
+            await this.WaitForMessageSavedAsync(
+                this._bot.SendMessage(this.Guild.User1, this.Guild.ForumPost, "shown")
             )
         ).ShouldBeTrue();
     }
@@ -206,11 +216,11 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task ARule_IsLoggedToTheModLog()
     {
-        await RuleAsync("never", Guild.General);
+        await this.RuleAsync("never", this.Guild.General);
 
         await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]?.GetValue<string>()
-            == $"{Guild.Admin.Mention} set ✖ Never log on {Guild.General.Mention}."
+            == $"{this.Guild.Admin.Mention} set ✖ Never log on {this.Guild.General.Mention}."
         );
     }
 
@@ -219,9 +229,11 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
     public async Task Set_ToAForum_IsRefused()
     {
         (
-            await SetAsync(LogSetting.EditLog, ChannelOption.SelectChannel, Guild.Forum)
-        ).Description.ShouldBe($"{Guild.Forum.Mention} can't hold messages. Pick a text channel.");
-        (await LogChannelAsync(GuildLogType.MessageEdited)).ShouldBeNull();
+            await this.SetAsync(LogSetting.EditLog, ChannelOption.SelectChannel, this.Guild.Forum)
+        ).Description.ShouldBe(
+            $"{this.Guild.Forum.Mention} can't hold messages. Pick a text channel."
+        );
+        (await this.LogChannelAsync(GuildLogType.MessageEdited)).ShouldBeNull();
     }
 
     /// <summary>The bot needs Attach Files for the delete log, and Embed Links for every log.</summary>
@@ -238,14 +250,18 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
         await this._bot.ConfigureMessageLogAsync();
 
         (
-            await SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, Guild.General)
+            await this.SetAsync(
+                LogSetting.DeleteLog,
+                ChannelOption.SelectChannel,
+                this.Guild.General
+            )
         ).Description.ShouldBe(
-            $"{Guild.Bot.Mention} also needs **Attach Files** in that channel to post these logs."
+            $"{this.Guild.Bot.Mention} also needs **Attach Files** in that channel to post these logs."
         );
-        (await LogChannelAsync(GuildLogType.MessageDeleted)).ShouldBeNull();
+        (await this.LogChannelAsync(GuildLogType.MessageDeleted)).ShouldBeNull();
         (
-            await SetAsync(LogSetting.EditLog, ChannelOption.SelectChannel, Guild.General)
-        ).Description.ShouldBe($"Updated the edit log to {Guild.General.Mention}");
+            await this.SetAsync(LogSetting.EditLog, ChannelOption.SelectChannel, this.Guild.General)
+        ).Description.ShouldBe($"Updated the edit log to {this.Guild.General.Mention}");
     }
 
     [Theory]
@@ -258,7 +274,7 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "log",
-            missing == "module" ? Guild.Admin : Guild.Moderator,
+            missing == "module" ? this.Guild.Admin : this.Guild.Moderator,
             SlashOption.Group(
                 "message",
                 SlashOption.Subcommand(
@@ -288,13 +304,13 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
     private async Task RuleAsync(string action, params FakeChannel[] channels)
     {
         var editor = await this._bot.OpenEditorAsync(
-            Guild.Admin,
+            this.Guild.Admin,
             "log",
             SlashOption.Group("message", SlashOption.Subcommand("channels"))
         );
         await this._bot.AnswerOfAsync(
             this._bot.ChooseChannels(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "mlog", action),
                 channels
@@ -306,7 +322,7 @@ public sealed class MessageLogSettingsTests(GrimoireCoreFactory database) : IAsy
         this._bot.LogChannelOfAsync(logType);
 
     private Task<bool> WaitForMessageSavedAsync(ulong messageId) =>
-        GrimoireTestBot.EventuallyAsync(() => MessageSavedAsync(messageId), saved => saved);
+        GrimoireTestBot.EventuallyAsync(() => this.MessageSavedAsync(messageId), saved => saved);
 
     private Task<bool> MessageSavedAsync(ulong messageId) => database.Rows.IsSavedAsync(messageId);
 }

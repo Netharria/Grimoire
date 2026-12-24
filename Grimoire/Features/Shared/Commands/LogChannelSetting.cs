@@ -155,9 +155,9 @@ public sealed record LogChannelRequest
 {
     private LogChannelRequest(ModeratorCall call, ChannelChoice choice, LogChannelKind log)
     {
-        Call = call;
-        Choice = choice;
-        Log = log;
+        this.Call = call;
+        this.Choice = choice;
+        this.Log = log;
     }
 
     public ModeratorCall Call { get; }

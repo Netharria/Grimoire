@@ -15,7 +15,7 @@ public readonly record struct AttachmentUrl
 {
     private AttachmentUrl(string value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public string Value { get; }
@@ -26,5 +26,5 @@ public readonly record struct AttachmentUrl
     /// <summary>Wraps a stored value as it is.</summary>
     internal static AttachmentUrl FromDatabase(string value) => new(value);
 
-    public override string ToString() => Value;
+    public override string ToString() => this.Value;
 }

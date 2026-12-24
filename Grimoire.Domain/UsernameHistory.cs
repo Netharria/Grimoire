@@ -12,11 +12,11 @@ namespace Grimoire.Domain;
 public readonly record struct Username
 {
     /// <summary>Whether this is the username Discord gives a deleted account.</summary>
-    public bool IsDeletedAccount => IsDeleted(Value);
+    public bool IsDeletedAccount => IsDeleted(this.Value);
 
     private Username(string value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public string Value { get; }
@@ -37,7 +37,7 @@ public readonly record struct Username
 
     [Pure]
     public bool Equals(Username other, StringComparison comparison) =>
-        string.Equals(Value, other.Value, comparison);
+        string.Equals(this.Value, other.Value, comparison);
 
-    public override string ToString() => Value;
+    public override string ToString() => this.Value;
 }

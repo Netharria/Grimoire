@@ -37,19 +37,19 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
     [Fact]
     public async Task RedundantEnable_ReturnsUnchanged_NoNewRow()
     {
-        (await SetLeveling(true)).ShouldBeSaved();
+        (await this.SetLeveling(true)).ShouldBeSaved();
 
-        (await SetLeveling(true)).ShouldBeUnchanged();
+        (await this.SetLeveling(true)).ShouldBeUnchanged();
 
-        (await Versions()).ShouldBe(1);
+        (await this.Versions()).ShouldBe(1);
     }
 
     [Fact]
     public async Task RedundantDisable_OfAnUntouchedGuild_StoresNothing()
     {
-        (await SetLeveling(false)).ShouldBeUnchanged();
+        (await this.SetLeveling(false)).ShouldBeUnchanged();
 
-        (await Versions()).ShouldBe(0);
+        (await this.Versions()).ShouldBe(0);
     }
 
     [Fact]
@@ -70,18 +70,18 @@ public sealed class SetModuleStateTests(SettingsTestsFactory factory) : IAsyncLi
             DateTimeOffset.UtcNow.AddHours(-1)
         );
 
-        (await SetLeveling(false)).ShouldBeUnchanged();
+        (await this.SetLeveling(false)).ShouldBeUnchanged();
     }
 
     [Fact]
     public async Task CacheCleared_AfterModuleStateChange()
     {
-        (await SetLeveling(true)).ShouldBeSaved();
+        (await this.SetLeveling(true)).ShouldBeSaved();
         (await this._settings.ReadAsync<ModuleStates>(_guildId))
             .IsEnabled(Module.Leveling)
             .ShouldBeTrue();
 
-        (await SetLeveling(false)).ShouldBeSaved();
+        (await this.SetLeveling(false)).ShouldBeSaved();
 
         (await this._settings.ReadAsync<ModuleStates>(_guildId))
             .IsEnabled(Module.Leveling)

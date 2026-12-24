@@ -48,8 +48,8 @@ public sealed record SettingsHistoryRequest
 {
     private SettingsHistoryRequest(ModeratorCall call, SettingsHistoryChoice setting)
     {
-        Call = call;
-        Setting = setting;
+        this.Call = call;
+        this.Setting = setting;
     }
 
     public ModeratorCall Call { get; }

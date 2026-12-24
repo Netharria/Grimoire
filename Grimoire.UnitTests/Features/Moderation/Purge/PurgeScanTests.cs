@@ -15,10 +15,10 @@ namespace Grimoire.UnitTests.Features.Moderation.Purge;
 /// <summary>The pure scan, cut-off and batching of <c>/Purge</c>.</summary>
 public sealed class PurgeScanTests
 {
-    private static readonly ChannelId Channel = new(20);
-    private static readonly UserId Author1 = new(100);
-    private static readonly UserId Author2 = new(200);
-    private static readonly DateTimeOffset Cutoff = PurgeWindow.Cutoff(At);
+    private static readonly ChannelId _channel = new(20);
+    private static readonly UserId _author1 = new(100);
+    private static readonly UserId _author2 = new(200);
+    private static readonly DateTimeOffset _cutoff = PurgeWindow.Cutoff(At);
 
     private static PurgeTarget Everyone => new PurgeTarget.Everyone();
 
@@ -27,7 +27,7 @@ public sealed class PurgeScanTests
     private static PurgeCount Count(int count) => PurgeCount.Of(count).ShouldSucceed();
 
     private static MessageSnapshot Message(ulong id, UserId author, DateTimeOffset? at = null) =>
-        new(new MessageId(id), Channel, Guild, author, "text", at ?? At.AddMinutes(-1), None, []);
+        new(new MessageId(id), _channel, Guild, author, "text", at ?? At.AddMinutes(-1), None, []);
 
     /// <summary>Messages newest first, with ids counting down from <paramref name="newest" />.</summary>
     private static Seq<MessageSnapshot> Page(
@@ -38,7 +38,7 @@ public sealed class PurgeScanTests
         toSeq(
             Enumerable
                 .Range(0, count)
-                .Select(i => Message(newest - (ulong)i, author?.Invoke(i) ?? Author1))
+                .Select(i => Message(newest - (ulong)i, author?.Invoke(i) ?? _author1))
         );
 
     [Theory]
@@ -66,11 +66,11 @@ public sealed class PurgeScanTests
         var scan = PurgeScan.Step(
             PurgeScan.Start(Everyone, Count(5), None),
             [
-                Message(3, Author1, Cutoff.AddTicks(1)),
-                Message(2, Author1, Cutoff),
-                Message(1, Author1),
+                Message(3, _author1, _cutoff.AddTicks(1)),
+                Message(2, _author1, _cutoff),
+                Message(1, _author1),
             ],
-            Cutoff
+            _cutoff
         );
 
         scan.Found.ShouldBe([new MessageId(3)]);
@@ -98,7 +98,7 @@ public sealed class PurgeScanTests
         {
             limits.Add(limit);
             before.ShouldBe(scan.Before);
-            scan = PurgeScan.Step(scan, Page(newest, limit), Cutoff);
+            scan = PurgeScan.Step(scan, Page(newest, limit), _cutoff);
             newest -= (ulong)limit;
         }
 
@@ -111,7 +111,7 @@ public sealed class PurgeScanTests
     [Fact]
     public void AShortPage_IsTheEndOfTheChannel()
     {
-        var scan = PurgeScan.Step(PurgeScan.Start(Everyone, Count(50), None), Page(10, 3), Cutoff);
+        var scan = PurgeScan.Step(PurgeScan.Start(Everyone, Count(50), None), Page(10, 3), _cutoff);
 
         scan.Found.Count.ShouldBe(3);
         scan.Stop.ShouldBe(PurgeStop.End);
@@ -121,7 +121,7 @@ public sealed class PurgeScanTests
     [Fact]
     public void AnEmptyChannel_EndsAtOnce()
     {
-        var scan = PurgeScan.Step(PurgeScan.Start(Everyone, Count(10), None), [], Cutoff);
+        var scan = PurgeScan.Step(PurgeScan.Start(Everyone, Count(10), None), [], _cutoff);
 
         scan.Found.ShouldBeEmpty();
         scan.Stop.ShouldBe(PurgeStop.End);
@@ -133,12 +133,12 @@ public sealed class PurgeScanTests
         var scan = PurgeScan.Step(
             PurgeScan.Start(Everyone, Count(10), None),
             [
-                Message(5, Author1),
-                Message(4, Author1),
-                Message(3, Author1, At.AddDays(-20)),
-                Message(2, Author1),
+                Message(5, _author1),
+                Message(4, _author1),
+                Message(3, _author1, At.AddDays(-20)),
+                Message(2, _author1),
             ],
-            Cutoff
+            _cutoff
         );
 
         scan.Found.ShouldBe([new MessageId(5), new MessageId(4)]);
@@ -151,10 +151,10 @@ public sealed class PurgeScanTests
         var stopped = PurgeScan.Step(
             PurgeScan.Start(Everyone, Count(1), None),
             Page(10, 1),
-            Cutoff
+            _cutoff
         );
 
-        PurgeScan.Step(stopped, Page(9, 1), Cutoff).ShouldBe(stopped);
+        PurgeScan.Step(stopped, Page(9, 1), _cutoff).ShouldBe(stopped);
     }
 
     [Fact]
@@ -168,10 +168,14 @@ public sealed class PurgeScanTests
     [Fact]
     public void Author_CountsOnlyTheirs_AndReadsWholePages()
     {
-        var start = PurgeScan.Start(TheAuthor(Author1), Count(3), None);
+        var start = PurgeScan.Start(TheAuthor(_author1), Count(3), None);
         start.NextPage.ShouldBe(Some((Option<MessageId>.None, 100)));
 
-        var scan = PurgeScan.Step(start, Page(10, 10, i => i % 2 == 0 ? Author1 : Author2), Cutoff);
+        var scan = PurgeScan.Step(
+            start,
+            Page(10, 10, i => i % 2 == 0 ? _author1 : _author2),
+            _cutoff
+        );
 
         scan.Found.ShouldBe([new MessageId(10), new MessageId(8), new MessageId(6)]);
         scan.Scanned.ShouldBe(5);
@@ -181,15 +185,15 @@ public sealed class PurgeScanTests
     [Fact]
     public void Author_StopsAtAThousandRead()
     {
-        var scan = PurgeScan.Start(TheAuthor(Author1), Count(10), None);
+        var scan = PurgeScan.Start(TheAuthor(_author1), Count(10), None);
         var newest = 5000UL;
         var pages = 0;
         while (scan.NextPage.Case is ValueTuple<Option<MessageId>, int>(_, var limit))
         {
             scan = PurgeScan.Step(
                 scan,
-                Page(newest, limit, i => i == 0 && pages == 0 ? Author1 : Author2),
-                Cutoff
+                Page(newest, limit, i => i == 0 && pages == 0 ? _author1 : _author2),
+                _cutoff
             );
             newest -= (ulong)limit;
             pages++;
@@ -205,9 +209,9 @@ public sealed class PurgeScanTests
     public void Author_StopsAtTheCutoff_EvenAtAnotherAuthorsMessage()
     {
         var scan = PurgeScan.Step(
-            PurgeScan.Start(TheAuthor(Author1), Count(10), None),
-            [Message(3, Author1), Message(2, Author2, At.AddDays(-20)), Message(1, Author1)],
-            Cutoff
+            PurgeScan.Start(TheAuthor(_author1), Count(10), None),
+            [Message(3, _author1), Message(2, _author2, At.AddDays(-20)), Message(1, _author1)],
+            _cutoff
         );
 
         scan.Found.ShouldBe([new MessageId(3)]);
@@ -221,14 +225,14 @@ public sealed class PurgeScanTests
         var webhook = new UserId(900);
 
         var scan = PurgeScan.Step(
-            PurgeScan.Start(TheAuthor(Author1), Count(10), None),
-            [Message(3, webhook), Message(2, Author1), Message(1, BotId)],
-            Cutoff
+            PurgeScan.Start(TheAuthor(_author1), Count(10), None),
+            [Message(3, webhook), Message(2, _author1), Message(1, BotId)],
+            _cutoff
         );
 
         scan.Found.ShouldBe([new MessageId(2)]);
         PurgeScan
-            .Step(PurgeScan.Start(TheAuthor(BotId), Count(10), None), [Message(1, BotId)], Cutoff)
+            .Step(PurgeScan.Start(TheAuthor(BotId), Count(10), None), [Message(1, BotId)], _cutoff)
             .Found.ShouldBe([new MessageId(1)]);
     }
 

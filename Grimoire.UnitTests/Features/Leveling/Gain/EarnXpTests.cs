@@ -56,7 +56,7 @@ public sealed class EarnXpTests
     public async Task AnExcludedMessage_ClaimsNothing_AndTouchesNoDatabase(string excluded)
     {
         var withRole = TheEarner with { Roles = [Bronze] };
-        Excluding(
+        this.Excluding(
             excluded switch
             {
                 "channel" => new XpTarget.Channel(General),
@@ -66,24 +66,24 @@ public sealed class EarnXpTests
             }
         );
 
-        await Run(withRole, excluded == "thread's parent" ? ThreadChannel : General)
+        await this.Run(withRole, excluded == "thread's parent" ? ThreadChannel : General)
             .ShouldSucceed();
 
         this._env.Database.Calls.ShouldBeEmpty();
         this._env.XpCooldowns.Cooling.ShouldBe(0);
-        Outcomes.ShouldBe(["excluded"]);
+        this.Outcomes.ShouldBe(["excluded"]);
     }
 
     [Fact]
     public async Task ACategoryExclusion_CoversTheChannelsInIt_AndTheirThreads()
     {
-        Excluding(new XpTarget.Channel(Category));
+        this.Excluding(new XpTarget.Channel(Category));
 
-        await Run().ShouldSucceed();
-        await Run(channel: ThreadChannel).ShouldSucceed();
+        await this.Run().ShouldSucceed();
+        await this.Run(channel: ThreadChannel).ShouldSucceed();
 
         this._env.Database.Calls.ShouldBeEmpty();
-        Outcomes.ShouldBe(["excluded", "excluded"]);
+        this.Outcomes.ShouldBe(["excluded", "excluded"]);
     }
 
     [Fact]
@@ -97,39 +97,39 @@ public sealed class EarnXpTests
                 XpTimeout = XpTimeoutPeriod.Create(10).ShouldSucceed(),
             }
         );
-        TotalBefore(0);
+        this.TotalBefore(0);
 
-        await Run().ShouldSucceed();
+        await this.Run().ShouldSucceed();
 
         var parameters = this._env.Database.Calls.Single().Parameters!;
         ModerationFixture.Value(parameters, "Xp").ShouldBe(20L);
         ModerationFixture.Value(parameters, "Type").ShouldBe("Earned");
         ModerationFixture.Value(parameters, "At").ShouldBe(TestEnv.Start);
         ModerationFixture.Value(parameters, "CooledSince").ShouldBe(TestEnv.Start.AddMinutes(-10));
-        Outcomes.ShouldBe(["level_up"]);
+        this.Outcomes.ShouldBe(["level_up"]);
     }
 
     [Fact]
     public async Task ASecondMessage_WhileCooling_TouchesNoDatabase()
     {
-        TotalBefore(0);
-        await Run().ShouldSucceed();
+        this.TotalBefore(0);
+        await this.Run().ShouldSucceed();
 
         this._env.Clock.Advance(TimeSpan.FromMinutes(2));
-        await Run().ShouldSucceed();
+        await this.Run().ShouldSucceed();
 
         this._env.Journal.Entries.Count(entry => entry == Earn).ShouldBe(1);
-        Outcomes.ShouldBe(["earned", "cooling"]);
+        this.Outcomes.ShouldBe(["earned", "cooling"]);
     }
 
     [Fact]
     public async Task AMessage_AfterTheCooldown_EarnsAgain()
     {
-        TotalBefore(0);
-        await Run().ShouldSucceed();
+        this.TotalBefore(0);
+        await this.Run().ShouldSucceed();
 
         this._env.Clock.Advance(XpTimeoutPeriod.Default.Value);
-        await Run().ShouldSucceed();
+        await this.Run().ShouldSucceed();
 
         this._env.Journal.Entries.Count(entry => entry == Earn).ShouldBe(2);
     }
@@ -139,27 +139,27 @@ public sealed class EarnXpTests
     public async Task TheStoredGuard_KeepsTheEntryOut_AndNothingIsPostedOrGranted()
     {
         this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 1)));
-        TotalBefore(14, false);
+        this.TotalBefore(14, false);
 
-        await Run().ShouldSucceed();
+        await this.Run().ShouldSucceed();
 
         this._env.GuildLog.Sent.ShouldBeEmpty();
         this._env.Discord.RoleChanges.ShouldBeEmpty();
-        Outcomes.ShouldBe(["cooling"]);
+        this.Outcomes.ShouldBe(["cooling"]);
     }
 
     [Fact]
     public async Task CrossingALevel_PostsTheNewLevel_ToTheLevelUpLog()
     {
-        TotalBefore(14);
+        this.TotalBefore(14);
 
-        await Run().ShouldSucceed();
+        await this.Run().ShouldSucceed();
 
-        Posts(GuildLogType.Leveling).ShouldBe([$"<@{Earner.Value}> has leveled to level 2."]);
+        this.Posts(GuildLogType.Leveling).ShouldBe([$"<@{Earner.Value}> has leveled to level 2."]);
         var post = this._env.GuildLog.Sent.Single().Message.Embeds.Single();
         post.Author!.Name.ShouldBe("someone");
         post.Footer!.Text.ShouldBe($"{Earner.Value}");
-        Outcomes.ShouldBe(["level_up"]);
+        this.Outcomes.ShouldBe(["level_up"]);
     }
 
     [Fact]
@@ -172,22 +172,22 @@ public sealed class EarnXpTests
                 XpGainAmount = XpGainAmount.Create(100).ShouldSucceed(),
             }
         );
-        TotalBefore(0);
+        this.TotalBefore(0);
 
-        await Run().ShouldSucceed();
+        await this.Run().ShouldSucceed();
 
-        Posts(GuildLogType.Leveling).ShouldBe([$"<@{Earner.Value}> has leveled to level 5."]);
+        this.Posts(GuildLogType.Leveling).ShouldBe([$"<@{Earner.Value}> has leveled to level 5."]);
     }
 
     [Fact]
     public async Task StayingOnALevel_PostsNothing()
     {
-        TotalBefore(15);
+        this.TotalBefore(15);
 
-        await Run().ShouldSucceed();
+        await this.Run().ShouldSucceed();
 
         this._env.GuildLog.Sent.ShouldBeEmpty();
-        Outcomes.ShouldBe(["earned"]);
+        this.Outcomes.ShouldBe(["earned"]);
     }
 
     /// <summary>A reward role removed by hand comes back on the next gain, with no level change.</summary>
@@ -195,22 +195,22 @@ public sealed class EarnXpTests
     public async Task EveryGain_GivesTheRewardsDue()
     {
         this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 2)));
-        TotalBefore(30);
+        this.TotalBefore(30);
 
-        await Run().ShouldSucceed();
+        await this.Run().ShouldSucceed();
 
         this._env.Discord.RoleChanges.Single().Role.ShouldBe(Bronze);
-        Posts(GuildLogType.Leveling).ShouldBeEmpty();
-        Posts(GuildLogType.LevelRewards).ShouldHaveSingleItem();
+        this.Posts(GuildLogType.Leveling).ShouldBeEmpty();
+        this.Posts(GuildLogType.LevelRewards).ShouldHaveSingleItem();
     }
 
     [Fact]
     public async Task ALevelUpThatEarnsAReward_PostsToBothLogs()
     {
         this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 2)));
-        TotalBefore(14);
+        this.TotalBefore(14);
 
-        await Run().ShouldSucceed();
+        await this.Run().ShouldSucceed();
 
         this._env.GuildLog.Sent.Map(post => post.Type)
             .ShouldBe([GuildLogType.Leveling, GuildLogType.LevelRewards]);
@@ -220,9 +220,9 @@ public sealed class EarnXpTests
     public async Task WithTheLogsOff_TheXpIsStillEarned_AndNothingIsPosted()
     {
         this._env.GuildLog.Logged = false;
-        TotalBefore(14);
+        this.TotalBefore(14);
 
-        await Run().ShouldSucceed();
+        await this.Run().ShouldSucceed();
 
         this._env.Journal.Entries.ShouldContain(Earn);
         this._env.GuildLog.Sent.ShouldBeEmpty();
@@ -233,7 +233,7 @@ public sealed class EarnXpTests
     {
         this._env.Database.Fails(XpSql.EarnName, new Unavailable("down"));
 
-        (await Run()).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await this.Run()).ShouldFail().ShouldBeOfType<Unavailable>();
 
         this._env.GuildLog.Sent.ShouldBeEmpty();
     }

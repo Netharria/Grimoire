@@ -81,7 +81,7 @@ public sealed class UserInfoTests
     [Fact]
     public async Task WithEveryModuleOff_ShowsOnlyTheJoinDate()
     {
-        var reply = await Info().ShouldSucceed();
+        var reply = await this.Info().ShouldSucceed();
 
         Names(reply.Embed).ShouldBe(["Joined On"]);
         Field(reply.Embed, "Joined On").ShouldBe("Not On Server");
@@ -92,7 +92,7 @@ public sealed class UserInfoTests
     [Fact]
     public async Task UserLog_ShowsTheNewestNames_OrUnknown()
     {
-        Modules(true);
+        this.Modules(true);
         this._env.Database.Returns(
                 "UserLog.Usernames",
                 Username.FromDiscord("new"),
@@ -100,7 +100,7 @@ public sealed class UserInfoTests
             )
             .Returns<DisplayName>("UserLog.DisplayNames");
 
-        var reply = await Info().ShouldSucceed();
+        var reply = await this.Info().ShouldSucceed();
 
         (Field(reply.Embed, "Usernames"), Field(reply.Embed, "Display Names")).ShouldBe(
             ("new\nold", "Unknown Display Names")
@@ -111,7 +111,7 @@ public sealed class UserInfoTests
     [Fact]
     public async Task Leveling_ShowsTheLevel_TheRewardsEarned_AndWhetherTheyCanGainXp()
     {
-        Modules(leveling: true);
+        this.Modules(leveling: true);
         this._env.Settings.Has(
             Guild,
             LevelRewards
@@ -121,7 +121,7 @@ public sealed class UserInfoTests
         );
         this._env.Database.Returns("Xp.Total", 0L);
 
-        var reply = await Info().ShouldSucceed();
+        var reply = await this.Info().ShouldSucceed();
 
         (
             Field(reply.Embed, "Level"),
@@ -133,25 +133,25 @@ public sealed class UserInfoTests
     [Fact]
     public async Task AnExcludedMember_CantGainXp()
     {
-        Modules(leveling: true);
+        this.Modules(leveling: true);
         this._env.Settings.Has(
             Guild,
             XpExclusions.Empty.Add([new XpTarget.Member(Target)]).Document
         );
         this._env.Database.Returns("Xp.Total", 0L);
 
-        Field((await Info().ShouldSucceed()).Embed, "Can Gain Xp").ShouldBe("No");
+        Field((await this.Info().ShouldSucceed()).Embed, "Can Gain Xp").ShouldBe("No");
     }
 
     /// <summary>Failed rewards leave out only the level fields; the rest of the profile is shown.</summary>
     [Fact]
     public async Task FailedRewards_LeaveOutOnlyTheLevelFields()
     {
-        Modules(leveling: true, moderation: true);
+        this.Modules(leveling: true, moderation: true);
         this._env.Settings.Fails<LevelRewards>(new Unavailable("down"));
         this._env.Database.Returns("Xp.Total", 0L).Returns<SinSql.SinRow>("Sins.ForUser");
 
-        var reply = await Info().ShouldSucceed();
+        var reply = await this.Info().ShouldSucceed();
 
         Names(reply.Embed).ShouldBe(["Joined On", "Warns", "Mutes", "Bans"]);
     }
@@ -159,18 +159,18 @@ public sealed class UserInfoTests
     [Fact]
     public async Task FailedExclusions_SayItsUnknown()
     {
-        Modules(leveling: true);
+        this.Modules(leveling: true);
         this._env.Settings.Fails<XpExclusions>(new Unavailable("down"));
         this._env.Database.Returns("Xp.Total", 0L);
 
-        Field((await Info().ShouldSucceed()).Embed, "Can Gain Xp").ShouldBe("Unknown");
+        Field((await this.Info().ShouldSucceed()).Embed, "Can Gain Xp").ShouldBe("Unknown");
     }
 
     /// <summary>Only sins that still count; pardoned and lapsed ones are left out.</summary>
     [Fact]
     public async Task TheSinCounts_AreActiveSinsOnly()
     {
-        Modules(moderation: true);
+        this.Modules(moderation: true);
         this._env.Settings.Has(
             Guild,
             new ModerationConfig
@@ -186,7 +186,7 @@ public sealed class UserInfoTests
             Row(4, SinType.Ban, At.AddDays(-2))
         );
 
-        var reply = await Info().ShouldSucceed();
+        var reply = await this.Info().ShouldSucceed();
 
         (
             Field(reply.Embed, "Warns"),
@@ -200,7 +200,7 @@ public sealed class UserInfoTests
     {
         this._env.Discord.Has(Member(Target, 10) with { JoinedAt = At });
 
-        Field((await Info().ShouldSucceed()).Embed, "Joined On")
+        Field((await this.Info().ShouldSucceed()).Embed, "Joined On")
             .ShouldBe($"<t:{At.ToUnixTimeSeconds()}:R>");
     }
 

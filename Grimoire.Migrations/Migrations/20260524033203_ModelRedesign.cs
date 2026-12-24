@@ -194,16 +194,13 @@ namespace Grimoire.Migrations
                         nullable: false
                     ),
                 },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_CustomCommandUsages", x => new
+                constraints: table => table.PrimaryKey("PK_CustomCommandUsages", x => new
                     {
                         x.Name,
                         x.GuildId,
                         x.UserId,
                         x.UsedAt,
-                    });
-                }
+                    })
             );
 
             migrationBuilder.CreateIndex(
@@ -505,9 +502,7 @@ namespace Grimoire.Migrations
                     ModeratorId = table.Column<decimal>(type: "numeric(20,0)", nullable: true),
                 },
                 constraints: table =>
-                {
-                    table.PrimaryKey("PK_Trackers", x => new { x.UserId, x.GuildId });
-                }
+                    table.PrimaryKey("PK_Trackers", x => new { x.UserId, x.GuildId })
             );
 
             migrationBuilder.CreateIndex(

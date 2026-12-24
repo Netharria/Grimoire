@@ -90,7 +90,7 @@ public sealed partial class FakeDiscordRest
             else if (type == ModalCallback && data is not null)
                 this._modalOfToken[token] = (JsonObject)data.DeepClone();
             else if (type == ChannelMessageCallback)
-                this._originalOfToken[token] = StoreWebhookMessage(token, data);
+                this._originalOfToken[token] = this.StoreWebhookMessage(token, data);
             else if (
                 type == UpdateMessageCallback
                 && this._originalOfToken.TryGetValue(token, out var id)
@@ -123,7 +123,7 @@ public sealed partial class FakeDiscordRest
             {
                 if (stored is null && which == "@original")
                 {
-                    this._originalOfToken[token] = StoreWebhookMessage(
+                    this._originalOfToken[token] = this.StoreWebhookMessage(
                         token,
                         request.Json as JsonObject
                     );
@@ -156,7 +156,7 @@ public sealed partial class FakeDiscordRest
         var token = FollowupMessage().Match(request.Path).Value.Split('/')[2];
         lock (this._lock)
             return Json(
-                this._webhookMessages[StoreWebhookMessage(token, request.Json as JsonObject)]
+                this._webhookMessages[this.StoreWebhookMessage(token, request.Json as JsonObject)]
                     .DeepClone()
             );
     }
@@ -166,8 +166,8 @@ public sealed partial class FakeDiscordRest
     {
         var channelId = this._channelOfToken.TryGetValue(token, out var channel)
             ? channel
-            : Guild.General.Id;
-        var message = MessageJson(channelId, body);
+            : this.Guild.General.Id;
+        var message = this.MessageJson(channelId, body);
         message["flags"] =
             this._deferredFlagsOfToken.Remove(token, out var deferredFlags)
             && deferredFlags is not null

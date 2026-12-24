@@ -18,5 +18,5 @@ public sealed class PrivateReplyAttribute : Attribute
     public bool DirectMessageOnText { get; init; }
 
     public Privacy Privacy =>
-        DirectMessageOnText ? Privacy.PrivateByDirectMessage : Privacy.Private;
+        this.DirectMessageOnText ? Privacy.PrivateByDirectMessage : Privacy.Private;
 }

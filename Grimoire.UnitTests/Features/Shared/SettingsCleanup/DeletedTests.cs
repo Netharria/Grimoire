@@ -17,11 +17,11 @@ namespace Grimoire.UnitTests.Features.Shared.SettingsCleanup;
 
 public sealed class ChannelDeletedTests
 {
-    private static readonly ChannelId Gone = new(500);
-    private static readonly ModeratorId Bot = new(BotId.Value);
+    private static readonly ChannelId _gone = new(500);
+    private static readonly ModeratorId _bot = new(BotId.Value);
 
     private static DeletedChannel Deleted(bool thread = false) =>
-        new(Guild, Gone, Some("old-logs"), Bot, thread);
+        new(Guild, _gone, Some("old-logs"), _bot, thread);
 
     private static TestEnv Env(ModuleStates? modules = null)
     {
@@ -48,15 +48,15 @@ public sealed class ChannelDeletedTests
         var env = Env();
         env.Settings.Has(
                 Guild,
-                new MessageLogConfig { DeleteLogChannel = Gone, EditLogChannel = new ChannelId(9) }
+                new MessageLogConfig { DeleteLogChannel = _gone, EditLogChannel = new ChannelId(9) }
             )
-            .Has(Guild, MessageLogOverrides.Empty.With(Gone, ChannelRule.Never));
+            .Has(Guild, MessageLogOverrides.Empty.With(_gone, ChannelRule.Never));
 
         await Run(env).ShouldSucceed();
 
         var latest = env.Settings.Versions<MessageLogConfig>(Guild).Last();
         latest.Document.ShouldBe(new MessageLogConfig { EditLogChannel = new ChannelId(9) });
-        latest.Provenance.ShouldBeOfType<Provenance.SetBy>().Moderator.ShouldBe(Bot);
+        latest.Provenance.ShouldBeOfType<Provenance.SetBy>().Moderator.ShouldBe(_bot);
         env.Settings.Versions<MessageLogOverrides>(Guild)
             .Last()
             .Document.Channels.IsEmpty.ShouldBeTrue();
@@ -73,7 +73,7 @@ public sealed class ChannelDeletedTests
     public async Task The_moderation_log_deleted_still_raises_the_issue()
     {
         var env = Env();
-        env.Settings.Has(Guild, new GeneralConfig { ModerationLogChannel = Gone });
+        env.Settings.Has(Guild, new GeneralConfig { ModerationLogChannel = _gone });
 
         await Run(env).ShouldSucceed();
 
@@ -86,8 +86,8 @@ public sealed class ChannelDeletedTests
     public async Task Entries_alone_are_a_plain_line_with_the_channels_name()
     {
         var env = Env();
-        env.Settings.Has(Guild, SpamFilterOverrides.Empty.With(Gone, ChannelRule.Never))
-            .Has(Guild, XpExclusions.Empty.Add([new XpTarget.Channel(Gone)]).Document);
+        env.Settings.Has(Guild, SpamFilterOverrides.Empty.With(_gone, ChannelRule.Never))
+            .Has(Guild, XpExclusions.Empty.Add([new XpTarget.Channel(_gone)]).Document);
 
         await Run(env).ShouldSucceed();
 
@@ -120,8 +120,8 @@ public sealed class ChannelDeletedTests
     public async Task A_module_that_is_off_is_neither_read_nor_written()
     {
         var env = Env(new ModuleStates());
-        env.Settings.Has(Guild, new MessageLogConfig { DeleteLogChannel = Gone })
-            .Has(Guild, new UserLogConfig { JoinLogChannel = Gone });
+        env.Settings.Has(Guild, new MessageLogConfig { DeleteLogChannel = _gone })
+            .Has(Guild, new UserLogConfig { JoinLogChannel = _gone });
 
         await Run(env).ShouldSucceed();
 
@@ -129,15 +129,15 @@ public sealed class ChannelDeletedTests
             .ShouldBe(["settings.read Modules", "settings.read General"]);
         env.Settings.Versions<MessageLogConfig>(Guild)
             .Last()
-            .Document.DeleteLogChannel.ShouldBe(Gone);
+            .Document.DeleteLogChannel.ShouldBe(_gone);
     }
 
     [Fact]
     public async Task An_outage_fails_the_handler_and_keeps_the_earlier_writes()
     {
         var env = Env();
-        env.Settings.Has(Guild, new GeneralConfig { UserCommandChannel = Gone })
-            .Has(Guild, new MessageLogConfig { DeleteLogChannel = Gone })
+        env.Settings.Has(Guild, new GeneralConfig { UserCommandChannel = _gone })
+            .Has(Guild, new MessageLogConfig { DeleteLogChannel = _gone })
             .Fails<MessageLogConfig>(FakeDiscord.Outage());
 
         (await Run(env).ShouldFail()).ShouldBeOfType<Unavailable>();
@@ -152,8 +152,8 @@ public sealed class ChannelDeletedTests
     public async Task Each_removed_setting_is_counted_with_its_trigger()
     {
         var env = Env();
-        env.Settings.Has(Guild, new LevelingConfig { LogChannel = Gone })
-            .Has(Guild, XpExclusions.Empty.Add([new XpTarget.Channel(Gone)]).Document);
+        env.Settings.Has(Guild, new LevelingConfig { LogChannel = _gone })
+            .Has(Guild, XpExclusions.Empty.Add([new XpTarget.Channel(_gone)]).Document);
 
         await Run(env, Deleted(true)).ShouldSucceed();
 
@@ -168,9 +168,9 @@ public sealed class ChannelDeletedTests
 
 public sealed class RoleDeletedTests
 {
-    private static readonly RoleId Helpers = new(401);
-    private static readonly ModeratorId Bot = new(BotId.Value);
-    private static readonly DeletedRole Deleted = new(Guild, Helpers, Some("Helpers"), Bot);
+    private static readonly RoleId _helpers = new(401);
+    private static readonly ModeratorId _bot = new(BotId.Value);
+    private static readonly DeletedRole _deleted = new(Guild, _helpers, Some("Helpers"), _bot);
 
     private static TestEnv Env(bool moderation = true, bool leveling = true)
     {
@@ -180,7 +180,7 @@ public sealed class RoleDeletedTests
     }
 
     private static Task<Fin<Unit>> Run(TestEnv env) =>
-        env.Run(RoleDeleted<GrimoireRuntime>.Run(Deleted));
+        env.Run(RoleDeleted<GrimoireRuntime>.Run(_deleted));
 
     [Fact]
     public async Task An_ignored_role_comes_off_written_by_the_bot_and_the_mod_log_is_told()
@@ -188,14 +188,14 @@ public sealed class RoleDeletedTests
         var env = Env();
         env.Settings.Has(
             Guild,
-            DiagnosticsIgnoreList.Empty.Add([new DiagnosticsTarget.Role(Helpers)]).Document
+            DiagnosticsIgnoreList.Empty.Add([new DiagnosticsTarget.Role(_helpers)]).Document
         );
 
         await Run(env).ShouldSucceed();
 
         var latest = env.Settings.Versions<DiagnosticsIgnoreList>(Guild).Last();
         latest.Document.Roles.IsEmpty.ShouldBeTrue();
-        latest.Provenance.ShouldBeOfType<Provenance.SetBy>().Moderator.ShouldBe(Bot);
+        latest.Provenance.ShouldBeOfType<Provenance.SetBy>().Moderator.ShouldBe(_bot);
         env.GuildLog.Sent.ShouldHaveSingleItem()
             .Message.Embeds.Single()
             .Description.ShouldBe(
@@ -218,13 +218,13 @@ public sealed class RoleDeletedTests
     public async Task With_moderation_and_leveling_off_only_the_module_states_are_read()
     {
         var env = Env(false, false);
-        env.Settings.Has(Guild, new ModerationConfig { MuteRole = Helpers });
+        env.Settings.Has(Guild, new ModerationConfig { MuteRole = _helpers });
 
         await Run(env).ShouldSucceed();
 
         env.Journal.Entries.Where(entry => entry.StartsWith("settings.", StringComparison.Ordinal))
             .ShouldBe(["settings.read Modules"]);
-        env.Settings.Versions<ModerationConfig>(Guild).Last().Document.MuteRole.ShouldBe(Helpers);
+        env.Settings.Versions<ModerationConfig>(Guild).Last().Document.MuteRole.ShouldBe(_helpers);
     }
 
     [Fact]
@@ -235,7 +235,7 @@ public sealed class RoleDeletedTests
             Guild,
             new ModerationConfig
             {
-                MuteRole = Helpers,
+                MuteRole = _helpers,
                 AutoPardonAfter = AutoPardonWindow.FromDatabase(TimeSpan.FromDays(3)),
             }
         );
@@ -265,10 +265,10 @@ public sealed class RoleDeletedTests
         env.Settings.Has(
                 Guild,
                 LevelRewards
-                    .Empty.Set(new RewardEntry(Helpers, Level.FromDatabase(20), None))
+                    .Empty.Set(new RewardEntry(_helpers, Level.FromDatabase(20), None))
                     .Document
             )
-            .Has(Guild, XpExclusions.Empty.Add([new XpTarget.Role(Helpers)]).Document);
+            .Has(Guild, XpExclusions.Empty.Add([new XpTarget.Role(_helpers)]).Document);
 
         await Run(env).ShouldSucceed();
 
@@ -287,14 +287,14 @@ public sealed class RoleDeletedTests
         var env = Env(leveling: false);
         env.Settings.Has(
             Guild,
-            LevelRewards.Empty.Set(new RewardEntry(Helpers, Level.FromDatabase(20), None)).Document
+            LevelRewards.Empty.Set(new RewardEntry(_helpers, Level.FromDatabase(20), None)).Document
         );
 
         await Run(env).ShouldSucceed();
 
         env.Settings.Versions<LevelRewards>(Guild)
             .Last()
-            .Document.Roles.ContainsKey(Helpers)
+            .Document.Roles.ContainsKey(_helpers)
             .ShouldBeTrue();
         env.GuildLog.Sent.ShouldBeEmpty();
     }
@@ -312,7 +312,7 @@ public sealed class RoleDeletedTests
     public async Task A_role_is_counted_as_the_role_trigger()
     {
         var env = Env();
-        env.Settings.Has(Guild, new ModerationConfig { MuteRole = Helpers });
+        env.Settings.Has(Guild, new ModerationConfig { MuteRole = _helpers });
 
         await Run(env).ShouldSucceed();
 

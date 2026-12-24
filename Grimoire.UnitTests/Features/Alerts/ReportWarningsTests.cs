@@ -131,7 +131,7 @@ public sealed class ReportWarningsTests
     [Fact]
     public async Task Before_the_report_time_nothing_is_read()
     {
-        (await Run(_settings with { ReportTime = new TimeOnly(13, 0) }))
+        (await this.Run(_settings with { ReportTime = new TimeOnly(13, 0) }))
             .ShouldSucceed()
             .ShouldBe(ReportOutcome.NotDue);
 
@@ -143,7 +143,7 @@ public sealed class ReportWarningsTests
     {
         this._env.Database.Returns(AlertSql.OpenName, Row(1, 5), Row(2, 1));
 
-        (await Run()).ShouldSucceed().ShouldBe(ReportOutcome.Posted);
+        (await this.Run()).ShouldSucceed().ShouldBe(ReportOutcome.Posted);
 
         this._env.Discord.Sent.ShouldHaveSingleItem().Channel.ShouldBe(_channel);
         var mark = this._env.Database.Calls.Single(sql => sql.Name == AlertSql.MarkReportedName);
@@ -152,7 +152,7 @@ public sealed class ReportWarningsTests
             .GetValue(mark.Parameters)
             .ShouldBe(new[] { 1L, 2L });
         this._done.Value.ShouldBe(Some(_today));
-        (await Run()).ShouldSucceed().ShouldBe(ReportOutcome.NotDue);
+        (await this.Run()).ShouldSucceed().ShouldBe(ReportOutcome.NotDue);
     }
 
     [Fact]
@@ -160,7 +160,7 @@ public sealed class ReportWarningsTests
     {
         this._env.Database.Returns<AlertSql.Row>(AlertSql.OpenName);
 
-        await Run();
+        await this.Run();
 
         this._env.Database.Calls.Take(2)
             .Map(sql => sql.Name)
@@ -170,7 +170,7 @@ public sealed class ReportWarningsTests
     [Fact]
     public async Task Without_a_warning_channel_the_day_is_still_done()
     {
-        (await Run(AlertSettings.Off)).ShouldSucceed().ShouldBe(ReportOutcome.NoChannel);
+        (await this.Run(AlertSettings.Off)).ShouldSucceed().ShouldBe(ReportOutcome.NoChannel);
 
         this._done.Value.ShouldBe(Some(_today));
         this._env.Discord.Sent.ShouldBeEmpty();
@@ -181,7 +181,7 @@ public sealed class ReportWarningsTests
     {
         this._env.Database.Returns<AlertSql.Row>(AlertSql.OpenName);
 
-        (await Run()).ShouldSucceed().ShouldBe(ReportOutcome.Empty);
+        (await this.Run()).ShouldSucceed().ShouldBe(ReportOutcome.Empty);
 
         this._env.Discord.Sent.ShouldBeEmpty();
         this._done.Value.ShouldBe(Some(_today));
@@ -192,7 +192,7 @@ public sealed class ReportWarningsTests
     {
         this._env.Database.Returns(AlertSql.ReportedSinceName, true);
 
-        (await Run()).ShouldSucceed().ShouldBe(ReportOutcome.DoneBeforeRestart);
+        (await this.Run()).ShouldSucceed().ShouldBe(ReportOutcome.DoneBeforeRestart);
 
         this._env.Discord.Sent.ShouldBeEmpty();
         var since = this._env.Database.Calls.Single(sql => sql.Name == AlertSql.ReportedSinceName);
@@ -209,7 +209,7 @@ public sealed class ReportWarningsTests
         this._env.Database.Returns(AlertSql.OpenName, Row(1, 5));
         this._env.Discord.Fails("Discord.SendMessage", new NotFound("That channel"));
 
-        (await Run()).ShouldFail().ShouldBeOfType<NotFound>();
+        (await this.Run()).ShouldFail().ShouldBeOfType<NotFound>();
 
         this._env.Log.Entries.ShouldContain(entry =>
             entry.Template == "Warning channel {Channel} not found; the report waits"
@@ -224,7 +224,7 @@ public sealed class ReportWarningsTests
         this._env.Database.Returns(AlertSql.OpenName, Row(1, 5));
         this._env.Discord.Fails("Discord.SendMessage", new Forbidden("Missing Access"));
 
-        (await Run()).ShouldFail().ShouldBeOfType<Forbidden>();
+        (await this.Run()).ShouldFail().ShouldBeOfType<Forbidden>();
 
         this._env.Database.Calls.ShouldNotContain(sql => sql.Name == AlertSql.MarkReportedName);
     }
@@ -234,7 +234,7 @@ public sealed class ReportWarningsTests
     {
         this._env.Database.Returns(AlertSql.OpenName, Row(1, 5) with { AlertType = "Removed" });
 
-        (await Run()).ShouldFail();
+        (await this.Run()).ShouldFail();
 
         this._env.Discord.Sent.ShouldBeEmpty();
     }
@@ -244,10 +244,10 @@ public sealed class ReportWarningsTests
     {
         this._env.Database.Returns<AlertSql.Row>(AlertSql.OpenName);
 
-        await Run();
+        await this.Run();
 
-        Cutoff(AlertSql.PruneName).ShouldBe(TestEnv.Start - AlertSql.Kept);
-        Cutoff(GuildIssueSql.PruneName).ShouldBe(TestEnv.Start - GuildIssueSql.Kept);
+        this.Cutoff(AlertSql.PruneName).ShouldBe(TestEnv.Start - AlertSql.Kept);
+        this.Cutoff(GuildIssueSql.PruneName).ShouldBe(TestEnv.Start - GuildIssueSql.Kept);
     }
 
     private DateTimeOffset Cutoff(string name)

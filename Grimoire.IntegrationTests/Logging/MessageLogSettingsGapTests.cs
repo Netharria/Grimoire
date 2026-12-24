@@ -26,7 +26,7 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
+    private GuildId GuildId => new(this.Guild.Id);
 
     public async ValueTask InitializeAsync()
     {
@@ -42,19 +42,24 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
     [Fact]
     public async Task Set_ToTheSameChannelAgain_SaysSo_AndDoesNotLogAgain()
     {
-        var logLine = $"{Guild.Admin.Mention} updated the delete log to {Guild.General.Mention}.";
-        await SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, Guild.General);
+        var logLine =
+            $"{this.Guild.Admin.Mention} updated the delete log to {this.Guild.General.Mention}.";
+        await this.SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, this.Guild.General);
         await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]?.GetValue<string>() == logLine
         );
 
         (
-            await SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, Guild.General)
-        ).Description.ShouldBe($"The delete log is already {Guild.General.Mention}.");
+            await this.SetAsync(
+                LogSetting.DeleteLog,
+                ChannelOption.SelectChannel,
+                this.Guild.General
+            )
+        ).Description.ShouldBe($"The delete log is already {this.Guild.General.Mention}.");
 
         await this._bot.SettleAsync();
-        ModLogPostsWith(logLine).ShouldBe(1);
-        (await LogChannelAsync(GuildLogType.MessageDeleted)).ShouldBe(Guild.General.Id);
+        this.ModLogPostsWith(logLine).ShouldBe(1);
+        (await this.LogChannelAsync(GuildLogType.MessageDeleted)).ShouldBe(this.Guild.General.Id);
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -63,13 +68,13 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
     [Fact]
     public async Task Set_OffWithAChannel_IgnoresTheChannel()
     {
-        await SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, Guild.ModLog);
+        await this.SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, this.Guild.ModLog);
 
         (
-            await SetAsync(LogSetting.DeleteLog, ChannelOption.Off, Guild.General)
+            await this.SetAsync(LogSetting.DeleteLog, ChannelOption.Off, this.Guild.General)
         ).Description.ShouldBe("Disabled the delete log.");
 
-        (await LogChannelAsync(GuildLogType.MessageDeleted)).ShouldBeNull();
+        (await this.LogChannelAsync(GuildLogType.MessageDeleted)).ShouldBeNull();
     }
 
     /// <summary>A category can't hold messages, and can't be a log channel.</summary>
@@ -77,11 +82,15 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
     public async Task Set_ToACategory_IsRefused()
     {
         (
-            await SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, Guild.Category)
+            await this.SetAsync(
+                LogSetting.DeleteLog,
+                ChannelOption.SelectChannel,
+                this.Guild.Category
+            )
         ).Description.ShouldBe(
-            $"{Guild.Category.Mention} can't hold messages. Pick a text channel."
+            $"{this.Guild.Category.Mention} can't hold messages. Pick a text channel."
         );
-        (await LogChannelAsync(GuildLogType.MessageDeleted)).ShouldBeNull();
+        (await this.LogChannelAsync(GuildLogType.MessageDeleted)).ShouldBeNull();
     }
 
     /// <summary>Log channels are per guild.</summary>
@@ -90,10 +99,10 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
     {
         var second = this._bot.SecondGuild!;
         await this._bot.SetModuleAsync(Module.MessageLog, true, second);
-        await SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, Guild.General);
-        (await MessageAsync(SlashOption.Subcommand("view")))
+        await this.SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, this.Guild.General);
+        (await this.MessageAsync(SlashOption.Subcommand("view")))
             .Description.ShouldNotBeNull()
-            .ShouldContain($"**Delete log:** {Guild.General.Mention}");
+            .ShouldContain($"**Delete log:** {this.Guild.General.Mention}");
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             second.General,
@@ -112,28 +121,35 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
     [Fact]
     public async Task Set_Reply_UsesTheSettingsDisplayName() =>
         (
-            await SetAsync(LogSetting.DeleteLog, ChannelOption.SelectChannel, Guild.General)
-        ).Description.ShouldBe($"Updated the delete log to {Guild.General.Mention}");
+            await this.SetAsync(
+                LogSetting.DeleteLog,
+                ChannelOption.SelectChannel,
+                this.Guild.General
+            )
+        ).Description.ShouldBe($"Updated the delete log to {this.Guild.General.Mention}");
 
     /// <summary>A Never log rule only stops new messages being saved; edits and deletes of saved ones still log.</summary>
     [Fact]
     public async Task NeverLog_StillLogsEditsAndDeletesOfMessagesSavedBefore()
     {
         foreach (var logType in new[] { GuildLogType.MessageEdited, GuildLogType.MessageDeleted })
-            await this._bot.SetLogChannelAsync(logType, Guild.ModLog);
-        var messageId = this._bot.SendMessage(Guild.User1, Guild.General, "before");
-        await GrimoireTestBot.EventuallyAsync(() => MessageSavedAsync(messageId), saved => saved);
-        await RuleAsync("never", Guild.General);
+            await this._bot.SetLogChannelAsync(logType, this.Guild.ModLog);
+        var messageId = this._bot.SendMessage(this.Guild.User1, this.Guild.General, "before");
+        await GrimoireTestBot.EventuallyAsync(
+            () => this.MessageSavedAsync(messageId),
+            saved => saved
+        );
+        await this.RuleAsync("never", this.Guild.General);
 
-        this._bot.EditMessage(messageId, Guild.User1, Guild.General, "after");
-        await WaitForLogAsync($"Message edited in #{Guild.General.Name}");
-        this._bot.DeleteMessage(messageId, Guild.General);
-        await WaitForLogAsync($"Message deleted in #{Guild.General.Name}");
+        this._bot.EditMessage(messageId, this.Guild.User1, this.Guild.General, "after");
+        await this.WaitForLogAsync($"Message edited in #{this.Guild.General.Name}");
+        this._bot.DeleteMessage(messageId, this.Guild.General);
+        await this.WaitForLogAsync($"Message deleted in #{this.Guild.General.Name}");
 
-        (await HistoryOfAsync(messageId, MessageHistoryKind.Edited)).ShouldHaveSingleItem();
+        (await this.HistoryOfAsync(messageId, MessageHistoryKind.Edited)).ShouldHaveSingleItem();
         (
             await GrimoireTestBot.EventuallyAsync(
-                () => HistoryOfAsync(messageId, MessageHistoryKind.Deleted),
+                () => this.HistoryOfAsync(messageId, MessageHistoryKind.Deleted),
                 rows => rows.Count == 1
             )
         ).ShouldHaveSingleItem();
@@ -152,7 +168,7 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "log",
-            missing == "module" ? Guild.Admin : Guild.Moderator,
+            missing == "module" ? this.Guild.Admin : this.Guild.Moderator,
             SlashOption.Group("message", SlashOption.Subcommand(subcommand))
         );
 
@@ -161,18 +177,18 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
                 ? "This module is disabled in this server."
                 : "You do not have the required permissions to use this command."
         );
-        (await OverrideRowsAsync()).ShouldBeEmpty();
+        (await this.OverrideRowsAsync()).ShouldBeEmpty();
     }
 
     /// <summary>ViewChannels lists each rule publicly, a thread among the unlisted ones.</summary>
     [Fact]
     public async Task ViewChannels_ListsTheRules()
     {
-        await RuleAsync("never", Guild.Announcements, Guild.General);
-        await RuleAsync("always", Guild.PublicThread);
-        await RuleAsync("clear", Guild.General);
+        await this.RuleAsync("never", this.Guild.Announcements, this.Guild.General);
+        await this.RuleAsync("always", this.Guild.PublicThread);
+        await this.RuleAsync("clear", this.Guild.General);
 
-        var reply = await MessageAsync(SlashOption.Subcommand("view_channels"));
+        var reply = await this.MessageAsync(SlashOption.Subcommand("view_channels"));
 
         reply.IsEphemeral.ShouldBeFalse();
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Message log channel rules");
@@ -180,8 +196,8 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
             .Description.ShouldNotBeNull()
             .Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .ShouldBe([
-                $"{Guild.Announcements.Mention} · ✖ Never log",
-                $"{Guild.PublicThread.Mention} · ✔ Always log *(a thread, or a deleted channel)*",
+                $"{this.Guild.Announcements.Mention} · ✖ Never log",
+                $"{this.Guild.PublicThread.Mention} · ✔ Always log *(a thread, or a deleted channel)*",
             ]);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -189,24 +205,26 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
     /// <summary>With no rules, the view says None, not a blank body.</summary>
     [Fact]
     public async Task ViewChannels_WithNoRules_SaysNone() =>
-        (await MessageAsync(SlashOption.Subcommand("view_channels"))).Description.ShouldBe("None");
+        (await this.MessageAsync(SlashOption.Subcommand("view_channels"))).Description.ShouldBe(
+            "None"
+        );
 
     /// <summary>A rule on a channel deleted while the message log was off is marked in the list, and its row stays.</summary>
     [Fact]
     public async Task ViewChannels_MarksDeletedChannels_AndKeepsTheirRows()
     {
-        await RuleAsync("never", Guild.Announcements, Guild.General);
-        await this._bot.DeleteChannelWhileOffAsync(Guild.Announcements, Module.MessageLog);
+        await this.RuleAsync("never", this.Guild.Announcements, this.Guild.General);
+        await this._bot.DeleteChannelWhileOffAsync(this.Guild.Announcements, Module.MessageLog);
 
-        (await MessageAsync(SlashOption.Subcommand("view_channels")))
+        (await this.MessageAsync(SlashOption.Subcommand("view_channels")))
             .Description.ShouldNotBeNull()
             .ShouldContain(
-                $"{Guild.Announcements.Mention} · ✖ Never log *(a thread, or a deleted channel)*"
+                $"{this.Guild.Announcements.Mention} · ✖ Never log *(a thread, or a deleted channel)*"
             );
 
-        (await OverrideRowsAsync())
+        (await this.OverrideRowsAsync())
             .Select(row => row.ChannelId)
-            .ShouldContain(new ChannelId(Guild.Announcements.Id));
+            .ShouldContain(new ChannelId(this.Guild.Announcements.Id));
     }
 
     /// <summary>Both Log Views run with their module off and say so, as <c>/ModSettings View</c> does.</summary>
@@ -220,7 +238,7 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
             (
                 await this._bot.RunSlashCommandAndWaitAsync(
                     "log",
-                    Guild.Admin,
+                    this.Guild.Admin,
                     SlashOption.Group(group, SlashOption.Subcommand("view"))
                 )
             )
@@ -240,13 +258,13 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
     private async Task RuleAsync(string action, params FakeChannel[] channels)
     {
         var editor = await this._bot.OpenEditorAsync(
-            Guild.Admin,
+            this.Guild.Admin,
             "log",
             SlashOption.Group("message", SlashOption.Subcommand("channels"))
         );
         await this._bot.AnswerOfAsync(
             this._bot.ChooseChannels(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "mlog", action),
                 channels
@@ -266,7 +284,7 @@ public sealed class MessageLogSettingsGapTests(GrimoireCoreFactory database) : I
     /// <summary>The overrides in the stored document, read past the cache.</summary>
     private async Task<List<OverrideRow>> OverrideRowsAsync()
     {
-        return (await SettingsRows.LatestParsed<MessageLogOverrides>(database.Rows, GuildId))
+        return (await SettingsRows.LatestParsed<MessageLogOverrides>(database.Rows, this.GuildId))
             .Channels.Pairs.Select(pair => new OverrideRow(pair.Key, pair.Value))
             .ToList();
     }

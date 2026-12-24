@@ -49,7 +49,7 @@ public sealed record Catalog(HashMap<CustomCommandName, LearnedCommand> Commands
     public static Catalog Empty { get; } = new(HashMap<CustomCommandName, LearnedCommand>(), 0);
 
     [Pure]
-    public Option<LearnedCommand> Find(CustomCommandName name) => Commands.Find(name);
+    public Option<LearnedCommand> Find(CustomCommandName name) => this.Commands.Find(name);
 
     /// <summary>The newest version per name: of two versions of one name, the later. Pure.</summary>
     [Pure]
@@ -84,7 +84,7 @@ internal sealed class LiveCommandCatalogIO(
     ///     <c>Unavailable</c>.
     /// </summary>
     public IO<Catalog> Get(GuildId guild) =>
-        IO.liftAsync(env => Read(guild, env.Token))
+        IO.liftAsync(env => this.Read(guild, env.Token))
             .Bind(read => read.Match(IO.pure, IO.fail<Catalog>));
 
     public IO<Unit> Forget(GuildId guild) =>
@@ -100,15 +100,15 @@ internal sealed class LiveCommandCatalogIO(
         var key = CommandCatalogCache.Key(guild);
         try
         {
-            var catalog = await Load(guild, key, token);
+            var catalog = await this.Load(guild, key, token);
             for (
                 var attempt = 1;
-                attempt < ReadAttempts && catalog.Generation < Generation(guild);
+                attempt < ReadAttempts && catalog.Generation < this.Generation(guild);
                 attempt++
             )
             {
                 await this._cache.ExpireAsync(key, token: token);
-                catalog = await Load(guild, key, token);
+                catalog = await this.Load(guild, key, token);
             }
 
             return catalog;
@@ -128,7 +128,7 @@ internal sealed class LiveCommandCatalogIO(
             key,
             async (_, factoryToken) =>
             {
-                var generation = Generation(guild);
+                var generation = this.Generation(guild);
                 using var linkedEnvIO = LinkedEnvIO.To(factoryToken);
                 var sql = CustomCommandSql.Current(guild);
                 var rows = await DbCalls

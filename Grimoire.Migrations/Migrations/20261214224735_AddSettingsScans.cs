@@ -29,17 +29,12 @@ namespace Grimoire.Migrations
                         nullable: false
                     ),
                 },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_SettingsScans", x => x.GuildId);
-                }
+                constraints: table => table.PrimaryKey("PK_SettingsScans", x => x.GuildId)
             );
         }
 
         /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
+        protected override void Down(MigrationBuilder migrationBuilder) =>
             migrationBuilder.DropTable(name: "SettingsScans", schema: "Settings");
-        }
     }
 }

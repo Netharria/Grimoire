@@ -21,16 +21,16 @@ public sealed class FakeThreadLocks(Journal journal) : IThreadLockIO
     private readonly LiveThreadLockIO _index = new();
 
     public IO<Option<bool>> Enforces(GuildId guild, ChannelId thread, DateTimeOffset now) =>
-        Logged("Enforces", this._index.Enforces(guild, thread, now));
+        this.Logged("Enforces", this._index.Enforces(guild, thread, now));
 
     public IO<Unit> Load(GuildId guild, Seq<(ChannelId Thread, DateTimeOffset End)> locks) =>
-        Logged("Load", this._index.Load(guild, locks));
+        this.Logged("Load", this._index.Load(guild, locks));
 
     public IO<Unit> Add(GuildId guild, ChannelId thread, DateTimeOffset end) =>
-        Logged("Add", this._index.Add(guild, thread, end));
+        this.Logged("Add", this._index.Add(guild, thread, end));
 
     public IO<Unit> Remove(GuildId guild, ChannelId thread) =>
-        Logged("Remove", this._index.Remove(guild, thread));
+        this.Logged("Remove", this._index.Remove(guild, thread));
 
     /// <summary>The guild as loaded, with these locks; nothing journalled.</summary>
     public FakeThreadLocks Has(GuildId guild, params (ChannelId Thread, DateTimeOffset End)[] locks)
@@ -53,19 +53,19 @@ public sealed class FakeBotDeletions(Journal journal, FakeClock clock) : IBotDel
     private readonly LiveBotDeletionIO _handoff = new(new ClockTime(clock));
 
     public IO<Unit> Expect(Seq<MessageId> messages, BotDeletion reason) =>
-        Logged("Expect", this._handoff.Expect(messages, reason));
+        this.Logged("Expect", this._handoff.Expect(messages, reason));
 
     public IO<Option<BotDeletion>> Take(MessageId message) =>
-        Logged("Take", this._handoff.Take(message));
+        this.Logged("Take", this._handoff.Take(message));
 
     public IO<Option<BotDeletion>> TakeAny(Seq<MessageId> messages) =>
-        Logged("TakeAny", this._handoff.TakeAny(messages));
+        this.Logged("TakeAny", this._handoff.TakeAny(messages));
 
     public IO<Unit> ExpectReaction(ReactionKey key) =>
-        Logged("ExpectReaction", this._handoff.ExpectReaction(key));
+        this.Logged("ExpectReaction", this._handoff.ExpectReaction(key));
 
     public IO<bool> TakeReaction(ReactionKey key) =>
-        Logged("TakeReaction", this._handoff.TakeReaction(key));
+        this.Logged("TakeReaction", this._handoff.TakeReaction(key));
 
     private IO<A> Logged<A>(string name, IO<A> call) =>
         IO.lift(() => journal.Add($"deletions {name}")).Bind(_ => call);

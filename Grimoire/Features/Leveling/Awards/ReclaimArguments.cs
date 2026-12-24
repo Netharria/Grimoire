@@ -61,7 +61,8 @@ public readonly record struct ReclaimLead(XpOption Option, Option<long> Amount, 
     : ISpanOption
 {
     /// <summary>The choice; never the amount, which the number option tags on slash.</summary>
-    public Seq<OptionTag> SpanTags => [OptionTag.Of(Unreadable ? "unreadable" : Option.ToString())];
+    public Seq<OptionTag> SpanTags =>
+        [OptionTag.Of(this.Unreadable ? "unreadable" : this.Option.ToString())];
 
     /// <summary>
     ///     The argument as DSharpPlus hands it over: text's word, or slash's choice as a number. A number that isn't a

@@ -90,7 +90,7 @@ public sealed class LiveBotDeletionIO(TimeProvider time) : IBotDeletionIO
             return unit;
         });
 
-    public IO<Option<BotDeletion>> Take(MessageId message) => TakeAny([message]);
+    public IO<Option<BotDeletion>> Take(MessageId message) => this.TakeAny([message]);
 
     public IO<Option<BotDeletion>> TakeAny(Seq<MessageId> messages) =>
         IO.lift(() =>

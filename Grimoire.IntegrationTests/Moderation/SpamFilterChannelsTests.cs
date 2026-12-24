@@ -44,39 +44,39 @@ public sealed class SpamFilterChannelsTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task TheMenus_StoreTheRules_LogThem_AndRedrawTheTree()
     {
-        var editor = await OpenAsync();
+        var editor = await this.OpenAsync();
         ((int)editor["flags"]!.GetValue<long>() & 64).ShouldBe(64);
 
         editor = await this._bot.AnswerOfAsync(
             this._bot.ChooseChannels(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "spam", "never"),
-                Guild.Category
+                this.Guild.Category
             )
         );
         await this._bot.WaitForModLogEmbedAsync(embed =>
             embed["description"]?.GetValue<string>()
-            == $"{Guild.Admin.Mention} set ✖ Never filter on {Guild.Category.Mention}."
+            == $"{this.Guild.Admin.Mention} set ✖ Never filter on {this.Guild.Category.Mention}."
         );
         editor = await this._bot.AnswerOfAsync(
             this._bot.ChooseChannels(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "spam", "always"),
-                Guild.General
+                this.Guild.General
             )
         );
 
-        var rules = await RulesAsync();
+        var rules = await this.RulesAsync();
         rules.Count.ShouldBe(2);
-        rules[new ChannelId(Guild.Category.Id)].ShouldBe(ChannelRule.Never);
-        rules[new ChannelId(Guild.General.Id)].ShouldBe(ChannelRule.Always);
+        rules[new ChannelId(this.Guild.Category.Id)].ShouldBe(ChannelRule.Never);
+        rules[new ChannelId(this.Guild.General.Id)].ShouldBe(ChannelRule.Always);
         var text = GrimoireTestBot.TextOf(editor);
-        text.ShouldContain($"📁 {Guild.Category.Mention} · ✖ Never filter");
-        text.ShouldContain($"└ {Guild.General.Mention} · ✔ Always filter");
-        text.ShouldContain($"└ and 1 more channel follows {Guild.Category.Mention}");
-        text.ShouldContain($"✔ Always filter set on {Guild.General.Mention}.");
+        text.ShouldContain($"📁 {this.Guild.Category.Mention} · ✖ Never filter");
+        text.ShouldContain($"└ {this.Guild.General.Mention} · ✔ Always filter");
+        text.ShouldContain($"└ and 1 more channel follows {this.Guild.Category.Mention}");
+        text.ShouldContain($"✔ Always filter set on {this.Guild.General.Mention}.");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -84,68 +84,68 @@ public sealed class SpamFilterChannelsTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task Remove_SaysWhatTheChannelFollows_AndRepeatingItWritesNothing()
     {
-        var editor = await OpenAsync();
+        var editor = await this.OpenAsync();
         editor = await this._bot.AnswerOfAsync(
             this._bot.ChooseChannels(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "spam", "never"),
-                Guild.Category,
-                Guild.General
+                this.Guild.Category,
+                this.Guild.General
             )
         );
 
         editor = await this._bot.AnswerOfAsync(
             this._bot.ChooseChannels(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "spam", "clear"),
-                Guild.General
+                this.Guild.General
             )
         );
         GrimoireTestBot
             .TextOf(editor)
             .ShouldContain(
-                $"Removed the rule from {Guild.General.Mention}; it now follows {Guild.Category.Mention} (not filtered)."
+                $"Removed the rule from {this.Guild.General.Mention}; it now follows {this.Guild.Category.Mention} (not filtered)."
             );
-        var versions = await VersionCountAsync();
+        var versions = await this.VersionCountAsync();
 
         editor = await this._bot.AnswerOfAsync(
             this._bot.ChooseChannels(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "spam", "clear"),
-                Guild.General
+                this.Guild.General
             )
         );
 
         GrimoireTestBot
             .TextOf(editor)
             .ShouldContain(
-                $"{Guild.General.Mention} has no rule; it follows {Guild.Category.Mention}"
+                $"{this.Guild.General.Mention} has no rule; it follows {this.Guild.Category.Mention}"
             );
-        (await VersionCountAsync()).ShouldBe(versions);
+        (await this.VersionCountAsync()).ShouldBe(versions);
     }
 
     /// <summary>The nearest rule wins: Always on a channel in a Never category is still filtered.</summary>
     [Fact]
     public async Task AnAlwaysChannelInANeverCategory_IsStillFiltered()
     {
-        var editor = await OpenAsync();
+        var editor = await this.OpenAsync();
         editor = await this._bot.AnswerOfAsync(
             this._bot.ChooseChannels(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "spam", "never"),
-                Guild.Category
+                this.Guild.Category
             )
         );
         await this._bot.AnswerOfAsync(
             this._bot.ChooseChannels(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "spam", "always"),
-                Guild.General
+                this.Guild.General
             )
         );
 
@@ -153,13 +153,13 @@ public sealed class SpamFilterChannelsTests(GrimoireCoreFactory database) : IAsy
         var before = this._bot.Rest.Requests.Count(this._bot.IsModLogPost);
 
         for (var i = 0; i < 6; i++)
-            this._bot.SendMessage(Guild.User1, Guild.Announcements, "buy cheap gold now");
+            this._bot.SendMessage(this.Guild.User1, this.Guild.Announcements, "buy cheap gold now");
         await this._bot.SettleAsync();
         this._bot.Rest.Requests.Count(this._bot.IsModLogPost)
             .ShouldBe(before, "the category's Never applies");
 
         for (var i = 0; i < 6; i++)
-            this._bot.SendMessage(Guild.User1, Guild.General, "buy cheap gold now");
+            this._bot.SendMessage(this.Guild.User1, this.Guild.General, "buy cheap gold now");
         (
             await GrimoireTestBot.EventuallyAsync(
                 () => Task.FromResult(this._bot.Rest.Requests.Count(this._bot.IsModLogPost)),
@@ -175,11 +175,11 @@ public sealed class SpamFilterChannelsTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task TheTextCommand_PostsALauncher_WhoseButtonOpensAPrivateEditor()
     {
-        this._bot.SendMessage(Guild.Admin, Guild.General, "!spamfilter channels");
+        this._bot.SendMessage(this.Guild.Admin, this.Guild.General, "!spamfilter channels");
         var launcher = await GrimoireTestBot.EventuallyAsync(
             () =>
                 Task.FromResult(
-                    this._bot.Rest.PostsIn(Guild.General)
+                    this._bot.Rest.PostsIn(this.Guild.General)
                         .FirstOrDefault(post =>
                             GrimoireTestBot.ComponentIds(post).Contains("spam:open:0")
                         )
@@ -188,12 +188,12 @@ public sealed class SpamFilterChannelsTests(GrimoireCoreFactory database) : IAsy
         );
 
         var editor = await this._bot.AnswerOfAsync(
-            this._bot.ClickButton(Guild.Admin, launcher!, "spam:open:0")
+            this._bot.ClickButton(this.Guild.Admin, launcher!, "spam:open:0")
         );
 
         ((int)editor["flags"]!.GetValue<long>() & 64).ShouldBe(64);
         GrimoireTestBot.ComponentIdOf(editor, "spam", "never").ShouldStartWith("spam:never:0.");
-        this._bot.Rest.PostsIn(Guild.General)
+        this._bot.Rest.PostsIn(this.Guild.General)
             .ShouldContain(post =>
                 post["id"]!.ToString() == launcher!["id"]!.ToString()
                 && GrimoireTestBot.ComponentIds(post).SequenceEqual(new[] { "spam:open:0" })
@@ -205,13 +205,13 @@ public sealed class SpamFilterChannelsTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task AMemberWithoutManageChannels_IsRefusedOnTheEditor()
     {
-        var editor = await OpenAsync();
+        var editor = await this.OpenAsync();
 
         var press = this._bot.ChooseChannels(
-            Guild.User1,
+            this.Guild.User1,
             editor,
             GrimoireTestBot.ComponentIdOf(editor, "spam", "never"),
-            Guild.General
+            this.Guild.General
         );
 
         (await this._bot.Rest.WaitForRequestAsync(press.IsCallback)).Json!["data"]!["embeds"]![0]![
@@ -219,53 +219,58 @@ public sealed class SpamFilterChannelsTests(GrimoireCoreFactory database) : IAsy
         ]!
             .GetValue<string>()
             .ShouldBe("You need the Manage Channels permission to do this.");
-        (await RulesAsync()).ShouldBeEmpty();
+        (await this.RulesAsync()).ShouldBeEmpty();
     }
 
     /// <summary>With the spam filter off, the editor's menus are refused, and nothing is stored.</summary>
     [Fact]
     public async Task WithTheSpamFilterOff_TheMenusAreRefused()
     {
-        var editor = await OpenAsync();
+        var editor = await this.OpenAsync();
         await this._bot.SetModuleAsync(Module.AntiSpam, false);
 
         var press = this._bot.ChooseChannels(
-            Guild.Admin,
+            this.Guild.Admin,
             editor,
             GrimoireTestBot.ComponentIdOf(editor, "spam", "never"),
-            Guild.General
+            this.Guild.General
         );
 
         await this._bot.Rest.WaitForRequestAsync(press.IsCallback);
         await this._bot.SettleAsync();
-        (await RulesAsync()).ShouldBeEmpty();
+        (await this.RulesAsync()).ShouldBeEmpty();
     }
 
     /// <summary>View lists the rules as the editor does, and only this server's.</summary>
     [Fact]
     public async Task View_ListsTheTree()
     {
-        var editor = await OpenAsync();
+        var editor = await this.OpenAsync();
         await this._bot.AnswerOfAsync(
             this._bot.ChooseChannels(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "spam", "never"),
-                Guild.Forum
+                this.Guild.Forum
             )
         );
 
         var view = await this._bot.RunSlashCommandAndWaitAsync(
             "spam_filter",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand("view")
         );
 
-        view.Description.ShouldNotBeNull().ShouldContain($"{Guild.Forum.Mention} · ✖ Never filter");
+        view.Description.ShouldNotBeNull()
+            .ShouldContain($"{this.Guild.Forum.Mention} · ✖ Never filter");
     }
 
     private Task<JsonObject> OpenAsync() =>
-        this._bot.OpenEditorAsync(Guild.Admin, "spam_filter", SlashOption.Subcommand("channels"));
+        this._bot.OpenEditorAsync(
+            this.Guild.Admin,
+            "spam_filter",
+            SlashOption.Subcommand("channels")
+        );
 
     /// <summary>The rules in the guild's stored document, read past the cache.</summary>
     private async Task<Dictionary<ChannelId, ChannelRule>> RulesAsync()
@@ -273,7 +278,7 @@ public sealed class SpamFilterChannelsTests(GrimoireCoreFactory database) : IAsy
         return (
             await SettingsRows.LatestDocument(
                 database.Rows,
-                new GuildId(Guild.Id),
+                new GuildId(this.Guild.Id),
                 SettingsDocument.SpamFilterOverrides
             )
         ).Match(
@@ -290,7 +295,7 @@ public sealed class SpamFilterChannelsTests(GrimoireCoreFactory database) : IAsy
         return (
             await SettingsRows.LatestDocument(
                 database.Rows,
-                new GuildId(Guild.Id),
+                new GuildId(this.Guild.Id),
                 SettingsDocument.SpamFilterOverrides
             )
         ).Match(latest => latest.Version, () => 0);

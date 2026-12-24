@@ -25,7 +25,7 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
+    private GuildId GuildId => new(this.Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
@@ -47,37 +47,37 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
     [Fact]
     public async Task Members_AddOnce_AndSayWhatWasAlreadyThere()
     {
-        var editor = await MembersAsync();
+        var editor = await this.MembersAsync();
 
         editor = await this._bot.AnswerOfAsync(
             this._bot.ChooseMentionables(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "xpm", "add"),
-                [Guild.User1],
-                Guild.ModeratorRoleId
+                [this.Guild.User1],
+                this.Guild.ModeratorRoleId
             )
         );
         await this._bot.WaitForModLogEmbedAsync(embed =>
             embed["description"]?.GetValue<string>()
-            == $"{Guild.Admin.Mention} added <@&{Guild.ModeratorRoleId}>, {Guild.User1.Mention} to the XP ignore list."
+            == $"{this.Guild.Admin.Mention} added <@&{this.Guild.ModeratorRoleId}>, {this.Guild.User1.Mention} to the XP ignore list."
         );
-        var version = await VersionAsync();
+        var version = await this.VersionAsync();
 
         editor = await this._bot.AnswerOfAsync(
             this._bot.ChooseMentionables(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "xpm", "add"),
-                [Guild.User1]
+                [this.Guild.User1]
             )
         );
 
         GrimoireTestBot
             .TextOf(editor)
-            .ShouldContain($"{Guild.User1.Mention} was already on the list.");
-        (await VersionAsync()).ShouldBe(version);
-        (await TrackedRowsAsync(Guild.User1.Id)).ShouldHaveSingleItem();
+            .ShouldContain($"{this.Guild.User1.Mention} was already on the list.");
+        (await this.VersionAsync()).ShouldBe(version);
+        (await this.TrackedRowsAsync(this.Guild.User1.Id)).ShouldHaveSingleItem();
         (await this._bot.IgnoredAsync()).Count.ShouldBe(2);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -86,21 +86,21 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
     [Fact]
     public async Task Members_RemovingSomeoneNotIgnored_SaysSo_AndRecordsNothing()
     {
-        var editor = await MembersAsync();
+        var editor = await this.MembersAsync();
 
         editor = await this._bot.AnswerOfAsync(
             this._bot.ChooseMentionables(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "xpm", "remove"),
-                [Guild.Moderator]
+                [this.Guild.Moderator]
             )
         );
 
         GrimoireTestBot
             .TextOf(editor)
-            .ShouldContain($"{Guild.Moderator.Mention} wasn't on the list.");
-        (await VersionAsync()).ShouldBe(0);
+            .ShouldContain($"{this.Guild.Moderator.Mention} wasn't on the list.");
+        (await this.VersionAsync()).ShouldBe(0);
     }
 
     /// <summary>
@@ -111,45 +111,49 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
     public async Task Channels_StoreNeverAndAlwaysRules()
     {
         var editor = await this._bot.OpenEditorAsync(
-            Guild.Admin,
+            this.Guild.Admin,
             "ignore",
             SlashOption.Subcommand("edit")
         );
         editor = await this._bot.AnswerOfAsync(
             this._bot.ChooseChannels(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "xpch", "never"),
-                Guild.Category
+                this.Guild.Category
             )
         );
         editor = await this._bot.AnswerOfAsync(
             this._bot.ChooseChannels(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "xpch", "always"),
-                Guild.General
+                this.Guild.General
             )
         );
 
-        (await SettingsRows.LatestParsed<XpExclusions>(database.Rows, GuildId)).Channels.ShouldBe(
+        (
+            await SettingsRows.LatestParsed<XpExclusions>(database.Rows, this.GuildId)
+        ).Channels.ShouldBe(
             Prelude.Map(
-                (new ChannelId(Guild.Category.Id), ChannelRule.Never),
-                (new ChannelId(Guild.General.Id), ChannelRule.Always)
+                (new ChannelId(this.Guild.Category.Id), ChannelRule.Never),
+                (new ChannelId(this.Guild.General.Id), ChannelRule.Always)
             )
         );
-        GrimoireTestBot.TextOf(editor).ShouldContain($"└ {Guild.General.Mention} · ✔ Always earn");
+        GrimoireTestBot
+            .TextOf(editor)
+            .ShouldContain($"└ {this.Guild.General.Mention} · ✔ Always earn");
     }
 
     /// <summary>The text command posts a public launcher whose button opens the editor privately.</summary>
     [Fact]
     public async Task TheTextCommand_PostsALauncher()
     {
-        this._bot.SendMessage(Guild.Admin, Guild.General, "!ignore edit");
+        this._bot.SendMessage(this.Guild.Admin, this.Guild.General, "!ignore edit");
         var launcher = await GrimoireTestBot.EventuallyAsync(
             () =>
                 Task.FromResult(
-                    this._bot.Rest.PostsIn(Guild.General)
+                    this._bot.Rest.PostsIn(this.Guild.General)
                         .FirstOrDefault(post =>
                             GrimoireTestBot.ComponentIds(post).Contains("xpch:open:0")
                         )
@@ -158,7 +162,7 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
         );
 
         var editor = await this._bot.AnswerOfAsync(
-            this._bot.ClickButton(Guild.Admin, launcher!, "xpch:open:0")
+            this._bot.ClickButton(this.Guild.Admin, launcher!, "xpch:open:0")
         );
 
         ((int)editor["flags"]!.GetValue<long>() & 64).ShouldBe(64);
@@ -169,23 +173,23 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
     [Fact]
     public async Task View_ListsTheIgnoredMembers()
     {
-        var editor = await MembersAsync();
+        var editor = await this.MembersAsync();
         await this._bot.AnswerOfAsync(
             this._bot.ChooseMentionables(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "xpm", "add"),
-                [Guild.User1]
+                [this.Guild.User1]
             )
         );
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "ignore",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand("view")
         );
 
-        reply.Description.ShouldNotBeNull().ShouldContain(Guild.User1.Mention);
+        reply.Description.ShouldNotBeNull().ShouldContain(this.Guild.User1.Mention);
     }
 
     /// <summary>With Leveling off, Edit and View are refused.</summary>
@@ -198,7 +202,7 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "ignore",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand(subcommand)
         );
 
@@ -209,13 +213,13 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
     private async Task<JsonObject> MembersAsync()
     {
         var editor = await this._bot.OpenEditorAsync(
-            Guild.Admin,
+            this.Guild.Admin,
             "ignore",
             SlashOption.Subcommand("edit")
         );
         return await this._bot.AnswerOfAsync(
             this._bot.ClickButton(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "xpm", "page")
             )
@@ -224,13 +228,17 @@ public sealed class IgnoreCommandTests(GrimoireCoreFactory database) : IAsyncLif
 
     private async Task<int> VersionAsync() =>
         (
-            await SettingsRows.LatestDocument(database.Rows, GuildId, SettingsDocument.XpExclusions)
+            await SettingsRows.LatestDocument(
+                database.Rows,
+                this.GuildId,
+                SettingsDocument.XpExclusions
+            )
         ).Match(row => row.Version, () => 0);
 
     /// <summary>The member's entry in the stored XP exclusions document, read past the cache.</summary>
     private async Task<List<XpTarget>> TrackedRowsAsync(ulong id)
     {
-        return (await SettingsRows.LatestParsed<XpExclusions>(database.Rows, GuildId))
+        return (await SettingsRows.LatestParsed<XpExclusions>(database.Rows, this.GuildId))
             .Targets.Where(target => target == new XpTarget.Member(new UserId(id)))
             .ToList();
     }

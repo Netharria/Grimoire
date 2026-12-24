@@ -23,8 +23,8 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
-    private ModeratorId Owner => new(Guild.Owner.Id);
+    private GuildId GuildId => new(this.Guild.Id);
+    private ModeratorId Owner => new(this.Guild.Owner.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
@@ -33,8 +33,8 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
         this._bot = await GrimoireTestBot.StartAsync(database);
         await this._bot.ConfigureModerationAsync();
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        await this._bot.SetLogChannelAsync(GuildLogType.Leveling, Guild.LevelLog);
-        await this._bot.SetLogChannelAsync(GuildLogType.LevelRewards, Guild.LevelLog);
+        await this._bot.SetLogChannelAsync(GuildLogType.Leveling, this.Guild.LevelLog);
+        await this._bot.SetLogChannelAsync(GuildLogType.LevelRewards, this.Guild.LevelLog);
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -46,43 +46,44 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task Award_ThatReachesALevel_PostsTheLevelUp_AndGrantsTheReward_AtOnce()
     {
-        await AwardFromTenToLevelFiveAsync();
+        await this.AwardFromTenToLevelFiveAsync();
 
         await this._bot.WaitForLevelLogEmbedAsync(e =>
-            e["description"]?.GetValue<string>() == $"{Guild.User1.Mention} has leveled to level 5."
+            e["description"]?.GetValue<string>()
+            == $"{this.Guild.User1.Mention} has leveled to level 5."
         );
         await this._bot.WaitForLevelLogEmbedAsync(e =>
             e["description"]?.GetValue<string>()
-            == $"{Guild.User1.Mention} has earned <@&{Guild.KickerRoleId}>"
+            == $"{this.Guild.User1.Mention} has earned <@&{this.Guild.KickerRoleId}>"
         );
-        Guild.GetMember(Guild.User1).RoleIds.ShouldContain(Guild.KickerRoleId);
+        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldContain(this.Guild.KickerRoleId);
     }
 
     private async Task AwardFromTenToLevelFiveAsync()
     {
-        await this._bot.AddRewardAsync(Guild.KickerRoleId, 3);
-        await SeedXpAsync(Guild.User1, 10);
+        await this._bot.AddRewardAsync(this.Guild.KickerRoleId, 3);
+        await this.SeedXpAsync(this.Guild.User1, 10);
 
-        (await AwardAsync(Guild.User1, 100)).Description.ShouldBe(
-            $"{Guild.User1.Mention} has been awarded 100 xp.\nNow level 5."
+        (await this.AwardAsync(this.Guild.User1, 100)).Description.ShouldBe(
+            $"{this.Guild.User1.Mention} has been awarded 100 xp.\nNow level 5."
         );
-        Field(await LevelEmbedAsync(), "Level").ShouldBe("5");
+        Field(await this.LevelEmbedAsync(), "Level").ShouldBe("5");
     }
 
     /// <summary>There is no maximum: two maximum awards still add up and still show in <c>/Level</c>.</summary>
     [Fact]
     public async Task Award_TheMaximumTwice_AddsUp_AndLevelStillAnswers()
     {
-        (await AwardAsync(Guild.User1, int.MaxValue)).Description.ShouldStartWith(
-            $"{Guild.User1.Mention} has been awarded {int.MaxValue} xp."
+        (await this.AwardAsync(this.Guild.User1, int.MaxValue)).Description.ShouldStartWith(
+            $"{this.Guild.User1.Mention} has been awarded {int.MaxValue} xp."
         );
-        (await AwardAsync(Guild.User1, int.MaxValue)).Description.ShouldStartWith(
-            $"{Guild.User1.Mention} has been awarded {int.MaxValue} xp."
+        (await this.AwardAsync(this.Guild.User1, int.MaxValue)).Description.ShouldStartWith(
+            $"{this.Guild.User1.Mention} has been awarded {int.MaxValue} xp."
         );
 
-        (await XpOfAsync(Guild.User1)).ShouldBe(4_294_967_294L);
+        (await this.XpOfAsync(this.Guild.User1)).ShouldBe(4_294_967_294L);
         var embed = (
-            await this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1)
+            await this._bot.RunSlashCommandAndWaitAsync("level", this.Guild.User1)
         ).Embed.ShouldNotBeNull();
         Field(embed, "XP").ShouldBe("4294967294");
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -92,40 +93,40 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task Award_HasNoRankCheck()
     {
-        foreach (var member in new[] { Guild.Moderator, Guild.Admin, Guild.Higher })
-            (await AwardAsync(member, 7)).Description.ShouldStartWith(
+        foreach (var member in new[] { this.Guild.Moderator, this.Guild.Admin, this.Guild.Higher })
+            (await this.AwardAsync(member, 7)).Description.ShouldStartWith(
                 $"{member.Mention} has been awarded 7 xp."
             );
 
-        (await database.Rows.EntriesAsync(GuildId, type: XpSql.Types.Awarded))
+        (await database.Rows.EntriesAsync(this.GuildId, type: XpSql.Types.Awarded))
             .Map(xp => unchecked((ulong)xp.UserId))
-            .ShouldBe([Guild.Moderator.Id, Guild.Admin.Id, Guild.Higher.Id], true);
+            .ShouldBe([this.Guild.Moderator.Id, this.Guild.Admin.Id, this.Guild.Higher.Id], true);
     }
 
     /// <summary><c>/Award</c> needs a member: a user who left gets an argument error and nothing is saved.</summary>
     [Fact]
     public async Task Award_ToAUserWhoLeft_IsRefused_AndNothingIsSaved()
     {
-        this._bot.MemberLeaves(Guild.User1);
+        this._bot.MemberLeaves(this.Guild.User1);
         await this._bot.SettleAsync();
 
-        var reply = await AwardAsync(Guild.User1, 50);
+        var reply = await this.AwardAsync(this.Guild.User1, 50);
 
         reply.Description.ShouldBe("Failed to parse user.");
         await this._bot.SettleAsync();
-        (await XpOfAsync(Guild.User1)).ShouldBe(0);
+        (await this.XpOfAsync(this.Guild.User1)).ShouldBe(0);
     }
 
     /// <summary>Ignoring a member only stops earning; they can still be awarded XP.</summary>
     [Fact]
     public async Task Award_ToAnIgnoredMember_IsAccepted()
     {
-        await this._bot.IgnoreXpAsync(new XpTarget.Member(new UserId(Guild.User1.Id)));
+        await this._bot.IgnoreXpAsync(new XpTarget.Member(new UserId(this.Guild.User1.Id)));
 
-        (await AwardAsync(Guild.User1, 30)).Description.ShouldStartWith(
-            $"{Guild.User1.Mention} has been awarded 30 xp."
+        (await this.AwardAsync(this.Guild.User1, 30)).Description.ShouldStartWith(
+            $"{this.Guild.User1.Mention} has been awarded 30 xp."
         );
-        (await XpOfAsync(Guild.User1)).ShouldBe(30);
+        (await this.XpOfAsync(this.Guild.User1)).ShouldBe(30);
     }
 
     /// <summary>Taking all XP leaves the member's reward roles, and <c>/Level</c> drops to level 1.</summary>
@@ -134,17 +135,17 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     {
         var level2 = this._bot.Rest.CreateRole("L2");
         var level3 = this._bot.Rest.CreateRole("L3");
-        Guild.GrantRole(Guild.User1, level2);
-        Guild.GrantRole(Guild.User1, level3);
-        await SeedXpAsync(Guild.User1, 30);
-        Field(await LevelEmbedAsync(), "Level").ShouldBe("3");
+        this.Guild.GrantRole(this.Guild.User1, level2);
+        this.Guild.GrantRole(this.Guild.User1, level3);
+        await this.SeedXpAsync(this.Guild.User1, 30);
+        Field(await this.LevelEmbedAsync(), "Level").ShouldBe("3");
 
-        (await ReclaimAsync(Guild.User1, XpOption.All)).Description.ShouldBe(
-            $"30 xp has been taken from {Guild.User1.Mention}."
+        (await this.ReclaimAsync(this.Guild.User1, XpOption.All)).Description.ShouldBe(
+            $"30 xp has been taken from {this.Guild.User1.Mention}."
         );
 
-        Field(await LevelEmbedAsync(), "Level").ShouldBe("1");
-        Guild.GetMember(Guild.User1).RoleIds.ShouldBe([level2, level3], true);
+        Field(await this.LevelEmbedAsync(), "Level").ShouldBe("1");
+        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldBe([level2, level3], true);
         (
             await this._bot.SentAfterSettlingAsync(request =>
                 request.Method == HttpMethod.Delete
@@ -157,18 +158,18 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task Reclaim_FromAUserWhoLeft_Works()
     {
-        await SeedXpAsync(Guild.User1, 40);
-        this._bot.MemberLeaves(Guild.User1);
+        await this.SeedXpAsync(this.Guild.User1, 40);
+        this._bot.MemberLeaves(this.Guild.User1);
         await this._bot.SettleAsync();
 
-        (await ReclaimAsync(Guild.User1, XpOption.All)).Description.ShouldBe(
-            $"40 xp has been taken from {Guild.User1.Mention}."
+        (await this.ReclaimAsync(this.Guild.User1, XpOption.All)).Description.ShouldBe(
+            $"40 xp has been taken from {this.Guild.User1.Mention}."
         );
 
-        (await database.Rows.EntriesAsync(GuildId, type: XpSql.Types.Reclaimed))
+        (await database.Rows.EntriesAsync(this.GuildId, type: XpSql.Types.Reclaimed))
             .ShouldHaveSingleItem()
             .Xp.ShouldBe(-40);
-        (await XpOfAsync(Guild.User1)).ShouldBe(0);
+        (await this.XpOfAsync(this.Guild.User1)).ShouldBe(0);
     }
 
     /// <summary>With Leveling off, both commands are refused and nothing is saved.</summary>
@@ -177,22 +178,22 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     [InlineData("reclaim")]
     public async Task WithLevelingDisabled_IsRefused(string command)
     {
-        await SeedXpAsync(Guild.User1, 40);
+        await this.SeedXpAsync(this.Guild.User1, 40);
         await this._bot.SetModuleAsync(Module.Leveling, false);
 
         var reply =
             command == "award"
-                ? await AwardAsync(Guild.User1, 10)
-                : await ReclaimAsync(Guild.User1, XpOption.All);
+                ? await this.AwardAsync(this.Guild.User1, 10)
+                : await this.ReclaimAsync(this.Guild.User1, XpOption.All);
 
         reply.Description.ShouldBe("This module is disabled in this server.");
-        (await XpOfAsync(Guild.User1)).ShouldBe(40);
+        (await this.XpOfAsync(this.Guild.User1)).ShouldBe(40);
     }
 
     private Task<FakeReply> AwardAsync(FakeUser user, int xp) =>
         this._bot.RunSlashCommandAndWaitAsync(
             "award",
-            Guild.Moderator,
+            this.Guild.Moderator,
             SlashOption.User("user", user),
             SlashOption.Integer("xp", xp)
         );
@@ -200,7 +201,7 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
     private Task<FakeReply> ReclaimAsync(FakeUser user, XpOption option) =>
         this._bot.RunSlashCommandAndWaitAsync(
             "reclaim",
-            Guild.Moderator,
+            this.Guild.Moderator,
             SlashOption.User("user", user),
             SlashOption.Enum("option", option)
         );
@@ -209,16 +210,16 @@ public sealed class AwardReclaimTests(GrimoireCoreFactory database) : IAsyncLife
         (
             await this._bot.RunSlashCommandAndWaitAsync(
                 "level",
-                Guild.Moderator,
-                SlashOption.User("user", Guild.User1)
+                this.Guild.Moderator,
+                SlashOption.User("user", this.Guild.User1)
             )
         ).Embed.ShouldNotBeNull();
 
     private async Task SeedXpAsync(FakeUser user, int xp) =>
-        await database.Rows.EarnAsync(GuildId, new UserId(user.Id), xp);
+        await database.Rows.EarnAsync(this.GuildId, new UserId(user.Id), xp);
 
     private async Task<long> XpOfAsync(FakeUser user) =>
-        await database.Rows.TotalAsync(GuildId, new UserId(user.Id));
+        await database.Rows.TotalAsync(this.GuildId, new UserId(user.Id));
 
     private Func<RecordedRequest, bool> IsLog(string text) =>
         request =>

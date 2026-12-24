@@ -51,7 +51,8 @@ internal sealed class LivePluralKitIO(
     public TimeSpan Cap => PluralKitRetry.Cap;
 
     public IO<Option<PluralKitMessage>> GetMessage(MessageId message) =>
-        Attempt(message).Bind(result => result.Match(IO.pure, IO.fail<Option<PluralKitMessage>>));
+        this.Attempt(message)
+            .Bind(result => result.Match(IO.pure, IO.fail<Option<PluralKitMessage>>));
 
     private IO<Fin<Option<PluralKitMessage>>> Attempt(MessageId message) =>
         IO.liftAsync(async env =>

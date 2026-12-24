@@ -60,9 +60,9 @@ public sealed record WarnRequest
 {
     private WarnRequest(ModeratorCall call, UserSnapshot target, ModerationReason reason)
     {
-        Call = call;
-        Target = target;
-        Reason = reason;
+        this.Call = call;
+        this.Target = target;
+        this.Reason = reason;
     }
 
     /// <summary>The call's time is the sin's, the reason's, the embed's and the log's.</summary>

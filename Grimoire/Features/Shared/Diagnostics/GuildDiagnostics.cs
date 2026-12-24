@@ -197,11 +197,11 @@ public sealed record DiagnosticsSection(
     public DiagnosticsSection Append(DiagnosticsSection more) =>
         this with
         {
-            Problems = Problems + more.Problems,
-            Automatic = Automatic + more.Automatic,
-            Kinds = Kinds + more.Kinds,
-            Summary = more.Summary.Length == 0 ? Summary : $"{Summary}\n\n{more.Summary}",
-            Details = Details + more.Details,
+            Problems = this.Problems + more.Problems,
+            Automatic = this.Automatic + more.Automatic,
+            Kinds = this.Kinds + more.Kinds,
+            Summary = more.Summary.Length == 0 ? this.Summary : $"{this.Summary}\n\n{more.Summary}",
+            Details = this.Details + more.Details,
         };
 }
 
@@ -219,13 +219,13 @@ public sealed record GuildState(
 {
     /// <summary>Each logged log that's on, with the channel whose overwrites it uses: a thread's parent.</summary>
     public Seq<(GuildLogType Type, ChannelId At)> Logs =>
-        References.Choose(reference =>
+        this.References.Choose(reference =>
             reference is SettingReference.Log log
                 ? Some(
                     (
                         log.Type,
                         SettingsDiagnostics
-                            .Resolve(Layout, log.Channel, Lookups)
+                            .Resolve(this.Layout, log.Channel, this.Lookups)
                             .Map(channel =>
                                 LogChannelRules.IsThread(channel.Type)
                                     ? channel.Parent.IfNone(channel.Id)
@@ -240,7 +240,12 @@ public sealed record GuildState(
     /// <summary>The settings check over <paramref name="layout" />, with Fix's plan over it for the automatic findings.</summary>
     [Pure]
     public SettingsResult Check(GuildLayout layout) =>
-        SettingsDiagnostics.Check(layout, Applied(layout, Plan(layout)), References, Lookups);
+        SettingsDiagnostics.Check(
+            layout,
+            Applied(layout, this.Plan(layout)),
+            this.References,
+            this.Lookups
+        );
 
     /// <summary>The layout with the plan's edits made.</summary>
     [Pure]
@@ -250,7 +255,7 @@ public sealed record GuildState(
     /// <summary>Everything Fix would change over <paramref name="layout" />: each module's, and the repairs.</summary>
     [Pure]
     public FixPlan Plan(GuildLayout layout) =>
-        FixPlan.Of(layout, FixChanges.Of(layout, Rules, RepairChanges));
+        FixPlan.Of(layout, FixChanges.Of(layout, this.Rules, this.RepairChanges));
 
     /// <summary>The rules of each module with a part of the diagnostics, while it has any here.</summary>
     public Seq<ModuleRules> Rules => DiagnosticsParts.All.Choose(part => part.Rules(this));
@@ -262,9 +267,9 @@ public sealed record GuildState(
             layout,
             Repairs.Of(
                 layout,
-                References,
-                Lookups,
-                Rechecked(layout)
+                this.References,
+                this.Lookups,
+                this.Rechecked(layout)
                     .Filter(entry => entry.Status is IssueStatus.Holds)
                     .Map(entry => entry.Issue)
             )
@@ -277,8 +282,8 @@ public sealed record GuildState(
     [Pure]
     public RecentProblems Problems(GuildLayout layout)
     {
-        var afterFix = Applied(layout, Plan(layout));
-        var rechecked = Rechecked(layout);
+        var afterFix = Applied(layout, this.Plan(layout));
+        var rechecked = this.Rechecked(layout);
         return new RecentProblems(
             rechecked
                 .Filter(entry => entry.Status is not IssueStatus.Resolved)
@@ -286,7 +291,7 @@ public sealed record GuildState(
                     entry.Issue,
                     entry.Status,
                     entry.Status is IssueStatus.Holds
-                        && IssueChecks.StillHolds(entry.Issue.Check, afterFix, Settings)
+                        && IssueChecks.StillHolds(entry.Issue.Check, afterFix, this.Settings)
                             is IssueStatus.Resolved
                 )),
             rechecked
@@ -298,7 +303,9 @@ public sealed record GuildState(
     /// <summary>Each recorded issue checked again over <paramref name="layout" />.</summary>
     [Pure]
     public Seq<(RecordedIssue Issue, IssueStatus Status)> Rechecked(GuildLayout layout) =>
-        Recent.Map(issue => (issue, IssueChecks.StillHolds(issue.Check, layout, Settings)));
+        this.Recent.Map(issue =>
+            (issue, IssueChecks.StillHolds(issue.Check, layout, this.Settings))
+        );
 
     /// <summary>Whether the module is on. General always is.</summary>
     [Pure]
@@ -306,11 +313,11 @@ public sealed record GuildState(
         module switch
         {
             Module.General => true,
-            Module.Moderation => Settings.Moderation.IsSome,
-            Module.AntiSpam => Settings.SpamFilter.IsSome,
-            Module.MessageLog => Settings.MessageLog.IsSome,
-            Module.UserLog => Settings.UserLog.IsSome,
-            Module.Leveling => Settings.Leveling.IsSome,
+            Module.Moderation => this.Settings.Moderation.IsSome,
+            Module.AntiSpam => this.Settings.SpamFilter.IsSome,
+            Module.MessageLog => this.Settings.MessageLog.IsSome,
+            Module.UserLog => this.Settings.UserLog.IsSome,
+            Module.Leveling => this.Settings.Leveling.IsSome,
             _ => false,
         };
 }
@@ -345,10 +352,11 @@ public sealed record Diagnosis(
     public SettingsResult Settings { get; init; } = SettingsResult.Empty;
 
     /// <summary>Every problem: each section's, and each recent problem still shown, which only people can clear.</summary>
-    public int Problems => Modules.Sum(module => module.Embed.Problems) + Recent.Shown.Count;
+    public int Problems =>
+        this.Modules.Sum(module => module.Embed.Problems) + this.Recent.Shown.Count;
 
-    public int Automatic => Modules.Sum(module => module.Embed.Automatic);
+    public int Automatic => this.Modules.Sum(module => module.Embed.Automatic);
 
     /// <summary>The distinct channels Fix would change.</summary>
-    public int FixChannels => Plan.Channels;
+    public int FixChannels => this.Plan.Channels;
 }

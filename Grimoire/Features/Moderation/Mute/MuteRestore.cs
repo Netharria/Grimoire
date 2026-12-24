@@ -21,7 +21,9 @@ using UsedImplicitlyAttribute = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.Mute;
 
+#pragma warning disable IDE0065
 using Mute = Domain.Mute;
+#pragma warning restore IDE0065
 
 /// <summary>The guild download's shell: it copies the guild ids and hands the effect to the runner.</summary>
 [UsedImplicitly]

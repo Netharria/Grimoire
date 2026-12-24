@@ -3,7 +3,7 @@ WORKDIR /app
 
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
-COPY ["global.json", "Directory.Build.props", "./"]
+COPY ["global.json", "Directory.Build.props", "Directory.Packages.props", "./"]
 COPY ["Grimoire/Grimoire.csproj", "Grimoire/"]
 COPY ["Grimoire.Domain/Grimoire.Domain.csproj", "Grimoire.Domain/"]
 COPY ["Grimoire.Settings/Grimoire.Settings.csproj", "Grimoire.Settings/"]

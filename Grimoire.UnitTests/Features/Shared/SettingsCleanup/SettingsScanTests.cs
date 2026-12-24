@@ -21,11 +21,11 @@ namespace Grimoire.UnitTests.Features.Shared.SettingsCleanup;
 /// <summary>One guild's scan: what it asks Discord, what it removes, and when it changes nothing.</summary>
 public sealed class SettingsScanTests
 {
-    private static readonly ChannelId Kept = new(400);
-    private static readonly ChannelId Gone = new(500);
-    private static readonly RoleId GoneRole = new(600);
-    private static readonly RoleId KeptRole = new(601);
-    private static readonly ModeratorId Bot = new(BotId.Value);
+    private static readonly ChannelId _kept = new(400);
+    private static readonly ChannelId _gone = new(500);
+    private static readonly RoleId _goneRole = new(600);
+    private static readonly RoleId _keptRole = new(601);
+    private static readonly ModeratorId _bot = new(BotId.Value);
 
     private static TestEnv Env(ModuleStates? modules = null)
     {
@@ -41,8 +41,8 @@ public sealed class SettingsScanTests
                 }
         );
         env.Discord.HasBot(TheBot)
-            .Has(new ChannelSnapshot(Kept, Some(Guild), "kept", DiscordChannelType.Text, None))
-            .Has(new RoleSnapshot(KeptRole, Guild, "kept", 3, DiscordPermissions.None, false));
+            .Has(new ChannelSnapshot(_kept, Some(Guild), "kept", DiscordChannelType.Text, None))
+            .Has(new RoleSnapshot(_keptRole, Guild, "kept", 3, DiscordPermissions.None, false));
         env.Database.Affects(SettingsScanSql.RecordName, 1);
         return env;
     }
@@ -68,14 +68,14 @@ public sealed class SettingsScanTests
         var env = Env();
         env.Settings.Has(
             Guild,
-            new MessageLogConfig { DeleteLogChannel = Gone, EditLogChannel = Kept }
+            new MessageLogConfig { DeleteLogChannel = _gone, EditLogChannel = _kept }
         );
 
         await Run(env).ShouldSucceed();
 
         var latest = env.Settings.Versions<MessageLogConfig>(Guild).Last();
-        latest.Document.ShouldBe(new MessageLogConfig { EditLogChannel = Kept });
-        latest.Provenance.ShouldBeOfType<Provenance.SetBy>().Moderator.ShouldBe(Bot);
+        latest.Document.ShouldBe(new MessageLogConfig { EditLogChannel = _kept });
+        latest.Provenance.ShouldBeOfType<Provenance.SetBy>().Moderator.ShouldBe(_bot);
         var issue = env.GuildIssues.Reported.ShouldHaveSingleItem();
         issue.Code.ShouldBe("settings.removed:scan");
         issue.Summary.ShouldBe(
@@ -93,9 +93,9 @@ public sealed class SettingsScanTests
             Guild,
             XpExclusions
                 .Empty.Add([
-                    new XpTarget.Channel(Gone),
-                    new XpTarget.Role(GoneRole),
-                    new XpTarget.Channel(Kept),
+                    new XpTarget.Channel(_gone),
+                    new XpTarget.Role(_goneRole),
+                    new XpTarget.Channel(_kept),
                 ])
                 .Document
         );
@@ -106,7 +106,7 @@ public sealed class SettingsScanTests
         versions.Count.ShouldBe(2);
         versions
             .Last()
-            .Document.ShouldBe(XpExclusions.Empty.Add([new XpTarget.Channel(Kept)]).Document);
+            .Document.ShouldBe(XpExclusions.Empty.Add([new XpTarget.Channel(_kept)]).Document);
         env.GuildIssues.Reported.ShouldBeEmpty();
         env.GuildLog.Sent.ShouldHaveSingleItem()
             .Message.Embeds.Single()
@@ -128,7 +128,7 @@ public sealed class SettingsScanTests
             {
                 DeleteLogChannel = hidden,
                 EditLogChannel = thread,
-                BulkDeleteLogChannel = Gone,
+                BulkDeleteLogChannel = _gone,
             }
         );
         env.Discord.Answers(new SettingTarget.Channel(hidden), new TargetExistence.Hidden())
@@ -149,8 +149,8 @@ public sealed class SettingsScanTests
     public async Task What_the_layout_holds_is_never_looked_up()
     {
         var env = Env();
-        env.Settings.Has(Guild, new MessageLogConfig { DeleteLogChannel = Kept })
-            .Has(Guild, new ModerationConfig { MuteRole = KeptRole });
+        env.Settings.Has(Guild, new MessageLogConfig { DeleteLogChannel = _kept })
+            .Has(Guild, new ModerationConfig { MuteRole = _keptRole });
 
         await Run(env).ShouldSucceed();
 
@@ -167,7 +167,7 @@ public sealed class SettingsScanTests
     public async Task A_module_that_is_off_is_neither_read_nor_changed()
     {
         var env = Env(new ModuleStates { Leveling = true });
-        env.Settings.Has(Guild, new MessageLogConfig { DeleteLogChannel = Gone });
+        env.Settings.Has(Guild, new MessageLogConfig { DeleteLogChannel = _gone });
 
         await Run(env).ShouldSucceed();
 
@@ -181,7 +181,7 @@ public sealed class SettingsScanTests
     public async Task A_deleted_mute_role_is_cleared_and_must_be_set_again()
     {
         var env = Env();
-        env.Settings.Has(Guild, new ModerationConfig { MuteRole = GoneRole });
+        env.Settings.Has(Guild, new ModerationConfig { MuteRole = _goneRole });
 
         await Run(env).ShouldSucceed();
 
@@ -196,7 +196,7 @@ public sealed class SettingsScanTests
         var env = Env();
         env.Settings.Has(
             Guild,
-            new MessageLogConfig { DeleteLogChannel = new ChannelId(501), EditLogChannel = Gone }
+            new MessageLogConfig { DeleteLogChannel = new ChannelId(501), EditLogChannel = _gone }
         );
         env.Discord.Answers(
             new SettingTarget.Channel(new ChannelId(501)),
@@ -216,7 +216,7 @@ public sealed class SettingsScanTests
     public async Task A_guild_Discord_does_not_confirm_is_neither_changed_nor_recorded()
     {
         var env = Env();
-        env.Settings.Has(Guild, new MessageLogConfig { DeleteLogChannel = Gone });
+        env.Settings.Has(Guild, new MessageLogConfig { DeleteLogChannel = _gone });
         env.Discord.NotJoined(Guild);
 
         await Run(env).ShouldSucceed();
@@ -232,7 +232,7 @@ public sealed class SettingsScanTests
     {
         var env = new TestEnv();
         env.Settings.Has(Guild, new ModuleStates { MessageLog = true })
-            .Has(Guild, new MessageLogConfig { DeleteLogChannel = Gone });
+            .Has(Guild, new MessageLogConfig { DeleteLogChannel = _gone });
 
         await Run(env).ShouldSucceed();
 
@@ -245,7 +245,7 @@ public sealed class SettingsScanTests
     public async Task An_outage_reading_the_layout_fails_the_item_without_writing()
     {
         var env = Env();
-        env.Settings.Has(Guild, new MessageLogConfig { DeleteLogChannel = Gone });
+        env.Settings.Has(Guild, new MessageLogConfig { DeleteLogChannel = _gone });
         env.Discord.Fails(
             "Discord.GetLayout",
             Unavailable.From("Discord is down.", new TimeoutException())
@@ -261,18 +261,18 @@ public sealed class SettingsScanTests
 /// <summary>What the scan looks up, and what it takes as deleted.</summary>
 public sealed class ScanPlanTests
 {
-    private static readonly ChannelId Held = new(1);
-    private static readonly ChannelId Missing = new(2);
-    private static readonly RoleId HeldRole = new(3);
-    private static readonly RoleId MissingRole = new(4);
+    private static readonly ChannelId _held = new(1);
+    private static readonly ChannelId _missing = new(2);
+    private static readonly RoleId _heldRole = new(3);
+    private static readonly RoleId _missingRole = new(4);
 
     private static GuildLayout Layout() =>
         new(
             Guild,
-            [new RoleSnapshot(HeldRole, Guild, "r", 1, DiscordPermissions.None, false)],
+            [new RoleSnapshot(_heldRole, Guild, "r", 1, DiscordPermissions.None, false)],
             [
                 new ChannelLayout(
-                    new ChannelSnapshot(Held, Some(Guild), "c", DiscordChannelType.Text, None),
+                    new ChannelSnapshot(_held, Some(Guild), "c", DiscordChannelType.Text, None),
                     []
                 ),
             ],
@@ -291,24 +291,24 @@ public sealed class ScanPlanTests
         var plan = ScanPlan.Of(
             Layout(),
             Settings(
-                new ModerationConfig { MuteRole = MissingRole },
+                new ModerationConfig { MuteRole = _missingRole },
                 new UserLogConfig
                 {
-                    JoinLogChannel = Missing,
-                    LeaveLogChannel = Missing,
-                    AvatarLogChannel = Held,
+                    JoinLogChannel = _missing,
+                    LeaveLogChannel = _missing,
+                    AvatarLogChannel = _held,
                 },
                 (
                     LevelingConfig.Empty,
                     LevelRewards.Empty,
                     XpExclusions
-                        .Empty.Add([new XpTarget.Role(MissingRole), new XpTarget.Role(HeldRole)])
+                        .Empty.Add([new XpTarget.Role(_missingRole), new XpTarget.Role(_heldRole)])
                         .Document
                 )
             )
         );
 
-        plan.ShouldBe([new SettingTarget.Channel(Missing), new SettingTarget.Role(MissingRole)]);
+        plan.ShouldBe([new SettingTarget.Channel(_missing), new SettingTarget.Role(_missingRole)]);
     }
 
     [Fact]
@@ -319,13 +319,13 @@ public sealed class ScanPlanTests
     public void Only_deleted_answers_are_removed() =>
         ScanPlan
             .Deleted([
-                (new SettingTarget.Channel(Missing), new TargetExistence.Deleted()),
-                (new SettingTarget.Channel(Held), new TargetExistence.Hidden()),
+                (new SettingTarget.Channel(_missing), new TargetExistence.Deleted()),
+                (new SettingTarget.Channel(_held), new TargetExistence.Hidden()),
                 (new SettingTarget.Channel(new ChannelId(9)), new TargetExistence.OtherGuild()),
-                (new SettingTarget.Role(MissingRole), new TargetExistence.Deleted()),
-                (new SettingTarget.Role(HeldRole), new TargetExistence.Present()),
+                (new SettingTarget.Role(_missingRole), new TargetExistence.Deleted()),
+                (new SettingTarget.Role(_heldRole), new TargetExistence.Present()),
             ])
-            .ShouldBe(new DeletedTargets([Missing], [MissingRole]));
+            .ShouldBe(new DeletedTargets([_missing], [_missingRole]));
 }
 
 /// <summary>The worker's tick: the download gate, the due guilds and one item each.</summary>
@@ -341,7 +341,7 @@ public sealed class SettingsScanServiceTests
     {
         this._env.Discord.Downloaded = false;
 
-        await Tick();
+        await this.Tick();
 
         this._env.Database.Calls.ShouldBeEmpty();
     }
@@ -352,7 +352,7 @@ public sealed class SettingsScanServiceTests
         this._env.Discord.Guilds = Seq(Guild);
         this._env.Database.Returns<SettingsScanSql.DueGuild>(SettingsScanSql.DueName);
 
-        await Tick();
+        await this.Tick();
 
         var due = this._env.Database.Calls.ShouldHaveSingleItem();
         due.Name.ShouldBe(SettingsScanSql.DueName);
@@ -372,7 +372,7 @@ public sealed class SettingsScanServiceTests
             new SettingsScanSql.DueGuild(new GuildId(11))
         );
 
-        await Tick();
+        await this.Tick();
 
         this._env.Telemetry.Spans.Filter(span => span.Operation.Kind == OperationKind.WorkerItem)
             .Count.ShouldBe(2);

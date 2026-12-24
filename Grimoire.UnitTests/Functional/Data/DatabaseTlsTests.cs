@@ -125,8 +125,6 @@ public sealed class DatabaseTlsTests
     }
 
     [Fact]
-    public void TheSettings_NeverPrintThePassword()
-    {
+    public void TheSettings_NeverPrintThePassword() =>
         DatabaseSettings.Of(Properties(null)).ToString().ShouldNotContain("secret");
-    }
 }

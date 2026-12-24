@@ -209,18 +209,18 @@ public sealed record SettingsResult(
     public static SettingsResult Empty { get; } = new([], [], []);
 
     /// <summary>Every problem: the setup problems and the findings. Leftovers aren't problems.</summary>
-    public int Problems => Setup.Count + Findings.Count;
+    public int Problems => this.Setup.Count + this.Findings.Count;
 
     /// <summary>The findings <c>/Diagnostics Fix</c> resolves.</summary>
-    public int Automatic => Findings.Count(finding => finding.Remedy is Remedy.Automatic);
+    public int Automatic => this.Findings.Count(finding => finding.Remedy is Remedy.Automatic);
 
     /// <summary>One module's part.</summary>
     [Pure]
     public SettingsResult For(Module module) =>
         new(
-            Setup.Filter(finding => ModuleOf(finding) == module),
-            Findings.Filter(finding => finding.Reference.Module == module),
-            Leftovers.Filter(reference => reference.Module == module)
+            this.Setup.Filter(finding => ModuleOf(finding) == module),
+            this.Findings.Filter(finding => finding.Reference.Module == module),
+            this.Leftovers.Filter(reference => reference.Module == module)
         );
 
     [Pure]
@@ -244,8 +244,8 @@ public closed record SettingFinding
 {
     private SettingFinding(SettingReference reference, Remedy remedy)
     {
-        Reference = reference;
-        Remedy = remedy;
+        this.Reference = reference;
+        this.Remedy = remedy;
     }
 
     public SettingReference Reference { get; }

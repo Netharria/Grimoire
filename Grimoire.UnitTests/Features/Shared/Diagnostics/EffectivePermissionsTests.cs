@@ -14,16 +14,16 @@ namespace Grimoire.UnitTests.Features.Shared.Diagnostics;
 
 public sealed class EffectivePermissionsTests
 {
-    private static readonly DiscordPermissions EveryoneBase = See | Speak;
+    private static readonly DiscordPermissions _everyoneBase = See | Speak;
 
     private static DiscordPermissions For(ChannelLayout channel, params RoleId[] held) =>
-        EffectivePermissions.In(channel, TestGuild, EveryoneBase, toSeq(held), None);
+        EffectivePermissions.In(channel, TestGuild, _everyoneBase, toSeq(held), None);
 
     private static DiscordPermissions ForMember(ChannelLayout channel, ulong member) =>
         EffectivePermissions.In(
             channel,
             TestGuild,
-            EveryoneBase,
+            _everyoneBase,
             [ModeratorRole],
             Some(new UserId(member))
         );

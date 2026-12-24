@@ -70,19 +70,18 @@ public sealed record SyncGroups(
     [Pure]
     public Seq<ChannelLayout> For(ChannelLayout channel) =>
         channel.Channel.Type is DiscordChannelType.Category
-            ? channel.Cons(Synced.Find(channel.Channel.Id).IfNone([]))
-            : CategoryOf(channel).Match(For, () => [channel]);
+            ? channel.Cons(this.Synced.Find(channel.Channel.Id).IfNone([]))
+            : this.CategoryOf(channel).Match(this.For, () => [channel]);
 
     /// <summary>The channel's category, when the channel is synced with it.</summary>
     [Pure]
     public Option<ChannelLayout> CategoryOf(ChannelLayout channel) =>
         channel
             .Channel.Parent.Filter(parent =>
-                Synced
-                    .Find(parent)
+                this.Synced.Find(parent)
                     .Exists(members =>
                         members.Exists(member => member.Channel.Id == channel.Channel.Id)
                     )
             )
-            .Bind(Categories.Find);
+            .Bind(this.Categories.Find);
 }

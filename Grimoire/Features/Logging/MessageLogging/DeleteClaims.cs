@@ -51,7 +51,7 @@ public sealed record DeleteClaimState(
         new(HashMap<AuditEntryId, (int, DateTimeOffset)>());
 
     public int ClaimedFrom(AuditEntryId entry) =>
-        Entries.Find(entry).Map(found => found.Claimed).IfNone(0);
+        this.Entries.Find(entry).Map(found => found.Claimed).IfNone(0);
 }
 
 /// <summary>How deletes claim units of audit entries. Pure.</summary>

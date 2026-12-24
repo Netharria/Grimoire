@@ -30,7 +30,7 @@ public sealed class FakeCommandCatalog(Journal journal) : ICommandCatalogIO
     public IO<Catalog> Get(GuildId guild) =>
         IO.lift(() => journal.Add("catalog Get"))
             .Bind(_ =>
-                Fails.Match(IO.fail<Catalog>, () =>
+                this.Fails.Match(IO.fail<Catalog>, () =>
                     IO.pure(Catalog.Of(this._commands.Value.Find(guild).IfNone([]), 0))
                 )
             );

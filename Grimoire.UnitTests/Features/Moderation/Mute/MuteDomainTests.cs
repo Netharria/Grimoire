@@ -12,7 +12,9 @@ using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Mute;
 
+#pragma warning disable IDE0065
 using Mute = Grimoire.Domain.Mute;
+#pragma warning restore IDE0065
 
 /// <summary>A duration of 1 to 36,500 of one unit.</summary>
 public sealed class ModerationDurationTests

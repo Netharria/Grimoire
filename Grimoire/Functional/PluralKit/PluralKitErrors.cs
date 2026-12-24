@@ -242,8 +242,8 @@ public sealed class PluralKitCallException : Exception
     )
         : base(message, inner)
     {
-        Problem = problem;
-        Status = status;
+        this.Problem = problem;
+        this.Status = status;
     }
 
     public PluralKitProblem Problem { get; }
@@ -252,5 +252,6 @@ public sealed class PluralKitCallException : Exception
     public int? Status { get; }
 
     /// <summary>Worth asking again: an outage or a rate limit.</summary>
-    public bool IsTransient => Problem is PluralKitProblem.Outage or PluralKitProblem.RateLimited;
+    public bool IsTransient =>
+        this.Problem is PluralKitProblem.Outage or PluralKitProblem.RateLimited;
 }

@@ -41,7 +41,7 @@ public closed record LevelSettingChange
         public override LevelingConfig Apply(LevelingConfig config) =>
             config with
             {
-                XpTimeout = Value,
+                XpTimeout = this.Value,
             };
     }
 
@@ -51,7 +51,7 @@ public closed record LevelSettingChange
         public override LevelingConfig Apply(LevelingConfig config) =>
             config with
             {
-                LevelScalingBase = Value,
+                LevelScalingBase = this.Value,
             };
     }
 
@@ -61,7 +61,7 @@ public closed record LevelSettingChange
         public override LevelingConfig Apply(LevelingConfig config) =>
             config with
             {
-                LevelScalingModifier = Value,
+                LevelScalingModifier = this.Value,
             };
     }
 
@@ -71,7 +71,7 @@ public closed record LevelSettingChange
         public override LevelingConfig Apply(LevelingConfig config) =>
             config with
             {
-                XpGainAmount = Value,
+                XpGainAmount = this.Value,
             };
     }
 

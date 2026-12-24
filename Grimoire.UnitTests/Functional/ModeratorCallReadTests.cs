@@ -55,19 +55,19 @@ public sealed class ModeratorCallReadTests
     {
         var carried = TheModerator with { TopRolePosition = 40 };
 
-        (await Read(carried: carried))
+        (await this.Read(carried: carried))
             .ShouldSucceed()
             .ShouldBe(new ModeratorCallInput(new ActingMembers(carried, TheBot, Owner), GuildName));
 
-        DiscordCalls.ShouldBe(["discord Discord.GetGuild", "discord Discord.GetBotMember"]);
+        this.DiscordCalls.ShouldBe(["discord Discord.GetGuild", "discord Discord.GetBotMember"]);
     }
 
     [Fact]
     public async Task WithoutACarriedInvoker_TheServerTheInvokerAndTheBotAreLookedUp_InThatOrder()
     {
-        (await Read()).ShouldSucceed().ShouldBe(Call());
+        (await this.Read()).ShouldSucceed().ShouldBe(Call());
 
-        DiscordCalls.ShouldBe([
+        this.DiscordCalls.ShouldBe([
             "discord Discord.GetGuild",
             "discord Discord.GetMember",
             "discord Discord.GetBotMember",
@@ -80,7 +80,7 @@ public sealed class ModeratorCallReadTests
         var other = Member(new UserId(77), 5);
         this._env.Discord.Has(other);
 
-        (await Read(Slash("probe") with { User = other.User.Id }))
+        (await this.Read(Slash("probe") with { User = other.User.Id }))
             .ShouldSucceed()
             .Acting.Invoker.ShouldBe(other);
     }
@@ -88,12 +88,12 @@ public sealed class ModeratorCallReadTests
     [Fact]
     public async Task OutsideAGuild_IsRefused_WithoutACall()
     {
-        (await Read(Slash("probe") with { Guild = None }))
+        (await this.Read(Slash("probe") with { Guild = None }))
             .ShouldFail()
             .ShouldBeOfType<Invalid>()
             .Message.ShouldBe(ModeratorCall.NotInAGuild);
 
-        DiscordCalls.ShouldBeEmpty();
+        this.DiscordCalls.ShouldBeEmpty();
     }
 
     [Fact]
@@ -101,9 +101,9 @@ public sealed class ModeratorCallReadTests
     {
         this._env.Discord.Fails("Discord.GetGuild", FakeDiscord.Outage());
 
-        (await Read()).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await this.Read()).ShouldFail().ShouldBeOfType<Unavailable>();
 
-        DiscordCalls.ShouldAllBe(call => call == "discord Discord.GetGuild");
+        this.DiscordCalls.ShouldAllBe(call => call == "discord Discord.GetGuild");
     }
 
     [Fact]
@@ -111,12 +111,12 @@ public sealed class ModeratorCallReadTests
     {
         var gone = Member(new UserId(78), 5);
 
-        (await Read(Slash("probe") with { User = gone.User.Id }))
+        (await this.Read(Slash("probe") with { User = gone.User.Id }))
             .ShouldFail()
             .ShouldBeOfType<NotFound>()
             .Message.ShouldBe("You're no longer in this server.");
 
-        DiscordCalls.ShouldNotContain("discord Discord.GetBotMember");
+        this.DiscordCalls.ShouldNotContain("discord Discord.GetBotMember");
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public sealed class ModeratorCallReadTests
     {
         this._env.Discord.Fails("Discord.GetMember", FakeDiscord.Outage());
 
-        (await Read()).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await this.Read()).ShouldFail().ShouldBeOfType<Unavailable>();
     }
 
     [Fact]
@@ -132,7 +132,7 @@ public sealed class ModeratorCallReadTests
     {
         this._env.Discord.Fails("Discord.GetBotMember", FakeDiscord.Outage());
 
-        (await Read()).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await this.Read()).ShouldFail().ShouldBeOfType<Unavailable>();
     }
 
     [Fact]
@@ -140,6 +140,6 @@ public sealed class ModeratorCallReadTests
     {
         this._env.Discord.Fails("Discord.GetBotMember", FakeDiscord.Outage(), 1);
 
-        (await Read()).ShouldSucceed().ShouldBe(Call());
+        (await this.Read()).ShouldSucceed().ShouldBe(Call());
     }
 }

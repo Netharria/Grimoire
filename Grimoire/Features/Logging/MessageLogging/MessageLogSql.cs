@@ -333,12 +333,12 @@ public static class MessageLogSql
     {
         public StoredReaction ToStored() =>
             new(
-                Message,
-                User,
-                Emoji,
-                ReactedAt,
-                ReactionState.Of(RemovedAt.Match(at => (DateTimeOffset?)at, () => null)),
-                Username
+                this.Message,
+                this.User,
+                this.Emoji,
+                this.ReactedAt,
+                ReactionState.Of(this.RemovedAt.Match(at => (DateTimeOffset?)at, () => null)),
+                this.Username
             );
     }
 
@@ -363,19 +363,19 @@ public static class MessageLogSql
     {
         public StoredMessage ToStored() =>
             new(
-                new MessageId(unchecked((ulong)Id)),
-                new UserId(unchecked((ulong)Author)),
-                new ChannelId(unchecked((ulong)ChannelId)),
-                CreatedAt,
-                ReplyTo,
-                from author in ProxyAuthor
-                from system in SystemId
-                from member in MemberId
+                new MessageId(unchecked((ulong)this.Id)),
+                new UserId(unchecked((ulong)this.Author)),
+                new ChannelId(unchecked((ulong)this.ChannelId)),
+                this.CreatedAt,
+                this.ReplyTo,
+                from author in this.ProxyAuthor
+                from system in this.SystemId
+                from member in this.MemberId
                 select new ProxyAuthor(author, system, member),
-                Avatar.Map(avatar => avatar.Value),
-                Username,
-                toSeq(Attachments.Cast<string>()),
-                History()
+                this.Avatar.Map(avatar => avatar.Value),
+                this.Username,
+                toSeq(this.Attachments.Cast<string>()),
+                this.History()
             );
 
         /// <summary>
@@ -384,12 +384,11 @@ public static class MessageLogSql
         /// </summary>
         private Seq<MessageHistoryRow> History()
         {
-            var kinds = HistoryKind.Cast<string>().ToArray();
-            var contents = HistoryContent.Cast<string?>().ToArray();
-            var moderators = HistoryModerator.Cast<long>().ToArray();
+            var kinds = this.HistoryKind.Cast<string>().ToArray();
+            var contents = this.HistoryContent.Cast<string?>().ToArray();
+            var moderators = this.HistoryModerator.Cast<long>().ToArray();
             return toSeq(
-                    HistoryAt
-                        .Cast<DateTime>()
+                    this.HistoryAt.Cast<DateTime>()
                         .Select(
                             (at, index) =>
                                 Row(
@@ -481,5 +480,5 @@ public sealed record StoredMessage(
     public MessageState State { get; } = MessageState.Of(History);
 
     /// <summary>The account the logs name: the member behind a proxy, else the poster.</summary>
-    public UserId ShownAuthor => Proxy.Map(proxy => proxy.OriginalUserId).IfNone(Author);
+    public UserId ShownAuthor => this.Proxy.Map(proxy => proxy.OriginalUserId).IfNone(this.Author);
 }

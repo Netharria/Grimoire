@@ -108,14 +108,16 @@ public sealed class GuildLogPostTests
         });
 
     private Task<Fin<Unit>> Post() =>
-        this._env.Run(GuildLogs<GrimoireRuntime>.Post(_guild, GuildLogType.MessageEdited, Build));
+        this._env.Run(
+            GuildLogs<GrimoireRuntime>.Post(_guild, GuildLogType.MessageEdited, this.Build)
+        );
 
     [Fact]
     public async Task WhenTheLogIsOff_TheBuildNeverRuns()
     {
         this._env.GuildLog.Logged = false;
 
-        (await Post()).ShouldSucceed();
+        (await this.Post()).ShouldSucceed();
 
         this._built.ShouldBeFalse();
         this._env.GuildLog.Sent.ShouldBeEmpty();
@@ -124,7 +126,7 @@ public sealed class GuildLogPostTests
     [Fact]
     public async Task WhenTheLogIsOn_ItIsBuilt_ThenQueued()
     {
-        (await Post()).ShouldSucceed();
+        (await this.Post()).ShouldSucceed();
 
         this._built.ShouldBeTrue();
         this._env.GuildLog.Sent.ShouldHaveSingleItem()

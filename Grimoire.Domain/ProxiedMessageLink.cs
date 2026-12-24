@@ -22,7 +22,7 @@ public readonly record struct PluralKitSystemId
 {
     private PluralKitSystemId(string value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public string Value { get; }
@@ -36,14 +36,14 @@ public readonly record struct PluralKitSystemId
         return Success<Error, PluralKitSystemId>(new PluralKitSystemId(value.Trim()));
     }
 
-    public override string ToString() => Value;
+    public override string ToString() => this.Value;
 }
 
 public readonly record struct PluralKitMemberId
 {
     private PluralKitMemberId(string value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public string Value { get; }
@@ -57,5 +57,5 @@ public readonly record struct PluralKitMemberId
         return Success<Error, PluralKitMemberId>(new PluralKitMemberId(value.Trim()));
     }
 
-    public override string ToString() => Value;
+    public override string ToString() => this.Value;
 }

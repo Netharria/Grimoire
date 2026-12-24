@@ -28,19 +28,19 @@ public sealed record PluralKitMessage(
     public Fin<ProxyLookup> Classify(MessageId deleted)
     {
         if (
-            Snowflake(Id).Case is not ulong proxy
-            || Snowflake(OriginalId).Case is not ulong original
+            Snowflake(this.Id).Case is not ulong proxy
+            || Snowflake(this.OriginalId).Case is not ulong original
         )
             return PluralKitErrors.Unreadable("the message ids are missing or not snowflakes");
         if (proxy == deleted.Value)
             return new ProxyLookup.IsTheProxy();
         return original == deleted.Value
-            ? Replaced(new MessageId(proxy), new MessageId(original))
+            ? this.Replaced(new MessageId(proxy), new MessageId(original))
             : PluralKitErrors.Unreadable("the answer is about another message");
     }
 
     private Fin<ProxyLookup> Replaced(MessageId proxy, MessageId original) =>
-        (PluralKitSystem?.Id, Member?.Id) switch
+        (this.PluralKitSystem?.Id, this.Member?.Id) switch
         {
             (null, _) or (_, null) => new ProxyLookup.ReplacedByProxyOfDeletedMember(proxy),
             var (system, member) => (

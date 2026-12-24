@@ -267,7 +267,7 @@ public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLif
     {
         DapperTypeHandlers.RegisterDocument<TestDocument>(JsonSerializerOptions.Web);
 
-        var written = await StoreAndRead(
+        var written = await this.StoreAndRead(
             Sql.Write(
                 "Test.InsertDocument",
                 "INSERT INTO documents VALUES (@Document)",
@@ -279,7 +279,7 @@ public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLif
             .ShouldHaveSingleItem()
             .Document.Value.ShouldBe(new TestDocument(2, false, "123"));
 
-        var legacy = await StoreAndRead(
+        var legacy = await this.StoreAndRead(
             Sql.Write(
                 "Test.InsertLegacyDocument",
                 """INSERT INTO documents VALUES ('{"version": 1, "removedSetting": 5}')"""
@@ -293,7 +293,7 @@ public sealed class DapperDatabaseTests(GrimoireCoreFactory factory) : IAsyncLif
     {
         DapperTypeHandlers.RegisterDocument<TestDocument>(JsonSerializerOptions.Web);
 
-        var result = await StoreAndRead(
+        var result = await this.StoreAndRead(
             Sql.Write(
                 "Test.InsertBadDocument",
                 """INSERT INTO documents VALUES ('{"version": "x"}')"""

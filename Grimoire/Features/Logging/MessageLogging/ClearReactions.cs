@@ -23,7 +23,7 @@ internal sealed class ReactionClearEvents(EventRunner runner)
         IEventHandler<MessageReactionsClearedEventArgs>
 {
     public Task HandleEventAsync(DiscordClient sender, MessageReactionRemovedEmojiEventArgs args) =>
-        Run(ClearReactions<GrimoireRuntime>.EmojiHandler, ClearedReactions.From(args));
+        this.Run(ClearReactions<GrimoireRuntime>.EmojiHandler, ClearedReactions.From(args));
 
     private Task Run(string handler, Option<ClearedReactions> cleared) =>
         cleared.Match(
@@ -33,7 +33,7 @@ internal sealed class ReactionClearEvents(EventRunner runner)
         );
 
     public Task HandleEventAsync(DiscordClient sender, MessageReactionsClearedEventArgs args) =>
-        Run(ClearReactions<GrimoireRuntime>.AllHandler, ClearedReactions.From(args));
+        this.Run(ClearReactions<GrimoireRuntime>.AllHandler, ClearedReactions.From(args));
 }
 
 public static class ClearReactions<RT>

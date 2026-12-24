@@ -33,7 +33,8 @@ public sealed record ModuleRules(
 
     /// <summary>What the module finds over the layout, every channel scanned at once.</summary>
     [Pure]
-    public PartFindings Analyze(GuildLayout layout) => Scan(layout).Add(layout.Channels).Found();
+    public PartFindings Analyze(GuildLayout layout) =>
+        this.Scan(layout).Add(layout.Channels).Found();
 }
 
 /// <summary>A module's scan of a layout's channels, a batch at a time, and what it found once every batch is in.</summary>

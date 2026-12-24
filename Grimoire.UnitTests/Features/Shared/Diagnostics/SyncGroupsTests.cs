@@ -14,17 +14,17 @@ namespace Grimoire.UnitTests.Features.Shared.Diagnostics;
 
 public sealed class SyncGroupsTests
 {
-    private static readonly ChannelId Category = new(200);
-    private static readonly ChannelId Inside = new(201);
-    private static readonly ChannelId Other = new(202);
+    private static readonly ChannelId _category = new(200);
+    private static readonly ChannelId _inside = new(201);
+    private static readonly ChannelId _other = new(202);
 
     private static GuildLayout Layout(params ChannelLayout[] channels) => Guild(channels);
 
     private static ChannelLayout CategoryWith(params OverwriteSnapshot[] overwrites) =>
-        Channel(Category, DiscordChannelType.Category, None, overwrites);
+        Channel(_category, DiscordChannelType.Category, None, overwrites);
 
     private static ChannelLayout InsideWith(params OverwriteSnapshot[] overwrites) =>
-        Channel(Inside, DiscordChannelType.Text, Some(Category), overwrites);
+        Channel(_inside, DiscordChannelType.Text, Some(_category), overwrites);
 
     [Fact]
     public void A_channel_with_the_same_overwrites_in_another_order_is_synced()
@@ -37,7 +37,7 @@ public sealed class SyncGroupsTests
         layout
             .SyncedCategory(layout.Channels[1])
             .Map(category => category.Channel.Id)
-            .ShouldBe(Some(Category));
+            .ShouldBe(Some(_category));
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public sealed class SyncGroupsTests
     {
         var bit = Layout(CategoryWith(MuteDeny), InsideWith(Role(MuteRole, deny: VoiceSpeak)));
         var more = Layout(CategoryWith(MuteDeny), InsideWith(MuteDeny, Role(MemberRole, See)));
-        var none = Layout(CategoryWith(), Channel(Other, DiscordChannelType.Text, None));
+        var none = Layout(CategoryWith(), Channel(_other, DiscordChannelType.Text, None));
 
         bit.SyncedCategory(bit.Channels[1]).IsNone.ShouldBeTrue();
         more.SyncedCategory(more.Channels[1]).IsNone.ShouldBeTrue();
@@ -60,7 +60,7 @@ public sealed class SyncGroupsTests
         layout
             .FixedTogether(layout.Channels[1])
             .Map(channel => channel.Channel.Id)
-            .ShouldBe([Inside]);
+            .ShouldBe([_inside]);
     }
 
     [Fact]
@@ -69,17 +69,17 @@ public sealed class SyncGroupsTests
         var layout = Layout(
             InsideWith(MuteDeny),
             CategoryWith(MuteDeny),
-            Channel(Other, DiscordChannelType.Voice, Some(Category), MuteDeny),
-            Channel(new ChannelId(203), DiscordChannelType.Text, Some(Category))
+            Channel(_other, DiscordChannelType.Voice, Some(_category), MuteDeny),
+            Channel(new ChannelId(203), DiscordChannelType.Text, Some(_category))
         );
 
         layout
             .FixedTogether(layout.Channels[0])
             .Map(channel => channel.Channel.Id)
-            .ShouldBe([Category, Inside, Other]);
+            .ShouldBe([_category, _inside, _other]);
         layout
             .FixedTogether(layout.Channels[1])
             .Map(channel => channel.Channel.Id)
-            .ShouldBe([Category, Inside, Other]);
+            .ShouldBe([_category, _inside, _other]);
     }
 }

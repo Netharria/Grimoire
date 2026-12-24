@@ -98,7 +98,7 @@ internal sealed class BoundaryProbeWorkerControl
     public Fin<Unit> Attempt()
     {
         Interlocked.Increment(ref this._attempts);
-        return Failing ? Fin.Fail<Unit>(new NotFound("probe item gone")) : unit;
+        return this.Failing ? Fin.Fail<Unit>(new NotFound("probe item gone")) : unit;
     }
 }
 
@@ -107,7 +107,7 @@ internal sealed class BoundaryProbeWorker(GrimoireEnv env, BoundaryProbeWorkerCo
     : EffectBackgroundService(env, TimeSpan.FromHours(1))
 {
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
-        Items.Item("probe item", Eff<GrimoireRuntime, Unit>.Lift(control.Attempt));
+        this.Items.Item("probe item", Eff<GrimoireRuntime, Unit>.Lift(control.Attempt));
 }
 
 /// <summary>Records every alert, in place of the real sender.</summary>

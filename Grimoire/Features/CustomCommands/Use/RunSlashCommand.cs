@@ -119,12 +119,12 @@ public sealed record SlashUse
         DateTimeOffset at
     )
     {
-        Guild = guild;
-        Channel = channel;
-        Member = member;
-        Name = name;
-        Arguments = arguments;
-        At = at;
+        this.Guild = guild;
+        this.Channel = channel;
+        this.Member = member;
+        this.Name = name;
+        this.Arguments = arguments;
+        this.At = at;
     }
 
     public GuildId Guild { get; }

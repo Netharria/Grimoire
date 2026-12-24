@@ -48,10 +48,12 @@ public sealed record PurgeScan(
     ///     as many as are still needed. None once stopped.
     /// </summary>
     public Option<(Option<MessageId> Before, int Limit)> NextPage =>
-        Stop.IsSome ? None : Some((Before, Limit));
+        this.Stop.IsSome ? None : Some((this.Before, this.Limit));
 
     private int Limit =>
-        Target is PurgeTarget.Everyone ? Math.Min(PageSize, Count.Value - Found.Count) : PageSize;
+        this.Target is PurgeTarget.Everyone
+            ? Math.Min(PageSize, this.Count.Value - this.Found.Count)
+            : PageSize;
 
     /// <summary>The most messages one page holds.</summary>
     public const int PageSize = 100;
@@ -88,11 +90,12 @@ public sealed record PurgeScan(
         if (message.CreatedAt <= cutoff)
             return this with { Stop = PurgeStop.Age };
 
-        var found = Target.Matches(message) ? Found.Add(message.Id) : Found;
-        var scanned = Scanned + 1;
+        var found = this.Target.Matches(message) ? this.Found.Add(message.Id) : this.Found;
+        var scanned = this.Scanned + 1;
         var stop =
-            found.Count >= Count.Value ? Some(PurgeStop.Count)
-            : Target is PurgeTarget.Author && scanned >= UserScanLimit ? Some(PurgeStop.ScanLimit)
+            found.Count >= this.Count.Value ? Some(PurgeStop.Count)
+            : this.Target is PurgeTarget.Author && scanned >= UserScanLimit
+                ? Some(PurgeStop.ScanLimit)
             : None;
         return this with { Found = found, Scanned = scanned, Before = message.Id, Stop = stop };
     }
@@ -114,7 +117,7 @@ public closed record PurgeTarget
     /// <summary>One user's, by id: a webhook's message is the webhook's, not its member's.</summary>
     public sealed record Author(UserSnapshot User) : PurgeTarget
     {
-        public override bool Matches(MessageSnapshot message) => message.Author == User.Id;
+        public override bool Matches(MessageSnapshot message) => message.Author == this.User.Id;
     }
 
     /// <summary>This case as a <see cref="PurgeTarget" />.</summary>
@@ -148,7 +151,7 @@ public readonly record struct PurgeCount
 
     private PurgeCount(int value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public int Value { get; }
@@ -195,13 +198,13 @@ public closed record PurgeBatch
     /// <summary>One message, through the single delete: Discord's bulk delete takes 2 to 100.</summary>
     public sealed record Single(MessageId Message) : PurgeBatch
     {
-        public override Seq<MessageId> Messages => [Message];
+        public override Seq<MessageId> Messages => [this.Message];
     }
 
     /// <summary>2 to 100 messages in one bulk delete.</summary>
     public sealed record Bulk(Seq<MessageId> Ids) : PurgeBatch
     {
-        public override Seq<MessageId> Messages => Ids;
+        public override Seq<MessageId> Messages => this.Ids;
     }
 
     /// <summary>This case as a <see cref="PurgeBatch" />.</summary>

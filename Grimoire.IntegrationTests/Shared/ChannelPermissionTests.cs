@@ -52,28 +52,28 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
     public void Harness_ResolvesThePermissionsForTheChannel()
     {
         (
-            Guild.ChannelPermissionsOf(Guild.User1, Guild.General)
+            this.Guild.ChannelPermissionsOf(this.Guild.User1, this.Guild.General)
             & FakeGuild.ManageMessagesPermission
         ).ShouldBe(FakeGuild.ManageMessagesPermission);
         (
-            Guild.ChannelPermissionsOf(Guild.User1, Guild.PublicThread)
+            this.Guild.ChannelPermissionsOf(this.Guild.User1, this.Guild.PublicThread)
             & FakeGuild.ManageMessagesPermission
         ).ShouldBe(FakeGuild.ManageMessagesPermission, "a thread uses its parent's overwrites");
         (
-            Guild.ChannelPermissionsOf(Guild.User1, Guild.Announcements)
+            this.Guild.ChannelPermissionsOf(this.Guild.User1, this.Guild.Announcements)
             & FakeGuild.ManageMessagesPermission
         ).ShouldBe(0UL);
-        Guild
-            .ChannelPermissionsOf(Guild.Owner, Guild.Announcements)
+        this.Guild.ChannelPermissionsOf(this.Guild.Owner, this.Guild.Announcements)
             .ShouldBe(FakeGuild.AllPermissions);
-        Guild.ChannelPermissionsOf(Guild.Admin, Guild.Private).ShouldBe(FakeGuild.AllPermissions);
+        this.Guild.ChannelPermissionsOf(this.Guild.Admin, this.Guild.Private)
+            .ShouldBe(FakeGuild.AllPermissions);
     }
 
     /// <summary>The channel overwrite is enough for /Warn.</summary>
     [Fact]
     public async Task Warn_WithManageMessagesOnlyInTheChannel_IsAllowed()
     {
-        var reply = await WarnAsync(Guild.General);
+        var reply = await this.WarnAsync(this.Guild.General);
 
         reply
             .Embed?["author"]?["name"]?.GetValue<string>()
@@ -102,8 +102,8 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
 
         var reply =
             command == "warn"
-                ? await WarnAsync(Guild.Announcements)
-                : await PurgeAllAsync(Guild.Announcements, Guild.User1);
+                ? await this.WarnAsync(this.Guild.Announcements)
+                : await this.PurgeAllAsync(this.Guild.Announcements, this.Guild.User1);
 
         reply.Description.ShouldNotBe(PermissionError, reply.Message.ToJsonString());
     }
@@ -112,7 +112,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
     [Fact]
     public async Task Warn_InAThreadUnderTheChannel_IsAllowed()
     {
-        var reply = await WarnAsync(Guild.PublicThread);
+        var reply = await this.WarnAsync(this.Guild.PublicThread);
 
         reply
             .Embed?["author"]?["name"]?.GetValue<string>()
@@ -122,7 +122,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
     [Fact]
     public async Task PurgeAll_WithManageMessagesOnlyInTheChannel_Runs()
     {
-        var reply = await PurgeAllAsync(Guild.General, Guild.User1);
+        var reply = await this.PurgeAllAsync(this.Guild.General, this.Guild.User1);
 
         reply.Description.ShouldNotBe(PermissionError, reply.Message.ToJsonString());
         reply.Description.ShouldNotBe(BotPermissionError);
@@ -134,16 +134,22 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
     {
         (
             await this._bot.RunSlashCommandAndWaitAsync(
-                Guild.General,
+                this.Guild.General,
                 "lock",
-                Guild.User1,
+                this.Guild.User1,
                 SlashOption.String("duration", "2m")
             )
         )
             .Embed?["author"]?["name"]?.GetValue<string>()
             .ShouldBe("Lock");
 
-        (await this._bot.RunSlashCommandAndWaitAsync(Guild.General, "unlock", Guild.User1))
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                this.Guild.General,
+                "unlock",
+                this.Guild.User1
+            )
+        )
             .Embed?["author"]?["name"]?.GetValue<string>()
             .ShouldBe("Unlock");
     }
@@ -162,7 +168,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
     public async Task GuildLevelCommands_IgnoreTheChannelOverwrite(string command)
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        var user = SlashOption.User("user", Guild.Moderator);
+        var user = SlashOption.User("user", this.Guild.Moderator);
         SlashOption[] options = command switch
         {
             "mute" => [user, SlashOption.String("duration", "1h")],
@@ -173,9 +179,9 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
         };
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
-            Guild.General,
+            this.Guild.General,
             command,
-            Guild.User1,
+            this.Guild.User1,
             options
         );
 
@@ -190,10 +196,10 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
     {
         (
             await this._bot.RunSlashCommandAndWaitAsync(
-                Guild.Announcements,
+                this.Guild.Announcements,
                 "warn",
-                Guild.Owner,
-                SlashOption.User("user", Guild.User1),
+                this.Guild.Owner,
+                SlashOption.User("user", this.Guild.User1),
                 SlashOption.String("reason", "x")
             )
         )
@@ -201,15 +207,15 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
             .ShouldBe("Warn");
         (
             await this._bot.RunSlashCommandAndWaitAsync(
-                Guild.ModLog,
+                this.Guild.ModLog,
                 "lock",
-                Guild.Owner,
+                this.Guild.Owner,
                 SlashOption.String("duration", "2m")
             )
         )
             .Embed?["author"]?["name"]?.GetValue<string>()
             .ShouldBe("Lock");
-        var purge = await PurgeAllAsync(Guild.Announcements, Guild.Owner);
+        var purge = await this.PurgeAllAsync(this.Guild.Announcements, this.Guild.Owner);
         purge.Description.ShouldNotBe(PermissionError);
         purge.Description.ShouldNotBe(BotPermissionError);
     }
@@ -224,7 +230,7 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "mutes",
-            Guild.User1,
+            this.Guild.User1,
             SlashOption.Subcommand("view")
         );
 
@@ -257,10 +263,10 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
             );
         });
 
-        (await PurgeAllAsync(Guild.Announcements, Guild.Admin)).Description.ShouldBe(
+        (await this.PurgeAllAsync(this.Guild.Announcements, this.Guild.Admin)).Description.ShouldBe(
             BotPermissionError
         );
-        (await PurgeAllAsync(Guild.General, Guild.Admin)).Description.ShouldNotBe(
+        (await this.PurgeAllAsync(this.Guild.General, this.Guild.Admin)).Description.ShouldNotBe(
             BotPermissionError
         );
     }
@@ -273,9 +279,9 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
     {
         (
             await this._bot.RunSlashCommandAndWaitAsync(
-                Guild.General,
+                this.Guild.General,
                 "lock",
-                Guild.Moderator,
+                this.Guild.Moderator,
                 SlashOption.String("duration", "5m")
             )
         )
@@ -293,9 +299,9 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
         await this._bot.ConfigureModerationAsync();
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
-            Guild.General,
+            this.Guild.General,
             "unlock",
-            Guild.Moderator
+            this.Guild.Moderator
         );
 
         reply.Description.ShouldBe(BotPermissionError);
@@ -310,9 +316,9 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
         await this._bot.SetModuleAsync(Module.Commands, true);
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
-            Guild.Announcements,
+            this.Guild.Announcements,
             "commands",
-            Guild.User1,
+            this.Guild.User1,
             subcommand == "stats"
                 ? SlashOption.Subcommand("stats", SlashOption.String("name", "hello"))
                 : SlashOption.Subcommand("leaderboard")
@@ -326,15 +332,15 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
     [Fact]
     public async Task Warn_ByAMemberWithOnlyManageMessages_IsAllowed()
     {
-        var roleId = Guild.AddRole("Helper", FakeGuild.ManageMessagesPermission);
-        Guild.SetRoles(Guild.User1, roleId);
+        var roleId = this.Guild.AddRole("Helper", FakeGuild.ManageMessagesPermission);
+        this.Guild.SetRoles(this.Guild.User1, roleId);
 
-        var reply = await WarnAsync(Guild.Announcements);
+        var reply = await this.WarnAsync(this.Guild.Announcements);
 
         reply
             .Embed?["author"]?["name"]?.GetValue<string>()
             .ShouldBe("Warn", reply.Message.ToJsonString());
-        (await database.Rows.SingleSinAsync()).UserId.ShouldBe(new UserId(Guild.Moderator.Id));
+        (await database.Rows.SingleSinAsync()).UserId.ShouldBe(new UserId(this.Guild.Moderator.Id));
     }
 
     /// <summary>
@@ -347,35 +353,33 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
         await this._bot.SetModuleAsync(Module.AntiSpam, true);
         var muteRoleId = this._bot.Rest.CreateRole("Muted");
         await this._bot.SetMuteRoleAsync(muteRoleId);
-        Guild.SetOverwrite(
-            Guild.General.Id,
-            Guild.User1.Id,
+        this.Guild.SetOverwrite(
+            this.Guild.General.Id,
+            this.Guild.User1.Id,
             MemberOverwrite,
             FakeGuild.ManageMessagesPermission | FakeGuild.ManageChannelsPermission,
             0
         );
-        this._bot.Gateway.Dispatch("CHANNEL_UPDATE", Guild.ChannelJson(Guild.General));
+        this._bot.Gateway.Dispatch("CHANNEL_UPDATE", this.Guild.ChannelJson(this.Guild.General));
         await this._bot.SettleAsync();
         (
-            Guild.ChannelPermissionsOf(Guild.User1, Guild.General)
+            this.Guild.ChannelPermissionsOf(this.Guild.User1, this.Guild.General)
             & FakeGuild.ManageChannelsPermission
         ).ShouldNotBe(0UL);
 
         for (var i = 0; i < 6; i++)
         {
-            this._bot.SendMessage(Guild.User1, Guild.General, "buy cheap gold now");
+            this._bot.SendMessage(this.Guild.User1, this.Guild.General, "buy cheap gold now");
             await Task.Delay(TimeSpan.FromMilliseconds(30), TestContext.Current.CancellationToken);
         }
 
         await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Put
-            && request.Path == $"guilds/{Guild.Id}/members/{Guild.User1.Id}/roles/{muteRoleId}"
+            && request.Path
+                == $"guilds/{this.Guild.Id}/members/{this.Guild.User1.Id}/roles/{muteRoleId}"
         );
         await GrimoireTestBot.EventuallyAsync(
-            async () =>
-            {
-                return (await database.Rows.SinsAsync()).Count(sin => sin.SinType == SinType.Mute);
-            },
+            async () => (await database.Rows.SinsAsync()).Count(sin => sin.SinType == SinType.Mute),
             count => count > 0
         );
     }
@@ -384,8 +388,8 @@ public sealed class ChannelPermissionTests(GrimoireCoreFactory database) : IAsyn
         this._bot.RunSlashCommandAndWaitAsync(
             channel,
             "warn",
-            Guild.User1,
-            SlashOption.User("user", Guild.Moderator),
+            this.Guild.User1,
+            SlashOption.User("user", this.Guild.Moderator),
             SlashOption.String("reason", "x")
         );
 

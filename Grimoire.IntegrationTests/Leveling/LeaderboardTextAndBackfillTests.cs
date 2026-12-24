@@ -28,7 +28,7 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
+    private GuildId GuildId => new(this.Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
@@ -43,48 +43,48 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
     {
         await this._bot.DisposeAsync();
         await database.ResetDatabase();
-        await RefreshAsync();
+        await this.RefreshAsync();
     }
 
     [Fact]
     public async Task Leaderboard_AsText_ShowsTheTop_WithNames()
     {
-        await SeedXpAsync((Guild.User1, 10), (Guild.Admin, 20));
+        await this.SeedXpAsync((this.Guild.User1, 10), (this.Guild.Admin, 20));
 
-        var description = await TextReplyAsync(Guild.Moderator, "!leaderboard");
+        var description = await this.TextReplyAsync(this.Guild.Moderator, "!leaderboard");
 
         description.ShouldBe(
-            $"**1** {Guild.Admin.Username} **XP:** 20\n**2** {Guild.User1.Username} **XP:** 10"
+            $"**1** {this.Guild.Admin.Username} **XP:** 20\n**2** {this.Guild.User1.Username} **XP:** 10"
         );
     }
 
     [Fact]
     public async Task Leaderboard_AsText_Me_CentresOnTheInvoker()
     {
-        await SeedXpAsync((Guild.Moderator, 10));
+        await this.SeedXpAsync((this.Guild.Moderator, 10));
 
-        (await TextReplyAsync(Guild.Moderator, "!leaderboard me")).ShouldBe(
-            $"**1** {Guild.Moderator.Username} **XP:** 10"
+        (await this.TextReplyAsync(this.Guild.Moderator, "!leaderboard me")).ShouldBe(
+            $"**1** {this.Guild.Moderator.Username} **XP:** 10"
         );
     }
 
     [Fact]
     public async Task Leaderboard_AsText_AUser_CentresOnThem()
     {
-        await SeedXpAsync((Guild.User1, 10));
+        await this.SeedXpAsync((this.Guild.User1, 10));
 
         (
-            await TextReplyAsync(
-                Guild.Moderator,
-                $"!leaderboard {Guild.User1.Mention}",
-                Guild.User1
+            await this.TextReplyAsync(
+                this.Guild.Moderator,
+                $"!leaderboard {this.Guild.User1.Mention}",
+                this.Guild.User1
             )
-        ).ShouldBe($"**1** {Guild.User1.Username} **XP:** 10");
+        ).ShouldBe($"**1** {this.Guild.User1.Username} **XP:** 10");
     }
 
     [Fact]
     public async Task Leaderboard_AsText_WithAnUnreadableWord_SaysHowToUseIt() =>
-        (await TextReplyAsync(Guild.Moderator, "!leaderboard top")).ShouldBe(
+        (await this.TextReplyAsync(this.Guild.Moderator, "!leaderboard top")).ShouldBe(
             LeaderboardRequest.Unreadable
         );
 
@@ -92,11 +92,12 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
     [Fact]
     public async Task Leaderboard_AsText_ByAMember_OutsideTheUserCommandChannel_ReactsWithALock()
     {
-        var messageId = this._bot.SendMessage(Guild.User1, Guild.General, "!leaderboard");
+        var messageId = this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!leaderboard");
 
         await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Put
-            && request.Path == $"channels/{Guild.General.Id}/messages/{messageId}/reactions/🔒/@me"
+            && request.Path
+                == $"channels/{this.Guild.General.Id}/messages/{messageId}/reactions/🔒/@me"
         );
     }
 
@@ -107,16 +108,16 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
     [InlineData("80", 50, 0)]
     public async Task Reclaim_AsText_TakesAllOrAnAmount(string word, int taken, int left)
     {
-        await SeedXpAsync(false, (Guild.User1, 50));
+        await this.SeedXpAsync(false, (this.Guild.User1, 50));
 
         (
-            await TextReplyAsync(
-                Guild.Moderator,
-                $"!reclaim {Guild.User1.Mention} {word}",
-                Guild.User1
+            await this.TextReplyAsync(
+                this.Guild.Moderator,
+                $"!reclaim {this.Guild.User1.Mention} {word}",
+                this.Guild.User1
             )
-        ).ShouldBe($"{taken} xp has been taken from {Guild.User1.Mention}.");
-        (await XpOfAsync(Guild.User1)).ShouldBe(left);
+        ).ShouldBe($"{taken} xp has been taken from {this.Guild.User1.Mention}.");
+        (await this.XpOfAsync(this.Guild.User1)).ShouldBe(left);
     }
 
     [Theory]
@@ -124,16 +125,16 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
     [InlineData("0")]
     public async Task Reclaim_AsText_WithoutAllOrAnAmount_IsRefused(string word)
     {
-        await SeedXpAsync(false, (Guild.User1, 50));
+        await this.SeedXpAsync(false, (this.Guild.User1, 50));
 
         (
-            await TextReplyAsync(
-                Guild.Moderator,
-                $"!reclaim {Guild.User1.Mention} {word}",
-                Guild.User1
+            await this.TextReplyAsync(
+                this.Guild.Moderator,
+                $"!reclaim {this.Guild.User1.Mention} {word}",
+                this.Guild.User1
             )
         ).ShouldBe(word == "0" ? ReclaimRequest.AmountMissing : ReclaimRequest.Unreadable);
-        (await XpOfAsync(Guild.User1)).ShouldBe(50);
+        (await this.XpOfAsync(this.Guild.User1)).ShouldBe(50);
     }
 
     /// <summary>
@@ -143,7 +144,7 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
     [Fact]
     public async Task Backfill_NamesRankedUsers_OnceEach()
     {
-        await SeedXpAsync(
+        await this.SeedXpAsync(
             (new FakeUser(Gone, "gone"), 30),
             (new FakeUser(Deleted, "x"), 20),
             (new FakeUser(Unknown, "y"), 10)
@@ -159,7 +160,7 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
 
         await this._bot.RunEffectTickAsync<UsernameBackfill>();
 
-        (await TextReplyAsync(Guild.Moderator, "!leaderboard")).ShouldBe(
+        (await this.TextReplyAsync(this.Guild.Moderator, "!leaderboard")).ShouldBe(
             string.Join(
                 '\n',
                 "**1** gone **XP:** 30",
@@ -225,32 +226,32 @@ public sealed class LeaderboardTextAndBackfillTests(GrimoireCoreFactory database
     )
     {
         if (mentioned.Length == 0)
-            this._bot.SendMessage(author, Guild.General, text);
+            this._bot.SendMessage(author, this.Guild.General, text);
         else
-            this._bot.SendMessageMentioning(author, Guild.General, text, mentioned);
+            this._bot.SendMessageMentioning(author, this.Guild.General, text, mentioned);
 
         var post = await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Post
-            && request.Path == $"channels/{Guild.General.Id}/messages"
+            && request.Path == $"channels/{this.Guild.General.Id}/messages"
             && request.Json?["embeds"]?[0]?["description"] is not null
         );
         return post.Json!["embeds"]![0]!["description"]!.GetValue<string>();
     }
 
     private Task SeedXpAsync(params (FakeUser User, int Xp)[] entries) =>
-        SeedXpAsync(true, entries);
+        this.SeedXpAsync(true, entries);
 
     private async Task SeedXpAsync(bool refresh, params (FakeUser User, int Xp)[] entries)
     {
         foreach (var entry in entries)
-            await database.Rows.EarnAsync(GuildId, new UserId(entry.User.Id), entry.Xp);
+            await database.Rows.EarnAsync(this.GuildId, new UserId(entry.User.Id), entry.Xp);
 
         if (refresh)
-            await RefreshAsync();
+            await this.RefreshAsync();
     }
 
     private Task RefreshAsync() => database.Rows.RefreshLeaderboardAsync();
 
     private async Task<long> XpOfAsync(FakeUser user) =>
-        await database.Rows.TotalAsync(GuildId, new UserId(user.Id));
+        await database.Rows.TotalAsync(this.GuildId, new UserId(user.Id));
 }

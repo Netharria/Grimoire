@@ -49,7 +49,7 @@ public sealed class TransactionCancellationTests(GrimoireCoreFactory factory) : 
         await cancel.CancelAsync();
 
         (await run).IsFail.ShouldBeTrue();
-        (await OpenTransactions()).ShouldBe(0);
+        (await this.OpenTransactions()).ShouldBe(0);
     }
 
     [Fact]

@@ -29,13 +29,13 @@ public sealed class LeaderboardSqlTests(GrimoireCoreFactory factory) : IAsyncLif
     {
         await factory.ResetDatabase();
         this._env = new DatabaseTestEnv(factory.ConnectionString);
-        await Refresh();
+        await this.Refresh();
     }
 
     public async ValueTask DisposeAsync()
     {
         await factory.ResetDatabase();
-        await Refresh();
+        await this.Refresh();
         await this._env.DisposeAsync();
     }
 
@@ -45,7 +45,7 @@ public sealed class LeaderboardSqlTests(GrimoireCoreFactory factory) : IAsyncLif
             .ShouldSucceed();
 
     private Task<int> Xp(ulong user, long xp, GuildId? guild = null) =>
-        Write(
+        this.Write(
             """
             INSERT INTO "XpHistory" ("GuildId", "UserId", "At", "Type", "Xp")
             VALUES (@Guild, @User, @At, 'Earned', @Xp)
@@ -60,7 +60,7 @@ public sealed class LeaderboardSqlTests(GrimoireCoreFactory factory) : IAsyncLif
         );
 
     private Task<int> Username(ulong user, string name, int minutes = 0) =>
-        Write(
+        this.Write(
             """
             INSERT INTO "UsernameHistory" ("UserId", "Username", "Timestamp") VALUES (@User, @Name, @At)
             """,
@@ -78,7 +78,7 @@ public sealed class LeaderboardSqlTests(GrimoireCoreFactory factory) : IAsyncLif
         int minutes = 0,
         GuildId? guild = null
     ) =>
-        Write(
+        this.Write(
             """
             INSERT INTO "ServerDisplayNameHistory" ("UserId", "GuildId", "DisplayName", "Timestamp")
             VALUES (@User, @Guild, @Name, @At)
@@ -121,14 +121,14 @@ public sealed class LeaderboardSqlTests(GrimoireCoreFactory factory) : IAsyncLif
     [Fact]
     public async Task Find_CountsTheGuildsRankedMembers_AndRanksTheUser()
     {
-        await Xp(1, 100);
-        await Xp(2, 300);
-        await Xp(3, 200);
-        await Xp(4, 999, _otherGuild);
+        await this.Xp(1, 100);
+        await this.Xp(2, 300);
+        await this.Xp(3, 200);
+        await this.Xp(4, 999, _otherGuild);
         var before = DateTimeOffset.UtcNow.AddSeconds(-5);
-        await Refresh();
+        await this.Refresh();
 
-        var found = await Find(3);
+        var found = await this.Find(3);
         (found with { RefreshedAt = null }).ShouldBe(new LeaderboardSql.Position(3, 2, null));
         found
             .RefreshedAt.ShouldNotBeNull()
@@ -138,27 +138,27 @@ public sealed class LeaderboardSqlTests(GrimoireCoreFactory factory) : IAsyncLif
     [Fact]
     public async Task Find_WithNoUser_OrAnUnrankedOne_HasNoRank()
     {
-        await Xp(1, 100);
-        await Xp(4, 999, _otherGuild);
-        await Refresh();
+        await this.Xp(1, 100);
+        await this.Xp(4, 999, _otherGuild);
+        await this.Refresh();
 
-        (await Find()).Rank.ShouldBeNull();
-        (await Find()).Total.ShouldBe(1);
-        (await Find(4)).Rank.ShouldBeNull();
+        (await this.Find()).Rank.ShouldBeNull();
+        (await this.Find()).Total.ShouldBe(1);
+        (await this.Find(4)).Rank.ShouldBeNull();
     }
 
     [Fact]
     public async Task Find_InAGuildWithNoXp_CountsZero() =>
-        (await Find(1)).ShouldBe(new LeaderboardSql.Position(0, null, null));
+        (await this.Find(1)).ShouldBe(new LeaderboardSql.Position(0, null, null));
 
     [Fact]
     public async Task Page_ReturnsTheRanksAskedFor_InOrder()
     {
         for (var user = 1UL; user <= 20; user++)
-            await Xp(user, (long)user * 10);
-        await Refresh();
+            await this.Xp(user, (long)user * 10);
+        await this.Refresh();
 
-        var page = await Page(6);
+        var page = await this.Page(6);
 
         page.Map(row => row.Rank)
             .ShouldBe(toSeq(Enumerable.Range(6, 15).Select(rank => (long)rank)));
@@ -168,19 +168,19 @@ public sealed class LeaderboardSqlTests(GrimoireCoreFactory factory) : IAsyncLif
     [Fact]
     public async Task Page_CarriesTheNewestNames_FromThisGuildOnly()
     {
-        await Xp(1, 300);
-        await Xp(2, 200);
-        await Xp(3, 100);
-        await Username(1, "old", -5);
-        await Username(1, "alice");
-        await DisplayName(1, "Old Name", -5);
-        await DisplayName(1, "Alice");
-        await DisplayName(1, "Elsewhere", 5, _otherGuild);
-        await Username(2, "bob");
-        await DisplayName(3, "Carol", guild: _otherGuild);
-        await Refresh();
+        await this.Xp(1, 300);
+        await this.Xp(2, 200);
+        await this.Xp(3, 100);
+        await this.Username(1, "old", -5);
+        await this.Username(1, "alice");
+        await this.DisplayName(1, "Old Name", -5);
+        await this.DisplayName(1, "Alice");
+        await this.DisplayName(1, "Elsewhere", 5, _otherGuild);
+        await this.Username(2, "bob");
+        await this.DisplayName(3, "Carol", guild: _otherGuild);
+        await this.Refresh();
 
-        (await Page())
+        (await this.Page())
             .Map(row => (row.DisplayName, row.Username))
             .ShouldBe([("Alice", "alice"), (null, "bob"), (null, null)]);
     }
@@ -188,22 +188,22 @@ public sealed class LeaderboardSqlTests(GrimoireCoreFactory factory) : IAsyncLif
     [Fact]
     public async Task Page_ReadsTheNamesNow_NotAtTheRefresh()
     {
-        await Xp(1, 100);
-        await Username(1, "before");
-        await Refresh();
+        await this.Xp(1, 100);
+        await this.Username(1, "before");
+        await this.Refresh();
 
-        await Username(1, "after", 5);
+        await this.Username(1, "after", 5);
 
-        (await Page()).Single().Username.ShouldBe("after");
+        (await this.Page()).Single().Username.ShouldBe("after");
     }
 
     [Fact]
     public async Task Refresh_PicksUpNewXp_AndLeavesOutZero()
     {
-        await Xp(1, 100);
-        await Refresh();
-        await Xp(2, 50);
-        await Write(
+        await this.Xp(1, 100);
+        await this.Refresh();
+        await this.Xp(2, 50);
+        await this.Write(
             """
             INSERT INTO "XpHistory" ("GuildId", "UserId", "At", "Type", "Xp", "AwarderId")
             VALUES (@Guild, 1, @At, 'Reclaimed', -100, 9)
@@ -211,8 +211,8 @@ public sealed class LeaderboardSqlTests(GrimoireCoreFactory factory) : IAsyncLif
             new { Guild = (long)_guild.Value, At = _at.AddMinutes(1) }
         );
 
-        await Refresh();
+        await this.Refresh();
 
-        (await Page()).Map(row => row.User).ShouldBe([new UserId(2)]);
+        (await this.Page()).Map(row => row.User).ShouldBe([new UserId(2)]);
     }
 }

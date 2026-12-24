@@ -14,18 +14,18 @@ using Grimoire.Settings.Domain.Documents;
 using Grimoire.UnitTests.Functional.Fakes;
 using LanguageExt;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
+using Editor = Grimoire.Features.Shared.ListEditor.ApplyListChange;
 
 namespace Grimoire.UnitTests.Features.Shared.ListEditor;
-
-using Editor = Grimoire.Features.Shared.ListEditor.ApplyListChange;
 
 /// <summary>The shared list editor, through the diagnostics ignore list's description.</summary>
 public sealed class ListEditorTests
 {
-    private static readonly ListTarget Helpers = new ListTarget.Role(new RoleId(401));
-    private static readonly ListTarget Someone = new ListTarget.Member(new UserId(77));
+    private static readonly ListTarget _helpers = new ListTarget.Role(new RoleId(401));
+    private static readonly ListTarget _someone = new ListTarget.Member(new UserId(77));
 
-    private static readonly ListEditorSet<DiagnosticsIgnoreList> Set = DiagnosticsIgnoreEditor.List;
+    private static readonly ListEditorSet<DiagnosticsIgnoreList> _set =
+        DiagnosticsIgnoreEditor.List;
 
     private readonly TestEnv _env = new();
 
@@ -53,12 +53,12 @@ public sealed class ListEditorTests
     public void APick_IsARoleWhenResolvedAsOne_ElseAMember_WithoutEveryone() =>
         Editor
             .Picked(Picked(["401", "77", Guild.Value.ToString(), "401"], 401), Guild)
-            .ShouldBe([Helpers, Someone]);
+            .ShouldBe([_helpers, _someone]);
 
     [Fact]
     public void TheEditor_ListsTheEntries_WithAnAddAndARemoveMenu()
     {
-        var view = ListEditorView.Of(Set, [Helpers, Someone], 0, "", At);
+        var view = ListEditorView.Of(_set, [_helpers, _someone], 0, "", At);
 
         Text(view, 1).ShouldBe("<@&401>\n<@77>");
         view.Components.OfType<DiscordActionRowComponent>()
@@ -73,12 +73,12 @@ public sealed class ListEditorTests
     [Fact]
     public void AnEmptyList_SaysSo_AndALongOneIsPaged()
     {
-        Text(ListEditorView.Of(Set, [], 0, "", At), 1).ShouldBe(Set.Empty);
+        Text(ListEditorView.Of(_set, [], 0, "", At), 1).ShouldBe(_set.Empty);
         var many = toSeq(
             Enumerable.Range(1, 30).Select(id => new ListTarget.Member(new UserId((ulong)id)).As())
         );
 
-        var second = ListEditorView.Of(Set, many, 1, "", At);
+        var second = ListEditorView.Of(_set, many, 1, "", At);
 
         Text(second, 1).Split('\n').Length.ShouldBe(10);
         Text(second, 2).ShouldBe("-# Page 2 of 2");
@@ -88,10 +88,10 @@ public sealed class ListEditorTests
     public void TheStatus_NamesWhatChanged_AndWhatDidnt()
     {
         Editor
-            .Status(ListChange.Add, [Helpers, Someone], [Helpers])
+            .Status(ListChange.Add, [_helpers, _someone], [_helpers])
             .ShouldBe("Added <@&401>.\n<@77> was already on the list.");
         Editor
-            .Status(ListChange.Remove, [Helpers, Someone], [])
+            .Status(ListChange.Remove, [_helpers, _someone], [])
             .ShouldBe("<@&401>, <@77> weren't on the list.");
         Editor.Status(ListChange.Add, [], []).ShouldBe(Editor.Everyone);
     }
@@ -107,9 +107,9 @@ public sealed class ListEditorTests
         var answer = await this
             ._env.Run(
                 ApplyListChange<GrimoireRuntime>.Run(
-                    Set,
+                    _set,
                     ListChange.Add,
-                    [Helpers, Someone],
+                    [_helpers, _someone],
                     0,
                     TheCall
                 )
@@ -131,7 +131,13 @@ public sealed class ListEditorTests
     {
         var answer = await this
             ._env.Run(
-                ApplyListChange<GrimoireRuntime>.Run(Set, ListChange.Remove, [Helpers], 0, TheCall)
+                ApplyListChange<GrimoireRuntime>.Run(
+                    _set,
+                    ListChange.Remove,
+                    [_helpers],
+                    0,
+                    TheCall
+                )
             )
             .ShouldSucceed();
 
@@ -143,13 +149,13 @@ public sealed class ListEditorTests
     public void TheRoutes_CarryTheListsModuleAndPermission()
     {
         var route = ListEditorRoutes<GrimoireRuntime>
-            .Of(Set, new InteractionId("diag", "remove", "0"))
+            .Of(_set, new InteractionId("diag", "remove", "0"))
             .ShouldBeSome();
 
         route.Name.ShouldBe("diagnostics_ignores.remove");
         route.Requires.ShouldBe(DiscordPermission.ManageGuild);
         ListEditorRoutes<GrimoireRuntime>
-            .Of(Set, new InteractionId("diag", "never", "0"))
+            .Of(_set, new InteractionId("diag", "never", "0"))
             .IsNone.ShouldBeTrue();
     }
 }

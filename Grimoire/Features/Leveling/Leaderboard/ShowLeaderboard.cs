@@ -92,8 +92,8 @@ public sealed record LeaderboardRequest
 
     private LeaderboardRequest(GuildId guild, Option<UserId> centre)
     {
-        Guild = guild;
-        Centre = centre;
+        this.Guild = guild;
+        this.Centre = centre;
     }
 
     public GuildId Guild { get; }

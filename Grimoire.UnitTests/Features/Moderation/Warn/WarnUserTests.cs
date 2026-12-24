@@ -56,9 +56,9 @@ public sealed class WarnUserTests
     public async Task AMember_IsLookedUp_ThenTheSinRecorded_ThenDmed()
     {
         var target = User(Target);
-        AMember(target);
+        this.AMember(target);
 
-        var reply = await Warn(target).ShouldSucceed();
+        var reply = await this.Warn(target).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldBe([GetMember, Insert, SendDm]);
         Field(reply.Embed, "Sin Id").ShouldBe("**7**");
@@ -68,15 +68,15 @@ public sealed class WarnUserTests
         message
             .Embeds.ShouldHaveSingleItem()
             .Description.ShouldBe("You have been warned in **Test Server** by <@30> for be nice");
-        DmTag.ShouldBe("sent");
+        this.DmTag.ShouldBe("sent");
     }
 
     [Fact]
     public async Task TheReply_IsLoggedToTheModLog_AtTheCommandsTime()
     {
-        AMember(User(Target));
+        this.AMember(User(Target));
 
-        var reply = await Warn(User(Target)).ShouldSucceed();
+        var reply = await this.Warn(User(Target)).ShouldSucceed();
 
         var log = reply.Log.ShouldBeSome();
         (log.Guild, log.Type, log.At).ShouldBe((Guild, GuildLogType.Moderation, At));
@@ -88,9 +88,9 @@ public sealed class WarnUserTests
     [Fact]
     public async Task TheSin_IsAWarn_ByTheModerator_AtTheCommandsTime()
     {
-        AMember(User(Target));
+        this.AMember(User(Target));
 
-        await Warn(User(Target)).ShouldSucceed();
+        await this.Warn(User(Target)).ShouldSucceed();
 
         var parameters = this._env.Database.Calls.ShouldHaveSingleItem().Parameters!;
         Value(parameters, "User").ShouldBe(Target);
@@ -104,11 +104,11 @@ public sealed class WarnUserTests
     [Fact]
     public async Task AUserNotInTheServer_IsWarned_WithoutADm()
     {
-        var reply = await Warn(User(Target)).ShouldSucceed();
+        var reply = await this.Warn(User(Target)).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldBe([GetMember, Insert]);
         Field(reply.Embed, "Notified").ShouldBe("No: they aren't in the server");
-        DmTag.ShouldBe("not_in_server");
+        this.DmTag.ShouldBe("not_in_server");
     }
 
     /// <summary>No lookup and no DM for a bot, and nothing logged or alerted about it.</summary>
@@ -116,66 +116,66 @@ public sealed class WarnUserTests
     public async Task ABot_IsWarned_WithNoLookup_AndNoDm()
     {
         var bot = User(Target, true);
-        AMember(bot);
+        this.AMember(bot);
 
-        var reply = await Warn(bot).ShouldSucceed();
+        var reply = await this.Warn(bot).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldBe([Insert]);
         Field(reply.Embed, "Notified").ShouldBe("No: bots can't receive DMs");
         this._env.Log.Entries.ShouldBeEmpty();
         this._env.Alerts.Sent.ShouldBeEmpty();
-        DmTag.ShouldBe("bot");
+        this.DmTag.ShouldBe("bot");
     }
 
     /// <summary>Closed DMs are the member's choice, so no alert and no guild issue.</summary>
     [Fact]
     public async Task ClosedDms_StillWarn_AndSaySo()
     {
-        AMember(User(Target));
+        this.AMember(User(Target));
         this._env.Discord.Fails(
             "Discord.SendDirectMessage",
             new Forbidden("Cannot send messages to this user")
         );
 
-        var reply = await Warn(User(Target)).ShouldSucceed();
+        var reply = await this.Warn(User(Target)).ShouldSucceed();
 
         Field(reply.Embed, "Notified").ShouldBe("No: their DMs are closed");
         this._env.Alerts.Sent.ShouldBeEmpty();
         this._env.GuildIssues.Reported.ShouldBeEmpty();
         this._env.Log.Entries.ShouldAllBe(entry => entry.Level == LogLevel.Debug);
-        DmTag.ShouldBe("refused");
+        this.DmTag.ShouldBe("refused");
     }
 
     [Fact]
     public async Task ADmOutage_StillWarns_WithAWarningLog_AndNoAlert()
     {
-        AMember(User(Target));
+        this.AMember(User(Target));
         this._env.Discord.Fails(
             "Discord.SendDirectMessage",
             FakeDiscord.Outage("Discord.SendDirectMessage")
         );
 
-        var reply = await Warn(User(Target)).ShouldSucceed();
+        var reply = await this.Warn(User(Target)).ShouldSucceed();
 
         Field(reply.Embed, "Notified").ShouldBe("No: the DM couldn't be sent");
         this._env.Log.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Warning);
         this._env.Alerts.Sent.ShouldBeEmpty();
         this._env.Journal.Entries.Count(entry => entry == SendDm)
             .ShouldBe(1, "a DM is never retried (Q25)");
-        DmTag.ShouldBe("failed");
+        this.DmTag.ShouldBe("failed");
     }
 
     /// <summary>The step alerts on a defect it catches, which the boundary never sees.</summary>
     [Fact]
     public async Task ADmDefect_StillWarns_WithAnErrorLog_AndAWarningAlert()
     {
-        AMember(User(Target));
+        this.AMember(User(Target));
         this._env.Discord.Fails(
             "Discord.SendDirectMessage",
             Error.New(new InvalidOperationException("boom"))
         );
 
-        var reply = await Warn(User(Target)).ShouldSucceed();
+        var reply = await this.Warn(User(Target)).ShouldSucceed();
 
         Field(reply.Embed, "Notified").ShouldBe("No: the DM couldn't be sent");
         this._env.Log.Entries.ShouldHaveSingleItem().Level.ShouldBe(LogLevel.Error);
@@ -196,7 +196,7 @@ public sealed class WarnUserTests
     {
         this._env.Discord.Fails("Discord.GetMember", FakeDiscord.Outage("Discord.GetMember"));
 
-        (await Warn(User(Target)).ShouldFail()).ShouldBeOfType<Unavailable>();
+        (await this.Warn(User(Target)).ShouldFail()).ShouldBeOfType<Unavailable>();
 
         this._env.Journal.Entries.ShouldNotContain(Insert);
         this._env.Journal.Entries.ShouldAllBe(entry => entry == GetMember);
@@ -205,13 +205,13 @@ public sealed class WarnUserTests
     [Fact]
     public async Task AnInsertOutage_FailsTheWarn_OnceAndWithoutADm()
     {
-        AMember(User(Target));
+        this.AMember(User(Target));
         this._env.Database.Fails(
             "Sins.Insert",
             new Unavailable("The database could not be reached.")
         );
 
-        (await Warn(User(Target)).ShouldFail()).ShouldBeOfType<Unavailable>();
+        (await this.Warn(User(Target)).ShouldFail()).ShouldBeOfType<Unavailable>();
 
         this._env.Journal.Entries.ShouldBe([GetMember, Insert]);
         this._env.Discord.DirectMessages.ShouldBeEmpty();
@@ -220,9 +220,9 @@ public sealed class WarnUserTests
     [Fact]
     public async Task TheCounter_NamesTheAction()
     {
-        AMember(User(Target));
+        this.AMember(User(Target));
 
-        await Warn(User(Target)).ShouldSucceed();
+        await this.Warn(User(Target)).ShouldSucceed();
 
         var (counter, tags) = this._env.Telemetry.Counts.ShouldHaveSingleItem();
         counter.ShouldBe(Counter.ModerationActions);
@@ -250,9 +250,9 @@ public sealed class WarnUserTests
     [Fact]
     public async Task TheCommand_DefersPublicly_RepliesWithTheEmbed_ThenPostsItToTheModLog()
     {
-        ModerationIs(true).AMember(User(Target));
+        this.ModerationIs(true).AMember(User(Target));
 
-        (await RunCommand(Slash, Input(User(Target))))
+        (await this.RunCommand(Slash, Input(User(Target))))
             .ShouldSucceed()
             .ShouldBe(CommandOutcome.Success);
 
@@ -278,9 +278,9 @@ public sealed class WarnUserTests
     [Fact]
     public async Task ABlankReason_IsRefusedBeforeTheDefer()
     {
-        ModerationIs(true);
+        this.ModerationIs(true);
 
-        (await RunCommand(Slash, Input(User(Target), "  ")))
+        (await this.RunCommand(Slash, Input(User(Target), "  ")))
             .ShouldSucceed()
             .ShouldBe(CommandOutcome.Invalid);
 
@@ -294,13 +294,13 @@ public sealed class WarnUserTests
     [Fact]
     public async Task AnInsertOutage_GetsTheGenericReply_AndAnUrgentAlert()
     {
-        ModerationIs(true).AMember(User(Target));
+        this.ModerationIs(true).AMember(User(Target));
         this._env.Database.Fails(
             "Sins.Insert",
             new Unavailable("The database could not be reached.")
         );
 
-        (await RunCommand(Slash, Input(User(Target))))
+        (await this.RunCommand(Slash, Input(User(Target))))
             .ShouldSucceed()
             .ShouldBe(CommandOutcome.Unavailable);
 
@@ -315,9 +315,9 @@ public sealed class WarnUserTests
     [Fact]
     public async Task WithModerationOff_OnlyTheGatesRefusalIsShown()
     {
-        ModerationIs(false);
+        this.ModerationIs(false);
 
-        (await RunCommand(Slash, Input(User(Moderator), " ")))
+        (await this.RunCommand(Slash, Input(User(Moderator), " ")))
             .ShouldSucceed()
             .ShouldBe(CommandOutcome.Forbidden);
 

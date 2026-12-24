@@ -49,7 +49,7 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
     public async ValueTask InitializeAsync()
     {
         await ExecuteAsync(database.ConnectionString, $"CREATE DATABASE {this._name}");
-        await using var chain = MigrationChain.Context(ConnectionString);
+        await using var chain = MigrationChain.Context(this.ConnectionString);
         await chain.GetService<IMigrator>().MigrateAsync(MainsLastMigration, Token);
     }
 
@@ -65,11 +65,11 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task XpHistory_KeepsEveryTotal_WithStringTypes_AndBigintIds()
     {
-        await SeedAsync();
-        await FinishTheChainAsync();
+        await this.SeedAsync();
+        await this.FinishTheChainAsync();
 
         (
-            await RowsAsync(
+            await this.RowsAsync(
                 """
                 SELECT "UserId", sum("Xp") FROM "XpHistory" GROUP BY "UserId" ORDER BY "UserId"
                 """
@@ -81,7 +81,7 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
             [Large, 3L],
         ]);
         (
-            await RowsAsync(
+            await this.RowsAsync(
                 """SELECT "Type", count(*) FROM "XpHistory" GROUP BY "Type" ORDER BY "Type" """
             )
         ).ShouldBe([
@@ -91,7 +91,7 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
             ["Reclaimed", 2L],
         ]);
         (
-            await RowsAsync(
+            await this.RowsAsync(
                 """SELECT "AwarderId" FROM "XpHistory" WHERE "Type" = 'Reclaimed' AND "UserId" = 100"""
             )
         ).ShouldBe([
@@ -102,11 +102,11 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task MessageHistory_GetsItsDiscriminators_AndLosesGuildId()
     {
-        await SeedAsync();
-        await FinishTheChainAsync();
+        await this.SeedAsync();
+        await this.FinishTheChainAsync();
 
         (
-            await RowsAsync(
+            await this.RowsAsync(
                 """
                 SELECT "MessageId", "Discriminator", "ModeratorId" FROM "MessageHistory" ORDER BY "TimeStamp"
                 """
@@ -118,7 +118,7 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
             [LargeMessage + 1, "DeletedByModerator", Moderator],
         ]);
         (
-            await RowsAsync(
+            await this.RowsAsync(
                 """
                 SELECT count(*) FROM information_schema.columns
                 WHERE table_schema = 'public' AND table_name = 'MessageHistory' AND column_name = 'GuildId'
@@ -133,11 +133,11 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task Pardons_KeepWhoAndWhen_AndAReasonOnlyWhenTheyHadOne()
     {
-        await SeedAsync();
-        await FinishTheChainAsync();
+        await this.SeedAsync();
+        await this.FinishTheChainAsync();
 
         (
-            await RowsAsync(
+            await this.RowsAsync(
                 """SELECT "SinId", "ModeratorId", "SetAt" FROM "Pardons" ORDER BY "SinId" """
             )
         ).ShouldBe([
@@ -145,7 +145,7 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
             [2L, Moderator, _pardonedAt.AddDays(1)],
         ]);
         (
-            await RowsAsync(
+            await this.RowsAsync(
                 """
                 SELECT "SinId", "SetAt", "Reason", "ModeratorId" FROM "PardonReasonHistory" ORDER BY "SinId"
                 """
@@ -157,9 +157,9 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
 
     [Fact]
     public async Task NicknameHistory_IsRenamed_WithItsRows() =>
-        await SeedThenAsync(async () =>
+        await this.SeedThenAsync(async () =>
             (
-                await RowsAsync(
+                await this.RowsAsync(
                     """
                     SELECT "UserId", "DisplayName" FROM "ServerDisplayNameHistory" ORDER BY "UserId", "Timestamp"
                     """
@@ -175,10 +175,10 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
     /// <summary>The leaderboard view at the end of the chain: no member at 0, ties by UserId, and only the ranks.</summary>
     [Fact]
     public async Task TheView_LeavesOutZero_BreaksTies_AndHoldsOnlyRanks() =>
-        await SeedThenAsync(async () =>
+        await this.SeedThenAsync(async () =>
         {
             (
-                await RowsAsync(
+                await this.RowsAsync(
                     """SELECT "UserId", "TotalXp", "Rank" FROM leaderboard_view ORDER BY "Rank" """
                 )
             ).ShouldBe([
@@ -187,7 +187,7 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
                 [Large, 3L, 3L],
             ]);
             (
-                await RowsAsync(
+                await this.RowsAsync(
                     """
                     SELECT attname::text FROM pg_attribute
                     WHERE attrelid = 'leaderboard_view'::regclass AND attnum > 0 AND NOT attisdropped
@@ -205,7 +205,7 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
     /// <summary>Every live id is bigint; the legacy tables stay, untouched; no key joins the two.</summary>
     [Fact]
     public async Task LiveIdsAreBigint_TheLegacyTablesStay_AndNoKeyJoinsThem() =>
-        await SeedThenAsync(async () =>
+        await this.SeedThenAsync(async () =>
         {
             string[] tables =
             [
@@ -221,7 +221,7 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
             var live = string.Join(", ", tables.Select(table => $"'{table}'"));
             var liveRegclass = string.Join(", ", tables.Select(table => $"'\"{table}\"'"));
             (
-                await RowsAsync(
+                await this.RowsAsync(
                     $"""
                     SELECT table_name, column_name FROM information_schema.columns
                     WHERE table_schema = 'public' AND table_name IN ({live}) AND data_type = 'numeric'
@@ -229,7 +229,7 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
                 )
             ).ShouldBeEmpty();
             (
-                await RowsAsync(
+                await this.RowsAsync(
                     """
                     SELECT data_type FROM information_schema.columns
                     WHERE table_schema = 'public' AND table_name = 'Guilds' AND column_name = 'Id'
@@ -238,11 +238,11 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
             ).ShouldBe([
                 ["numeric"],
             ]);
-            (await RowsAsync("""SELECT count(*) FROM "Members" """)).ShouldBe([
+            (await this.RowsAsync("""SELECT count(*) FROM "Members" """)).ShouldBe([
                 [5L],
             ]);
             (
-                await RowsAsync(
+                await this.RowsAsync(
                     $"""
                     SELECT conname FROM pg_constraint
                     WHERE contype = 'f' AND connamespace = 'public'::regnamespace
@@ -251,7 +251,7 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
                 )
             ).ShouldBeEmpty();
             (
-                await RowsAsync(
+                await this.RowsAsync(
                     """
                     SELECT conname FROM pg_constraint WHERE conname = 'FK_MessageHistory_Messages_MessageId'
                     """
@@ -270,14 +270,14 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
         string message
     )
     {
-        await SeedAsync();
-        await ExecuteAsync(ConnectionString, corrupt);
+        await this.SeedAsync();
+        await ExecuteAsync(this.ConnectionString, corrupt);
 
         (
-            await Should.ThrowAsync<PostgresException>(FinishTheChainAsync())
+            await Should.ThrowAsync<PostgresException>(this.FinishTheChainAsync())
         ).MessageText.ShouldContain(message);
         (
-            await RowsAsync(
+            await this.RowsAsync(
                 """
                 SELECT count(*) FROM "__EFMigrationsHistory" WHERE "MigrationId" LIKE '%_GrimoireSchema'
                 """
@@ -286,7 +286,7 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
             [0L],
         ]);
         (
-            await RowsAsync(
+            await this.RowsAsync(
                 """
                 SELECT data_type FROM information_schema.columns
                 WHERE table_schema = 'public' AND table_name = 'XpHistory' AND column_name = 'Type'
@@ -299,8 +299,8 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
 
     private async Task SeedThenAsync(Func<Task> check)
     {
-        await SeedAsync();
-        await FinishTheChainAsync();
+        await this.SeedAsync();
+        await this.FinishTheChainAsync();
         await check();
     }
 
@@ -310,7 +310,7 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
     /// </summary>
     private Task SeedAsync() =>
         ExecuteAsync(
-            ConnectionString,
+            this.ConnectionString,
             $"""
             INSERT INTO "Guilds" ("Id") VALUES ({Guild});
             INSERT INTO "Users" ("Id") VALUES ({Alice}), ({Bob}), ({Zero}), ({Moderator}), ({Large});
@@ -358,14 +358,14 @@ public sealed class GrimoireSchemaCopyTests(GrimoireCoreFactory database) : IAsy
 
     private async Task FinishTheChainAsync()
     {
-        await using var chain = MigrationChain.Context(ConnectionString);
+        await using var chain = MigrationChain.Context(this.ConnectionString);
         await chain.Database.MigrateAsync(Token);
     }
 
     /// <summary>Rows as arrays, ids widened to long and times to UTC, so a test compares plain values.</summary>
     private async Task<List<object?[]>> RowsAsync(string sql)
     {
-        await using var connection = new NpgsqlConnection(ConnectionString);
+        await using var connection = new NpgsqlConnection(this.ConnectionString);
         await connection.OpenAsync(Token);
         await using var command = new NpgsqlCommand(sql, connection);
         await using var reader = await command.ExecuteReaderAsync(Token);

@@ -17,12 +17,12 @@ public readonly record struct LevelScalingModifier
 
     private LevelScalingModifier(int value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public int Value { get; }
 
-    public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
+    public override string ToString() => this.Value.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
     ///     Wraps a stored value without checking today's limits. A missing value is the default, which the settings

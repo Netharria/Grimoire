@@ -91,7 +91,7 @@ public sealed class HandleMessageTests
 
     private void ShouldRunInOrder(params string[] entries)
     {
-        var all = Entries.ToList();
+        var all = this.Entries.ToList();
         var positions = entries.Select(entry => all.IndexOf(entry)).ToList();
         positions.ShouldAllBe(position => position >= 0);
         positions.ShouldBe(positions.Order().ToList());
@@ -102,43 +102,43 @@ public sealed class HandleMessageTests
     [Fact]
     public async Task AnOrdinaryMessage_IsScoredLogged_ThenRunsTheCommand_ThenXp()
     {
-        (await Run()).ShouldBeEmpty();
+        (await this.Run()).ShouldBeEmpty();
 
-        ShouldRunInOrder(Score, Log, Commands, Xp);
+        this.ShouldRunInOrder(Score, Log, Commands, Xp);
         this._env.Discord.Deleted.ShouldBeEmpty();
     }
 
     [Fact]
     public async Task TheModuleStates_AreReadOnce()
     {
-        await Run(Message(ThreadId));
+        await this.Run(Message(ThreadId));
 
-        Entries.Count(entry => entry == "settings.read Modules").ShouldBe(1);
+        this.Entries.Count(entry => entry == "settings.read Modules").ShouldBe(1);
     }
 
     [Fact]
     public async Task AMessageInALockedThread_IsLoggedThenDeleted_AndNothingElseRuns()
     {
-        LockTheThread();
+        this.LockTheThread();
 
-        (await Run(Message(ThreadId))).ShouldBeEmpty();
+        (await this.Run(Message(ThreadId))).ShouldBeEmpty();
 
-        ShouldRunInOrder(Log, Expect, Delete);
-        Entries.ShouldNotContain(Score);
-        Entries.ShouldNotContain(Commands);
-        Entries.ShouldNotContain(Xp);
+        this.ShouldRunInOrder(Log, Expect, Delete);
+        this.Entries.ShouldNotContain(Score);
+        this.Entries.ShouldNotContain(Commands);
+        this.Entries.ShouldNotContain(Xp);
         this._env.Discord.Deleted.ShouldBe([(ThreadId, _message)]);
     }
 
     [Fact]
     public async Task StaffInALockedThread_RunEveryStep()
     {
-        LockTheThread();
+        this.LockTheThread();
         this._env.Discord.Has(Member(Moderator, 5));
 
-        await Run(Message(ThreadId, PosterOf(Moderator)));
+        await this.Run(Message(ThreadId, PosterOf(Moderator)));
 
-        ShouldRunInOrder(Score, Log, Commands, Xp);
+        this.ShouldRunInOrder(Score, Log, Commands, Xp);
         this._env.Discord.Deleted.ShouldBeEmpty();
     }
 
@@ -147,11 +147,11 @@ public sealed class HandleMessageTests
     {
         this._env.SpamTracker.Says(new SpamVerdict.Spam(70));
 
-        (await Run()).ShouldBeEmpty();
+        (await this.Run()).ShouldBeEmpty();
 
-        ShouldRunInOrder(Score, Log, Expect, Delete);
-        Entries.ShouldNotContain(Commands);
-        Entries.ShouldNotContain(Xp);
+        this.ShouldRunInOrder(Score, Log, Expect, Delete);
+        this.Entries.ShouldNotContain(Commands);
+        this.Entries.ShouldNotContain(Xp);
         this._env.Discord.Deleted.ShouldBe([(TextId, _message)]);
     }
 
@@ -165,9 +165,9 @@ public sealed class HandleMessageTests
             FakeDiscord.MissingPermission(Guild, "Manage Messages")
         );
 
-        (await Run()).ShouldBeEmpty();
+        (await this.Run()).ShouldBeEmpty();
 
-        Entries.ShouldNotContain(Xp);
+        this.Entries.ShouldNotContain(Xp);
         this._env.GuildIssues.Reported.ShouldContain(issue =>
             issue.Code.StartsWith("spam.cannot-delete")
         );
@@ -176,85 +176,86 @@ public sealed class HandleMessageTests
     [Fact]
     public async Task AWebhook_IsLogged_AndOnlyTheLockLooksAtIt()
     {
-        LockTheThread();
+        this.LockTheThread();
 
-        await Run(Message(ThreadId, new Poster.Webhook()));
+        await this.Run(Message(ThreadId, new Poster.Webhook()));
 
-        ShouldRunInOrder(Log, Delete);
-        Entries.ShouldNotContain(Score);
+        this.ShouldRunInOrder(Log, Delete);
+        this.Entries.ShouldNotContain(Score);
     }
 
     [Fact]
     public async Task AWebhookOutsideAThread_IsOnlyLogged()
     {
-        await Run(Message(poster: new Poster.Webhook()));
+        await this.Run(Message(poster: new Poster.Webhook()));
 
-        Entries.ShouldContain(Log);
-        Entries.ShouldNotContain(Commands);
-        Entries.ShouldNotContain(Xp);
-        Entries.ShouldNotContain(Score);
+        this.Entries.ShouldContain(Log);
+        this.Entries.ShouldNotContain(Commands);
+        this.Entries.ShouldNotContain(Xp);
+        this.Entries.ShouldNotContain(Score);
     }
 
     [Fact]
     public async Task ABot_IsNotSaved_NorScoredNorRewarded()
     {
-        await Run(Message(poster: PosterOf(Target, true)));
+        await this.Run(Message(poster: PosterOf(Target, true)));
 
-        Entries
-            .Where(entry => entry.StartsWith("bridge", StringComparison.Ordinal))
+        this.Entries.Where(entry => entry.StartsWith("bridge", StringComparison.Ordinal))
             .ShouldBeEmpty();
-        Entries.ShouldNotContain(Log);
-        Entries.ShouldNotContain(Score);
+        this.Entries.ShouldNotContain(Log);
+        this.Entries.ShouldNotContain(Score);
     }
 
     [Fact]
     public async Task ASystemMessageInALockedThread_IsDeleted_AndNotLogged()
     {
-        LockTheThread();
+        this.LockTheThread();
 
-        await Run(Message(ThreadId, kind: MessageKind.Other));
+        await this.Run(Message(ThreadId, kind: MessageKind.Other));
 
-        Entries.ShouldNotContain(Log);
+        this.Entries.ShouldNotContain(Log);
         this._env.Discord.Deleted.ShouldBe([(ThreadId, _message)]);
     }
 
     [Fact]
     public async Task WithEveryModuleOff_NoStepRuns()
     {
-        LockTheThread();
+        this.LockTheThread();
         this._env.Settings.Has(Guild, new ModuleStates());
 
-        await Run(Message(ThreadId));
+        await this.Run(Message(ThreadId));
 
-        Entries.ShouldNotContain(entry => entry.StartsWith("bridge", StringComparison.Ordinal));
-        Entries.ShouldNotContain("index Enforces");
-        Entries.ShouldNotContain(Score);
+        this.Entries.ShouldNotContain(entry =>
+            entry.StartsWith("bridge", StringComparison.Ordinal)
+        );
+        this.Entries.ShouldNotContain("index Enforces");
+        this.Entries.ShouldNotContain(Score);
         this._env.Discord.Deleted.ShouldBeEmpty();
     }
 
     [Fact]
     public async Task AFailedPermissionLookup_KeepsTheMessage_AndIsReportedAsTheLock()
     {
-        LockTheThread();
+        this.LockTheThread();
         this._env.Discord.Fails("Discord.PermissionsIn", FakeDiscord.Outage());
 
-        var failures = await Run(Message(ThreadId));
+        var failures = await this.Run(Message(ThreadId));
 
         failures
             .ShouldHaveSingleItem()
             .Step.ShouldBe(HandleMessage<GrimoireRuntime>.ThreadLockStep);
-        ShouldRunInOrder(Score, Log, Commands, Xp);
+        this.ShouldRunInOrder(Score, Log, Commands, Xp);
         this._env.Discord.Deleted.ShouldBeEmpty();
     }
 
     [Fact]
     public async Task AFailedLog_StillDeletes()
     {
-        LockTheThread();
+        this.LockTheThread();
 
         this._env.Database.Fails(MessageLogSql.SaveName, new Unavailable("down"));
 
-        var failures = await Run(Message(ThreadId));
+        var failures = await this.Run(Message(ThreadId));
 
         failures
             .ShouldHaveSingleItem()
@@ -269,7 +270,7 @@ public sealed class HandleMessageTests
 
         this._env.CommandCatalog.Fails = new Unavailable("down");
 
-        var failures = await Run();
+        var failures = await this.Run();
 
         failures
             .Map(failure => failure.Step)
@@ -288,7 +289,9 @@ public sealed class HandleMessageTests
             .ShouldFail()
             .ShouldBeOfType<Unavailable>();
 
-        Entries.ShouldNotContain(entry => entry.StartsWith("bridge", StringComparison.Ordinal));
+        this.Entries.ShouldNotContain(entry =>
+            entry.StartsWith("bridge", StringComparison.Ordinal)
+        );
     }
 
     [Theory]
@@ -298,7 +301,7 @@ public sealed class HandleMessageTests
     public async Task TheFateAndPoster_AreTagged(bool locked, bool spam, string fate)
     {
         if (locked)
-            LockTheThread();
+            this.LockTheThread();
         if (spam)
             this._env.SpamTracker.Says(new SpamVerdict.Spam(70));
 

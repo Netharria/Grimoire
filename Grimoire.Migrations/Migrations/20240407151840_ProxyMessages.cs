@@ -77,9 +77,7 @@ namespace Grimoire.Migrations
         }
 
         /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
+        protected override void Down(MigrationBuilder migrationBuilder) =>
             migrationBuilder.DropTable(name: "ProxiedMessages");
-        }
     }
 }

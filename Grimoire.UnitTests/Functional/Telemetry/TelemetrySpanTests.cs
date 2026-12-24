@@ -69,13 +69,13 @@ public sealed class TelemetrySpanTests
             _ => null,
         };
 
-        await Command(_ =>
+        await this.Command(_ =>
             error is null
                 ? Eff<CommandRuntime, Reply>.Pure(Reply.Of(GrimoireColor.Purple, "done"))
                 : Eff<CommandRuntime, Reply>.Fail(error)
         );
 
-        var root = Telemetry.Single("command Probe");
+        var root = this.Telemetry.Single("command Probe");
         root.Outcome.ShouldBe(outcome);
         root.End.IsError.ShouldBe(isError);
         root.Parent.IsNone.ShouldBeTrue();
@@ -87,19 +87,19 @@ public sealed class TelemetrySpanTests
     {
         this._env.Database.Returns(_read.Name, 3L);
 
-        await Command(_ =>
+        await this.Command(_ =>
             Db<CommandRuntime>
                 .QuerySingle<long>(_read)
                 .Map(_ => Reply.Of(GrimoireColor.Purple, "done"))
         );
 
-        Telemetry.Single("db Test.Count").Parent.ShouldBe(Some("command Probe"));
+        this.Telemetry.Single("db Test.Count").Parent.ShouldBe(Some("command Probe"));
     }
 
     [Fact]
     public async Task AnOutagesReply_QuotesTheTraceId()
     {
-        await Command(_ => Eff<CommandRuntime, Reply>.Fail(Transient(_write)));
+        await this.Command(_ => Eff<CommandRuntime, Reply>.Fail(Transient(_write)));
 
         this._env.Alerts.Sent.ShouldHaveSingleItem().Message.ShouldContain(FakeTelemetry.Id);
     }
@@ -115,7 +115,7 @@ public sealed class TelemetrySpanTests
             )
         );
 
-        var root = Telemetry.Single("event ProbeHandler");
+        var root = this.Telemetry.Single("event ProbeHandler");
         root.Outcome.ShouldBe("Unavailable");
         root.End.IsError.ShouldBeTrue();
         this._env.Alerts.Sent.ShouldHaveSingleItem()
@@ -129,12 +129,12 @@ public sealed class TelemetrySpanTests
 
         (await this._env.Run(Db<GrimoireRuntime>.QuerySingle<long>(_read))).ShouldSucceed();
 
-        var span = Telemetry.Single("db Test.Count");
+        var span = this.Telemetry.Single("db Test.Count");
         span.Outcome.ShouldBe("Success");
         span.Events.Map(@event => @event.Tags.Find(TelemetryNames.Attempt))
             .ShouldBe([Some((object)2), Some((object)3)]);
         span.Events.ShouldAllBe(@event => @event.Name == TelemetryNames.RetryEvent);
-        Telemetry.Counts.Filter(count => count.Counter == Counter.Retries).Count.ShouldBe(2);
+        this.Telemetry.Counts.Filter(count => count.Counter == Counter.Retries).Count.ShouldBe(2);
     }
 
     [Fact]
@@ -144,10 +144,10 @@ public sealed class TelemetrySpanTests
 
         (await this._env.Run(Db<GrimoireRuntime>.Execute(_write))).ShouldFail();
 
-        var span = Telemetry.Single("db Test.Update");
+        var span = this.Telemetry.Single("db Test.Update");
         span.Outcome.ShouldBe("Unavailable");
         span.Events.ShouldBeEmpty();
-        Telemetry.Counts.ShouldBeEmpty();
+        this.Telemetry.Counts.ShouldBeEmpty();
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public sealed class TelemetrySpanTests
     {
         await this._env.Run(Db<GrimoireRuntime>.Transaction(_ => IO.pure(unit)));
 
-        Telemetry.Single("db transaction").Outcome.ShouldBe("Success");
+        this.Telemetry.Single("db transaction").Outcome.ShouldBe("Success");
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public sealed class TelemetrySpanTests
             Discord<GrimoireRuntime>.SendMessage(new ChannelId(20), new DiscordMessageBuilder())
         );
 
-        var span = Telemetry.Single("discord Discord.SendMessage");
+        var span = this.Telemetry.Single("discord Discord.SendMessage");
         span.Outcome.ShouldBe("Unavailable");
         span.Events.ShouldBeEmpty();
     }
@@ -181,7 +181,7 @@ public sealed class TelemetrySpanTests
     {
         await this._env.Run(Discord<GrimoireRuntime>.GetMember(_guild, new UserId(30)));
 
-        var span = Telemetry.Single("discord Discord.GetMember");
+        var span = this.Telemetry.Single("discord Discord.GetMember");
         span.Outcome.ShouldBe("NotFound");
         span.Operation.Tags.Find(TelemetryNames.GuildId).ShouldBe(Some((object)"10"));
     }
@@ -202,8 +202,7 @@ public sealed class TelemetrySpanTests
             PluralKit<GrimoireRuntime>.Lookup(new MessageId(100), this._env.Clock.Now)
         );
 
-        Telemetry
-            .Single("pluralkit PluralKit.GetMessage")
+        this.Telemetry.Single("pluralkit PluralKit.GetMessage")
             .Outcome.ShouldBe(nameof(ProxyLookup.ReplacedByProxy));
     }
 
@@ -214,7 +213,7 @@ public sealed class TelemetrySpanTests
             PluralKit<GrimoireRuntime>.Lookup(new MessageId(100), this._env.Clock.Now.AddHours(-1))
         );
 
-        Telemetry.Spans.ShouldBeEmpty();
+        this.Telemetry.Spans.ShouldBeEmpty();
     }
 
     [Fact]
@@ -226,7 +225,7 @@ public sealed class TelemetrySpanTests
             PluralKit<GrimoireRuntime>.Lookup(new MessageId(100), this._env.Clock.Now)
         );
 
-        var span = Telemetry.Single("pluralkit PluralKit.GetMessage");
+        var span = this.Telemetry.Single("pluralkit PluralKit.GetMessage");
         span.Outcome.ShouldBe(nameof(ProxyLookup.NotProxied));
         span.Events.Count.ShouldBe(1);
     }
@@ -244,9 +243,9 @@ public sealed class TelemetrySpanTests
             )
         );
 
-        var root = Telemetry.Single("event ProbeHandler");
+        var root = this.Telemetry.Single("event ProbeHandler");
         root.Events.ShouldHaveSingleItem().Name.ShouldBe(TelemetryNames.GuildIssueEvent);
-        Telemetry.Counts.ShouldHaveSingleItem().Counter.ShouldBe(Counter.GuildIssues);
+        this.Telemetry.Counts.ShouldHaveSingleItem().Counter.ShouldBe(Counter.GuildIssues);
     }
 
     [Fact]
@@ -260,7 +259,7 @@ public sealed class TelemetrySpanTests
             )
         );
 
-        var (counter, tags) = Telemetry.Counts.ShouldHaveSingleItem();
+        var (counter, tags) = this.Telemetry.Counts.ShouldHaveSingleItem();
         counter.ShouldBe(Counter.GuildLogSkipped);
         tags.Find(TelemetryNames.GuildLogType)
             .ShouldBe(Some((object)nameof(GuildLogType.Moderation)));

@@ -31,14 +31,14 @@ internal sealed partial class ExportHealth(ILogger<ExportHealth> logger, TimePro
 
     public Task StopAsync(CancellationToken cancellationToken)
     {
-        Dispose();
+        this.Dispose();
         return Task.CompletedTask;
     }
 
     protected override void OnEventSourceCreated(EventSource eventSource)
     {
         if (eventSource.Name.StartsWith("OpenTelemetry-", StringComparison.Ordinal))
-            EnableEvents(eventSource, EventLevel.Warning);
+            this.EnableEvents(eventSource, EventLevel.Warning);
     }
 
     protected override void OnEventWritten(EventWrittenEventArgs eventData)

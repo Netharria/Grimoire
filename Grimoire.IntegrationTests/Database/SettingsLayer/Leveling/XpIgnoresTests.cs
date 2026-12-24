@@ -39,7 +39,7 @@ public sealed class XpIgnoresTests(SettingsTestsFactory factory) : IAsyncLifetim
     [Fact]
     public async Task EachChange_IsAVersion_WithWhoMadeIt()
     {
-        (await Ignore(_modId, new XpTarget.Channel(_channelId))).ShouldBeSaved();
+        (await this.Ignore(_modId, new XpTarget.Channel(_channelId))).ShouldBeSaved();
         (
             await LiveSettingsFactory
                 .Create(factory.ConnectionString)
@@ -73,7 +73,7 @@ public sealed class XpIgnoresTests(SettingsTestsFactory factory) : IAsyncLifetim
             .Select(index => new XpTarget.Member(new UserId(500UL + (ulong)index)))
             .ToArray();
 
-        var results = await Task.WhenAll(members.Select(member => Ignore(_modId, member)));
+        var results = await Task.WhenAll(members.Select(member => this.Ignore(_modId, member)));
 
         results
             .Select(result => result.ShouldBeSaved().ShouldHaveSingleItem())

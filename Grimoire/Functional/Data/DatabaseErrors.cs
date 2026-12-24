@@ -176,8 +176,8 @@ public sealed class DatabaseException : Exception
     internal DatabaseException(string summary, string details, bool isTransient, Exception inner)
         : base(summary, inner)
     {
-        Details = details;
-        IsTransient = isTransient;
+        this.Details = details;
+        this.IsTransient = isTransient;
     }
 
     /// <summary>The fields the log adds to <see cref="Exception.Message" />.</summary>
@@ -196,5 +196,5 @@ public sealed class DatabaseException : Exception
     public string? Constraint { get; init; }
 
     public override string ToString() =>
-        $"{GetType().FullName}: {Message}\n{Details}\n ---> {InnerException}";
+        $"{this.GetType().FullName}: {this.Message}\n{this.Details}\n ---> {this.InnerException}";
 }

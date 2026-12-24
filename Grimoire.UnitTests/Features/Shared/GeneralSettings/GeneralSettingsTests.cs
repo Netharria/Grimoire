@@ -55,22 +55,22 @@ public sealed class GeneralSettingsTests
     {
         this._env.Discord.Fails("Discord.PermissionsIn", FakeDiscord.Outage());
 
-        var reply = await Set(ChannelOption.SelectChannel, Channel()).ShouldSucceed();
+        var reply = await this.Set(ChannelOption.SelectChannel, Channel()).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe($"Updated the user command channel to <#{_bots}>");
         reply.Log.IsSome.ShouldBeTrue();
-        Stored.ShouldBe(_bots);
+        this.Stored.ShouldBe(_bots);
     }
 
     [Fact]
     public async Task ACategory_IsRefused() =>
-        (await Set(ChannelOption.SelectChannel, Channel(DiscordChannelType.Category)))
+        (await this.Set(ChannelOption.SelectChannel, Channel(DiscordChannelType.Category)))
             .ShouldFail()
             .Message.ShouldBe($"<#{_bots}> can't hold messages. Pick a text channel.");
 
     [Fact]
     public async Task Off_WhenAlreadyOff_SaysSo() =>
-        (await Set(ChannelOption.Off).ShouldSucceed()).Embed.Description.ShouldBe(
+        (await this.Set(ChannelOption.Off).ShouldSucceed()).Embed.Description.ShouldBe(
             "The user command channel is already off."
         );
 

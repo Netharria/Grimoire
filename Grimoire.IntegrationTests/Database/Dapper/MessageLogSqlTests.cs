@@ -94,7 +94,7 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
             .ShouldSucceed()
             .Map(row => row.ToStored());
 
-    private async Task<StoredMessage> Stored(ulong id) => (await Find(id)).ShouldBeSome();
+    private async Task<StoredMessage> Stored(ulong id) => (await this.Find(id)).ShouldBeSome();
 
     private Task<int> Raw(string sql, object parameters) =>
         this
@@ -105,7 +105,7 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
     public async Task Save_WritesTheMessageItsTextAndItsAttachments_InOneStatement()
     {
         (
-            await Save(
+            await this.Save(
                 Record(
                     1,
                     "hello",
@@ -115,7 +115,7 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
             )
         ).ShouldBe(1);
 
-        var stored = await Stored(1);
+        var stored = await this.Stored(1);
         stored.Author.ShouldBe(_author);
         stored.Channel.ShouldBe(_channel);
         stored.CreatedAt.ShouldBe(_at);
@@ -128,11 +128,11 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
     [Fact]
     public async Task Save_AReplay_WritesNothing()
     {
-        await Save(Record(1, "first"));
+        await this.Save(Record(1, "first"));
 
-        (await Save(Record(1, "second"))).ShouldBe(0);
+        (await this.Save(Record(1, "second"))).ShouldBe(0);
 
-        (await Stored(1))
+        (await this.Stored(1))
             .History.ShouldHaveSingleItem()
             .ShouldBeOfType<MessageHistoryRow.Created>()
             .Content.ShouldBe(Text("first"));
@@ -141,18 +141,18 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
     [Fact]
     public async Task Find_AnotherGuildsMessage_IsNotFound()
     {
-        await Save(Record(1));
+        await this.Save(Record(1));
 
-        (await Find(1, new GuildId(2))).IsNone.ShouldBeTrue();
+        (await this.Find(1, new GuildId(2))).IsNone.ShouldBeTrue();
     }
 
     [Fact]
     public async Task Find_AProxy_NamesTheOriginalAuthor_WithTheirNewestAvatarAndUsername()
     {
-        await Save(Record(1, "original", _original));
-        await Save(Record(2, "proxy", new UserId(77)));
-        await Execute(MessageLogSql.LinkProxy(Link(2, 1)));
-        await Raw(
+        await this.Save(Record(1, "original", _original));
+        await this.Save(Record(2, "proxy", new UserId(77)));
+        await this.Execute(MessageLogSql.LinkProxy(Link(2, 1)));
+        await this.Raw(
             """
             INSERT INTO "Avatars" ("UserId", "GuildId", "Timestamp", "FileName") VALUES
                 (41, 1, @Old, 'old.png'), (41, 1, @New, 'new.png'), (41, 2, @Newest, 'other-guild.png');
@@ -166,7 +166,7 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
             }
         );
 
-        var stored = await Stored(2);
+        var stored = await this.Stored(2);
 
         stored.Proxy.ShouldBe(
             Some(
@@ -185,9 +185,9 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
     [Fact]
     public async Task Find_WithoutAnAvatarOrUsername_HasNone()
     {
-        await Save(Record(1));
+        await this.Save(Record(1));
 
-        var stored = await Stored(1);
+        var stored = await this.Stored(1);
 
         stored.Avatar.IsNone.ShouldBeTrue();
         stored.Username.IsNone.ShouldBeTrue();
@@ -197,15 +197,15 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
     [Fact]
     public async Task RecordEdit_AddsARow_AndAReplayAddsNone()
     {
-        await Save(Record(1, "before"));
+        await this.Save(Record(1, "before"));
 
         (
-            await Execute(
+            await this.Execute(
                 MessageLogSql.RecordEdit(new MessageId(1), Text("after"), _at.AddMinutes(1))
             )
         ).ShouldBe(1);
         (
-            await Execute(
+            await this.Execute(
                 MessageLogSql.RecordEdit(
                     new MessageId(1),
                     Text("after"),
@@ -214,46 +214,50 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
             )
         ).ShouldBe(0);
 
-        (await Stored(1)).State.ShouldBe(new MessageState.Live(Text("after")));
+        (await this.Stored(1)).State.ShouldBe(new MessageState.Live(Text("after")));
     }
 
     [Fact]
     public async Task RecordEdit_OfAPurgedMessage_WritesNothing() =>
-        (await Execute(MessageLogSql.RecordEdit(new MessageId(1), Text("after"), _at))).ShouldBe(0);
+        (
+            await this.Execute(MessageLogSql.RecordEdit(new MessageId(1), Text("after"), _at))
+        ).ShouldBe(0);
 
     [Fact]
     public async Task RecordDelete_KeepsTheModerator_OrNone()
     {
-        await Save(Record(1));
-        await Save(Record(2));
+        await this.Save(Record(1));
+        await this.Save(Record(2));
 
         (
-            await Execute(
+            await this.Execute(
                 MessageLogSql.RecordDelete(new MessageId(1), new ModeratorId(30), _at.AddMinutes(1))
             )
         ).ShouldBe(1);
         (
-            await Execute(MessageLogSql.RecordDelete(new MessageId(2), None, _at.AddMinutes(1)))
+            await this.Execute(
+                MessageLogSql.RecordDelete(new MessageId(2), None, _at.AddMinutes(1))
+            )
         ).ShouldBe(1);
 
-        (await Stored(1)).State.ShouldBe(
+        (await this.Stored(1)).State.ShouldBe(
             new MessageState.Deleted(_at.AddMinutes(1), new ModeratorId(30))
         );
-        (await Stored(2)).State.ShouldBe(new MessageState.Deleted(_at.AddMinutes(1), None));
+        (await this.Stored(2)).State.ShouldBe(new MessageState.Deleted(_at.AddMinutes(1), None));
     }
 
     [Fact]
     public async Task RecordDelete_OfAPurgedMessage_WritesNothing() =>
-        (await Execute(MessageLogSql.RecordDelete(new MessageId(1), None, _at))).ShouldBe(0);
+        (await this.Execute(MessageLogSql.RecordDelete(new MessageId(1), None, _at))).ShouldBe(0);
 
     [Fact]
     public async Task RecordDeletes_SkipsWhatIsntSaved()
     {
-        await Save(Record(1));
-        await Save(Record(2));
+        await this.Save(Record(1));
+        await this.Save(Record(2));
 
         (
-            await Execute(
+            await this.Execute(
                 MessageLogSql.RecordDeletes(
                     [new MessageId(1), new MessageId(2), new MessageId(3)],
                     _at.AddMinutes(1)
@@ -265,9 +269,9 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
     [Fact]
     public async Task ForBulk_ReadsTheSavedOnes_InMessageOrder_WithTheirHistory()
     {
-        await Save(Record(2, "two"));
-        await Save(Record(1, "one"));
-        await Execute(
+        await this.Save(Record(2, "two"));
+        await this.Save(Record(1, "one"));
+        await this.Execute(
             MessageLogSql.RecordEdit(new MessageId(2), Text("two, edited"), _at.AddMinutes(1))
         );
 
@@ -295,12 +299,12 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
     [Fact]
     public async Task LinkProxy_LinksOnce_AndNotWhenEitherIsMissing()
     {
-        await Save(Record(1));
-        await Save(Record(2));
+        await this.Save(Record(1));
+        await this.Save(Record(2));
 
-        (await Execute(MessageLogSql.LinkProxy(Link(2, 1)))).ShouldBe(1);
-        (await Execute(MessageLogSql.LinkProxy(Link(2, 1)))).ShouldBe(0);
-        (await Execute(MessageLogSql.LinkProxy(Link(3, 1)))).ShouldBe(0);
+        (await this.Execute(MessageLogSql.LinkProxy(Link(2, 1)))).ShouldBe(1);
+        (await this.Execute(MessageLogSql.LinkProxy(Link(2, 1)))).ShouldBe(0);
+        (await this.Execute(MessageLogSql.LinkProxy(Link(3, 1)))).ShouldBe(0);
     }
 
     private static ProxiedMessageLink Link(ulong proxy, ulong original) =>
@@ -351,11 +355,11 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
     [Fact]
     public async Task AddReaction_RecordsIt_OnASavedMessage()
     {
-        await Save(Record(1));
+        await this.Save(Record(1));
 
-        (await Execute(MessageLogSql.AddReaction(Reaction(1), _at))).ShouldBe(1);
+        (await this.Execute(MessageLogSql.AddReaction(Reaction(1), _at))).ShouldBe(1);
 
-        var reaction = (await Reactions(1)).ShouldHaveSingleItem();
+        var reaction = (await this.Reactions(1)).ShouldHaveSingleItem();
         reaction.User.ShouldBe(new UserId(50));
         reaction.Emoji.ShouldBe(_thumbsUp);
         reaction.ReactedAt.ShouldBe(_at);
@@ -365,37 +369,37 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
     [Fact]
     public async Task AddReaction_OnAnUnsavedMessage_OrAnotherGuilds_WritesNothing()
     {
-        await Save(Record(1));
+        await this.Save(Record(1));
 
-        (await Execute(MessageLogSql.AddReaction(Reaction(2), _at))).ShouldBe(0);
+        (await this.Execute(MessageLogSql.AddReaction(Reaction(2), _at))).ShouldBe(0);
         (
-            await Execute(MessageLogSql.AddReaction(Reaction(1, guild: new GuildId(9)), _at))
+            await this.Execute(MessageLogSql.AddReaction(Reaction(1, guild: new GuildId(9)), _at))
         ).ShouldBe(0);
 
-        (await Reactions(1, 2)).ShouldBeEmpty();
+        (await this.Reactions(1, 2)).ShouldBeEmpty();
     }
 
     [Fact]
     public async Task AddReaction_Replayed_KeepsTheFirstTime()
     {
-        await Save(Record(1));
-        await Execute(MessageLogSql.AddReaction(Reaction(1), _at));
+        await this.Save(Record(1));
+        await this.Execute(MessageLogSql.AddReaction(Reaction(1), _at));
 
-        (await Execute(MessageLogSql.AddReaction(Reaction(1), _at.AddMinutes(5)))).ShouldBe(0);
+        (await this.Execute(MessageLogSql.AddReaction(Reaction(1), _at.AddMinutes(5)))).ShouldBe(0);
 
-        (await Reactions(1)).ShouldHaveSingleItem().ReactedAt.ShouldBe(_at);
+        (await this.Reactions(1)).ShouldHaveSingleItem().ReactedAt.ShouldBe(_at);
     }
 
     [Fact]
     public async Task AddReaction_AfterItsRemoval_RevivesItWithTheNewTime()
     {
-        await Save(Record(1));
-        await Execute(MessageLogSql.AddReaction(Reaction(1), _at));
-        await Remove(Reaction(1), _at.AddSeconds(2));
+        await this.Save(Record(1));
+        await this.Execute(MessageLogSql.AddReaction(Reaction(1), _at));
+        await this.Remove(Reaction(1), _at.AddSeconds(2));
 
-        (await Execute(MessageLogSql.AddReaction(Reaction(1), _at.AddMinutes(1)))).ShouldBe(1);
+        (await this.Execute(MessageLogSql.AddReaction(Reaction(1), _at.AddMinutes(1)))).ShouldBe(1);
 
-        var reaction = (await Reactions(1)).ShouldHaveSingleItem();
+        var reaction = (await this.Reactions(1)).ShouldHaveSingleItem();
         reaction.ReactedAt.ShouldBe(_at.AddMinutes(1));
         reaction.State.ShouldBeOfType<ReactionState.Present>();
     }
@@ -403,26 +407,26 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
     [Fact]
     public async Task AddReaction_ACustomAndAStandardEmoji_AreTwoRows()
     {
-        await Save(Record(1));
+        await this.Save(Record(1));
 
-        await Execute(MessageLogSql.AddReaction(Reaction(1, emoji: _party), _at));
-        await Execute(MessageLogSql.AddReaction(Reaction(1), _at.AddSeconds(1)));
+        await this.Execute(MessageLogSql.AddReaction(Reaction(1, emoji: _party), _at));
+        await this.Execute(MessageLogSql.AddReaction(Reaction(1), _at.AddSeconds(1)));
 
-        (await Reactions(1)).Map(reaction => reaction.Emoji).ShouldBe([_party, _thumbsUp]);
+        (await this.Reactions(1)).Map(reaction => reaction.Emoji).ShouldBe([_party, _thumbsUp]);
     }
 
     [Fact]
     public async Task RemoveReaction_ReturnsWhenItWasAdded_Once()
     {
-        await Save(Record(1));
-        await Execute(MessageLogSql.AddReaction(Reaction(1), _at));
-        await Execute(MessageLogSql.AddReaction(Reaction(1, 51), _at));
+        await this.Save(Record(1));
+        await this.Execute(MessageLogSql.AddReaction(Reaction(1), _at));
+        await this.Execute(MessageLogSql.AddReaction(Reaction(1, 51), _at));
 
-        (await Remove(Reaction(1), _at.AddSeconds(2))).ShouldBe(Some(_at));
-        (await Remove(Reaction(1), _at.AddSeconds(3))).ShouldBe(None);
-        (await Remove(Reaction(1, 99), _at.AddSeconds(3))).ShouldBe(None);
+        (await this.Remove(Reaction(1), _at.AddSeconds(2))).ShouldBe(Some(_at));
+        (await this.Remove(Reaction(1), _at.AddSeconds(3))).ShouldBe(None);
+        (await this.Remove(Reaction(1, 99), _at.AddSeconds(3))).ShouldBe(None);
 
-        var reactions = await Reactions(1);
+        var reactions = await this.Reactions(1);
         reactions
             .Single(reaction => reaction.User == new UserId(50))
             .State.ShouldBe(new ReactionState.Removed(_at.AddSeconds(2)));
@@ -434,25 +438,27 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
     [Fact]
     public async Task ClearReactions_OneEmoji_OrAll_KeepingEarlierRemovals()
     {
-        await Save(Record(1));
-        await Execute(MessageLogSql.AddReaction(Reaction(1), _at));
-        await Execute(MessageLogSql.AddReaction(Reaction(1, emoji: _party), _at));
-        await Execute(MessageLogSql.AddReaction(Reaction(1, 51, _party), _at));
-        await Remove(Reaction(1, 51, _party), _at.AddSeconds(1));
+        await this.Save(Record(1));
+        await this.Execute(MessageLogSql.AddReaction(Reaction(1), _at));
+        await this.Execute(MessageLogSql.AddReaction(Reaction(1, emoji: _party), _at));
+        await this.Execute(MessageLogSql.AddReaction(Reaction(1, 51, _party), _at));
+        await this.Remove(Reaction(1, 51, _party), _at.AddSeconds(1));
 
         (
-            await Execute(
+            await this.Execute(
                 MessageLogSql.ClearReactions(new MessageId(1), Some(_party), _at.AddSeconds(5))
             )
         ).ShouldBe(1);
-        (await Reactions(1))
+        (await this.Reactions(1))
             .Single(reaction => reaction.Emoji == _thumbsUp)
             .State.ShouldBeOfType<ReactionState.Present>();
 
         (
-            await Execute(MessageLogSql.ClearReactions(new MessageId(1), None, _at.AddSeconds(9)))
+            await this.Execute(
+                MessageLogSql.ClearReactions(new MessageId(1), None, _at.AddSeconds(9))
+            )
         ).ShouldBe(1);
-        (await Reactions(1))
+        (await this.Reactions(1))
             .Map(reaction => (reaction.User.Value, reaction.Emoji, reaction.State))
             .ShouldBe(
                 [
@@ -467,19 +473,19 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
     [Fact]
     public async Task ReactionsOf_AreByMessageThenTime_WithTheNewestUsername()
     {
-        await Save(Record(1));
-        await Save(Record(2));
-        await Execute(MessageLogSql.AddReaction(Reaction(2), _at));
-        await Execute(MessageLogSql.AddReaction(Reaction(1, 51), _at.AddSeconds(2)));
-        await Execute(MessageLogSql.AddReaction(Reaction(1), _at.AddSeconds(1)));
-        await Raw(
+        await this.Save(Record(1));
+        await this.Save(Record(2));
+        await this.Execute(MessageLogSql.AddReaction(Reaction(2), _at));
+        await this.Execute(MessageLogSql.AddReaction(Reaction(1, 51), _at.AddSeconds(2)));
+        await this.Execute(MessageLogSql.AddReaction(Reaction(1), _at.AddSeconds(1)));
+        await this.Raw(
             """
             INSERT INTO "UsernameHistory" ("UserId", "Timestamp", "Username") VALUES (50, @Old, 'old'), (50, @New, 'ana');
             """,
             new { Old = _at.AddDays(-2), New = _at.AddDays(-1) }
         );
 
-        var reactions = await Reactions(1, 2);
+        var reactions = await this.Reactions(1, 2);
 
         reactions
             .Map(reaction => (reaction.Message.Value, reaction.User.Value))
@@ -491,7 +497,7 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
     [Fact]
     public async Task Reactor_IsTheNewestUsernameAndTheNewestAvatarInTheGuild()
     {
-        await Raw(
+        await this.Raw(
             """
             INSERT INTO "Avatars" ("UserId", "GuildId", "Timestamp", "FileName") VALUES
                 (50, 1, @Old, 'old.png'), (50, 1, @New, 'new.png'), (50, 2, @Newest, 'other-guild.png');
@@ -530,11 +536,11 @@ public sealed class MessageLogSqlTests(GrimoireCoreFactory factory) : IAsyncLife
     [Fact]
     public async Task PurgingAMessage_DeletesItsReactions()
     {
-        await Save(Record(1));
-        await Execute(MessageLogSql.AddReaction(Reaction(1), _at));
+        await this.Save(Record(1));
+        await this.Execute(MessageLogSql.AddReaction(Reaction(1), _at));
 
-        await Raw("""DELETE FROM "Messages" WHERE "Id" = 1""", new { });
+        await this.Raw("""DELETE FROM "Messages" WHERE "Id" = 1""", new { });
 
-        (await Reactions(1)).ShouldBeEmpty();
+        (await this.Reactions(1)).ShouldBeEmpty();
     }
 }

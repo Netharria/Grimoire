@@ -150,10 +150,10 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
         await this._bot.SetModuleAsync(module, false);
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
-            Guild.General,
+            this.Guild.General,
             command.Split(' ')[0],
-            Guild.Admin,
-            OptionsFor(command)
+            this.Guild.Admin,
+            this.OptionsFor(command)
         );
 
         reply.Description.ShouldBe(ModuleDisabled);
@@ -161,7 +161,7 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
 
     private SlashOption[] OptionsFor(string command)
     {
-        var user = SlashOption.User("user", Guild.User1);
+        var user = SlashOption.User("user", this.Guild.User1);
         var sinId = SlashOption.Integer("sin_id", 1);
         return command switch
         {
@@ -181,7 +181,7 @@ public sealed class CommandMatrixTests(GrimoireCoreFactory database) : IAsyncLif
             [
                 SlashOption.Subcommand(
                     "add",
-                    SlashOption.Role("role", Guild.KickerRoleId),
+                    SlashOption.Role("role", this.Guild.KickerRoleId),
                     SlashOption.Integer("level", 1)
                 ),
             ],

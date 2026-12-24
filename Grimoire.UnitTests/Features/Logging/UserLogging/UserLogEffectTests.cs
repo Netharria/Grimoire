@@ -24,38 +24,38 @@ public abstract class UserLogEffectTestBase
 {
     protected UserLogEffectTestBase()
     {
-        Env.Clock.Advance(At - TestEnv.Start);
+        this.Env.Clock.Advance(At - TestEnv.Start);
     }
 
     protected TestEnv Env { get; } = new();
 
-    protected Seq<string> Entries => Env.Journal.Entries;
+    protected Seq<string> Entries => this.Env.Journal.Entries;
 
     protected Seq<string> DbCalls =>
-        Entries.Filter(entry => entry.StartsWith("db ", StringComparison.Ordinal));
+        this.Entries.Filter(entry => entry.StartsWith("db ", StringComparison.Ordinal));
 
-    protected Seq<GuildLogType> Posted => Env.GuildLog.Sent.Map(message => message.Type);
+    protected Seq<GuildLogType> Posted => this.Env.GuildLog.Sent.Map(message => message.Type);
 
     protected async Task Run(Eff<GrimoireRuntime, Unit> effect)
     {
         using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
-        (await Traced(effect).RunAsync(Env.Runtime, linked.Env)).ShouldSucceed();
+        (await Traced(effect).RunAsync(this.Env.Runtime, linked.Env)).ShouldSucceed();
     }
 
     protected async Task<Fin<Unit>> Attempt(Eff<GrimoireRuntime, Unit> effect)
     {
         using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
-        return await Traced(effect).RunAsync(Env.Runtime, linked.Env);
+        return await Traced(effect).RunAsync(this.Env.Runtime, linked.Env);
     }
 
     protected void Known(StoredProfile stored, GuildId? guild = null) =>
-        Env.KnownProfiles.Fill(guild ?? Guild, [(TheMember, stored)]).Run();
+        this.Env.KnownProfiles.Fill(guild ?? Guild, [(TheMember, stored)]).Run();
 
     protected void Writes() =>
-        Env.Database.Affects(UserLogSql.LockName, 1).Affects(UserLogSql.RecordName, 1);
+        this.Env.Database.Affects(UserLogSql.LockName, 1).Affects(UserLogSql.RecordName, 1);
 
     protected Option<object> Tag(string name) =>
-        Env.Telemetry.Spans.Choose(span => span.Tagged.Find(name)).Head;
+        this.Env.Telemetry.Spans.Choose(span => span.Tagged.Find(name)).Head;
 
     private static Eff<GrimoireRuntime, Unit> Traced(Eff<GrimoireRuntime, Unit> effect) =>
         Telemetry<GrimoireRuntime>.Span(Operation.Event("Probe", Guild), effect);
@@ -64,44 +64,43 @@ public abstract class UserLogEffectTestBase
 public sealed class LogProfileChangeTests : UserLogEffectTestBase
 {
     private Task Update(MemberProfile profile) =>
-        Run(LogProfileChange<GrimoireRuntime>.Run(profile));
+        this.Run(LogProfileChange<GrimoireRuntime>.Run(profile));
 
     [Fact]
     public async Task ARoleChange_OfAKnownMember_MakesNoQuery()
     {
-        Known(Stored());
+        this.Known(Stored());
 
-        await Update(Profile());
+        await this.Update(Profile());
 
-        DbCalls.ShouldBeEmpty();
-        Posted.ShouldBeEmpty();
-        Tag(UserLogTelemetry.UserChanges).ShouldBe(Some((object)"none"));
-        Tag(UserLogTelemetry.UserCache).ShouldBe(Some((object)"hit"));
+        this.DbCalls.ShouldBeEmpty();
+        this.Posted.ShouldBeEmpty();
+        this.Tag(UserLogTelemetry.UserChanges).ShouldBe(Some((object)"none"));
+        this.Tag(UserLogTelemetry.UserCache).ShouldBe(Some((object)"hit"));
     }
 
     [Fact]
     public async Task AMiss_ReadsOnce_AndFillsTheCache()
     {
-        Env.Database.Returns(UserLogSql.LatestName, Row(Stored()));
+        this.Env.Database.Returns(UserLogSql.LatestName, Row(Stored()));
 
-        await Update(Profile());
-        await Update(Profile());
+        await this.Update(Profile());
+        await this.Update(Profile());
 
-        DbCalls.ShouldBe([$"db {UserLogSql.LatestName}"]);
-        Env.KnownProfiles.Peek(Guild, TheMember).ShouldBe(Some(Stored()));
-        Tag(UserLogTelemetry.UserCache).ShouldBe(Some((object)"miss"));
+        this.DbCalls.ShouldBe([$"db {UserLogSql.LatestName}"]);
+        this.Env.KnownProfiles.Peek(Guild, TheMember).ShouldBe(Some(Stored()));
+        this.Tag(UserLogTelemetry.UserCache).ShouldBe(Some((object)"miss"));
     }
 
     [Fact]
     public async Task ANicknameChange_IsRecordedUnderTheLock_ThenLogged()
     {
-        Known(Stored());
-        Writes();
+        this.Known(Stored());
+        this.Writes();
 
-        await Update(Profile(displayName: "nick", hasNickname: true));
+        await this.Update(Profile(displayName: "nick", hasNickname: true));
 
-        Entries
-            .Filter(entry =>
+        this.Entries.Filter(entry =>
                 entry is "begin" or "commit" || entry.StartsWith("db ", StringComparison.Ordinal)
             )
             .ShouldBe([
@@ -110,25 +109,25 @@ public sealed class LogProfileChangeTests : UserLogEffectTestBase
                 $"db {UserLogSql.RecordName}",
                 "commit",
             ]);
-        Posted.ShouldBe([GuildLogType.NicknameUpdated]);
-        Env.KnownProfiles.Peek(Guild, TheMember)
+        this.Posted.ShouldBe([GuildLogType.NicknameUpdated]);
+        this.Env.KnownProfiles.Peek(Guild, TheMember)
             .ShouldBe(Some(StoredProfile.Of(Profile(displayName: "nick", hasNickname: true))));
-        Tag(UserLogTelemetry.UserChanges).ShouldBe(Some((object)"display_name"));
+        this.Tag(UserLogTelemetry.UserChanges).ShouldBe(Some((object)"display_name"));
     }
 
     [Fact]
     public async Task AUsernameChange_SeenInTwoGuilds_IsLoggedInBoth_InEitherOrder()
     {
         var other = new GuildId(11);
-        Known(Stored(), Guild);
-        Known(Stored(), other);
-        Writes();
+        this.Known(Stored(), Guild);
+        this.Known(Stored(), other);
+        this.Writes();
 
-        await Update(Profile("user2", guild: other));
-        Env.Clock.Advance(TimeSpan.FromMinutes(5));
-        await Update(Profile("user2"));
+        await this.Update(Profile("user2", guild: other));
+        this.Env.Clock.Advance(TimeSpan.FromMinutes(5));
+        await this.Update(Profile("user2"));
 
-        Env.GuildLog.Sent.Map(message => (message.Guild, message.Type))
+        this.Env.GuildLog.Sent.Map(message => (message.Guild, message.Type))
             .ShouldBe([
                 (other, GuildLogType.UsernameUpdated),
                 (Guild, GuildLogType.UsernameUpdated),
@@ -138,46 +137,46 @@ public sealed class LogProfileChangeTests : UserLogEffectTestBase
     [Fact]
     public async Task TheSameChangeTwice_IsLoggedOnce()
     {
-        Known(Stored());
-        Writes();
+        this.Known(Stored());
+        this.Writes();
 
-        await Update(Profile(avatar: "new"));
-        await Update(Profile(avatar: "new"));
+        await this.Update(Profile(avatar: "new"));
+        await this.Update(Profile(avatar: "new"));
 
-        Posted.ShouldBe([GuildLogType.AvatarUpdated]);
+        this.Posted.ShouldBe([GuildLogType.AvatarUpdated]);
     }
 
     [Fact]
     public async Task AFailedWrite_LeavesTheCacheEntry_SoTheNextUpdateLogs()
     {
-        Known(Stored());
-        Env.Database.Affects(UserLogSql.LockName, 1)
+        this.Known(Stored());
+        this.Env.Database.Affects(UserLogSql.LockName, 1)
             .Affects(UserLogSql.RecordName, 1)
             .Fails(UserLogSql.RecordName, new Unavailable("down"), 1);
 
-        (await Attempt(LogProfileChange<GrimoireRuntime>.Run(Profile("user2"))))
+        (await this.Attempt(LogProfileChange<GrimoireRuntime>.Run(Profile("user2"))))
             .ShouldFail()
             .ShouldBeOfType<Unavailable>();
-        Env.KnownProfiles.Peek(Guild, TheMember).ShouldBe(Some(Stored()));
-        Posted.ShouldBeEmpty();
+        this.Env.KnownProfiles.Peek(Guild, TheMember).ShouldBe(Some(Stored()));
+        this.Posted.ShouldBeEmpty();
 
-        await Update(Profile("user2"));
+        await this.Update(Profile("user2"));
 
-        Posted.ShouldBe([GuildLogType.UsernameUpdated]);
+        this.Posted.ShouldBe([GuildLogType.UsernameUpdated]);
     }
 
     [Fact]
     public async Task WithTheLogOff_TheChangeIsRecorded_ButNothingIsBuilt()
     {
-        Known(Stored());
-        Writes();
-        Env.GuildLog.Logged = false;
+        this.Known(Stored());
+        this.Writes();
+        this.Env.GuildLog.Logged = false;
 
-        await Update(Profile(avatar: "new"));
+        await this.Update(Profile(avatar: "new"));
 
-        DbCalls.ShouldContain($"db {UserLogSql.RecordName}");
-        Posted.ShouldBeEmpty();
-        Entries.ShouldNotContain(entry =>
+        this.DbCalls.ShouldContain($"db {UserLogSql.RecordName}");
+        this.Posted.ShouldBeEmpty();
+        this.Entries.ShouldNotContain(entry =>
             entry.StartsWith("attachments", StringComparison.Ordinal)
         );
     }
@@ -185,16 +184,16 @@ public sealed class LogProfileChangeTests : UserLogEffectTestBase
     [Fact]
     public async Task ANewAvatar_IsDownloadedAndAttached()
     {
-        Known(Stored());
-        Writes();
-        Env.Attachments.Answers(
+        this.Known(Stored());
+        this.Writes();
+        this.Env.Attachments.Answers(
             UserAvatar("new"),
             new AttachmentDownload.Downloaded("new.png", new byte[] { 1, 2, 3 })
         );
 
-        await Update(Profile(avatar: "new"));
+        await this.Update(Profile(avatar: "new"));
 
-        var message = Env.GuildLog.Sent.Single().Message;
+        var message = this.Env.GuildLog.Sent.Single().Message;
         message.Files.Count.ShouldBe(1);
         message.Embeds[0].Thumbnail!.Url!.ToString().ShouldBe(UserAvatar("abc"));
     }
@@ -202,17 +201,17 @@ public sealed class LogProfileChangeTests : UserLogEffectTestBase
     [Fact]
     public async Task AFirstValue_IsRecordedQuietly()
     {
-        Env.Database.Returns(
+        this.Env.Database.Returns(
             UserLogSql.LatestName,
             Row(Stored(displayName: new StoredDisplayName.LegacyNoNickname()))
         );
-        Writes();
+        this.Writes();
 
-        await Update(Profile());
+        await this.Update(Profile());
 
-        DbCalls.ShouldContain($"db {UserLogSql.RecordName}");
-        Posted.ShouldBeEmpty();
-        Tag(UserLogTelemetry.UserSilent).ShouldBe(Some((object)"display_name"));
+        this.DbCalls.ShouldContain($"db {UserLogSql.RecordName}");
+        this.Posted.ShouldBeEmpty();
+        this.Tag(UserLogTelemetry.UserSilent).ShouldBe(Some((object)"display_name"));
     }
 }
 
@@ -221,41 +220,47 @@ public sealed class RecordJoinTests : UserLogEffectTestBase
     [Fact]
     public async Task ARejoinAfterAUsernameChange_StoresItQuietly_AndLogsTheJoin()
     {
-        Env.Database.Returns(UserLogSql.LatestName, Row(Stored("old")));
-        Writes();
-        Env.Invites.Track(Guild, new InviteListing([], true), At).Run();
-        Env.Discord.HasInvites(Guild, new InviteListing([], true));
+        this.Env.Database.Returns(UserLogSql.LatestName, Row(Stored("old")));
+        this.Writes();
+        this.Env.Invites.Track(Guild, new InviteListing([], true), At).Run();
+        this.Env.Discord.HasInvites(Guild, new InviteListing([], true));
 
-        await Run(RecordJoin<GrimoireRuntime>.Run(new JoinedMember(Profile(), At.AddYears(-1), 5)));
+        await this.Run(
+            RecordJoin<GrimoireRuntime>.Run(new JoinedMember(Profile(), At.AddYears(-1), 5))
+        );
 
-        DbCalls.ShouldContain($"db {UserLogSql.RecordName}");
-        Posted.ShouldBe([GuildLogType.UserJoined]);
-        Env.KnownProfiles.Peek(Guild, TheMember).ShouldBe(Some(StoredProfile.Of(Profile())));
-        Tag(UserLogTelemetry.JoinInvite).ShouldBe(Some((object)"vanity"));
+        this.DbCalls.ShouldContain($"db {UserLogSql.RecordName}");
+        this.Posted.ShouldBe([GuildLogType.UserJoined]);
+        this.Env.KnownProfiles.Peek(Guild, TheMember).ShouldBe(Some(StoredProfile.Of(Profile())));
+        this.Tag(UserLogTelemetry.JoinInvite).ShouldBe(Some((object)"vanity"));
     }
 
     [Fact]
     public async Task WithTheJoinLogOff_HistoryIsStored_AndTheInvitesAreNotRead()
     {
-        Env.Database.Returns(UserLogSql.LatestName, Row(Stored(null) with { Avatar = None }));
-        Writes();
-        Env.GuildLog.Logged = false;
+        this.Env.Database.Returns(UserLogSql.LatestName, Row(Stored(null) with { Avatar = None }));
+        this.Writes();
+        this.Env.GuildLog.Logged = false;
 
-        await Run(RecordJoin<GrimoireRuntime>.Run(new JoinedMember(Profile(), At.AddYears(-1), 5)));
+        await this.Run(
+            RecordJoin<GrimoireRuntime>.Run(new JoinedMember(Profile(), At.AddYears(-1), 5))
+        );
 
-        DbCalls.ShouldContain($"db {UserLogSql.RecordName}");
-        Entries.ShouldNotContain("discord Discord.GetInvites");
-        Entries.ShouldNotContain("invites Listed");
+        this.DbCalls.ShouldContain($"db {UserLogSql.RecordName}");
+        this.Entries.ShouldNotContain("discord Discord.GetInvites");
+        this.Entries.ShouldNotContain("invites Listed");
     }
 
     [Fact]
     public async Task AJoinWithNothingNew_WritesNothing()
     {
-        Env.Database.Returns(UserLogSql.LatestName, Row(Stored()));
+        this.Env.Database.Returns(UserLogSql.LatestName, Row(Stored()));
 
-        await Run(RecordJoin<GrimoireRuntime>.Run(new JoinedMember(Profile(), At.AddYears(-1), 5)));
+        await this.Run(
+            RecordJoin<GrimoireRuntime>.Run(new JoinedMember(Profile(), At.AddYears(-1), 5))
+        );
 
-        DbCalls.ShouldBe([$"db {UserLogSql.LatestName}"]);
+        this.DbCalls.ShouldBe([$"db {UserLogSql.LatestName}"]);
     }
 }
 
@@ -264,17 +269,17 @@ public sealed class LogLeaveTests : UserLogEffectTestBase
     [Fact]
     public async Task ALeave_ForgetsTheMember_AndIsLogged()
     {
-        Known(Stored());
+        this.Known(Stored());
 
-        await Run(
+        await this.Run(
             LogLeave<GrimoireRuntime>.Run(
                 new LeftMember(Guild, TheMember, UserAvatar("abc"), At, None, [], 4)
             )
         );
 
-        Env.KnownProfiles.Peek(Guild, TheMember).ShouldBe(None);
-        Posted.ShouldBe([GuildLogType.UserLeft]);
-        DbCalls.ShouldBeEmpty();
+        this.Env.KnownProfiles.Peek(Guild, TheMember).ShouldBe(None);
+        this.Posted.ShouldBe([GuildLogType.UserLeft]);
+        this.DbCalls.ShouldBeEmpty();
     }
 }
 
@@ -294,56 +299,56 @@ public sealed class SyncProfilesTests : UserLogEffectTestBase
     [Fact]
     public async Task OneGuildFailing_StillSyncsTheNext()
     {
-        Env.Database.Returns<UserLogSql.LatestOfRow>(UserLogSql.LatestOfName, _ =>
+        this.Env.Database.Returns<UserLogSql.LatestOfRow>(UserLogSql.LatestOfName, _ =>
                 [OfRow(Stored("old"))]
             )
             .Fails(UserLogSql.LatestOfName, new Unavailable("down"), 1)
             .Returns(UserLogSql.RecordManyName, new UserLogSql.RecordedCounts(1, 0, 0));
 
-        await Run(
+        await this.Run(
             SyncProfiles<GrimoireRuntime>.Run([
                 new GuildMembers(Guild, [Profile()]),
                 new GuildMembers(_second, [Profile(guild: _second)]),
             ])
         );
 
-        Env.KnownProfiles.Peek(Guild, TheMember).ShouldBe(None);
-        Env.KnownProfiles.Peek(_second, TheMember).ShouldBe(Some(Stored()));
-        Env.Log.Entries.ShouldContain(entry =>
+        this.Env.KnownProfiles.Peek(Guild, TheMember).ShouldBe(None);
+        this.Env.KnownProfiles.Peek(_second, TheMember).ShouldBe(Some(Stored()));
+        this.Env.Log.Entries.ShouldContain(entry =>
             entry.Template.StartsWith("Could not sync", StringComparison.Ordinal)
         );
-        Tag(UserLogTelemetry.SyncUsernames).ShouldBe(Some((object)1));
-        Posted.ShouldBeEmpty();
+        this.Tag(UserLogTelemetry.SyncUsernames).ShouldBe(Some((object)1));
+        this.Posted.ShouldBeEmpty();
     }
 
     [Fact]
     public async Task TheSummary_AddsUpEveryGuild()
     {
-        Env.Database.Returns(UserLogSql.LatestOfName, OfRow(Stored("old")))
+        this.Env.Database.Returns(UserLogSql.LatestOfName, OfRow(Stored("old")))
             .Returns(UserLogSql.RecordManyName, new UserLogSql.RecordedCounts(1, 2, 3));
 
-        await Run(
+        await this.Run(
             SyncProfiles<GrimoireRuntime>.Run([
                 new GuildMembers(Guild, [Profile()]),
                 new GuildMembers(_second, [Profile(guild: _second)]),
             ])
         );
 
-        Tag(UserLogTelemetry.SyncMembers).ShouldBe(Some((object)2));
-        Tag(UserLogTelemetry.SyncUsernames).ShouldBe(Some((object)2));
-        Tag(UserLogTelemetry.SyncDisplayNames).ShouldBe(Some((object)4));
-        Tag(UserLogTelemetry.SyncAvatars).ShouldBe(Some((object)6));
+        this.Tag(UserLogTelemetry.SyncMembers).ShouldBe(Some((object)2));
+        this.Tag(UserLogTelemetry.SyncUsernames).ShouldBe(Some((object)2));
+        this.Tag(UserLogTelemetry.SyncDisplayNames).ShouldBe(Some((object)4));
+        this.Tag(UserLogTelemetry.SyncAvatars).ShouldBe(Some((object)6));
     }
 
     [Fact]
     public async Task NothingNew_WritesNothing_ButFillsTheCache()
     {
-        Env.Database.Returns(UserLogSql.LatestOfName, OfRow(Stored()));
+        this.Env.Database.Returns(UserLogSql.LatestOfName, OfRow(Stored()));
 
-        await Run(SyncProfiles<GrimoireRuntime>.Run([new GuildMembers(Guild, [Profile()])]));
+        await this.Run(SyncProfiles<GrimoireRuntime>.Run([new GuildMembers(Guild, [Profile()])]));
 
-        DbCalls.ShouldBe([$"db {UserLogSql.LatestOfName}"]);
-        Env.KnownProfiles.Peek(Guild, TheMember).ShouldBe(Some(Stored()));
+        this.DbCalls.ShouldBe([$"db {UserLogSql.LatestOfName}"]);
+        this.Env.KnownProfiles.Peek(Guild, TheMember).ShouldBe(Some(Stored()));
     }
 
     [Fact]

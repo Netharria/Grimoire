@@ -19,7 +19,7 @@ public sealed record LevelCurve(LevelScalingBase Base, LevelScalingModifier Modi
     public XpTotal Threshold(Level level) =>
         level.Value <= Level.One.Value
             ? XpTotal.Zero
-            : XpTotal.FromSum((long)Int128.Min(Step(level.Value - 2L), long.MaxValue));
+            : XpTotal.FromSum((long)Int128.Min(this.Step(level.Value - 2L), long.MaxValue));
 
     /// <summary>
     ///     The level for this much XP: one more than the number of thresholds it has reached, at most
@@ -28,7 +28,7 @@ public sealed record LevelCurve(LevelScalingBase Base, LevelScalingModifier Modi
     public Level LevelAt(XpTotal xp)
     {
         long high = 1;
-        while (Step(high) <= xp.Value)
+        while (this.Step(high) <= xp.Value)
         {
             if (high >= int.MaxValue)
                 return Level.FromDatabase(int.MaxValue);
@@ -39,7 +39,7 @@ public sealed record LevelCurve(LevelScalingBase Base, LevelScalingModifier Modi
         while (low < high)
         {
             var middle = low + ((high - low) / 2);
-            if (Step(middle) > xp.Value)
+            if (this.Step(middle) > xp.Value)
                 high = middle;
             else
                 low = middle + 1;
@@ -51,26 +51,26 @@ public sealed record LevelCurve(LevelScalingBase Base, LevelScalingModifier Modi
     /// <summary>The member's level, how far into it they are, and how much XP the level spans.</summary>
     public LevelProgress ToNext(XpTotal xp)
     {
-        var level = LevelAt(xp);
-        var start = Threshold(level).Value;
+        var level = this.LevelAt(xp);
+        var start = this.Threshold(level).Value;
         var next =
             level.Value == int.MaxValue
                 ? long.MaxValue
-                : Threshold(Level.FromDatabase(level.Value + 1)).Value;
+                : this.Threshold(Level.FromDatabase(level.Value + 1)).Value;
         return new LevelProgress(level, xp.Value - start, next - start);
     }
 
     /// <summary>The new level when <paramref name="after" /> is on a higher level than <paramref name="before" />.</summary>
     public Option<Level> Reached(XpTotal before, XpTotal after)
     {
-        var to = LevelAt(after);
-        return to > LevelAt(before) ? Some(to) : None;
+        var to = this.LevelAt(after);
+        return to > this.LevelAt(before) ? Some(to) : None;
     }
 
     /// <summary>The threshold of step <paramref name="step" /> (level <c>step + 2</c>), in 128 bits.</summary>
     private Int128 Step(long step) =>
-        Base.Value
-        + ((Int128)(long)Math.Round(Base.Value * (Modifier.Value / 100.0) * step) * step);
+        this.Base.Value
+        + ((Int128)(long)Math.Round(this.Base.Value * (this.Modifier.Value / 100.0) * step) * step);
 }
 
 /// <summary>Where a member stands in their level: how far into it, and how much it spans.</summary>

@@ -49,10 +49,8 @@ internal sealed class XpHistoryConfiguration : IEntityTypeConfiguration<XpHistor
 [ExcludeFromCodeCoverage]
 internal sealed class AwardedXpConfiguration : IEntityTypeConfiguration<AwardedXp>
 {
-    public void Configure(EntityTypeBuilder<AwardedXp> builder)
-    {
+    public void Configure(EntityTypeBuilder<AwardedXp> builder) =>
         builder.Property(x => x.AwarderId).HasColumnName("AwarderId");
-    }
 }
 
 [ExcludeFromCodeCoverage]

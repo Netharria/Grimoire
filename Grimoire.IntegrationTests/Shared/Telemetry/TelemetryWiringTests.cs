@@ -53,8 +53,8 @@ public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncL
                 builder
                     .Services.AddSingleton(
                         new TelemetryProbe(
-                            () => new GuildId(Guild.Id),
-                            () => new ChannelId(Guild.ModLog.Id)
+                            () => new GuildId(this.Guild.Id),
+                            () => new ChannelId(this.Guild.ModLog.Id)
                         )
                     )
                     .ConfigureOpenTelemetryTracerProvider(tracing =>
@@ -85,7 +85,7 @@ public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncL
     {
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "probe_public",
-            Guild.User1,
+            this.Guild.User1,
             SlashOption.String("mode", "unavailable")
         );
 
@@ -99,7 +99,7 @@ public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncL
         root.Kind.ShouldBe(ActivityKind.Server);
         root.Status.ShouldBe(ActivityStatusCode.Error);
         root.GetTagItem(TelemetryNames.Outcome).ShouldBe("Unavailable");
-        root.GetTagItem(TelemetryNames.GuildId).ShouldBe(Guild.Id.ToString());
+        root.GetTagItem(TelemetryNames.GuildId).ShouldBe(this.Guild.Id.ToString());
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncL
             this._spans.LastOrDefault(span => span.DisplayName == "worker TelemetryProbeWorker")
         );
         tick.GetTagItem(TelemetryNames.WorkerItems).ShouldBe(1);
-        var spans = Trace(tick.TraceId);
+        var spans = this.Trace(tick.TraceId);
         var item = spans.Single(span => span.DisplayName == "worker.item");
         item.ParentSpanId.ShouldBe(tick.SpanId);
         var db = spans.Single(span => span.DisplayName == "db Probe.Select");
@@ -131,7 +131,7 @@ public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncL
         var tick = await WaitFor(() =>
             this._spans.LastOrDefault(span => span.DisplayName == "worker TelemetryProbeWorker")
         );
-        var send = Trace(tick.TraceId)
+        var send = this.Trace(tick.TraceId)
             .Single(span => span.DisplayName == "discord Discord.SendMessage");
         var request = this._bot.Rest.Requests.Last(this._bot.IsModLogPost);
         request.SentFrom.ShouldNotBeNull().SpanId.ShouldBe(send.SpanId);
@@ -143,7 +143,7 @@ public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncL
     {
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "probe_public",
-            Guild.User1,
+            this.Guild.User1,
             SlashOption.String("mode", "unavailable")
         );
         var errorId = reply.Description!.Split('`')[^2];
@@ -198,7 +198,7 @@ public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncL
     {
         await this._bot.RunSlashCommandAndWaitAsync(
             "probe_public",
-            Guild.User1,
+            this.Guild.User1,
             SlashOption.String("mode", "ok")
         );
         await this._bot.RunEffectTickAsync<TelemetryProbeWorker>();
@@ -260,7 +260,7 @@ public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncL
     {
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "probe_public",
-            Guild.User1,
+            this.Guild.User1,
             SlashOption.String("mode", "unavailable"),
             SlashOption.Integer("count", 3)
         );
@@ -280,7 +280,7 @@ public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncL
         finished.TraceId.ShouldBe(root.TraceId);
         finished.SpanId.ShouldBe(root.SpanId);
         finished.RenderMessage().ShouldContain("mode 'unavailable' count '3'");
-        await WaitForTheHandler("probe_public");
+        await this.WaitForTheHandler("probe_public");
         this._bot.Logs.Events.Count(line => IsFinishedLine(line, "probe_public")).ShouldBe(1);
     }
 
@@ -289,7 +289,7 @@ public sealed class TelemetryWiringTests(GrimoireCoreFactory database) : IAsyncL
     {
         await this._bot.RunSlashCommandAndWaitAsync(
             "modules",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand("view")
         );
         await this._bot.Logs.WaitForAsync(
@@ -379,7 +379,7 @@ internal sealed class TelemetryProbeWorker(GrimoireEnv env, TelemetryProbe probe
 {
     private static readonly Sql _select = Sql.Read("Probe.Select", "SELECT 1");
 
-    protected override Eff<GrimoireRuntime, Unit> Tick() => Items.Item("probe", Work());
+    protected override Eff<GrimoireRuntime, Unit> Tick() => this.Items.Item("probe", this.Work());
 
     private Eff<GrimoireRuntime, Unit> Work() =>
         from _ in Db<GrimoireRuntime>.QuerySingle<int>(_select)

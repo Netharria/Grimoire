@@ -81,22 +81,22 @@ public sealed class RunTextCommandTests
     {
         this._env.CommandCatalog.Has(Guild, Command("hello", "Hello!"));
 
-        await Run("!Hello");
+        await this.Run("!Hello");
 
         this._env.Discord.Sent.ShouldHaveSingleItem().Message.Content.ShouldBe("Hello!");
         this._env.Journal.Entries.ShouldContain(Use);
-        Outcomes.ShouldBe(["ran"]);
+        this.Outcomes.ShouldBe(["ran"]);
     }
 
     [Fact]
     public async Task AnUnknownName_GetsTheReaction_AndNothingElse()
     {
-        await Run("!nothing here");
+        await this.Run("!nothing here");
 
         this._env.Discord.Reactions.ShouldBe([(TextId, _message, TextTrigger.UnknownEmoji)]);
         this._env.Discord.Sent.ShouldBeEmpty();
         this._env.Journal.Entries.ShouldNotContain(Use);
-        Outcomes.ShouldBe(["unknown"]);
+        this.Outcomes.ShouldBe(["unknown"]);
     }
 
     [Fact]
@@ -107,11 +107,11 @@ public sealed class RunTextCommandTests
             Command("secret", "shh", new CommandAccess([], [_blocked]))
         );
 
-        await Run("!secret", Poster(_blocked));
+        await this.Run("!secret", Poster(_blocked));
 
         this._env.Discord.Reactions.ShouldBe([(TextId, _message, TextTrigger.UnknownEmoji)]);
         this._env.Discord.Sent.ShouldBeEmpty();
-        Outcomes.ShouldBe(["not_allowed"]);
+        this.Outcomes.ShouldBe(["not_allowed"]);
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public sealed class RunTextCommandTests
     {
         this._env.Discord.Fails("Discord.AddReaction", new Forbidden("no"));
 
-        await Run("!nothing");
+        await this.Run("!nothing");
 
         this._env.Discord.Reactions.ShouldBeEmpty();
     }
@@ -127,7 +127,7 @@ public sealed class RunTextCommandTests
     [Fact]
     public async Task NotACommand_DoesNothing()
     {
-        await Run("hello there");
+        await this.Run("hello there");
 
         this._env.Journal.Entries.ShouldBeEmpty();
     }
@@ -137,11 +137,11 @@ public sealed class RunTextCommandTests
     {
         this._env.CommandCatalog.Has(Guild, Command("x", "%Mention %Message"));
 
-        await Run("!x");
+        await this.Run("!x");
 
         this._env.Discord.Sent.ShouldBeEmpty();
         this._env.Journal.Entries.ShouldNotContain(Use);
-        Outcomes.ShouldBe(["empty"]);
+        this.Outcomes.ShouldBe(["empty"]);
     }
 
     [Fact]
@@ -150,12 +150,12 @@ public sealed class RunTextCommandTests
         this._env.CommandCatalog.Has(Guild, Command("hello", "Hello!"));
         this._env.Discord.Fails("Discord.SendMessage", new Forbidden("Missing access"));
 
-        await Run("!hello");
+        await this.Run("!hello");
 
         this._env.GuildIssues.Reported.ShouldHaveSingleItem()
             .ShouldBe(GuildIssueCatalog.CannotSendInChannel(Guild, TextId));
         this._env.Journal.Entries.ShouldNotContain(Use);
-        Outcomes.ShouldBe(["refused"]);
+        this.Outcomes.ShouldBe(["refused"]);
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public sealed class RunTextCommandTests
         this._env.CommandCatalog.Has(Guild, CustomCommandFixture.Embedded("hello", "Hello!"));
         this._env.Discord.Fails("Discord.SendMessage", new Invalid("Cannot send an empty message"));
 
-        await Run("!hello");
+        await this.Run("!hello");
 
         this._env.GuildIssues.Reported.ShouldHaveSingleItem()
             .ShouldBe(GuildIssueCatalog.CannotEmbedInChannel(Guild, TextId));

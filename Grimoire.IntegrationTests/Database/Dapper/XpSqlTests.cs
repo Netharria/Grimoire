@@ -150,71 +150,71 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task Earn_RecordsTheEntry_AndReturnsTheTotalBefore()
     {
-        await Insert("Awarded", _now.AddDays(-1), 100, awarder: 9);
+        await this.Insert("Awarded", _now.AddDays(-1), 100, awarder: 9);
 
-        (await Earn(_now)).ShouldBe(new XpSql.Earning(100, true));
+        (await this.Earn(_now)).ShouldBe(new XpSql.Earning(100, true));
 
-        (await Rows()).Last().ShouldBe(("Earned", 5L, _now));
+        (await this.Rows()).Last().ShouldBe(("Earned", 5L, _now));
     }
 
     [Fact]
     public async Task Earn_WithNoHistory_StartsFromZero() =>
-        (await Earn(_now)).ShouldBe(new XpSql.Earning(0, true));
+        (await this.Earn(_now)).ShouldBe(new XpSql.Earning(0, true));
 
     [Fact]
     public async Task Earn_DuringTheStoredCooldown_WritesNothing()
     {
-        await Earn(_now);
+        await this.Earn(_now);
 
-        (await Earn(_now.AddSeconds(30))).ShouldBe(new XpSql.Earning(5, false));
-        (await Rows()).Count.ShouldBe(1);
+        (await this.Earn(_now.AddSeconds(30))).ShouldBe(new XpSql.Earning(5, false));
+        (await this.Rows()).Count.ShouldBe(1);
     }
 
     [Fact]
     public async Task Earn_AfterTheCooldown_EarnsAgain()
     {
-        await Earn(_now);
+        await this.Earn(_now);
 
-        (await Earn(_now + _cooldown)).ShouldBe(new XpSql.Earning(5, true));
+        (await this.Earn(_now + _cooldown)).ShouldBe(new XpSql.Earning(5, true));
     }
 
     [Fact]
     public async Task Earn_AtTheSameMoment_WritesNothing_InsteadOfFailing()
     {
-        await Insert("Awarded", _now, 50, awarder: 9);
+        await this.Insert("Awarded", _now, 50, awarder: 9);
 
-        (await Earn(_now)).Earned.ShouldBeFalse();
+        (await this.Earn(_now)).Earned.ShouldBeFalse();
     }
 
     [Fact]
     public async Task Earn_IgnoresOtherMembersAndGuilds()
     {
-        await Earn(_now, user: _other);
-        await Earn(_now, guild: _otherGuild);
+        await this.Earn(_now, user: _other);
+        await this.Earn(_now, guild: _otherGuild);
 
-        (await Earn(_now)).ShouldBe(new XpSql.Earning(0, true));
+        (await this.Earn(_now)).ShouldBe(new XpSql.Earning(0, true));
     }
 
     /// <summary>An award isn't an earn: it neither counts as the cooldown nor is skipped in the total.</summary>
     [Fact]
     public async Task Earn_AfterAnAward_IsNotCooling()
     {
-        await Insert("Awarded", _now.AddSeconds(-10), 50, awarder: 9);
+        await this.Insert("Awarded", _now.AddSeconds(-10), 50, awarder: 9);
 
-        (await Earn(_now)).ShouldBe(new XpSql.Earning(50, true));
+        (await this.Earn(_now)).ShouldBe(new XpSql.Earning(50, true));
     }
 
     [Fact]
     public async Task CompactionCandidates_AreMembersWithTwoFoldableEntriesBeforeTheCutoff()
     {
-        await Insert("Earned", _cutoff.AddDays(-2), 5);
-        await Insert("EarnedCompacted", _cutoff.AddDays(-5), 50);
-        await Insert("Earned", _cutoff.AddDays(-2), 5, _other);
-        await Insert("Awarded", _cutoff.AddDays(-3), 5, _other, awarder: 9);
-        await Insert("Migrated", _cutoff.AddDays(-4), 5, _other);
-        await Insert("Earned", _cutoff.AddDays(1), 5, _other);
+        await this.Insert("Earned", _cutoff.AddDays(-2), 5);
+        await this.Insert("EarnedCompacted", _cutoff.AddDays(-5), 50);
+        await this.Insert("Earned", _cutoff.AddDays(-2), 5, _other);
+        await this.Insert("Awarded", _cutoff.AddDays(-3), 5, _other, awarder: 9);
+        await this.Insert("Migrated", _cutoff.AddDays(-4), 5, _other);
+        await this.Insert("Earned", _cutoff.AddDays(1), 5, _other);
 
-        (await Candidates()).ShouldBe([new XpSql.Candidate(_guild, _member)]);
+        (await this.Candidates()).ShouldBe([new XpSql.Candidate(_guild, _member)]);
     }
 
     [Fact]
@@ -222,11 +222,13 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     {
         foreach (var user in Enumerable.Range(50, 5).Select(id => new UserId((ulong)id)))
         {
-            await Insert("Earned", _cutoff.AddDays(-2), 5, user);
-            await Insert("Earned", _cutoff.AddDays(-3), 5, user);
+            await this.Insert("Earned", _cutoff.AddDays(-2), 5, user);
+            await this.Insert("Earned", _cutoff.AddDays(-3), 5, user);
         }
 
-        (await Candidates(3)).Map(candidate => candidate.User.Value).ShouldBe([50UL, 51UL, 52UL]);
+        (await this.Candidates(3))
+            .Map(candidate => candidate.User.Value)
+            .ShouldBe([50UL, 51UL, 52UL]);
     }
 
     [Fact]
@@ -235,13 +237,13 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         var otherGuild = new GuildId(_guild.Value + 1);
         foreach (var user in Enumerable.Range(50, 3).Select(id => new UserId((ulong)id)))
         {
-            await Insert("Earned", _cutoff.AddDays(-2), 5, user);
-            await Insert("Earned", _cutoff.AddDays(-3), 5, user);
-            await Insert("Earned", _cutoff.AddDays(-2), 5, user, guild: otherGuild);
-            await Insert("Earned", _cutoff.AddDays(-3), 5, user, guild: otherGuild);
+            await this.Insert("Earned", _cutoff.AddDays(-2), 5, user);
+            await this.Insert("Earned", _cutoff.AddDays(-3), 5, user);
+            await this.Insert("Earned", _cutoff.AddDays(-2), 5, user, guild: otherGuild);
+            await this.Insert("Earned", _cutoff.AddDays(-3), 5, user, guild: otherGuild);
         }
 
-        (await Candidates(after: new XpMember(_guild, new UserId(51))))
+        (await this.Candidates(after: new XpMember(_guild, new UserId(51))))
             .Map(candidate => (candidate.User.Value, candidate.Guild))
             .ShouldBe([(51UL, otherGuild), (52UL, _guild), (52UL, otherGuild)]);
     }
@@ -249,12 +251,12 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task Totals_SumEveryType_PerMember()
     {
-        await Insert("Earned", _now, 5);
-        await Insert("Awarded", _now.AddSeconds(1), 100, awarder: 9);
-        await Insert("Reclaimed", _now.AddSeconds(2), -30, awarder: 9);
-        await Insert("Earned", _now, 7, _other);
+        await this.Insert("Earned", _now, 5);
+        await this.Insert("Awarded", _now.AddSeconds(1), 100, awarder: 9);
+        await this.Insert("Reclaimed", _now.AddSeconds(2), -30, awarder: 9);
+        await this.Insert("Earned", _now, 7, _other);
 
-        (await Totals(Member(), Member(_other), Member(new UserId(99))))
+        (await this.Totals(Member(), Member(_other), Member(new UserId(99))))
             .OrderBy(total => total.User.Value)
             .ShouldBe([
                 new XpSql.MemberTotal(_guild, _member, 75),
@@ -265,18 +267,18 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task Fold_ReplacesOldEarnedEntries_WithOneAtTheNewest_AndKeepsTheTotal()
     {
-        await Insert("EarnedCompacted", _cutoff.AddDays(-40), 500);
-        await Insert("Earned", _cutoff.AddDays(-3), 5);
-        await Insert("Earned", _cutoff.AddDays(-2), 5);
-        await Insert("Awarded", _cutoff.AddDays(-4), 100, awarder: 9);
-        await Insert("Migrated", _cutoff.AddDays(-50), 7);
-        await Insert("Earned", _cutoff, 5);
-        var before = await Totals(Member());
+        await this.Insert("EarnedCompacted", _cutoff.AddDays(-40), 500);
+        await this.Insert("Earned", _cutoff.AddDays(-3), 5);
+        await this.Insert("Earned", _cutoff.AddDays(-2), 5);
+        await this.Insert("Awarded", _cutoff.AddDays(-4), 100, awarder: 9);
+        await this.Insert("Migrated", _cutoff.AddDays(-50), 7);
+        await this.Insert("Earned", _cutoff, 5);
+        var before = await this.Totals(Member());
 
-        (await Fold(Member())).ShouldBe(new CompactionSql.Folded(1, 3));
+        (await this.Fold(Member())).ShouldBe(new CompactionSql.Folded(1, 3));
 
-        (await Totals(Member())).ShouldBe(before);
-        (await Rows()).ShouldBe([
+        (await this.Totals(Member())).ShouldBe(before);
+        (await this.Rows()).ShouldBe([
             ("Migrated", 7L, _cutoff.AddDays(-50)),
             ("Awarded", 100L, _cutoff.AddDays(-4)),
             ("EarnedCompacted", 510L, _cutoff.AddDays(-2)),
@@ -287,24 +289,24 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task Fold_TouchesOnlyTheMembersGiven()
     {
-        await Insert("Earned", _cutoff.AddDays(-3), 5);
-        await Insert("Earned", _cutoff.AddDays(-2), 5);
-        await Insert("Earned", _cutoff.AddDays(-3), 5, _other);
-        await Insert("Earned", _cutoff.AddDays(-2), 5, _other);
+        await this.Insert("Earned", _cutoff.AddDays(-3), 5);
+        await this.Insert("Earned", _cutoff.AddDays(-2), 5);
+        await this.Insert("Earned", _cutoff.AddDays(-3), 5, _other);
+        await this.Insert("Earned", _cutoff.AddDays(-2), 5, _other);
 
-        await Fold(Member());
+        await this.Fold(Member());
 
-        (await Rows(_other)).Count.ShouldBe(2);
+        (await this.Rows(_other)).Count.ShouldBe(2);
     }
 
     [Fact]
     public async Task Fold_Twice_FoldsNothingTheSecondTime()
     {
-        await Insert("Earned", _cutoff.AddDays(-3), 5);
-        await Insert("Earned", _cutoff.AddDays(-2), 5);
-        await Fold(Member());
+        await this.Insert("Earned", _cutoff.AddDays(-3), 5);
+        await this.Insert("Earned", _cutoff.AddDays(-2), 5);
+        await this.Fold(Member());
 
-        (await Candidates()).ShouldBeEmpty();
+        (await this.Candidates()).ShouldBeEmpty();
     }
 
     /// <summary>
@@ -314,8 +316,8 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task AnEarnDuringTheBatch_DoesNotChangeItsTotals()
     {
-        await Insert("Earned", _cutoff.AddDays(-3), 5);
-        await Insert("Earned", _cutoff.AddDays(-2), 5);
+        await this.Insert("Earned", _cutoff.AddDays(-3), 5);
+        await this.Insert("Earned", _cutoff.AddDays(-2), 5);
         var members = toSeq([Member()]);
         await using var other = new DatabaseTestEnv(factory.ConnectionString);
 
@@ -352,15 +354,15 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
             .ShouldSucceed();
 
         after.ShouldBe(before);
-        (await Totals(Member())).Single().Total.ShouldBe(15);
+        (await this.Totals(Member())).Single().Total.ShouldBe(15);
     }
 
     /// <summary>A transaction whose body fails after the fold leaves every row in place.</summary>
     [Fact]
     public async Task AFailedBatch_RollsBackTheFold()
     {
-        await Insert("Earned", _cutoff.AddDays(-3), 5);
-        await Insert("Earned", _cutoff.AddDays(-2), 5);
+        await this.Insert("Earned", _cutoff.AddDays(-3), 5);
+        await this.Insert("Earned", _cutoff.AddDays(-2), 5);
         var members = toSeq([Member()]);
 
         (
@@ -378,7 +380,7 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
             )
         ).ShouldFail();
 
-        (await Rows()).Count.ShouldBe(2);
+        (await this.Rows()).Count.ShouldBe(2);
     }
 
     private Task<long> Total(UserId? user = null, GuildId? guild = null) =>
@@ -451,93 +453,96 @@ public sealed class XpSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task Total_SumsEveryType_InTheGuildOnly()
     {
-        await Insert("Earned", _now.AddDays(-2), 10);
-        await Insert("Awarded", _now.AddDays(-1), 100, awarder: 9);
-        await Insert("Reclaimed", _now, -30, awarder: 9);
-        await Insert("Earned", _now, 1000, guild: _otherGuild);
+        await this.Insert("Earned", _now.AddDays(-2), 10);
+        await this.Insert("Awarded", _now.AddDays(-1), 100, awarder: 9);
+        await this.Insert("Reclaimed", _now, -30, awarder: 9);
+        await this.Insert("Earned", _now, 1000, guild: _otherGuild);
 
-        (await Total()).ShouldBe(80);
+        (await this.Total()).ShouldBe(80);
     }
 
     [Fact]
-    public async Task Total_WithNoRows_IsZero() => (await Total()).ShouldBe(0);
+    public async Task Total_WithNoRows_IsZero() => (await this.Total()).ShouldBe(0);
 
     [Fact]
     public async Task Award_RecordsTheEntryAndTheModerator_AndReturnsTheTotalBefore()
     {
-        await Insert("Earned", _now.AddDays(-1), 40);
+        await this.Insert("Earned", _now.AddDays(-1), 40);
 
-        (await Award(_now, 25)).ShouldBe(new XpSql.Awarding(40, true));
+        (await this.Award(_now, 25)).ShouldBe(new XpSql.Awarding(40, true));
 
-        (await Adjustments()).ShouldBe([("Awarded", 25L, 9L)]);
-        (await Total()).ShouldBe(65);
+        (await this.Adjustments()).ShouldBe([("Awarded", 25L, 9L)]);
+        (await this.Total()).ShouldBe(65);
     }
 
     [Fact]
     public async Task Award_AtTheSameMomentAsAnotherEntry_WritesNothing_InsteadOfFailing()
     {
-        await Insert("Earned", _now, 40);
+        await this.Insert("Earned", _now, 40);
 
-        (await Award(_now, 25)).ShouldBe(new XpSql.Awarding(40, false));
-        (await Total()).ShouldBe(40);
+        (await this.Award(_now, 25)).ShouldBe(new XpSql.Awarding(40, false));
+        (await this.Total()).ShouldBe(40);
     }
 
     [Fact]
     public async Task Reclaim_AnAmount_TakesIt_AndStoresTheModerator()
     {
-        await Insert("Earned", _now.AddDays(-1), 50);
+        await this.Insert("Earned", _now.AddDays(-1), 50);
 
-        (await Reclaim(_now, 20)).ShouldBe(20);
+        (await this.Reclaim(_now, 20)).ShouldBe(20);
 
-        (await Adjustments()).ShouldBe([("Reclaimed", -20L, 9L)]);
-        (await Total()).ShouldBe(30);
+        (await this.Adjustments()).ShouldBe([("Reclaimed", -20L, 9L)]);
+        (await this.Total()).ShouldBe(30);
     }
 
     [Fact]
     public async Task Reclaim_MoreThanTheyHave_TakesOnlyWhatTheyHave()
     {
-        await Insert("Earned", _now.AddDays(-1), 50);
+        await this.Insert("Earned", _now.AddDays(-1), 50);
 
-        (await Reclaim(_now, 80)).ShouldBe(50);
-        (await Total()).ShouldBe(0);
+        (await this.Reclaim(_now, 80)).ShouldBe(50);
+        (await this.Total()).ShouldBe(0);
     }
 
     [Fact]
     public async Task Reclaim_All_TakesEverything()
     {
-        await Insert("Earned", _now.AddDays(-2), 50);
-        await Insert("Awarded", _now.AddDays(-1), 25, awarder: 9);
+        await this.Insert("Earned", _now.AddDays(-2), 50);
+        await this.Insert("Awarded", _now.AddDays(-1), 25, awarder: 9);
 
-        (await Reclaim(_now, null)).ShouldBe(75);
-        (await Total()).ShouldBe(0);
+        (await this.Reclaim(_now, null)).ShouldBe(75);
+        (await this.Total()).ShouldBe(0);
     }
 
     [Fact]
     public async Task Reclaim_FromNoXp_WritesNothing_AndReturnsZero()
     {
-        (await Reclaim(_now, null)).ShouldBe(0);
-        (await Adjustments()).ShouldBeEmpty();
+        (await this.Reclaim(_now, null)).ShouldBe(0);
+        (await this.Adjustments()).ShouldBeEmpty();
     }
 
     [Fact]
     public async Task Reclaim_BySystem_StoresNoModerator()
     {
-        await Insert("Earned", _now.AddDays(-1), 50);
+        await this.Insert("Earned", _now.AddDays(-1), 50);
 
-        await Reclaim(_now, 10, new ModerationActor.System());
+        await this.Reclaim(_now, 10, new ModerationActor.System());
 
-        (await Adjustments()).ShouldBe([("Reclaimed", -10L, null)]);
+        (await this.Adjustments()).ShouldBe([("Reclaimed", -10L, null)]);
     }
 
     [Fact]
     public async Task TwoReclaimsAtOnce_TakeTheTotalOnce()
     {
-        await Insert("Earned", _now.AddDays(-1), 50);
+        await this.Insert("Earned", _now.AddDays(-1), 50);
 
-        var taken = await Task.WhenAll(Reclaim(_now, null), Reclaim(_now.AddSeconds(1), null));
+        var taken = await Task.WhenAll(
+            this.Reclaim(_now, null),
+            this.Reclaim(_now.AddSeconds(1), null)
+        );
 
         taken.Sum().ShouldBe(50);
         taken.ShouldContain(0);
-        (await Total()).ShouldBe(0);
+        (await this.Total()).ShouldBe(0);
     }
 }

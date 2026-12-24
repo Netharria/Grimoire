@@ -114,10 +114,10 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
         DateTimeOffset now,
         int limit = 50,
         params GuildId[] guilds
-    ) => (await Due(now, limit, guilds)).Choose(row => row.ChannelLock);
+    ) => (await this.Due(now, limit, guilds)).Choose(row => row.ChannelLock);
 
     private async Task<Seq<ThreadLock>> ThreadDue(DateTimeOffset now) =>
-        (await Due(now)).Choose(row => row.ThreadLock);
+        (await this.Due(now)).Choose(row => row.ThreadLock);
 
     private Task<Seq<ChannelLock>> AllChannelLocks() => this._env.AllChannelLocks();
 
@@ -146,9 +146,9 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task RecordChannel_InsertsAPendingLock_LeasedForThirtySeconds_WithTheCapturedBits()
     {
-        var recorded = await RecordChannel(Order(reason: "raid"), 2048, 64).ShouldSucceed();
+        var recorded = await this.RecordChannel(Order(reason: "raid"), 2048, 64).ShouldSucceed();
 
-        var stored = (await AllChannelLocks()).ShouldHaveSingleItem();
+        var stored = (await this.AllChannelLocks()).ShouldHaveSingleItem();
         stored.ShouldBe(recorded);
         (stored.State, stored.SetAt, stored.EndTime, stored.Reason).ShouldBe(
             (
@@ -168,11 +168,11 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task RecordChannel_OfALockedChannel_RemovesTheOldLock_AndCarriesItsBits()
     {
-        await RecordChannel(allowed: 2048, denied: 64).ShouldSucceed();
-        var second = await RecordChannel(Order(_at.AddMinutes(1), new ModeratorId(998)), 1, 1)
+        await this.RecordChannel(allowed: 2048, denied: 64).ShouldSucceed();
+        var second = await this.RecordChannel(Order(_at.AddMinutes(1), new ModeratorId(998)), 1, 1)
             .ShouldSucceed();
 
-        var all = await AllChannelLocks();
+        var all = await this.AllChannelLocks();
         all[0]
             .State.ShouldBe(
                 new ItemState.Removed(
@@ -190,10 +190,12 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task RecordChannel_AfterAnUnlock_CapturesAfresh()
     {
-        await RecordChannel(allowed: 2048).ShouldSucceed();
-        await Execute(LockSql.RemoveChannel(_guild, _channel, _moderator, None, _at.AddMinutes(1)));
+        await this.RecordChannel(allowed: 2048).ShouldSucceed();
+        await this.Execute(
+            LockSql.RemoveChannel(_guild, _channel, _moderator, None, _at.AddMinutes(1))
+        );
 
-        var second = await RecordChannel(Order(_at.AddMinutes(2)), 4).ShouldSucceed();
+        var second = await this.RecordChannel(Order(_at.AddMinutes(2)), 4).ShouldSucceed();
 
         second.PreviouslyAllowed.Permissions.ShouldBe(4L);
     }
@@ -201,10 +203,10 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task RecordThread_InsertsAnActiveLock_AndReplacesTheOneInForce()
     {
-        await RecordThread().ShouldSucceed();
-        var second = await RecordThread(Order(_at.AddMinutes(1))).ShouldSucceed();
+        await this.RecordThread().ShouldSucceed();
+        var second = await this.RecordThread(Order(_at.AddMinutes(1))).ShouldSucceed();
 
-        var all = await AllThreadLocks();
+        var all = await this.AllThreadLocks();
         all[0]
             .State.ShouldBe(
                 new ItemState.Removed(_at.AddMinutes(1), _moderator, Option<ModerationReason>.None)
@@ -217,53 +219,57 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task ASetTimeWithTicks_IsStoredAsHeld()
     {
-        var recorded = await RecordChannel(Order(_at.AddTicks(7))).ShouldSucceed();
+        var recorded = await this.RecordChannel(Order(_at.AddTicks(7))).ShouldSucceed();
 
-        (await AllChannelLocks()).ShouldHaveSingleItem().SetAt.ShouldBe(recorded.SetAt);
-        (await Execute(LockSql.ActivateChannel(recorded, _at))).ShouldBe(1);
+        (await this.AllChannelLocks()).ShouldHaveSingleItem().SetAt.ShouldBe(recorded.SetAt);
+        (await this.Execute(LockSql.ActivateChannel(recorded, _at))).ShouldBe(1);
     }
 
     [Fact]
     public async Task ChannelDue_TakesAPendingLock_OnlyAfterItsLease()
     {
-        await RecordChannel().ShouldSucceed();
+        await this.RecordChannel().ShouldSucceed();
 
-        (await ChannelDue(_at.AddSeconds(29))).ShouldBeEmpty();
-        (await ChannelDue(_at.AddSeconds(30))).ShouldHaveSingleItem();
+        (await this.ChannelDue(_at.AddSeconds(29))).ShouldBeEmpty();
+        (await this.ChannelDue(_at.AddSeconds(30))).ShouldHaveSingleItem();
     }
 
     [Fact]
     public async Task ChannelDue_TakesAnActiveLock_OnlyAtItsEnd()
     {
-        var recorded = await RecordChannel().ShouldSucceed();
-        await Execute(LockSql.ActivateChannel(recorded, _at));
+        var recorded = await this.RecordChannel().ShouldSucceed();
+        await this.Execute(LockSql.ActivateChannel(recorded, _at));
 
-        (await ChannelDue(_at.AddMinutes(9))).ShouldBeEmpty();
-        (await ChannelDue(_at.AddMinutes(10))).ShouldHaveSingleItem();
+        (await this.ChannelDue(_at.AddMinutes(9))).ShouldBeEmpty();
+        (await this.ChannelDue(_at.AddMinutes(10))).ShouldHaveSingleItem();
     }
 
     [Fact]
     public async Task ChannelDue_SkipsARetryBeforeItsTime_AnEndedLock_AndOtherGuilds()
     {
-        var recorded = await RecordChannel().ShouldSucceed();
-        await Execute(LockSql.FailedChannel(recorded, _at.AddMinutes(5), ItemFailure.Refused));
-        await RecordChannel(Order(guild: _otherGuild)).ShouldSucceed();
+        var recorded = await this.RecordChannel().ShouldSucceed();
+        await this.Execute(LockSql.FailedChannel(recorded, _at.AddMinutes(5), ItemFailure.Refused));
+        await this.RecordChannel(Order(guild: _otherGuild)).ShouldSucceed();
 
-        (await ChannelDue(_at.AddMinutes(4))).ShouldBeEmpty();
-        (await ChannelDue(_at.AddMinutes(5))).ShouldHaveSingleItem().Guild.ShouldBe(_guild);
+        (await this.ChannelDue(_at.AddMinutes(4))).ShouldBeEmpty();
+        (await this.ChannelDue(_at.AddMinutes(5))).ShouldHaveSingleItem().Guild.ShouldBe(_guild);
 
-        await Execute(LockSql.RemoveChannel(_guild, _channel, _moderator, None, _at.AddMinutes(6)));
-        (await ChannelDue(_at.AddHours(1))).ShouldBeEmpty();
+        await this.Execute(
+            LockSql.RemoveChannel(_guild, _channel, _moderator, None, _at.AddMinutes(6))
+        );
+        (await this.ChannelDue(_at.AddHours(1))).ShouldBeEmpty();
     }
 
     [Fact]
     public async Task ChannelDue_TakesAtMostTheLimit_EarliestEndFirst()
     {
-        await RecordChannel(Order(_at.AddMinutes(2), channel: new ChannelId(1))).ShouldSucceed();
-        await RecordChannel(Order(_at, channel: new ChannelId(2))).ShouldSucceed();
-        await RecordChannel(Order(_at.AddMinutes(1), channel: new ChannelId(3))).ShouldSucceed();
+        await this.RecordChannel(Order(_at.AddMinutes(2), channel: new ChannelId(1)))
+            .ShouldSucceed();
+        await this.RecordChannel(Order(_at, channel: new ChannelId(2))).ShouldSucceed();
+        await this.RecordChannel(Order(_at.AddMinutes(1), channel: new ChannelId(3)))
+            .ShouldSucceed();
 
-        (await ChannelDue(_at.AddHours(1), 2))
+        (await this.ChannelDue(_at.AddHours(1), 2))
             .Map(found => found.Channel.Value)
             .ShouldBe([2UL, 3UL]);
     }
@@ -271,20 +277,20 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task ThreadDue_TakesAThreadLock_OnlyAtItsEnd()
     {
-        await RecordThread().ShouldSucceed();
+        await this.RecordThread().ShouldSucceed();
 
-        (await ThreadDue(_at.AddMinutes(9))).ShouldBeEmpty();
-        (await ThreadDue(_at.AddMinutes(10))).ShouldHaveSingleItem();
+        (await this.ThreadDue(_at.AddMinutes(9))).ShouldBeEmpty();
+        (await this.ThreadDue(_at.AddMinutes(10))).ShouldHaveSingleItem();
     }
 
     [Fact]
     public async Task Due_ReadsBothKinds_EachUpToTheLimit()
     {
-        await RecordChannel(Order(channel: new ChannelId(1))).ShouldSucceed();
-        await RecordChannel(Order(channel: new ChannelId(2))).ShouldSucceed();
-        await RecordThread(Order(channel: new ChannelId(3))).ShouldSucceed();
+        await this.RecordChannel(Order(channel: new ChannelId(1))).ShouldSucceed();
+        await this.RecordChannel(Order(channel: new ChannelId(2))).ShouldSucceed();
+        await this.RecordThread(Order(channel: new ChannelId(3))).ShouldSucceed();
 
-        var due = await Due(_at.AddHours(1), 1);
+        var due = await this.Due(_at.AddHours(1), 1);
 
         due.Map(row => row.Kind).ShouldBe(["Channel", "Thread"]);
         due.Choose(row => row.ThreadLock).ShouldHaveSingleItem().Channel.Value.ShouldBe(3UL);
@@ -293,9 +299,11 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task ThreadsInForce_AreTheGuildsLocksStillAhead()
     {
-        await RecordThread(Order(channel: new ChannelId(1))).ShouldSucceed();
-        await RecordThread(Order(_at.AddMinutes(-20), channel: new ChannelId(2))).ShouldSucceed();
-        await RecordThread(Order(guild: _otherGuild, channel: new ChannelId(3))).ShouldSucceed();
+        await this.RecordThread(Order(channel: new ChannelId(1))).ShouldSucceed();
+        await this.RecordThread(Order(_at.AddMinutes(-20), channel: new ChannelId(2)))
+            .ShouldSucceed();
+        await this.RecordThread(Order(guild: _otherGuild, channel: new ChannelId(3)))
+            .ShouldSucceed();
 
         var rows = (
             await this._env.Run(
@@ -313,8 +321,8 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task ChannelLatest_IsTheNewestLock_WhateverItsState()
     {
-        var recorded = await RecordChannel().ShouldSucceed();
-        await Execute(
+        var recorded = await this.RecordChannel().ShouldSucceed();
+        await this.Execute(
             LockSql.ExpireChannel(recorded, _at.AddMinutes(10), Some(ItemFailure.Refused))
         );
 
@@ -331,19 +339,19 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
 
         latest.IsSome.ShouldBeTrue();
         latest.Map(found => found.Retry.LastFailure).ShouldBe(Some(Some(ItemFailure.Refused)));
-        (await ChannelInForce()).IsNone.ShouldBeTrue();
+        (await this.ChannelInForce()).IsNone.ShouldBeTrue();
     }
 
     [Fact]
     public async Task Activate_MovesOnlyAPendingLock_AndClearsItsRetries()
     {
-        var recorded = await RecordChannel().ShouldSucceed();
-        await Execute(LockSql.FailedChannel(recorded, _at.AddMinutes(1), ItemFailure.Refused));
+        var recorded = await this.RecordChannel().ShouldSucceed();
+        await this.Execute(LockSql.FailedChannel(recorded, _at.AddMinutes(1), ItemFailure.Refused));
 
-        (await Execute(LockSql.ActivateChannel(recorded, _at.AddMinutes(1)))).ShouldBe(1);
-        (await Execute(LockSql.ActivateChannel(recorded, _at.AddMinutes(2)))).ShouldBe(0);
+        (await this.Execute(LockSql.ActivateChannel(recorded, _at.AddMinutes(1)))).ShouldBe(1);
+        (await this.Execute(LockSql.ActivateChannel(recorded, _at.AddMinutes(2)))).ShouldBe(0);
 
-        var stored = (await ChannelInForce()).ShouldBeSome();
+        var stored = (await this.ChannelInForce()).ShouldBeSome();
         stored.State.ShouldBe(new ItemState.Active(_at.AddMinutes(1)));
         stored.Retry.ShouldBe(OutboxRetry.None);
     }
@@ -351,16 +359,16 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task Expire_MovesALockInForce_RecordingWhyItGaveUp()
     {
-        var recorded = await RecordChannel().ShouldSucceed();
+        var recorded = await this.RecordChannel().ShouldSucceed();
 
         (
-            await Execute(
+            await this.Execute(
                 LockSql.ExpireChannel(recorded, _at.AddMinutes(10), Some(ItemFailure.Refused))
             )
         ).ShouldBe(1);
-        (await Execute(LockSql.ExpireChannel(recorded, _at.AddMinutes(11), None))).ShouldBe(0);
+        (await this.Execute(LockSql.ExpireChannel(recorded, _at.AddMinutes(11), None))).ShouldBe(0);
 
-        var stored = (await AllChannelLocks()).ShouldHaveSingleItem();
+        var stored = (await this.AllChannelLocks()).ShouldHaveSingleItem();
         stored.State.ShouldBe(new ItemState.Expired(_at.AddMinutes(10)));
         stored.Retry.ShouldBe(new OutboxRetry(0, None, Some(ItemFailure.Refused)));
     }
@@ -368,15 +376,15 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task ExpireThread_RecordsADeletedThread()
     {
-        var recorded = await RecordThread().ShouldSucceed();
+        var recorded = await this.RecordThread().ShouldSucceed();
 
         (
-            await Execute(
+            await this.Execute(
                 LockSql.ExpireThread(recorded, _at.AddMinutes(10), Some(ItemFailure.TargetGone))
             )
         ).ShouldBe(1);
 
-        (await AllThreadLocks())
+        (await this.AllThreadLocks())
             .ShouldHaveSingleItem()
             .Retry.LastFailure.ShouldBe(Some(ItemFailure.TargetGone));
     }
@@ -384,21 +392,21 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task Remove_StoresTheModeratorAndReason_AndUpdatesNoRowTwice()
     {
-        await RecordChannel().ShouldSucceed();
+        await this.RecordChannel().ShouldSucceed();
         var reason = ModerationReason.FromDatabase("all clear");
 
         (
-            await Execute(
+            await this.Execute(
                 LockSql.RemoveChannel(_guild, _channel, _moderator, reason, _at.AddMinutes(1))
             )
         ).ShouldBe(1);
         (
-            await Execute(
+            await this.Execute(
                 LockSql.RemoveChannel(_guild, _channel, _moderator, None, _at.AddMinutes(2))
             )
         ).ShouldBe(0);
 
-        (await AllChannelLocks())
+        (await this.AllChannelLocks())
             .ShouldHaveSingleItem()
             .State.ShouldBe(new ItemState.Removed(_at.AddMinutes(1), _moderator, reason));
     }
@@ -406,58 +414,68 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task RemoveThread_EndsTheThreadsLock()
     {
-        await RecordThread().ShouldSucceed();
+        await this.RecordThread().ShouldSucceed();
 
         (
-            await Execute(
+            await this.Execute(
                 LockSql.RemoveThread(_guild, _channel, _moderator, None, _at.AddMinutes(1))
             )
         ).ShouldBe(1);
 
-        (await AllThreadLocks()).ShouldHaveSingleItem().State.ShouldBeOfType<ItemState.Removed>();
+        (await this.AllThreadLocks())
+            .ShouldHaveSingleItem()
+            .State.ShouldBeOfType<ItemState.Removed>();
     }
 
     [Fact]
     public async Task Failed_CountsUp_OnlyFromTheStateItWasReadIn()
     {
-        var recorded = await RecordChannel().ShouldSucceed();
+        var recorded = await this.RecordChannel().ShouldSucceed();
 
         (
-            await Execute(LockSql.FailedChannel(recorded, _at.AddMinutes(1), ItemFailure.Refused))
+            await this.Execute(
+                LockSql.FailedChannel(recorded, _at.AddMinutes(1), ItemFailure.Refused)
+            )
         ).ShouldBe(1);
         (
-            await Execute(LockSql.FailedChannel(recorded, _at.AddMinutes(5), ItemFailure.Defect))
+            await this.Execute(
+                LockSql.FailedChannel(recorded, _at.AddMinutes(5), ItemFailure.Defect)
+            )
         ).ShouldBe(1);
 
-        (await ChannelInForce())
+        (await this.ChannelInForce())
             .ShouldBeSome()
             .Retry.ShouldBe(new OutboxRetry(2, Some(_at.AddMinutes(5)), Some(ItemFailure.Defect)));
 
-        await Execute(LockSql.ActivateChannel(recorded, _at.AddMinutes(6)));
+        await this.Execute(LockSql.ActivateChannel(recorded, _at.AddMinutes(6)));
         (
-            await Execute(LockSql.FailedChannel(recorded, _at.AddMinutes(7), ItemFailure.Refused))
+            await this.Execute(
+                LockSql.FailedChannel(recorded, _at.AddMinutes(7), ItemFailure.Refused)
+            )
         ).ShouldBe(0);
     }
 
     [Fact]
     public async Task TheCheckConstraints_RefuseAnUnknownOrForeignFailure()
     {
-        await RecordChannel().ShouldSucceed();
-        await RecordThread().ShouldSucceed();
+        await this.RecordChannel().ShouldSucceed();
+        await this.RecordThread().ShouldSucceed();
 
         (
             await Should.ThrowAsync<PostgresException>(() =>
-                ExecuteRaw("""UPDATE "Settings"."ChannelLocks" SET "LastFailure" = 'RoleGone'""")
+                this.ExecuteRaw(
+                    """UPDATE "Settings"."ChannelLocks" SET "LastFailure" = 'RoleGone'"""
+                )
             )
         ).SqlState.ShouldBe(CheckViolation);
         (
             await Should.ThrowAsync<PostgresException>(() =>
-                ExecuteRaw("""UPDATE "Settings"."ThreadLocks" SET "LastFailure" = 'Refused'""")
+                this.ExecuteRaw("""UPDATE "Settings"."ThreadLocks" SET "LastFailure" = 'Refused'""")
             )
         ).SqlState.ShouldBe(CheckViolation);
         (
             await Should.ThrowAsync<PostgresException>(() =>
-                ExecuteRaw("""UPDATE "Settings"."ChannelLocks" SET "Attempts" = -1""")
+                this.ExecuteRaw("""UPDATE "Settings"."ChannelLocks" SET "Attempts" = -1""")
             )
         ).SqlState.ShouldBe(CheckViolation);
     }
@@ -475,10 +493,10 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task StrandedGuilds_UnitesChannelAndThreadLocks_InServersNotJoined_PastTheirEnd()
     {
-        await RecordChannel(Order(guild: _otherGuild)).ShouldSucceed();
-        await RecordThread(Order(guild: new GuildId(3UL), channel: new ChannelId(201UL)))
+        await this.RecordChannel(Order(guild: _otherGuild)).ShouldSucceed();
+        await this.RecordThread(Order(guild: new GuildId(3UL), channel: new ChannelId(201UL)))
             .ShouldSucceed();
-        await RecordChannel().ShouldSucceed();
+        await this.RecordChannel().ShouldSucceed();
 
         var stranded = (
             await this._env.Run(
@@ -496,13 +514,13 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task ExpireStrandedChannels_ExpiresAtTheEnd_WithBotRemoved_KeepingTheSavedOverwrite()
     {
-        await RecordChannel(allowed: 1024, denied: 2048).ShouldSucceed();
+        await this.RecordChannel(allowed: 1024, denied: 2048).ShouldSucceed();
 
-        (await Expire(LockSql.ExpireStrandedChannels(_guild, _at.AddMinutes(12)))).ShouldBe([
+        (await this.Expire(LockSql.ExpireStrandedChannels(_guild, _at.AddMinutes(12)))).ShouldBe([
             new LockSql.StrandedLockRecord(_channel, _at.AddMinutes(10)),
         ]);
 
-        var expired = (await AllChannelLocks()).ShouldHaveSingleItem();
+        var expired = (await this.AllChannelLocks()).ShouldHaveSingleItem();
         expired.State.ShouldBe(new ItemState.Expired(_at.AddMinutes(10)));
         expired.Retry.LastFailure.ShouldBe(Some(ItemFailure.BotRemoved));
         (expired.PreviouslyAllowed.Permissions, expired.PreviouslyDenied.Permissions).ShouldBe(
@@ -513,12 +531,16 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task ExpireStrandedThreads_ExpiresAtTheEnd_WithNoFailure_AndLeavesLocksBeforeTheirEnd()
     {
-        await RecordThread().ShouldSucceed();
+        await this.RecordThread().ShouldSucceed();
 
-        (await Expire(LockSql.ExpireStrandedThreads(_guild, _at.AddMinutes(9)))).ShouldBeEmpty();
-        (await Expire(LockSql.ExpireStrandedThreads(_guild, _at.AddMinutes(12)))).Count.ShouldBe(1);
+        (
+            await this.Expire(LockSql.ExpireStrandedThreads(_guild, _at.AddMinutes(9)))
+        ).ShouldBeEmpty();
+        (
+            await this.Expire(LockSql.ExpireStrandedThreads(_guild, _at.AddMinutes(12)))
+        ).Count.ShouldBe(1);
 
-        var expired = (await AllThreadLocks()).ShouldHaveSingleItem();
+        var expired = (await this.AllThreadLocks()).ShouldHaveSingleItem();
         expired.State.ShouldBe(new ItemState.Expired(_at.AddMinutes(10)));
         expired.Retry.LastFailure.IsNone.ShouldBeTrue();
     }
@@ -526,8 +548,8 @@ public sealed class LockSqlTests(GrimoireCoreFactory factory) : IAsyncLifetime
     [Fact]
     public async Task ChannelsBotRemovedSince_ListsOnlyBotRemovedExpiries()
     {
-        await RecordChannel().ShouldSucceed();
-        await Expire(LockSql.ExpireStrandedChannels(_guild, _at.AddMinutes(12)));
+        await this.RecordChannel().ShouldSucceed();
+        await this.Expire(LockSql.ExpireStrandedChannels(_guild, _at.AddMinutes(12)));
 
         (
             await this._env.Run(

@@ -16,7 +16,7 @@ namespace Grimoire.Features.Shared.Alerts;
 ///     Where alerts go and when the daily report posts: <c>channelId</c> for urgent alerts, <c>warningChannelId</c> for
 ///     the report, <c>warningReportTimeUtc</c> (09:00 when unset) and <c>telemetryTraceUrl</c>. Read once, at startup.
 /// </summary>
-public sealed record AlertSettings(
+public sealed partial record AlertSettings(
     Option<ChannelId> UrgentChannel,
     Option<ChannelId> WarningChannel,
     TimeOnly ReportTime,
@@ -78,11 +78,12 @@ public sealed record AlertSettings(
             configuration[TraceUrlKey]
         );
         foreach (var problem in problems)
-#pragma warning disable CA2254
-            logger.LogWarning(problem);
-#pragma warning restore CA2254
+            LogProblem(logger, problem);
         return settings;
     }
+
+    [LoggerMessage(LogLevel.Warning, "{Problem}")]
+    private static partial void LogProblem(ILogger logger, string problem);
 
     private static (Option<ChannelId> Channel, Option<string> Problem) Channel(
         string? value,

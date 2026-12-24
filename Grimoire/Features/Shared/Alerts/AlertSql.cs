@@ -125,21 +125,23 @@ public static class AlertSql
         /// <summary>The warning it holds. A type this version doesn't know is a defect.</summary>
         public WarningOccurrence ToOccurrence() =>
             new(
-                Id,
-                Functional.Capabilities.AlertKey.FromDatabase(AlertKey),
-                Enum.TryParse<AlertType>(AlertType, out var type) && Enum.IsDefined(type)
+                this.Id,
+                Functional.Capabilities.AlertKey.FromDatabase(this.AlertKey),
+                Enum.TryParse<AlertType>(this.AlertType, out var type) && Enum.IsDefined(type)
                     ? type
                     : throw new InvariantViolationException(
-                        $"Stored warning {Id} has an unknown type {AlertType}."
+                        $"Stored warning {this.Id} has an unknown type {this.AlertType}."
                     ),
-                Optional(Discriminator),
-                Optional(ExceptionType).Map(ExceptionTypeName.FromDatabase),
-                OccurrenceCount.FromDatabase(Count),
-                FirstSeen,
-                LastSeen,
-                SampleMessage,
-                toSeq(GuildIds).Map(id => new GuildId(unchecked((ulong)id))),
-                ReportedAt is { } at ? new AlertState.Reported(at) : new AlertState.Unreported()
+                Optional(this.Discriminator),
+                Optional(this.ExceptionType).Map(ExceptionTypeName.FromDatabase),
+                OccurrenceCount.FromDatabase(this.Count),
+                this.FirstSeen,
+                this.LastSeen,
+                this.SampleMessage,
+                toSeq(this.GuildIds).Map(id => new GuildId(unchecked((ulong)id))),
+                this.ReportedAt is { } at
+                    ? new AlertState.Reported(at)
+                    : new AlertState.Unreported()
             );
     }
 }

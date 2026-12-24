@@ -14,11 +14,11 @@ namespace Grimoire.UnitTests.Features.Moderation.Purge;
 /// <summary><c>/Purge</c>'s wording.</summary>
 public sealed class PurgeEmbedsTests
 {
-    private static readonly ChannelId Channel = new(20);
+    private static readonly ChannelId _channel = new(20);
 
     private static PurgeRequest Request(PurgeTarget target) =>
         PurgeRequest
-            .Validate(Slash("Purge All"), new PurgeInput(Call(), Channel, target, 5, None))
+            .Validate(Slash("Purge All"), new PurgeInput(Call(), _channel, target, 5, None))
             .ShouldSucceed();
 
     [Theory]

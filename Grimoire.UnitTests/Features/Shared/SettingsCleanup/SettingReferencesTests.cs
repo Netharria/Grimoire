@@ -128,8 +128,8 @@ internal static class SettingSamples
 
 public sealed class SettingReferencesTests
 {
-    private static readonly ChannelId Logs = new(1);
-    private static readonly ChannelId Other = new(2);
+    private static readonly ChannelId _logs = new(1);
+    private static readonly ChannelId _other = new(2);
 
     [Fact]
     public void The_samples_cover_every_setting_that_names_a_channel_or_role() =>
@@ -189,54 +189,54 @@ public sealed class SettingReferencesTests
     public void They_come_module_by_module_in_the_reports_order()
     {
         var settings = new ConfiguredSettings(
-            new GeneralConfig { ModerationLogChannel = Logs, UserCommandChannel = Other },
-            new ModerationConfig { PublicModerationLogChannel = Logs },
+            new GeneralConfig { ModerationLogChannel = _logs, UserCommandChannel = _other },
+            new ModerationConfig { PublicModerationLogChannel = _logs },
             DiagnosticsIgnoreList.Empty.Add([new DiagnosticsTarget.Role(new RoleId(9))]).Document,
             (
-                new MessageLogConfig { EditLogChannel = Logs, DeleteLogChannel = Logs },
-                MessageLogOverrides.Empty.With(Other, ChannelRule.Always)
+                new MessageLogConfig { EditLogChannel = _logs, DeleteLogChannel = _logs },
+                MessageLogOverrides.Empty.With(_other, ChannelRule.Always)
             ),
-            new UserLogConfig { LeaveLogChannel = Logs },
+            new UserLogConfig { LeaveLogChannel = _logs },
             (
-                new LevelingConfig { LogChannel = Logs },
+                new LevelingConfig { LogChannel = _logs },
                 LevelRewards
                     .Empty.Set(new RewardEntry(new RoleId(5), Level.FromDatabase(30), None))
                     .Document.Set(new RewardEntry(new RoleId(6), Level.FromDatabase(10), None))
                     .Document,
                 XpExclusions
-                    .Empty.Add([new XpTarget.Role(new RoleId(7)), new XpTarget.Channel(Other)])
+                    .Empty.Add([new XpTarget.Role(new RoleId(7)), new XpTarget.Channel(_other)])
                     .Document
             ),
-            SpamFilterOverrides.Empty.With(Other, ChannelRule.Always)
+            SpamFilterOverrides.Empty.With(_other, ChannelRule.Always)
         );
 
         SettingReferences
             .Of(settings)
             .ShouldBe([
-                new SettingReference.Log(GuildLogType.PublicModeration, Logs),
+                new SettingReference.Log(GuildLogType.PublicModeration, _logs),
                 new SettingReference.Entry(
                     SettingsCollection.DiagnosticsIgnores,
                     new EntryTarget.Role(new RoleId(9))
                 ),
-                new SettingReference.Log(GuildLogType.Moderation, Logs),
-                new SettingReference.UserCommandChannel(Other),
+                new SettingReference.Log(GuildLogType.Moderation, _logs),
+                new SettingReference.UserCommandChannel(_other),
                 new SettingReference.Entry(
                     SettingsCollection.SpamFilterOverrides,
-                    new EntryTarget.Channel(Other)
+                    new EntryTarget.Channel(_other)
                 ),
-                new SettingReference.Log(GuildLogType.MessageDeleted, Logs),
-                new SettingReference.Log(GuildLogType.MessageEdited, Logs),
+                new SettingReference.Log(GuildLogType.MessageDeleted, _logs),
+                new SettingReference.Log(GuildLogType.MessageEdited, _logs),
                 new SettingReference.Entry(
                     SettingsCollection.MessageLogOverrides,
-                    new EntryTarget.Channel(Other)
+                    new EntryTarget.Channel(_other)
                 ),
-                new SettingReference.Log(GuildLogType.UserLeft, Logs),
-                new SettingReference.Log(GuildLogType.Leveling, Logs),
+                new SettingReference.Log(GuildLogType.UserLeft, _logs),
+                new SettingReference.Log(GuildLogType.Leveling, _logs),
                 new SettingReference.Reward(new RoleId(6), 10),
                 new SettingReference.Reward(new RoleId(5), 30),
                 new SettingReference.Entry(
                     SettingsCollection.XpExclusions,
-                    new EntryTarget.Channel(Other)
+                    new EntryTarget.Channel(_other)
                 ),
                 new SettingReference.Entry(
                     SettingsCollection.XpExclusions,
@@ -264,15 +264,15 @@ public sealed class SettingReferencesTests
     [Fact]
     public void Each_reference_belongs_to_its_module()
     {
-        new SettingReference.Log(GuildLogType.Moderation, Logs).Module.ShouldBe(Module.General);
-        new SettingReference.Log(GuildLogType.PublicModeration, Logs).Module.ShouldBe(
+        new SettingReference.Log(GuildLogType.Moderation, _logs).Module.ShouldBe(Module.General);
+        new SettingReference.Log(GuildLogType.PublicModeration, _logs).Module.ShouldBe(
             Module.Moderation
         );
-        new SettingReference.UserCommandChannel(Logs).Module.ShouldBe(Module.General);
+        new SettingReference.UserCommandChannel(_logs).Module.ShouldBe(Module.General);
         new SettingReference.Reward(new RoleId(1), 1).Module.ShouldBe(Module.Leveling);
         Enum.GetValues<SettingsCollection>()
             .Select(collection =>
-                new SettingReference.Entry(collection, new EntryTarget.Channel(Logs)).Module
+                new SettingReference.Entry(collection, new EntryTarget.Channel(_logs)).Module
             )
             .ShouldBe([Module.MessageLog, Module.AntiSpam, Module.Leveling, Module.Moderation]);
     }

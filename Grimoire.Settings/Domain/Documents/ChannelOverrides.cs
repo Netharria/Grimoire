@@ -22,7 +22,7 @@ public sealed record MessageLogOverrides : IChannelRuleDocument<MessageLogOverri
     public MessageLogOverrides With(ChannelId channel, Option<ChannelRule> rule) =>
         this with
         {
-            Channels = ChannelRules.With(Channels, channel, rule),
+            Channels = ChannelRules.With(this.Channels, channel, rule),
         };
 
     /// <summary>
@@ -46,7 +46,7 @@ public sealed record SpamFilterOverrides : IChannelRuleDocument<SpamFilterOverri
     public SpamFilterOverrides With(ChannelId channel, Option<ChannelRule> rule) =>
         this with
         {
-            Channels = ChannelRules.With(Channels, channel, rule),
+            Channels = ChannelRules.With(this.Channels, channel, rule),
         };
 
     /// <summary>

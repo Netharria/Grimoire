@@ -21,7 +21,9 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Mute;
 
+#pragma warning disable IDE0065
 using Mute = Domain.Mute;
+#pragma warning restore IDE0065
 
 /// <summary>
 ///     What follows a mute's apply, shared by the processor and the rejoin handler: the role setting to fall back on,

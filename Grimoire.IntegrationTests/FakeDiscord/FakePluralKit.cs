@@ -111,9 +111,9 @@ public sealed class FakePluralKit : HttpMessageHandler
         var path = request.RequestUri!.AbsolutePath.Trim('/');
         this._lookups.Enqueue(path);
         this._arrivals.Enqueue(DateTimeOffset.UtcNow);
-        LastHeaders = request.Headers;
-        if (Delay > TimeSpan.Zero)
-            await Task.Delay(Delay, cancellationToken);
+        this.LastHeaders = request.Headers;
+        if (this.Delay > TimeSpan.Zero)
+            await Task.Delay(this.Delay, cancellationToken);
         if (this._failure is var (status, body))
             return Json(status, body);
         var at = path.LastIndexOf("messages/", StringComparison.Ordinal);

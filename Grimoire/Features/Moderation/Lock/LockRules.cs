@@ -118,8 +118,8 @@ public readonly record struct CapturedOverwrite(
     PreviouslyDeniedPermissions Denied
 )
 {
-    public DiscordPermissions AllowedPermissions => new(new BigInteger(Allowed.Permissions));
-    public DiscordPermissions DeniedPermissions => new(new BigInteger(Denied.Permissions));
+    public DiscordPermissions AllowedPermissions => new(new BigInteger(this.Allowed.Permissions));
+    public DiscordPermissions DeniedPermissions => new(new BigInteger(this.Denied.Permissions));
 
     [Pure]
     public static CapturedOverwrite Of(ChannelLock channelLock) =>

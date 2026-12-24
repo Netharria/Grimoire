@@ -406,7 +406,7 @@ internal static class LoggingRows
     public sealed record StoredHistory(DateTimeOffset At, string? Content, long? ModeratorId)
     {
         public ModeratorId? Moderator =>
-            ModeratorId is { } id ? new ModeratorId(unchecked((ulong)id)) : null;
+            this.ModeratorId is { } id ? new ModeratorId(unchecked((ulong)id)) : null;
     }
 
     /// <summary>A proxy link, as stored.</summary>

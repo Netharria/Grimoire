@@ -18,7 +18,7 @@ namespace Grimoire.UnitTests.Features.Shared;
 
 public sealed class LogChannelRulesTests
 {
-    private static readonly DiscordPermissions Poster = Only(
+    private static readonly DiscordPermissions _poster = Only(
         DiscordPermission.ViewChannel,
         DiscordPermission.SendMessages,
         DiscordPermission.EmbedLinks
@@ -130,7 +130,7 @@ public sealed class LogChannelRulesTests
                     Role(BotRole, deny: Only(DiscordPermission.EmbedLinks))
                 ),
             ],
-            bot: Poster
+            bot: _poster
         );
         var given = Guild(
             [
@@ -140,7 +140,7 @@ public sealed class LogChannelRulesTests
                     BotMember(Only(DiscordPermission.EmbedLinks))
                 ),
             ],
-            bot: Poster
+            bot: _poster
         );
 
         Lacks(denied, denied.Channels[0].Channel, GuildLogType.UserJoined)
@@ -194,7 +194,7 @@ public sealed class LogChannelRulesTests
                     Role(BotRole, deny: Only(DiscordPermission.SendThreadMessages))
                 ),
             ],
-            bot: Poster | Only(DiscordPermission.SendThreadMessages)
+            bot: _poster | Only(DiscordPermission.SendThreadMessages)
         );
         var thread = new ChannelSnapshot(
             new ChannelId(500),
@@ -211,7 +211,7 @@ public sealed class LogChannelRulesTests
     [Fact]
     public void A_channel_the_layout_does_not_hold_lacks_view_channel()
     {
-        var layout = Guild([Channel()], bot: Poster);
+        var layout = Guild([Channel()], bot: _poster);
         var hidden = new ChannelSnapshot(
             new ChannelId(999),
             Some(TestGuild),

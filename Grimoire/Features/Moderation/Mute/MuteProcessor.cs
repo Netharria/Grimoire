@@ -21,7 +21,9 @@ using Unit = LanguageExt.Unit;
 
 namespace Grimoire.Features.Moderation.Mute;
 
+#pragma warning disable IDE0065
 using Mute = Domain.Mute;
+#pragma warning restore IDE0065
 
 /// <summary>
 ///     The mute outbox's worker. Every 5 seconds it reads the due mutes of the bot's guilds and runs each as its own
@@ -33,15 +35,15 @@ internal sealed class MuteProcessor(GrimoireEnv env, OutboxBacklog backlog)
 {
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         from guilds in Discord<GrimoireRuntime>.JoinedGuilds
-        from _ in Effect.Unless(guilds.IsEmpty, Process(guilds))
+        from _ in Effect.Unless(guilds.IsEmpty, this.Process(guilds))
         select unit;
 
     private Eff<GrimoireRuntime, Unit> Process(Seq<GuildId> guilds) =>
         from now in Clock<GrimoireRuntime>.UtcNow
         from rows in Db<GrimoireRuntime>.Query<MuteSql.MuteRecord>(MuteSql.Due(now, guilds, Limit))
         let mutes = rows.Map(row => row.ToMute())
-        from _ in RecordBacklog(mutes, now)
-        from __ in ProcessMutes(mutes, now)
+        from _ in this.RecordBacklog(mutes, now)
+        from __ in this.ProcessMutes(mutes, now)
         select unit;
 
     /// <summary>The most mutes one tick takes; the rest wait for the next, earliest end first.</summary>
@@ -64,7 +66,7 @@ internal sealed class MuteProcessor(GrimoireEnv env, OutboxBacklog backlog)
     private Eff<GrimoireRuntime, Unit> ProcessMutes(Seq<Mute> mutes, DateTimeOffset now) =>
         mutes.Fold(Effect.Done<GrimoireRuntime>(), (done, mute) =>
             done.Bind(_ =>
-                Items.Item(
+                this.Items.Item(
                     $"mute {mute.Sin.Value}",
                     MuteProcessing<GrimoireRuntime>.Process(mute, now)
                 )

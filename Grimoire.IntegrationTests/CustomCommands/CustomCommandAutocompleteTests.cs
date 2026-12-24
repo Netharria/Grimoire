@@ -35,8 +35,8 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     public async Task NameChoices_WithNothingTyped_AreTheFirstFiveByName_WithPlaceholderHints()
     {
         foreach (var name in new[] { "zeta", "alpha", "hug", "delta", "beta", "gamma", "omega" })
-            await SeedVersionsAsync(
-                Guild,
+            await this.SeedVersionsAsync(
+                this.Guild,
                 name,
                 1,
                 DateTimeOffset.UtcNow.AddDays(-1),
@@ -45,7 +45,7 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
 
         var choices = await this._bot.RunAutocompleteAndWaitAsync(
             "command",
-            Guild.User1,
+            this.Guild.User1,
             "command_name",
             SlashOption.String("command_name", "")
         );
@@ -65,11 +65,11 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     public async Task NameChoices_ForATypo_PutTheClosestNameFirst()
     {
         foreach (var name in new[] { "zeta", "alpha", "hug", "delta", "beta", "gamma", "omega" })
-            await SeedVersionsAsync(Guild, name, 1, DateTimeOffset.UtcNow.AddDays(-1));
+            await this.SeedVersionsAsync(this.Guild, name, 1, DateTimeOffset.UtcNow.AddDays(-1));
 
         var choices = await this._bot.RunAutocompleteAndWaitAsync(
             "command",
-            Guild.User1,
+            this.Guild.User1,
             "command_name",
             SlashOption.String("command_name", "hgu")
         );
@@ -81,11 +81,11 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     [Fact]
     public async Task NameChoices_ForA300CharacterWord_StillAppear()
     {
-        await SeedVersionsAsync(Guild, "hello", 1, DateTimeOffset.UtcNow.AddDays(-1));
+        await this.SeedVersionsAsync(this.Guild, "hello", 1, DateTimeOffset.UtcNow.AddDays(-1));
 
         var choices = await this._bot.RunAutocompleteAndWaitAsync(
             "command",
-            Guild.User1,
+            this.Guild.User1,
             "command_name",
             SlashOption.String("command_name", new string('x', 300))
         );
@@ -98,12 +98,12 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     [Fact]
     public async Task NameChoices_AreOfferedInTheCommandsSubcommands()
     {
-        await SeedVersionsAsync(Guild, "hello", 1, DateTimeOffset.UtcNow.AddDays(-1));
+        await this.SeedVersionsAsync(this.Guild, "hello", 1, DateTimeOffset.UtcNow.AddDays(-1));
 
         (
             await this._bot.RunAutocompleteAndWaitAsync(
                 "commands",
-                Guild.User1,
+                this.Guild.User1,
                 "name",
                 SlashOption.Subcommand("stats", SlashOption.String("name", "hel"))
             )
@@ -114,12 +114,12 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     [Fact]
     public async Task NameChoices_LeaveOutAForgottenCommand()
     {
-        await SeedVersionsAsync(Guild, "hello", 2, DateTimeOffset.UtcNow.AddDays(-1));
-        await SeedVersionsAsync(Guild, "bye", 1, DateTimeOffset.UtcNow.AddDays(-1));
+        await this.SeedVersionsAsync(this.Guild, "hello", 2, DateTimeOffset.UtcNow.AddDays(-1));
+        await this.SeedVersionsAsync(this.Guild, "bye", 1, DateTimeOffset.UtcNow.AddDays(-1));
         (
             await this._bot.RunAutocompleteAndWaitAsync(
                 "command",
-                Guild.User1,
+                this.Guild.User1,
                 "command_name",
                 SlashOption.String("command_name", "")
             )
@@ -129,14 +129,14 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
 
         await this._bot.RunSlashCommandAndWaitAsync(
             "commands",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand("forget", SlashOption.String("name", "hello"))
         );
 
         (
             await this._bot.RunAutocompleteAndWaitAsync(
                 "command",
-                Guild.User1,
+                this.Guild.User1,
                 "command_name",
                 SlashOption.String("command_name", "")
             )
@@ -149,19 +149,19 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     [Fact]
     public async Task NameChoices_LeaveOutRestrictedCommands_TheMemberCannotRun()
     {
-        await SeedVersionsAsync(Guild, "hello", 1, DateTimeOffset.UtcNow.AddDays(-1));
-        await SeedVersionsAsync(
-            Guild,
+        await this.SeedVersionsAsync(this.Guild, "hello", 1, DateTimeOffset.UtcNow.AddDays(-1));
+        await this.SeedVersionsAsync(
+            this.Guild,
             "secret",
             1,
             DateTimeOffset.UtcNow.AddDays(-1),
-            allowRoleIds: [Guild.ModeratorRoleId]
+            allowRoleIds: [this.Guild.ModeratorRoleId]
         );
 
         (
             await this._bot.RunAutocompleteAndWaitAsync(
                 "command",
-                Guild.User1,
+                this.Guild.User1,
                 "command_name",
                 SlashOption.String("command_name", "")
             )
@@ -174,8 +174,8 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
     [Fact]
     public async Task NameChoices_LeaveOutOtherGuildsCommands()
     {
-        await SeedVersionsAsync(Guild, "hello", 1, DateTimeOffset.UtcNow.AddDays(-1));
-        await SeedVersionsAsync(
+        await this.SeedVersionsAsync(this.Guild, "hello", 1, DateTimeOffset.UtcNow.AddDays(-1));
+        await this.SeedVersionsAsync(
             this._bot.SecondGuild!,
             "elsewhere",
             1,
@@ -185,7 +185,7 @@ public sealed class CustomCommandAutocompleteTests(GrimoireCoreFactory database)
         (
             await this._bot.RunAutocompleteAndWaitAsync(
                 "command",
-                Guild.User1,
+                this.Guild.User1,
                 "command_name",
                 SlashOption.String("command_name", "")
             )

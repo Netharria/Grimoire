@@ -385,20 +385,20 @@ public static class CustomCommandSql
         /// <summary>The command this row holds. A colour that isn't valid any more is the default colour.</summary>
         public LearnedCommand ToCommand() =>
             new(
-                Name,
-                CommandType == EmbedType
+                this.Name,
+                this.CommandType == EmbedType
                     ? new CommandFormat.Embed(
-                        Optional(EmbedColor)
+                        Optional(this.EmbedColor)
                             .Bind(colour => CustomCommandEmbedColor.Create(colour).ToOption())
                     )
                     : CommandFormat.PlainText,
-                Content,
+                this.Content,
                 new CommandAccess(
-                    toHashSet(Allow.Select(id => new RoleId(unchecked((ulong)id)))),
-                    toHashSet(Deny.Select(id => new RoleId(unchecked((ulong)id))))
+                    toHashSet(this.Allow.Select(id => new RoleId(unchecked((ulong)id)))),
+                    toHashSet(this.Deny.Select(id => new RoleId(unchecked((ulong)id))))
                 ),
-                DatabaseColumns.Actor(ModeratorId),
-                CreatedAt
+                DatabaseColumns.Actor(this.ModeratorId),
+                this.CreatedAt
             );
     }
 
@@ -415,18 +415,18 @@ public static class CustomCommandSql
         /// <summary>The menu's entry: the author named by <see cref="MemberName.Of" />, none for a legacy version.</summary>
         public VersionEntry ToEntry() =>
             new(
-                CreatedAt,
-                Optional(ModeratorId)
+                this.CreatedAt,
+                Optional(this.ModeratorId)
                     .Map(id =>
                         MemberName
                             .Of(
-                                Optional(DisplayName),
-                                Optional(Username),
+                                Optional(this.DisplayName),
+                                Optional(this.Username),
                                 new UserId(unchecked((ulong)id))
                             )
                             .Text
                     ),
-                Number
+                this.Number
             );
     }
 
@@ -434,7 +434,7 @@ public static class CustomCommandSql
     /// <param name="Newest">The newest version's time before the save; <c>null</c> for a new name.</param>
     public sealed record Saving(bool Saved, DateTimeOffset? Newest, int Roles)
     {
-        public bool Existed => Newest is not null;
+        public bool Existed => this.Newest is not null;
     }
 
     /// <summary>A row of <see cref="Stats" />.</summary>
@@ -460,13 +460,13 @@ public static class CustomCommandSql
     /// <summary>A key <see cref="CompactionCandidates" /> returns.</summary>
     public sealed record Candidate(GuildId Guild, CustomCommandName Name, UserId User)
     {
-        public UsageKey Key => new(Guild, Name, User);
+        public UsageKey Key => new(this.Guild, this.Name, this.User);
     }
 
     /// <summary>A key's uses, as <see cref="UseTotals" /> returns them.</summary>
     public sealed record KeyTotal(GuildId Guild, CustomCommandName Name, UserId User, long Total)
     {
-        public UsageKey Key => new(Guild, Name, User);
+        public UsageKey Key => new(this.Guild, this.Name, this.User);
     }
 }
 

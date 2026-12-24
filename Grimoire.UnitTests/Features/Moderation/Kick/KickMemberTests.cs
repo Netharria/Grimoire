@@ -49,7 +49,7 @@ public sealed class KickMemberTests
     [Fact]
     public async Task AKick_IsRanked_Dmed_Kicked_ThenRecorded_AndLogged()
     {
-        var reply = await Kick(Member(Target, 10)).ShouldSucceed();
+        var reply = await this.Kick(Member(Target, 10)).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldBe([ReadModeration, SendDm, KickCall, Insert]);
         reply.Embed.Author!.Name.ShouldBe("Kick");
@@ -75,7 +75,7 @@ public sealed class KickMemberTests
     [Fact]
     public async Task ARankRefusal_KicksNobody()
     {
-        (await Kick(Member(Target, 30))).ShouldFail().ShouldBeOfType<Forbidden>();
+        (await this.Kick(Member(Target, 30))).ShouldFail().ShouldBeOfType<Forbidden>();
 
         this._env.Journal.Entries.ShouldBe([ReadModeration]);
     }
@@ -89,7 +89,7 @@ public sealed class KickMemberTests
             FakeDiscord.MissingPermission(Guild, "Kick Members")
         );
 
-        (await Kick(Member(Target, 10))).ShouldFail().ShouldBeOfType<Forbidden>();
+        (await this.Kick(Member(Target, 10))).ShouldFail().ShouldBeOfType<Forbidden>();
 
         this._env.Database.Calls.ShouldBeEmpty();
     }
@@ -103,7 +103,7 @@ public sealed class KickMemberTests
             new Unavailable("The database could not be reached.")
         );
 
-        (await Kick(Member(Target, 10))).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await this.Kick(Member(Target, 10))).ShouldFail().ShouldBeOfType<Unavailable>();
 
         this._env.Journal.Entries.ShouldContain(KickCall);
         this._env.Journal.Entries.Count(entry => entry == Insert).ShouldBe(1);
@@ -117,7 +117,7 @@ public sealed class KickMemberTests
             FakeDiscord.MissingPermission(Guild, "Kick Members")
         );
 
-        (await Kick(Member(Target, 10)))
+        (await this.Kick(Member(Target, 10)))
             .ShouldFail()
             .ShouldBeOfType<Forbidden>()
             .Message.ShouldEndWith(
@@ -131,7 +131,7 @@ public sealed class KickMemberTests
     {
         this._env.Discord.Fails("Discord.Kick", FakeDiscord.Outage("Discord.Kick"));
 
-        await Kick(Member(Target, 10));
+        await this.Kick(Member(Target, 10));
 
         this._env.Journal.Entries.Count(entry => entry == KickCall).ShouldBe(1);
     }
@@ -139,7 +139,7 @@ public sealed class KickMemberTests
     [Fact]
     public async Task ABot_IsKicked_WithoutADm()
     {
-        var reply = await Kick(Member(Target, 10, true)).ShouldSucceed();
+        var reply = await this.Kick(Member(Target, 10, true)).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldNotContain(SendDm);
         Field(reply.Embed, "Notified").ShouldBe("No: bots can't receive DMs");
@@ -148,7 +148,7 @@ public sealed class KickMemberTests
     [Fact]
     public async Task NoReason_LeavesTheReasonOut()
     {
-        var reply = await Kick(Member(Target, 10), null).ShouldSucceed();
+        var reply = await this.Kick(Member(Target, 10), null).ShouldSucceed();
 
         FieldNames(reply.Embed).ShouldNotContain("Reason");
         Value(this._env.Database.Calls.Single().Parameters!, "Reason").ShouldBeNull();

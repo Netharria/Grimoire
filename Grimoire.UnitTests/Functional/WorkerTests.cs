@@ -372,12 +372,12 @@ public sealed class EffectBackgroundServiceTests
         public Seq<string> Processed => this._processed.Value;
 
         protected override Eff<GrimoireRuntime, Unit> Tick() =>
-            from _ in Process("bad")
-            from __ in Process("good")
+            from _ in this.Process("bad")
+            from __ in this.Process("good")
             select unit;
 
         private Eff<GrimoireRuntime, Unit> Process(string key) =>
-            Items.Item(
+            this.Items.Item(
                 key,
                 Eff<GrimoireRuntime, Unit>
                     .Lift(() =>
@@ -385,7 +385,7 @@ public sealed class EffectBackgroundServiceTests
                         this._processed.Swap(processed => processed.Add(key));
                         return unit;
                     })
-                    .Bind(_ => Work(key))
+                    .Bind(_ => this.Work(key))
             );
     }
 }

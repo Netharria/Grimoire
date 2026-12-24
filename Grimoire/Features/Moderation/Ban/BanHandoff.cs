@@ -121,7 +121,7 @@ public sealed class PendingBan
 
     internal PendingBan(BanClaim claim)
     {
-        Claim = claim;
+        this.Claim = claim;
     }
 
     public BanClaim Claim { get; }

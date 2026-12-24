@@ -31,8 +31,8 @@ public sealed class FakeSettings(Journal journal) : ISettingsIO
 
     public IO<T> Read<T>(GuildId guild)
         where T : class, ISettingsDocument<T> =>
-        Call($"settings.read {T.Kind}", T.Kind, () =>
-            Latest<T>(guild).Map(stored => stored.Document).IfNone(T.Empty)
+        this.Call($"settings.read {T.Kind}", T.Kind, () =>
+            this.Latest<T>(guild).Map(stored => stored.Document).IfNone(T.Empty)
         );
 
     public IO<Write<R>> Update<T, R>(
@@ -42,7 +42,7 @@ public sealed class FakeSettings(Journal journal) : ISettingsIO
         Func<T, Fin<(T Document, R Result)>> change
     )
         where T : class, ISettingsDocument<T> =>
-        WritesFail.Match(
+        this.WritesFail.Match(
             error =>
                 IO.lift(() =>
                     {
@@ -50,13 +50,14 @@ public sealed class FakeSettings(Journal journal) : ISettingsIO
                         return unit;
                     })
                     .Bind(_ => IO.fail<Write<R>>(error)),
-            () => Write(guild, by, at, change)
+            () => this.Write(guild, by, at, change)
         );
 
     public IO<SettingsHistory<T>> History<T>(GuildId guild, int limit)
-        where T : class, ISettingsDocument<T> => Call($"settings.history {T.Kind}", T.Kind, () =>
+        where T : class, ISettingsDocument<T> =>
+        this.Call($"settings.history {T.Kind}", T.Kind, () =>
         {
-            var versions = VersionsOf(guild, T.Kind);
+            var versions = this.VersionsOf(guild, T.Kind);
             return new SettingsHistory<T>(
                 versions
                     .Rev()
@@ -78,19 +79,20 @@ public sealed class FakeSettings(Journal journal) : ISettingsIO
         Func<T, Fin<(T Document, R Result)>> change
     )
         where T : class, ISettingsDocument<T> =>
-        Call($"settings.write {T.Kind}", T.Kind, () =>
+        this.Call($"settings.write {T.Kind}", T.Kind, () =>
                 DocumentWrite
-                    .Plan(Latest<T>(guild), change)
+                    .Plan(this.Latest<T>(guild), change)
                     .Map(plan =>
                         plan switch
                         {
-                            WritePlan<T, R>.Insert(var version, var document, var result) => Store(
-                                guild,
-                                version,
-                                document,
-                                new Provenance.SetBy(by, at),
-                                result
-                            ),
+                            WritePlan<T, R>.Insert(var version, var document, var result) =>
+                                this.Store(
+                                    guild,
+                                    version,
+                                    document,
+                                    new Provenance.SetBy(by, at),
+                                    result
+                                ),
                             _ => new Write<R>.Unchanged(),
                         }
                     )
@@ -100,14 +102,18 @@ public sealed class FakeSettings(Journal journal) : ISettingsIO
     /// <summary>Seeds a document as one more version, by a test moderator.</summary>
     public FakeSettings Has<T>(GuildId guild, T document)
         where T : class, ISettingsDocument<T> =>
-        Has(guild, document, new Provenance.SetBy(new ModeratorId(1), DateTimeOffset.UnixEpoch));
+        this.Has(
+            guild,
+            document,
+            new Provenance.SetBy(new ModeratorId(1), DateTimeOffset.UnixEpoch)
+        );
 
     /// <summary>Seeds a document as one more version, made by <paramref name="provenance" />.</summary>
     public FakeSettings Has<T>(GuildId guild, T document, Provenance provenance)
         where T : class, ISettingsDocument<T>
     {
-        var next = VersionsOf(guild, T.Kind).Count + 1;
-        Store<T, Unit>(guild, next, document, provenance, unit);
+        var next = this.VersionsOf(guild, T.Kind).Count + 1;
+        this.Store(guild, next, document, provenance, unit);
         return this;
     }
 
@@ -129,7 +135,7 @@ public sealed class FakeSettings(Journal journal) : ISettingsIO
     /// <summary>What was stored for the document, oldest first.</summary>
     public Seq<SettingsVersion<T>> Versions<T>(GuildId guild)
         where T : class, ISettingsDocument<T> =>
-        VersionsOf(guild, T.Kind)
+        this.VersionsOf(guild, T.Kind)
             .Map(stored => new SettingsVersion<T>(
                 stored.Version,
                 (T)stored.Document,
@@ -138,7 +144,7 @@ public sealed class FakeSettings(Journal journal) : ISettingsIO
 
     private Option<StoredDocument<T>> Latest<T>(GuildId guild)
         where T : class, ISettingsDocument<T> =>
-        VersionsOf(guild, T.Kind)
+        this.VersionsOf(guild, T.Kind)
             .Last.Map(stored => new StoredDocument<T>(stored.Version, (T)stored.Document));
 
     private Seq<StoredVersion> VersionsOf(GuildId guild, SettingsDocument kind) =>
@@ -156,7 +162,7 @@ public sealed class FakeSettings(Journal journal) : ISettingsIO
         this._documents.Swap(documents =>
             documents.AddOrUpdate(
                 (guild, T.Kind),
-                VersionsOf(guild, T.Kind).Add(new StoredVersion(version, document, provenance))
+                this.VersionsOf(guild, T.Kind).Add(new StoredVersion(version, document, provenance))
             )
         );
         return new Write<R>.Saved(result);
@@ -166,7 +172,7 @@ public sealed class FakeSettings(Journal journal) : ISettingsIO
         IO.lift<Fin<A>>(() =>
             {
                 journal.Add(entry);
-                return TakeFailure(kind).Match(Fin.Fail<A>, () => Fin.Succ(answer()));
+                return this.TakeFailure(kind).Match(Fin.Fail<A>, () => Fin.Succ(answer()));
             })
             .Bind(result => result.Match(IO.pure, IO.fail<A>));
 

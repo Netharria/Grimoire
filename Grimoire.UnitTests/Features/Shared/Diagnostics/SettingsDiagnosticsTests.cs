@@ -105,7 +105,7 @@ internal static class SettingsData
 
 public sealed class SettingsDiagnosticsTests
 {
-    private static readonly SettingReference.Log DeleteLog = SettingsData.Log(
+    private static readonly SettingReference.Log _deleteLog = SettingsData.Log(
         GuildLogType.MessageDeleted,
         SettingsData.Logs
     );
@@ -113,7 +113,7 @@ public sealed class SettingsDiagnosticsTests
     [Fact]
     public void A_log_the_bot_can_post_in_has_no_finding() =>
         SettingsData
-            .Checked(SettingsData.Layout(SettingsData.PostsLogs), [DeleteLog])
+            .Checked(SettingsData.Layout(SettingsData.PostsLogs), [_deleteLog])
             .Problems.ShouldBe(0);
 
     [Fact]
@@ -151,7 +151,7 @@ public sealed class SettingsDiagnosticsTests
         );
 
         var finding = SettingsData
-            .Checked(layout, [DeleteLog])
+            .Checked(layout, [_deleteLog])
             .Findings.ShouldHaveSingleItem()
             .ShouldBeOfType<SettingFinding.LogChannelCannotPost>();
 
@@ -167,7 +167,7 @@ public sealed class SettingsDiagnosticsTests
         );
 
         SettingsData
-            .Checked(layout, [DeleteLog])
+            .Checked(layout, [_deleteLog])
             .Findings.ShouldHaveSingleItem()
             .Remedy.ShouldBe(
                 new Remedy.GrantIn(SettingsData.Logs, [DiscordPermission.AttachFiles])
@@ -264,7 +264,7 @@ public sealed class SettingsDiagnosticsTests
         );
 
         SettingsData
-            .Checked(layout, [DeleteLog])
+            .Checked(layout, [_deleteLog])
             .Findings.ShouldHaveSingleItem()
             .Remedy.ShouldBe(
                 new Remedy.GrantIn(SettingsData.Category, [DiscordPermission.AttachFiles])
@@ -389,7 +389,7 @@ public sealed class SettingsDiagnosticsTests
     {
         var result = new SettingsResult(
             [SettingsSetupFinding.LevelingBotMissingManageRoles],
-            [new SettingFinding.LogChannelGone(DeleteLog)],
+            [new SettingFinding.LogChannelGone(_deleteLog)],
             [new SettingReference.Reward(new RoleId(9), 1)]
         );
 
@@ -409,7 +409,7 @@ public sealed class SettingsDiagnosticsTests
 
 public sealed class RepairsTests
 {
-    private static readonly SettingReference.Log DeleteLog = SettingsData.Log(
+    private static readonly SettingReference.Log _deleteLog = SettingsData.Log(
         GuildLogType.MessageDeleted,
         SettingsData.Logs
     );
@@ -425,7 +425,7 @@ public sealed class RepairsTests
                         deny: Only(DiscordPermission.EmbedLinks, DiscordPermission.AttachFiles)
                     )
                 ),
-                [DeleteLog],
+                [_deleteLog],
                 [],
                 []
             )
@@ -455,12 +455,12 @@ public sealed class RepairsTests
     public void Nothing_when_the_bot_has_it_all_or_is_an_administrator()
     {
         Repairs
-            .Of(SettingsData.Layout(SettingsData.PostsLogs), [DeleteLog], [], [])
+            .Of(SettingsData.Layout(SettingsData.PostsLogs), [_deleteLog], [], [])
             .ShouldBeEmpty();
         Repairs
             .Of(
                 Guild([Channel(SettingsData.Logs, DiscordChannelType.Text, None)]),
-                [DeleteLog],
+                [_deleteLog],
                 [],
                 []
             )
@@ -552,7 +552,7 @@ public sealed class RepairsTests
                     SettingsData.PostsLogs,
                     Role(BotRole, deny: Only(DiscordPermission.EmbedLinks))
                 ),
-                [DeleteLog],
+                [_deleteLog],
                 [],
                 [SettingsData.Recorded(new IssueCheck.LogPostable(GuildLogType.MessageDeleted))]
             )
@@ -614,8 +614,8 @@ public sealed class RepairsTests
 
 public sealed class FixPlanMergeTests
 {
-    private static readonly OverwriteTarget BotTarget = new OverwriteTarget.Member(BotUser);
-    private static readonly OverwriteTarget MuteTarget = new OverwriteTarget.Role(MuteRole);
+    private static readonly OverwriteTarget _botTarget = new OverwriteTarget.Member(BotUser);
+    private static readonly OverwriteTarget _muteTarget = new OverwriteTarget.Role(MuteRole);
 
     private static ChannelChange Change(
         OverwriteTarget target,
@@ -631,13 +631,13 @@ public sealed class FixPlanMergeTests
             Guild([Channel()], bot: Lockable),
             [
                 Change(
-                    BotTarget,
+                    _botTarget,
                     Only(DiscordPermission.SendMessages),
                     DiscordPermissions.None,
                     ModerationFixReasons.BotOverwrite
                 ),
                 Change(
-                    BotTarget,
+                    _botTarget,
                     Only(DiscordPermission.EmbedLinks),
                     DiscordPermissions.None,
                     FixReasons.LogChannel
@@ -659,13 +659,13 @@ public sealed class FixPlanMergeTests
                 Guild([Channel()], bot: Lockable),
                 [
                     Change(
-                        BotTarget,
+                        _botTarget,
                         Only(DiscordPermission.EmbedLinks),
                         DiscordPermissions.None,
                         FixReasons.LogChannel
                     ),
                     Change(
-                        BotTarget,
+                        _botTarget,
                         DiscordPermissions.None,
                         Only(DiscordPermission.EmbedLinks),
                         FixReasons.RefusedPermission
@@ -684,13 +684,13 @@ public sealed class FixPlanMergeTests
                 Guild([Channel()], bot: Lockable),
                 [
                     Change(
-                        MuteTarget,
+                        _muteTarget,
                         DiscordPermissions.None,
                         Speak,
                         ModerationFixReasons.MuteRoleDeny
                     ),
                     Change(
-                        BotTarget,
+                        _botTarget,
                         Only(DiscordPermission.EmbedLinks),
                         DiscordPermissions.None,
                         FixReasons.LogChannel
@@ -698,7 +698,7 @@ public sealed class FixPlanMergeTests
                 ]
             )
             .Edits.Map(edit => edit.Target)
-            .ShouldBe([BotTarget, MuteTarget]);
+            .ShouldBe([_botTarget, _muteTarget]);
 
     [Fact]
     public void A_change_for_a_channel_outside_the_layout_is_dropped() =>
@@ -708,7 +708,7 @@ public sealed class FixPlanMergeTests
                 [
                     new ChannelChange(
                         new ChannelId(999),
-                        BotTarget,
+                        _botTarget,
                         See,
                         DiscordPermissions.None,
                         FixReasons.LogChannel
@@ -735,7 +735,7 @@ public sealed class FixPlanMergeTests
             [
                 new ChannelChange(
                     new ChannelId(502),
-                    BotTarget,
+                    _botTarget,
                     Only(DiscordPermission.EmbedLinks),
                     DiscordPermissions.None,
                     FixReasons.LogChannel
@@ -757,7 +757,7 @@ public sealed class FixPlanMergeTests
                 ),
                 [
                     Change(
-                        BotTarget,
+                        _botTarget,
                         Only(DiscordPermission.EmbedLinks),
                         DiscordPermissions.None,
                         FixReasons.LogChannel
@@ -774,7 +774,7 @@ public sealed class FixPlanMergeTests
             Guild([Channel()], bot: Lockable),
             [
                 Change(
-                    BotTarget,
+                    _botTarget,
                     Only(DiscordPermission.AttachFiles),
                     DiscordPermissions.None,
                     FixReasons.LogChannel
@@ -947,7 +947,7 @@ public sealed class RecentProblemsWordingTests
 
 public sealed class SettingsDiagnosticsWordingTests
 {
-    private static readonly ChannelSnapshot LogChannel = new(
+    private static readonly ChannelSnapshot _logChannel = new(
         SettingsData.Logs,
         Some(TestGuild),
         "mod-logs",
@@ -961,7 +961,7 @@ public sealed class SettingsDiagnosticsWordingTests
             .Line(
                 new SettingFinding.LogChannelCannotPost(
                     SettingsData.Log(GuildLogType.BulkMessageDeleted, SettingsData.Logs),
-                    LogChannel,
+                    _logChannel,
                     [DiscordPermission.AttachFiles],
                     new Remedy.GrantIn(SettingsData.Logs, [DiscordPermission.AttachFiles])
                 ),
@@ -978,7 +978,7 @@ public sealed class SettingsDiagnosticsWordingTests
             .Line(
                 new SettingFinding.LogChannelCannotPost(
                     SettingsData.Log(GuildLogType.MessageDeleted, SettingsData.Logs),
-                    LogChannel,
+                    _logChannel,
                     [DiscordPermission.EmbedLinks, DiscordPermission.AttachFiles],
                     new Remedy.Automatic()
                 ),
@@ -1085,7 +1085,7 @@ public sealed class SettingsDiagnosticsWordingTests
 
 public sealed class SettingsReportTests
 {
-    private static readonly ConfiguredSettings Off = new(
+    private static readonly ConfiguredSettings _off = new(
         GeneralConfig.Empty,
         None,
         None,
@@ -1095,12 +1095,12 @@ public sealed class SettingsReportTests
         None
     );
 
-    private static readonly ConfiguredSettings LevelingOn = Off with
+    private static readonly ConfiguredSettings _levelingOn = _off with
     {
         Leveling = Some((LevelingConfig.Empty, LevelRewards.Empty, XpExclusions.Empty)),
     };
 
-    private static readonly SettingReference.Reward Gone = new(new RoleId(999), 30);
+    private static readonly SettingReference.Reward _gone = new(new RoleId(999), 30);
 
     private static GuildState State(
         ConfiguredSettings settings,
@@ -1117,7 +1117,7 @@ public sealed class SettingsReportTests
     [Fact]
     public void A_module_without_settings_has_nothing_set_up_and_one_with_them_no_problems()
     {
-        var state = State(LevelingOn, new SettingReference.Reward(SettingsData.Veteran, 5));
+        var state = State(_levelingOn, new SettingReference.Reward(SettingsData.Veteran, 5));
 
         SettingsDiagnosticsEmbeds
             .Module(Module.General, state, SettingsResult.Empty)
@@ -1145,11 +1145,11 @@ public sealed class SettingsReportTests
         var result = new SettingsResult(
             [],
             [new SettingFinding.RewardRoleManaged(reward, booster)],
-            [Gone]
+            [_gone]
         );
 
         var section = SettingsDiagnosticsEmbeds
-            .Module(Module.Leveling, State(LevelingOn, reward, Gone), result)
+            .Module(Module.Leveling, State(_levelingOn, reward, _gone), result)
             .Embed;
 
         section.Summary.ShouldBe(
@@ -1181,13 +1181,13 @@ public sealed class SettingsReportTests
         );
 
         GuildDiagnostics
-            .WithPart(Module.Moderation, diagnosis, State(Off), SettingsResult.Empty)
+            .WithPart(Module.Moderation, diagnosis, State(_off), SettingsResult.Empty)
             .ShouldBeSameAs(diagnosis);
         GuildDiagnostics
             .WithPart(
                 Module.Moderation,
                 diagnosis,
-                State(Off, ignored),
+                State(_off, ignored),
                 new SettingsResult([], [], [ignored])
             )
             .Embed.Summary.ShouldBe(
@@ -1291,7 +1291,7 @@ public sealed class SettingsReportTests
         diagnosis.Automatic.ShouldBe(2);
         section.Append(section).Automatic.ShouldBe(2);
         DiagnosticsTelemetry
-            .Tags(State(Off), diagnosis)
+            .Tags(State(_off), diagnosis)
             .Items.Map(tag => $"{tag.Name}={tag.Value}")
             .ShouldContain("grimoire.diagnostics.by_hand=4");
     }
@@ -1319,7 +1319,7 @@ public sealed class SettingsReportTests
         );
         var state = new GuildState(
             layout,
-            Off,
+            _off,
             [
                 SettingsData.Log(GuildLogType.MessageDeleted, SettingsData.Logs),
                 SettingsData.Log(GuildLogType.MessageEdited, SettingsData.Thread),

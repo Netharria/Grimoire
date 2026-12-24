@@ -74,8 +74,10 @@ public sealed class CommandPingTests
     {
         this._env.Discord.Has(Staff(true));
 
-        (await Checked(Pinging(new MentionTarget.Role(_staff)))).RolePingAllowed.ShouldBeTrue();
-        Tag.ShouldBe(Some((object)"role"));
+        (
+            await this.Checked(Pinging(new MentionTarget.Role(_staff)))
+        ).RolePingAllowed.ShouldBeTrue();
+        this.Tag.ShouldBe(Some((object)"role"));
     }
 
     [Fact]
@@ -83,8 +85,10 @@ public sealed class CommandPingTests
     {
         this._env.Discord.Has(Staff(false));
 
-        (await Checked(Pinging(new MentionTarget.Role(_staff)))).RolePingAllowed.ShouldBeFalse();
-        Tag.ShouldBe(Some((object)"role_shown_only"));
+        (
+            await this.Checked(Pinging(new MentionTarget.Role(_staff)))
+        ).RolePingAllowed.ShouldBeFalse();
+        this.Tag.ShouldBe(Some((object)"role_shown_only"));
     }
 
     [Fact]
@@ -97,14 +101,18 @@ public sealed class CommandPingTests
                 new DiscordPermissions(DiscordPermission.MentionEveryone)
             );
 
-        (await Checked(Pinging(new MentionTarget.Role(_staff)))).RolePingAllowed.ShouldBeTrue();
+        (
+            await this.Checked(Pinging(new MentionTarget.Role(_staff)))
+        ).RolePingAllowed.ShouldBeTrue();
     }
 
     [Fact]
     public async Task ADeletedRole_IsUnchecked_AndDoesNotPing()
     {
-        (await Checked(Pinging(new MentionTarget.Role(_staff)))).RolePingAllowed.ShouldBeFalse();
-        Tag.ShouldBe(Some((object)"role_unchecked"));
+        (
+            await this.Checked(Pinging(new MentionTarget.Role(_staff)))
+        ).RolePingAllowed.ShouldBeFalse();
+        this.Tag.ShouldBe(Some((object)"role_unchecked"));
     }
 
     [Fact]
@@ -112,15 +120,19 @@ public sealed class CommandPingTests
     {
         this._env.Discord.Has(Staff(true)).Fails("Discord.GetRole", FakeDiscord.Outage());
 
-        (await Checked(Pinging(new MentionTarget.Role(_staff)))).RolePingAllowed.ShouldBeFalse();
-        Tag.ShouldBe(Some((object)"role_unchecked"));
+        (
+            await this.Checked(Pinging(new MentionTarget.Role(_staff)))
+        ).RolePingAllowed.ShouldBeFalse();
+        this.Tag.ShouldBe(Some((object)"role_unchecked"));
     }
 
     [Fact]
     public async Task AUser_PingsWithoutALookup()
     {
-        (await Checked(Pinging(new MentionTarget.User(Moderator)))).RolePingAllowed.ShouldBeFalse();
-        Tag.ShouldBe(Some((object)"user"));
+        (
+            await this.Checked(Pinging(new MentionTarget.User(Moderator)))
+        ).RolePingAllowed.ShouldBeFalse();
+        this.Tag.ShouldBe(Some((object)"user"));
         this._env.Journal.Entries.ShouldNotContain(entry => entry.Contains("Discord.GetRole"));
     }
 
@@ -128,16 +140,16 @@ public sealed class CommandPingTests
     public async Task TheEveryoneRole_MakesNoLookup()
     {
         (
-            await Checked(Pinging(new MentionTarget.Role(new RoleId(Guild.Value))))
+            await this.Checked(Pinging(new MentionTarget.Role(new RoleId(Guild.Value))))
         ).RolePingAllowed.ShouldBeFalse();
-        Tag.ShouldBe(Some((object)"none"));
+        this.Tag.ShouldBe(Some((object)"none"));
         this._env.Journal.Entries.ShouldNotContain(entry => entry.Contains("Discord.GetRole"));
     }
 
     [Fact]
     public async Task NoMention_IsNone()
     {
-        await Checked(new CommandArguments(None, "hi"));
-        Tag.ShouldBe(Some((object)"none"));
+        await this.Checked(new CommandArguments(None, "hi"));
+        this.Tag.ShouldBe(Some((object)"none"));
     }
 }

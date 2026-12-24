@@ -31,7 +31,7 @@ public sealed class EventBoundaryTests
     [Fact]
     public async Task Success_ReportsNothing()
     {
-        (await Run(Eff<GrimoireRuntime, Unit>.Pure(unit)))
+        (await this.Run(Eff<GrimoireRuntime, Unit>.Pure(unit)))
             .ShouldSucceed()
             .ShouldBe(CommandOutcome.Success);
 
@@ -42,7 +42,7 @@ public sealed class EventBoundaryTests
     [Fact]
     public async Task NotFound_IsADebugLine_WithNoAlert()
     {
-        (await Run(Failing(new NotFound("message deleted"))))
+        (await this.Run(Failing(new NotFound("message deleted"))))
             .ShouldSucceed()
             .ShouldBe(CommandOutcome.NotFound);
 
@@ -57,7 +57,7 @@ public sealed class EventBoundaryTests
     {
         Error error = invalid ? new Invalid("too long") : new Forbidden("missing Manage Roles");
 
-        await Run(Failing(error));
+        await this.Run(Failing(error));
 
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
         alert.Severity.ShouldBe(AlertSeverity.Warning);
@@ -70,7 +70,7 @@ public sealed class EventBoundaryTests
     [Fact]
     public async Task AnOutage_IsAnImmediateAlert()
     {
-        await Run(Failing(Unavailable.From("db down", new TimeoutException())));
+        await this.Run(Failing(Unavailable.From("db down", new TimeoutException())));
 
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
         alert.Severity.ShouldBe(AlertSeverity.Urgent);
@@ -82,7 +82,7 @@ public sealed class EventBoundaryTests
     [Fact]
     public async Task AThrow_IsADefect_AndTheBoundaryStillSucceeds()
     {
-        var outcome = await Run(
+        var outcome = await this.Run(
             Eff<GrimoireRuntime, Unit>.Lift(() => throw new InvalidOperationException("bug"))
         );
 
@@ -130,7 +130,7 @@ public sealed class EventBoundaryStepsTests
     [Fact]
     public async Task NoFailures_IsASuccess_WithNothingReported()
     {
-        (await Run()).ShouldSucceed().ShouldBe(CommandOutcome.Success);
+        (await this.Run()).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
         this._env.Alerts.Sent.ShouldBeEmpty();
         this._env.Log.Entries.ShouldBeEmpty();
@@ -139,7 +139,7 @@ public sealed class EventBoundaryStepsTests
     [Fact]
     public async Task EachFailedStep_IsAlertedByItsName_AndTheWorstIsTheOutcome()
     {
-        var outcome = await Run(
+        var outcome = await this.Run(
             new StepFailure("xp", new Forbidden("no Manage Roles")),
             new StepFailure("message_log", Unavailable.From("db down", new TimeoutException()))
         );
@@ -161,7 +161,7 @@ public sealed class EventBoundaryStepsTests
     [Fact]
     public async Task ANotFoundStep_IsADebugLine_WithNoAlert()
     {
-        (await Run(new StepFailure("xp", new NotFound("gone"))))
+        (await this.Run(new StepFailure("xp", new NotFound("gone"))))
             .ShouldSucceed()
             .ShouldBe(CommandOutcome.NotFound);
 
@@ -172,7 +172,7 @@ public sealed class EventBoundaryStepsTests
     [Fact]
     public async Task AThrowingStep_IsADefect()
     {
-        (await Run(new StepFailure("xp", Error.New(new InvalidOperationException("bug")))))
+        (await this.Run(new StepFailure("xp", Error.New(new InvalidOperationException("bug")))))
             .ShouldSucceed()
             .ShouldBe(CommandOutcome.Defect);
 

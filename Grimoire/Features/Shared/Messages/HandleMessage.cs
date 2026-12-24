@@ -212,7 +212,7 @@ public closed record Poster
     /// <summary>A member, a bot's included.</summary>
     public sealed record Member(MemberSnapshot Snapshot, bool OwnsTheGuild) : Poster
     {
-        public override string Tag => Snapshot.User.IsBot ? "bot" : "member";
+        public override string Tag => this.Snapshot.User.IsBot ? "bot" : "member";
     }
 
     /// <summary>A webhook, such as a PluralKit proxy.</summary>

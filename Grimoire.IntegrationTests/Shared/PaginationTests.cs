@@ -26,7 +26,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
+    private GuildId GuildId => new(this.Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
@@ -43,10 +43,10 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task AShortList_HasNoButtons()
     {
-        await OverrideChannelsAsync(3);
+        await this.OverrideChannelsAsync(3);
 
-        var (_, reply) = await RunPagedAsync(
-            Guild.Admin,
+        var (_, reply) = await this.RunPagedAsync(
+            this.Guild.Admin,
             "log",
             SlashOption.Group("message", SlashOption.Subcommand("view_channels"))
         );
@@ -60,13 +60,13 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task SpamFilterView_With150Rules_IsPaged()
     {
         await this._bot.SetModuleAsync(Module.AntiSpam, true);
-        var channels = AnswerForExtraChannels(150);
+        var channels = this.AnswerForExtraChannels(150);
         foreach (var channel in channels)
             await this._bot.UpdateSettingAsync<SpamFilterOverrides>(overrides =>
                 overrides.With(new ChannelId(channel), ChannelRule.Never)
             );
 
-        var pages = await FollowUpPagesAsync("spam_filter", SlashOption.Subcommand("view"));
+        var pages = await this.FollowUpPagesAsync("spam_filter", SlashOption.Subcommand("view"));
 
         pages[0]["author"]!["name"]!.GetValue<string>().ShouldBe("Spam filter channel rules");
         pages.Count.ShouldBeGreaterThan(1);
@@ -85,9 +85,9 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task MutesView_LongList_IsPaged()
     {
-        var muted = await SeedMutesAsync(200);
+        var muted = await this.SeedMutesAsync(200);
 
-        var pages = await FollowUpPagesAsync("mutes", SlashOption.Subcommand("view"));
+        var pages = await this.FollowUpPagesAsync("mutes", SlashOption.Subcommand("view"));
 
         pages[0]["author"]!["name"]!.GetValue<string>().ShouldBe("Mutes");
         pages.Count.ShouldBeGreaterThan(1);
@@ -105,9 +105,9 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task LogMessageViewChannels_LongList_IsPaged()
     {
-        var channels = await OverrideChannelsAsync(150);
+        var channels = await this.OverrideChannelsAsync(150);
 
-        var pages = await FollowUpPagesAsync(
+        var pages = await this.FollowUpPagesAsync(
             "log",
             SlashOption.Group("message", SlashOption.Subcommand("view_channels"))
         );
@@ -132,7 +132,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         params SlashOption[] options
     )
     {
-        var interaction = this._bot.RunSlashCommand(command, Guild.Admin, options);
+        var interaction = this._bot.RunSlashCommand(command, this.Guild.Admin, options);
         await this._bot.Rest.WaitForRequestAsync(interaction.IsFollowup);
         await this._bot.SettleAsync();
         return
@@ -156,12 +156,12 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
         var setAt = DateTimeOffset.UtcNow.AddMinutes(-10);
         foreach (var userId in muted)
             await database.Rows.SeedActiveMuteAsync(
-                GuildId,
+                this.GuildId,
                 new UserId(userId),
-                new ModeratorId(Guild.Moderator.Id),
+                new ModeratorId(this.Guild.Moderator.Id),
                 setAt,
                 20,
-                new RoleId(Guild.KickerRoleId)
+                new RoleId(this.Guild.KickerRoleId)
             );
         return muted;
     }
@@ -181,7 +181,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     private async Task<IReadOnlyList<ulong>> OverrideChannelsAsync(int count)
     {
         await this._bot.ConfigureMessageLogAsync();
-        var channels = AnswerForExtraChannels(count);
+        var channels = this.AnswerForExtraChannels(count);
         foreach (var channel in channels)
             await this._bot.UpdateSettingAsync<MessageLogOverrides>(overrides =>
                 overrides.With(new ChannelId(channel), ChannelRule.Never)
@@ -196,7 +196,9 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
     private IReadOnlyList<ulong> AnswerForExtraChannels(int count)
     {
         var ids = Enumerable.Range(0, count).Select(i => FirstExtraChannelId + (ulong)i).ToArray();
-        var known = Guild.Channels.Concat(Guild.Threads).ToDictionary(channel => channel.Id);
+        var known = this
+            .Guild.Channels.Concat(this.Guild.Threads)
+            .ToDictionary(channel => channel.Id);
         this._bot.Rest.On(HttpMethod.Get, @"^channels/\d+$", request =>
         {
             var id = ulong.Parse(request.Path.Split('/')[1]);
@@ -211,7 +213,7 @@ public sealed class PaginationTests(GrimoireCoreFactory database) : IAsyncLifeti
                 : new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent(
-                        Guild.ChannelJson(channel).ToJsonString(),
+                        this.Guild.ChannelJson(channel).ToJsonString(),
                         Encoding.UTF8,
                         "application/json"
                     ),

@@ -122,11 +122,11 @@ public readonly record struct LeaderboardLead(
 
     /// <summary>The choice, and <c>given</c> when text named a user; never the user.</summary>
     public Seq<OptionTag> SpanTags =>
-        Unreadable
+        this.Unreadable
             ? [OptionTag.Of("unreadable")]
             :
             [
-                OptionTag.Of(Option.ToString()),
-                .. User.Map(_ => OptionTag.Of(CommandOptions.Given)).ToSeq(),
+                OptionTag.Of(this.Option.ToString()),
+                .. this.User.Map(_ => OptionTag.Of(CommandOptions.Given)).ToSeq(),
             ];
 }

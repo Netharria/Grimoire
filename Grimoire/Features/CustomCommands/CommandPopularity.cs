@@ -66,5 +66,5 @@ public static class CommandPopularity
 public sealed record Popularity(int Rank, int Of)
 {
     /// <summary>"#3 of 12 commands".</summary>
-    public string Text => $"#{Rank} of {Of} commands";
+    public string Text => $"#{this.Rank} of {this.Of} commands";
 }

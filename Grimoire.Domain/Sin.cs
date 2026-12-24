@@ -22,12 +22,12 @@ public sealed record NewSin
         Option<ModerationReason> reason
     )
     {
-        Type = type;
-        Actor = actor;
-        User = user;
-        Guild = guild;
-        At = StoredTime.Of(at);
-        Reason = reason;
+        this.Type = type;
+        this.Actor = actor;
+        this.User = user;
+        this.Guild = guild;
+        this.At = StoredTime.Of(at);
+        this.Reason = reason;
     }
 
     public SinType Type { get; }

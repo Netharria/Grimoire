@@ -46,7 +46,7 @@ public sealed record Interaction(
 
     /// <summary>A modal's text input, or an empty text when it was left out.</summary>
     [Pure]
-    public string Field(string customId) => Fields.Find(customId).IfNone(string.Empty);
+    public string Field(string customId) => this.Fields.Find(customId).IfNone(string.Empty);
 }
 
 /// <summary>
@@ -59,7 +59,8 @@ public sealed record InteractionId(string Feature, string Action, string Token)
     public const int MaxLength = 100;
 
     /// <summary>The id as Discord stores it.</summary>
-    public override string ToString() => $"{Feature}{Separator}{Action}{Separator}{Token}";
+    public override string ToString() =>
+        $"{this.Feature}{Separator}{this.Action}{Separator}{this.Token}";
 
     private const char Separator = ':';
 

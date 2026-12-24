@@ -38,10 +38,10 @@ public sealed class MuteRoleStateTests
 
 public sealed class FixPlanTests
 {
-    private static readonly ChannelId Category = new(200);
-    private static readonly ChannelId Inside = new(201);
-    private static readonly OverwriteTarget Bot = new OverwriteTarget.Member(BotUser);
-    private static readonly OverwriteTarget Mute = new OverwriteTarget.Role(MuteRole);
+    private static readonly ChannelId _category = new(200);
+    private static readonly ChannelId _inside = new(201);
+    private static readonly OverwriteTarget _bot = new OverwriteTarget.Member(BotUser);
+    private static readonly OverwriteTarget _mute = new OverwriteTarget.Role(MuteRole);
 
     private static FixPlan Plan(GuildLayout layout, bool muteRole = true) =>
         FixPlan.Of(
@@ -52,27 +52,27 @@ public sealed class FixPlanTests
     [Fact]
     public void A_channel_without_the_mute_deny_gets_one_with_its_set() =>
         Plan(Guild([Channel(DiscordChannelType.Voice)]))
-            .Edits.Filter(edit => edit.Target == Mute)
+            .Edits.Filter(edit => edit.Target == _mute)
             .ShouldHaveSingleItem()
             .After.ShouldBe(new Overwrite(DiscordPermissions.None, VoiceSpeak));
 
     [Fact]
     public void A_category_gets_both_sets() =>
-        Plan(Guild([Channel(Category, DiscordChannelType.Category, None)]))
-            .Edits.Filter(edit => edit.Target == Mute)
+        Plan(Guild([Channel(_category, DiscordChannelType.Category, None)]))
+            .Edits.Filter(edit => edit.Target == _mute)
             .ShouldHaveSingleItem()
             .After.Denied.ShouldBe(Speak | VoiceSpeak);
 
     [Fact]
     public void A_channel_that_already_has_the_deny_gets_no_mute_edit() =>
         Plan(Guild([Channel(overwrites: MuteDeny)]))
-            .Edits.Filter(edit => edit.Target == Mute)
+            .Edits.Filter(edit => edit.Target == _mute)
             .ShouldBeEmpty();
 
     [Fact]
     public void The_mute_roles_allow_of_the_set_is_removed() =>
         Plan(Guild([Channel(overwrites: Role(MuteRole, Speak | See))]))
-            .Edits.Filter(edit => edit.Target == Mute)
+            .Edits.Filter(edit => edit.Target == _mute)
             .ShouldHaveSingleItem()
             .After.ShouldBe(new Overwrite(See, Speak));
 
@@ -132,14 +132,14 @@ public sealed class FixPlanTests
     {
         var plan = Plan(
             Guild([
-                Channel(Inside, DiscordChannelType.Text, Some(Category)),
-                Channel(Category, DiscordChannelType.Category, None),
+                Channel(_inside, DiscordChannelType.Text, Some(_category)),
+                Channel(_category, DiscordChannelType.Category, None),
             ])
         );
 
-        plan.Edits.Map(edit => edit.Channel.Id).Distinct().ShouldBe([Category, Inside]);
-        plan.Edits.ForAll(edit => edit.FixedAt == Category).ShouldBeTrue();
-        plan.Edits.Filter(edit => edit.Target == Mute)
+        plan.Edits.Map(edit => edit.Channel.Id).Distinct().ShouldBe([_category, _inside]);
+        plan.Edits.ForAll(edit => edit.FixedAt == _category).ShouldBeTrue();
+        plan.Edits.Filter(edit => edit.Target == _mute)
             .Map(edit => edit.After)
             .Distinct()
             .ShouldHaveSingleItem();
@@ -152,24 +152,24 @@ public sealed class FixPlanTests
         var plan = Plan(
             Guild(
                 [
-                    Channel(Category, DiscordChannelType.Category, None, hidden),
-                    Channel(Inside, DiscordChannelType.Text, Some(Category), hidden),
+                    Channel(_category, DiscordChannelType.Category, None, hidden),
+                    Channel(_inside, DiscordChannelType.Text, Some(_category), hidden),
                 ],
                 bot: Lockable
             )
         );
 
         plan.Edits.ShouldBeEmpty();
-        var remedy = new Remedy.GrantIn(Category, [DiscordPermission.ManageRoles]);
+        var remedy = new Remedy.GrantIn(_category, [DiscordPermission.ManageRoles]);
         plan.Blocked.ShouldBe([
             new BlockedFix(
-                Channel(Category, DiscordChannelType.Category, None).Channel,
-                Category,
+                Channel(_category, DiscordChannelType.Category, None).Channel,
+                _category,
                 remedy
             ),
             new BlockedFix(
-                Channel(Inside, DiscordChannelType.Text, Some(Category)).Channel,
-                Category,
+                Channel(_inside, DiscordChannelType.Text, Some(_category)).Channel,
+                _category,
                 remedy
             ),
         ]);

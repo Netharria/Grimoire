@@ -30,23 +30,24 @@ public sealed class DSharpPlusTimeoutInvestigation(GrimoireCoreFactory database)
     /// <summary>The timed-out post is the first one DSharpPlus makes on that channel's route.</summary>
     [Fact(Explicit = true)]
     public Task AfterTheRoutesFirstPostTimesOut_TheNextPostStillGoesThrough() =>
-        InvestigateAsync(false);
+        this.InvestigateAsync(false);
 
     /// <summary>An earlier post to the channel went through, then one timed out.</summary>
     [Fact(Explicit = true)]
-    public Task AfterALaterPostTimesOut_TheNextPostStillGoesThrough() => InvestigateAsync(true);
+    public Task AfterALaterPostTimesOut_TheNextPostStillGoesThrough() =>
+        this.InvestigateAsync(true);
 
     /// <summary>
     ///     A post straight after the bot starts, before DSharpPlus has finished caching the guild.
     /// </summary>
     [Fact(Explicit = true)]
     public Task APostRightAfterStartup_GoesThrough() =>
-        InvestigateAsync(_ => PostRightAfterStartupAsync());
+        InvestigateAsync(_ => this.PostRightAfterStartupAsync());
 
     private Task InvestigateAsync(bool warmRouteFirst) =>
-        InvestigateAsync(_ => RunOnceAsync(warmRouteFirst));
+        InvestigateAsync(_ => this.RunOnceAsync(warmRouteFirst));
 
-    private async Task InvestigateAsync(Func<int, Task<(bool Failed, string Summary)>> once)
+    private static async Task InvestigateAsync(Func<int, Task<(bool Failed, string Summary)>> once)
     {
         var report = new StringBuilder();
         var failures = 0;

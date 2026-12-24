@@ -26,7 +26,7 @@ internal sealed class ChannelDeletedHandler(EventRunner runner)
     public Task HandleEventAsync(DiscordClient sender, ChannelDeletedEventArgs args) =>
         args.Guild is null
             ? Task.CompletedTask
-            : Run(
+            : this.Run(
                 new DeletedChannel(
                     args.Guild.GetGuildId(),
                     args.Channel.GetChannelId(),
@@ -44,7 +44,7 @@ internal sealed class ChannelDeletedHandler(EventRunner runner)
     public Task HandleEventAsync(DiscordClient sender, ThreadDeletedEventArgs args) =>
         args.Guild is null
             ? Task.CompletedTask
-            : Run(
+            : this.Run(
                 new DeletedChannel(
                     args.Guild.GetGuildId(),
                     new ChannelId(args.Thread.Id),

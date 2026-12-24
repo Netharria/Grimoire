@@ -57,7 +57,7 @@ public sealed class ModuleGateTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "gate_probe",
-            Guild.User1,
+            this.Guild.User1,
             SlashOption.Subcommand("run")
         );
 
@@ -73,7 +73,7 @@ public sealed class ModuleGateTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "gate_probe",
-            Guild.User1,
+            this.Guild.User1,
             SlashOption.Subcommand("run")
         );
 
@@ -83,11 +83,11 @@ public sealed class ModuleGateTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task AsText_AModuleThatIsOff_IsRefusedPublicly()
     {
-        this._bot.SendMessage(Guild.User1, Guild.General, "!gate_probe run");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!gate_probe run");
 
         var post = await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Post
-            && request.Path == $"channels/{Guild.General.Id}/messages"
+            && request.Path == $"channels/{this.Guild.General.Id}/messages"
         );
         post.Json?["embeds"]?.AsArray()
             .FirstOrDefault()
@@ -99,11 +99,11 @@ public sealed class ModuleGateTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task AsText_AModuleThatIsOn_LetsTheCommandRun()
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        this._bot.SendMessage(Guild.User1, Guild.General, "!gate_probe run");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!gate_probe run");
 
         var post = await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Post
-            && request.Path == $"channels/{Guild.General.Id}/messages"
+            && request.Path == $"channels/{this.Guild.General.Id}/messages"
         );
         post.Json?["embeds"]?.AsArray()
             .FirstOrDefault()

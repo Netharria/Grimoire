@@ -8,10 +8,9 @@
 using System.Diagnostics.CodeAnalysis;
 using Grimoire.Migrations.Conventions;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Sin = Grimoire.Migrations.Model.Sin;
 
 namespace Grimoire.Migrations.Configuration;
-
-using Sin = Model.Sin;
 
 [ExcludeFromCodeCoverage]
 internal sealed class SinConfiguration : IEntityTypeConfiguration<Sin>

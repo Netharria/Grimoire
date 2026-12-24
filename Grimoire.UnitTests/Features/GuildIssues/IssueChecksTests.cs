@@ -18,10 +18,10 @@ namespace Grimoire.UnitTests.Features.GuildIssues;
 
 public sealed class IssueChecksTests
 {
-    private static readonly RoleId HighRole = new(60);
-    private static readonly RoleId ManagedRole = new(70);
+    private static readonly RoleId _highRole = new(60);
+    private static readonly RoleId _managedRole = new(70);
 
-    private static readonly DiscordPermissions Poster = Only(
+    private static readonly DiscordPermissions _poster = Only(
         DiscordPermission.ViewChannel,
         DiscordPermission.SendMessages,
         DiscordPermission.EmbedLinks,
@@ -54,8 +54,8 @@ public sealed class IssueChecksTests
     private static Seq<RoleSnapshot> WithRewardRoles =>
         Roles()
         + Seq(
-            RoleOf(HighRole, "High", 12, DiscordPermissions.None),
-            RoleOf(ManagedRole, "Booster", 3, DiscordPermissions.None) with
+            RoleOf(_highRole, "High", 12, DiscordPermissions.None),
+            RoleOf(_managedRole, "Booster", 3, DiscordPermissions.None) with
             {
                 IsManaged = true,
             }
@@ -84,8 +84,8 @@ public sealed class IssueChecksTests
     {
         var check = new IssueCheck.PermissionInServer(DiscordPermission.ViewAuditLog);
 
-        Status(check, Layout(Poster), AllOn).ShouldBe(IssueStatus.Holds);
-        Status(check, Layout(Poster | Only(DiscordPermission.ViewAuditLog)), AllOn)
+        Status(check, Layout(_poster), AllOn).ShouldBe(IssueStatus.Holds);
+        Status(check, Layout(_poster | Only(DiscordPermission.ViewAuditLog)), AllOn)
             .ShouldBe(IssueStatus.Resolved);
         Status(check, Layout(Only(DiscordPermission.Administrator)), AllOn)
             .ShouldBe(IssueStatus.Resolved);
@@ -96,8 +96,8 @@ public sealed class IssueChecksTests
     {
         var check = new IssueCheck.PermissionsIn(General, [DiscordPermission.ManageMessages]);
 
-        Status(check, Layout(Poster), AllOn).ShouldBe(IssueStatus.Holds);
-        Status(check, Layout(Poster, BotMember(Only(DiscordPermission.ManageMessages))), AllOn)
+        Status(check, Layout(_poster), AllOn).ShouldBe(IssueStatus.Holds);
+        Status(check, Layout(_poster, BotMember(Only(DiscordPermission.ManageMessages))), AllOn)
             .ShouldBe(IssueStatus.Resolved);
     }
 
@@ -105,7 +105,7 @@ public sealed class IssueChecksTests
     public void A_channel_the_layout_does_not_hold_is_unknown() =>
         Status(
                 new IssueCheck.PermissionsIn(new ChannelId(999), [DiscordPermission.ViewChannel]),
-                Layout(Poster),
+                Layout(_poster),
                 AllOn
             )
             .ShouldBe(IssueStatus.Unknown);
@@ -117,18 +117,18 @@ public sealed class IssueChecksTests
 
         Status(
                 check,
-                Layout(Poster, Role(BotRole, deny: Only(DiscordPermission.EmbedLinks))),
+                Layout(_poster, Role(BotRole, deny: Only(DiscordPermission.EmbedLinks))),
                 DeleteLogIn(General)
             )
             .ShouldBe(IssueStatus.Holds);
-        Status(check, Layout(Poster), DeleteLogIn(General)).ShouldBe(IssueStatus.Resolved);
+        Status(check, Layout(_poster), DeleteLogIn(General)).ShouldBe(IssueStatus.Resolved);
     }
 
     [Fact]
     public void A_log_that_is_off_or_whose_module_is_off_is_resolved()
     {
         var check = new IssueCheck.LogPostable(GuildLogType.MessageDeleted);
-        var hidden = Layout(Poster, Role(Everyone, deny: See), Role(BotRole, deny: See));
+        var hidden = Layout(_poster, Role(Everyone, deny: See), Role(BotRole, deny: See));
 
         Status(check, hidden, AllOn).ShouldBe(IssueStatus.Resolved);
         Status(check, hidden, DeleteLogIn(General) with { MessageLog = None })
@@ -139,7 +139,7 @@ public sealed class IssueChecksTests
     public void A_log_in_a_channel_the_layout_does_not_hold_is_unknown() =>
         Status(
                 new IssueCheck.LogPostable(GuildLogType.MessageDeleted),
-                Layout(Poster),
+                Layout(_poster),
                 DeleteLogIn(new ChannelId(999))
             )
             .ShouldBe(IssueStatus.Unknown);
@@ -166,16 +166,16 @@ public sealed class IssueChecksTests
     public void The_mute_role_holds_until_it_is_set_exists_and_can_be_given()
     {
         var check = new IssueCheck.MuteRoleUsable();
-        ConfiguredSettings Mute(RoleId? role) =>
+        static ConfiguredSettings Mute(RoleId? role) =>
             SettingSamples.With(ModerationConfig.Empty with { MuteRole = role });
 
-        Status(check, Layout(Poster), Mute(null)).ShouldBe(IssueStatus.Holds);
-        Status(check, Layout(Poster), Mute(new RoleId(999))).ShouldBe(IssueStatus.Holds);
-        Status(check, Layout(Poster), Mute(HighRole)).ShouldBe(IssueStatus.Holds);
+        Status(check, Layout(_poster), Mute(null)).ShouldBe(IssueStatus.Holds);
+        Status(check, Layout(_poster), Mute(new RoleId(999))).ShouldBe(IssueStatus.Holds);
+        Status(check, Layout(_poster), Mute(_highRole)).ShouldBe(IssueStatus.Holds);
         Status(check, Layout(Only(DiscordPermission.ViewChannel)), Mute(MuteRole))
             .ShouldBe(IssueStatus.Holds);
-        Status(check, Layout(Poster), Mute(MuteRole)).ShouldBe(IssueStatus.Resolved);
-        Status(check, Layout(Poster), Mute(null) with { Moderation = None })
+        Status(check, Layout(_poster), Mute(MuteRole)).ShouldBe(IssueStatus.Resolved);
+        Status(check, Layout(_poster), Mute(null) with { Moderation = None })
             .ShouldBe(IssueStatus.Resolved);
     }
 
@@ -184,7 +184,7 @@ public sealed class IssueChecksTests
     {
         var check = new IssueCheck.RewardsGiveable();
 
-        ConfiguredSettings Rewards(params RoleId[] roles) =>
+        static ConfiguredSettings Rewards(params RoleId[] roles) =>
             SettingSamples.With(
                 roles
                     .Select(
@@ -193,11 +193,11 @@ public sealed class IssueChecksTests
                     .Aggregate(LevelRewards.Empty, (rewards, entry) => rewards.Set(entry).Document)
             );
 
-        Status(check, Layout(Poster), Rewards(MemberRole, HighRole)).ShouldBe(IssueStatus.Holds);
-        Status(check, Layout(Poster), Rewards(ManagedRole)).ShouldBe(IssueStatus.Holds);
-        Status(check, Layout(Poster), Rewards(MemberRole, new RoleId(999)))
+        Status(check, Layout(_poster), Rewards(MemberRole, _highRole)).ShouldBe(IssueStatus.Holds);
+        Status(check, Layout(_poster), Rewards(_managedRole)).ShouldBe(IssueStatus.Holds);
+        Status(check, Layout(_poster), Rewards(MemberRole, new RoleId(999)))
             .ShouldBe(IssueStatus.Resolved);
-        Status(check, Layout(Poster), Rewards(HighRole) with { Leveling = None })
+        Status(check, Layout(_poster), Rewards(_highRole) with { Leveling = None })
             .ShouldBe(IssueStatus.Resolved);
     }
 
@@ -210,10 +210,10 @@ public sealed class IssueChecksTests
         ]);
         var logSet = DeleteLogIn(new ChannelId(5));
 
-        Status(check, Layout(Poster), logSet).ShouldBe(IssueStatus.Holds);
+        Status(check, Layout(_poster), logSet).ShouldBe(IssueStatus.Holds);
         Status(
                 check,
-                Layout(Poster),
+                Layout(_poster),
                 logSet with
                 {
                     General = GeneralConfig.Empty with { UserCommandChannel = new ChannelId(6) },
@@ -222,7 +222,7 @@ public sealed class IssueChecksTests
             .ShouldBe(IssueStatus.Resolved);
         Status(
                 check,
-                Layout(Poster),
+                Layout(_poster),
                 AllOn with
                 {
                     MessageLog = None,
@@ -237,10 +237,10 @@ public sealed class IssueChecksTests
     {
         var check = new IssueCheck.SetAgain([new RemovedSetting.Log(GuildLogType.Moderation)]);
 
-        Status(check, Layout(Poster), AllOn).ShouldBe(IssueStatus.Holds);
+        Status(check, Layout(_poster), AllOn).ShouldBe(IssueStatus.Holds);
         Status(
                 check,
-                Layout(Poster),
+                Layout(_poster),
                 SettingSamples.With(
                     GeneralConfig.Empty.WithLogChannel(GuildLogType.Moderation, new ChannelId(5))
                 )
@@ -253,10 +253,10 @@ public sealed class IssueChecksTests
     {
         var check = new IssueCheck.SetAgain([new RemovedSetting.MuteRole()]);
 
-        Status(check, Layout(Poster), AllOn).ShouldBe(IssueStatus.Holds);
+        Status(check, Layout(_poster), AllOn).ShouldBe(IssueStatus.Holds);
         Status(
                 check,
-                Layout(Poster),
+                Layout(_poster),
                 SettingSamples.With(ModerationConfig.Empty with { MuteRole = MuteRole })
             )
             .ShouldBe(IssueStatus.Resolved);
@@ -264,12 +264,12 @@ public sealed class IssueChecksTests
 
     [Fact]
     public void A_notice_with_nothing_to_set_again_ages_out() =>
-        Status(new IssueCheck.SetAgain([new RemovedSetting.Reward(20)]), Layout(Poster), AllOn)
+        Status(new IssueCheck.SetAgain([new RemovedSetting.Reward(20)]), Layout(_poster), AllOn)
             .ShouldBe(IssueStatus.Unknown);
 
     [Fact]
     public void An_issue_that_cannot_be_checked_is_unknown() =>
-        Status(new IssueCheck.None(), Layout(Poster), AllOn).ShouldBe(IssueStatus.Unknown);
+        Status(new IssueCheck.None(), Layout(_poster), AllOn).ShouldBe(IssueStatus.Unknown);
 
     [Theory]
     [MemberData(nameof(EveryCheck))]

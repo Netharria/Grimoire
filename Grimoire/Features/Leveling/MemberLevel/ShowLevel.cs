@@ -51,8 +51,8 @@ public sealed record LevelRequest
 {
     private LevelRequest(GuildId guild, UserSnapshot target)
     {
-        Guild = guild;
-        Target = target;
+        this.Guild = guild;
+        this.Target = target;
     }
 
     public GuildId Guild { get; }

@@ -26,7 +26,7 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
+    private GuildId GuildId => new(this.Guild.Id);
 
     public async ValueTask InitializeAsync()
     {
@@ -41,22 +41,22 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task ExpiredChannelLock_IsReverted_Announced_AndClosed()
     {
-        await LockThenExpireAsync(Guild.General);
-        Guild.OverwriteOf(Guild.General.Id, Guild.Id).ShouldBe((0UL, TextLock));
+        await this.LockThenExpireAsync(this.Guild.General);
+        this.Guild.OverwriteOf(this.Guild.General.Id, this.Guild.Id).ShouldBe((0UL, TextLock));
 
         await this._bot.RunEffectTickAsync<LockProcessor>();
 
-        Guild.OverwriteOf(Guild.General.Id, Guild.Id).ShouldBe((0UL, 0UL));
-        var expired = $"Lock on {Guild.General.Mention} has expired.";
+        this.Guild.OverwriteOf(this.Guild.General.Id, this.Guild.Id).ShouldBe((0UL, 0UL));
+        var expired = $"Lock on {this.Guild.General.Mention} has expired.";
         await this._bot.WaitForModLogEmbedAsync(embed =>
             embed["description"]?.GetValue<string>() == expired
         );
         await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Post
-            && request.Path == $"channels/{Guild.General.Id}/messages"
+            && request.Path == $"channels/{this.Guild.General.Id}/messages"
             && request.Json?["embeds"]?[0]?["description"]?.GetValue<string>() == expired
         );
-        var unlock = await SingleChannelUnlockAsync();
+        var unlock = await this.SingleChannelUnlockAsync();
         unlock.State.ShouldBe("Expired");
         unlock.EndedAt.ShouldNotBeNull();
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -66,8 +66,8 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task ExpiredThreadLock_IsLifted_AndAnnounced()
     {
-        var thread = Guild.PublicThread;
-        await SeedExpiredThreadLockAsync(thread);
+        var thread = this.Guild.PublicThread;
+        await this.SeedExpiredThreadLockAsync(thread);
 
         await this._bot.RunEffectTickAsync<LockProcessor>();
 
@@ -78,7 +78,7 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Post && request.Path == $"channels/{thread.Id}/messages"
         );
-        (await SingleThreadUnlockAsync()).State.ShouldBe("Expired");
+        (await this.SingleThreadUnlockAsync()).State.ShouldBe("Expired");
     }
 
     /// <summary>A deleted channel or thread is Expired with TargetGone, and nothing is posted.</summary>
@@ -89,13 +89,13 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         if (kind == "channel")
         {
-            await SeedExpiredChannelLockAsync(Guild.Forum);
-            this._bot.DeleteChannel(Guild.Forum);
+            await this.SeedExpiredChannelLockAsync(this.Guild.Forum);
+            this._bot.DeleteChannel(this.Guild.Forum);
         }
         else
         {
-            await SeedExpiredThreadLockAsync(Guild.PublicThread);
-            this._bot.DeleteChannel(Guild.PublicThread);
+            await this.SeedExpiredThreadLockAsync(this.Guild.PublicThread);
+            this._bot.DeleteChannel(this.Guild.PublicThread);
         }
 
         await this._bot.SettleAsync();
@@ -132,32 +132,32 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
             guild.SetOverwrite(guild.General.Id, guild.Id, 0, 0, TextLock);
         });
         await this._bot.ConfigureModerationAsync();
-        await SeedExpiredChannelLockAsync(Guild.General, setOverwrite: false);
+        await this.SeedExpiredChannelLockAsync(this.Guild.General, setOverwrite: false);
 
         await this._bot.RunEffectTickAsync<LockProcessor>();
 
         await this._bot.WaitForModLogEmbedAsync(embed =>
             embed["description"]
                 ?.GetValue<string>()
-                ?.Contains(Guild.General.Mention, StringComparison.Ordinal) == true
+                ?.Contains(this.Guild.General.Mention, StringComparison.Ordinal) == true
         );
-        Guild.OverwriteOf(Guild.General.Id, Guild.Id).ShouldBe((0UL, TextLock));
-        var row = await SingleChannelUnlockAsync();
+        this.Guild.OverwriteOf(this.Guild.General.Id, this.Guild.Id).ShouldBe((0UL, TextLock));
+        var row = await this.SingleChannelUnlockAsync();
         (row.State, row.Attempts, row.LastFailure).ShouldBe(("Active", 1, "Refused"));
         row.NextAttemptAt.ShouldNotBeNull()
             .ShouldBeGreaterThan(DateTimeOffset.UtcNow.AddSeconds(30));
 
-        var puts = OverwritePuts();
+        var puts = this.OverwritePuts();
         await this._bot.RunEffectTickAsync<LockProcessor>();
-        OverwritePuts().ShouldBe(puts);
+        this.OverwritePuts().ShouldBe(puts);
     }
 
     /// <summary>A lock in a guild the bot isn't in is kept, and Discord isn't asked about it.</summary>
     [Fact]
     public async Task ExpiredLock_InAGuildTheBotLeft_IsKept()
     {
-        await SeedExpiredChannelLockAsync(
-            Guild.General,
+        await this.SeedExpiredChannelLockAsync(
+            this.Guild.General,
             guildId: new GuildId(1_100_000_000_000_000_999),
             setOverwrite: false
         );
@@ -179,27 +179,27 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task ALockThatEndedWhileTheBotWasAway_ExpiresWithBotRemoved_AndUnlockRestoresTheSavedOverwrite()
     {
         var away = new GuildId(1_100_000_000_000_000_999);
-        await SeedExpiredChannelLockAsync(Guild.General, SendMessages, away);
-        Guild.SetOverwrite(Guild.General.Id, Guild.Id, 0, 0, TextLock);
-        this._bot.Gateway.Dispatch("CHANNEL_UPDATE", Guild.ChannelJson(Guild.General));
+        await this.SeedExpiredChannelLockAsync(this.Guild.General, SendMessages, away);
+        this.Guild.SetOverwrite(this.Guild.General.Id, this.Guild.Id, 0, 0, TextLock);
+        this._bot.Gateway.Dispatch("CHANNEL_UPDATE", this.Guild.ChannelJson(this.Guild.General));
         await this._bot.SettleAsync();
 
         await this._bot.RunEffectTickAsync<StrandedItemsService>();
 
-        var row = await SingleChannelUnlockAsync();
+        var row = await this.SingleChannelUnlockAsync();
         (row.State, row.LastFailure, row.EndedAt).ShouldBe(("Expired", "BotRemoved", row.EndTime));
-        Guild.OverwriteOf(Guild.General.Id, Guild.Id).ShouldBe((0UL, TextLock));
+        this.Guild.OverwriteOf(this.Guild.General.Id, this.Guild.Id).ShouldBe((0UL, TextLock));
 
-        await database.Rows.Execute(ModerationRows.MoveChannelLocks(GuildId));
+        await database.Rows.Execute(ModerationRows.MoveChannelLocks(this.GuildId));
         await this._bot.RunSlashCommandAndWaitAsync(
-            Guild.General,
+            this.Guild.General,
             "unlock",
-            Guild.Moderator,
-            SlashOption.Channel("channel", Guild.General)
+            this.Guild.Moderator,
+            SlashOption.Channel("channel", this.Guild.General)
         );
 
-        Guild.OverwriteOf(Guild.General.Id, Guild.Id).ShouldBe((SendMessages, 0UL));
-        (await SingleChannelUnlockAsync()).State.ShouldBe("Expired");
+        this.Guild.OverwriteOf(this.Guild.General.Id, this.Guild.Id).ShouldBe((SendMessages, 0UL));
+        (await this.SingleChannelUnlockAsync()).State.ShouldBe("Expired");
     }
 
     private int OverwritePuts() =>
@@ -214,7 +214,7 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             channel,
             "lock",
-            Guild.Moderator,
+            this.Guild.Moderator,
             SlashOption.String("duration", "1m")
         );
         var past = DateTimeOffset.UtcNow.AddSeconds(-1);
@@ -234,9 +234,9 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     )
     {
         await database.Rows.SeedActiveChannelLockAsync(
-            guildId ?? GuildId,
+            guildId ?? this.GuildId,
             new ChannelId(channel.Id),
-            new ModeratorId(Guild.Moderator.Id),
+            new ModeratorId(this.Guild.Moderator.Id),
             DateTimeOffset.UtcNow.AddMinutes(-10),
             9,
             previouslyAllowed
@@ -244,17 +244,17 @@ public sealed class LockExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         if (!setOverwrite)
             return;
-        Guild.SetOverwrite(channel.Id, Guild.Id, 0, 0, TextLock);
-        this._bot.Gateway.Dispatch("CHANNEL_UPDATE", Guild.ChannelJson(channel));
+        this.Guild.SetOverwrite(channel.Id, this.Guild.Id, 0, 0, TextLock);
+        this._bot.Gateway.Dispatch("CHANNEL_UPDATE", this.Guild.ChannelJson(channel));
         await this._bot.SettleAsync();
     }
 
     private async Task SeedExpiredThreadLockAsync(FakeChannel thread)
     {
         await database.Rows.SeedThreadLockAsync(
-            GuildId,
+            this.GuildId,
             new ChannelId(thread.Id),
-            new ModeratorId(Guild.Moderator.Id),
+            new ModeratorId(this.Guild.Moderator.Id),
             DateTimeOffset.UtcNow.AddMinutes(-10),
             9
         );

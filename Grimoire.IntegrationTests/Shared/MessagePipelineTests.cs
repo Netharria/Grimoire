@@ -41,15 +41,15 @@ public sealed class MessagePipelineTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task AnOrdinaryMessage_IsLogged_EarnsXp_AndRunsACustomCommand()
     {
-        var messageId = this._bot.SendMessage(Guild.User1, Guild.General, "!hello");
+        var messageId = this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!hello");
 
-        (await this._bot.Rest.WaitForRequestAsync(IsPostIn(Guild.General))).Json!["content"]!
+        (await this._bot.Rest.WaitForRequestAsync(IsPostIn(this.Guild.General))).Json!["content"]!
             .GetValue<string>()
             .ShouldBe("Hello there!");
-        (await GrimoireTestBot.EventuallyAsync(() => EarnedAsync(), earned => earned > 0)).ShouldBe(
-            1
-        );
-        (await IsSavedAsync(messageId)).ShouldBeTrue();
+        (
+            await GrimoireTestBot.EventuallyAsync(() => this.EarnedAsync(), earned => earned > 0)
+        ).ShouldBe(1);
+        (await this.IsSavedAsync(messageId)).ShouldBeTrue();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -60,22 +60,22 @@ public sealed class MessagePipelineTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task ACustomCommandInALockedThread_IsSavedThenDeleted_AndEarnsNothing()
     {
-        var thread = Guild.PublicThread;
+        var thread = this.Guild.PublicThread;
         await this._bot.LockThreadAsync(thread, TimeSpan.FromMinutes(2));
 
-        var messageId = this._bot.SendMessage(Guild.User1, thread, "!hello");
+        var messageId = this._bot.SendMessage(this.Guild.User1, thread, "!hello");
 
         await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Delete
             && request.Path == $"channels/{thread.Id}/messages/{FakeUser.Snowflake(messageId)}"
         );
-        (await IsSavedAsync(messageId)).ShouldBeTrue("the log's step runs before the delete");
+        (await this.IsSavedAsync(messageId)).ShouldBeTrue("the log's step runs before the delete");
         (await this._bot.SentAfterSettlingAsync(IsPostIn(thread))).ShouldBeFalse();
-        (await EarnedAsync()).ShouldBe(0);
+        (await this.EarnedAsync()).ShouldBe(0);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    private Func<RecordedRequest, bool> IsPostIn(FakeChannel channel) =>
+    private static Func<RecordedRequest, bool> IsPostIn(FakeChannel channel) =>
         request =>
             request.Method == HttpMethod.Post && request.Path == $"channels/{channel.Id}/messages";
 
@@ -86,8 +86,8 @@ public sealed class MessagePipelineTests(GrimoireCoreFactory database) : IAsyncL
     {
         return (
             await database.Rows.EntriesAsync(
-                new GuildId(Guild.Id),
-                new UserId(Guild.User1.Id),
+                new GuildId(this.Guild.Id),
+                new UserId(this.Guild.User1.Id),
                 XpSql.Types.Earned
             )
         ).Count;

@@ -42,7 +42,7 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     {
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "modules",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand("view")
         );
 
@@ -63,18 +63,22 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     {
         var module = Enum.Parse<ModuleArgument>(moduleName);
         await this._bot.SetModuleAsync(Enum.Parse<Module>(moduleName), false);
-        (await SetAsync(module, true)).Description.ShouldBe(ModuleWording.Turned(module, true));
-        (await StoredStateAsync(module)).ShouldBe((true, Guild.Admin.Id));
+        (await this.SetAsync(module, true)).Description.ShouldBe(
+            ModuleWording.Turned(module, true)
+        );
+        (await this.StoredStateAsync(module)).ShouldBe((true, this.Guild.Admin.Id));
         await this._bot.WaitForModLogEmbedAsync(embed =>
             embed["description"]?.GetValue<string>()
-            == ModuleWording.Logged(Guild.Admin, module, true)
+            == ModuleWording.Logged(this.Guild.Admin, module, true)
         );
 
-        (await SetAsync(module, false)).Description.ShouldBe(ModuleWording.Turned(module, false));
-        (await StoredStateAsync(module)).ShouldBe((false, Guild.Admin.Id));
+        (await this.SetAsync(module, false)).Description.ShouldBe(
+            ModuleWording.Turned(module, false)
+        );
+        (await this.StoredStateAsync(module)).ShouldBe((false, this.Guild.Admin.Id));
         await this._bot.WaitForModLogEmbedAsync(embed =>
             embed["description"]?.GetValue<string>()
-            == ModuleWording.Logged(Guild.Admin, module, false)
+            == ModuleWording.Logged(this.Guild.Admin, module, false)
         );
     }
 
@@ -82,14 +86,16 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     [Fact]
     public async Task Set_ToTheCurrentState_SaysSo_AndDoesNotLogAgain()
     {
-        (await SetAsync(ModuleArgument.Leveling, true)).Description.ShouldBe("Leveling is now on.");
-        (await SetAsync(ModuleArgument.Leveling, true)).Description.ShouldBe(
+        (await this.SetAsync(ModuleArgument.Leveling, true)).Description.ShouldBe(
+            "Leveling is now on."
+        );
+        (await this.SetAsync(ModuleArgument.Leveling, true)).Description.ShouldBe(
             "Leveling is already on."
         );
 
         await this._bot.SettleAsync();
         this._bot.Rest.Requests.Count(this._bot.IsModLogPost).ShouldBe(1);
-        (await StoredStateAsync(ModuleArgument.Leveling)).Enabled.ShouldBeTrue();
+        (await this.StoredStateAsync(ModuleArgument.Leveling)).Enabled.ShouldBeTrue();
     }
 
     /// <summary>The settings cache is invalidated on write, so View shows the change at once.</summary>
@@ -98,11 +104,11 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     public async Task View_RightAfterSet_ShowsTheNewState(string moduleName)
     {
         var module = Enum.Parse<ModuleArgument>(moduleName);
-        await SetAsync(module, module != ModuleArgument.Moderation);
+        await this.SetAsync(module, module != ModuleArgument.Moderation);
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "modules",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand("view")
         );
 
@@ -117,7 +123,9 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     {
         await this._bot.SetLogChannelAsync(GuildLogType.Moderation, null);
 
-        (await SetAsync(ModuleArgument.Leveling, true)).Description.ShouldBe("Leveling is now on.");
+        (await this.SetAsync(ModuleArgument.Leveling, true)).Description.ShouldBe(
+            "Leveling is now on."
+        );
 
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -128,24 +136,24 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     {
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "modules",
-            Guild.Moderator,
+            this.Guild.Moderator,
             SetOptions(ModuleArgument.Leveling, true)
         );
 
         reply.Description.ShouldBe("You do not have the required permissions to use this command.");
-        (await StoredStateAsync(ModuleArgument.Leveling)).Enabled.ShouldBeFalse();
+        (await this.StoredStateAsync(ModuleArgument.Leveling)).Enabled.ShouldBeFalse();
     }
 
     [Fact]
     public async Task DisabledMessageLog_SavesNoMessages_AndEnablingItStartsSaving()
     {
-        var ignored = this._bot.SendMessage(Guild.User1, Guild.General, "while disabled");
-        (await this._bot.AfterSettlingAsync(() => MessageSavedAsync(ignored))).ShouldBeFalse();
+        var ignored = this._bot.SendMessage(this.Guild.User1, this.Guild.General, "while disabled");
+        (await this._bot.AfterSettlingAsync(() => this.MessageSavedAsync(ignored))).ShouldBeFalse();
 
-        await SetAsync(ModuleArgument.MessageLog, true);
+        await this.SetAsync(ModuleArgument.MessageLog, true);
 
-        var saved = this._bot.SendMessage(Guild.User1, Guild.General, "while enabled");
-        (await WaitForMessageSavedAsync(saved)).ShouldBeTrue();
+        var saved = this._bot.SendMessage(this.Guild.User1, this.Guild.General, "while enabled");
+        (await this.WaitForMessageSavedAsync(saved)).ShouldBeTrue();
     }
 
     private static SlashOption SetOptions(ModuleArgument module, bool enable) =>
@@ -156,7 +164,11 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         );
 
     private Task<FakeReply> SetAsync(ModuleArgument module, bool enable) =>
-        this._bot.RunSlashCommandAndWaitAsync("modules", Guild.Admin, SetOptions(module, enable));
+        this._bot.RunSlashCommandAndWaitAsync(
+            "modules",
+            this.Guild.Admin,
+            SetOptions(module, enable)
+        );
 
     /// <summary>The newest stored setting for the module: whether it is on, and who set it.</summary>
     private async Task<(bool Enabled, ulong SetBy)> StoredStateAsync(ModuleArgument module)
@@ -164,7 +176,7 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         return (
             await SettingsRows.LatestDocument(
                 database.Rows,
-                new GuildId(Guild.Id),
+                new GuildId(this.Guild.Id),
                 SettingsDocument.Modules
             )
         ).Match(
@@ -178,7 +190,7 @@ public sealed class ModuleCommandsTests(GrimoireCoreFactory database) : IAsyncLi
     }
 
     private Task<bool> WaitForMessageSavedAsync(ulong messageId) =>
-        GrimoireTestBot.EventuallyAsync(() => MessageSavedAsync(messageId), saved => saved);
+        GrimoireTestBot.EventuallyAsync(() => this.MessageSavedAsync(messageId), saved => saved);
 
     private async Task<bool> MessageSavedAsync(ulong messageId) =>
         await database.Rows.IsSavedAsync(messageId);

@@ -101,7 +101,7 @@ public sealed class ReclaimXpTests
     [Fact]
     public async Task TakesUnderTheLock_InOneTransaction_AndLogsTheModerator()
     {
-        Takes(30);
+        this.Takes(30);
 
         var reply = await this
             ._env.Run(
@@ -124,7 +124,7 @@ public sealed class ReclaimXpTests
     [Fact]
     public async Task NothingToTake_IsNotFound_AndCountsNothing()
     {
-        Takes(0);
+        this.Takes(0);
 
         (
             await this._env.Run(
@@ -140,7 +140,7 @@ public sealed class ReclaimXpTests
     [Fact]
     public async Task AReclaim_IsCountedWithoutALevelUp()
     {
-        Takes(10);
+        this.Takes(10);
 
         await this
             ._env.Run(ReclaimXp<GrimoireRuntime>.Run(Request(Choice(XpOption.All)).ShouldSucceed()))

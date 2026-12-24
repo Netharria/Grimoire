@@ -33,9 +33,9 @@ internal sealed class LiveLogIO(ILoggerFactory loggerFactory) : ILogIO
             var logger = this._loggers.GetOrAdd(entry.Category, loggerFactory.CreateLogger);
             if (!logger.IsEnabled(entry.Level))
                 return unit;
-#pragma warning disable CA2254
+#pragma warning disable CA2254, CA1848
             logger.Log(entry.Level, entry.Exception.OrNull(), entry.Template, [.. entry.Args]);
-#pragma warning restore CA2254
+#pragma warning restore CA2254, CA1848
             return unit;
         });
 }

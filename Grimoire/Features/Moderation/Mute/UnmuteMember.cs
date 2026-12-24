@@ -21,7 +21,9 @@ using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.Mute;
 
+#pragma warning disable IDE0065
 using Mute = Domain.Mute;
+#pragma warning restore IDE0065
 
 /// <summary><c>/Unmute</c>: the shell. It takes any user, and cancels a waiting mute too.</summary>
 [RequireGuild]
@@ -53,8 +55,8 @@ public sealed record UnmuteRequest
 {
     private UnmuteRequest(ModeratorCall call, UserSnapshot target)
     {
-        Call = call;
-        Target = target;
+        this.Call = call;
+        this.Target = target;
     }
 
     /// <summary>The audit log's moderator name is the call's: <see cref="ActingMembers.ModeratorName" />.</summary>

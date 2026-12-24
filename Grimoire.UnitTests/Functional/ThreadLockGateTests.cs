@@ -98,7 +98,7 @@ public sealed class ThreadLockGateTests
     [Fact]
     public async Task AText_FromALockedMember_IsNotRunOrAnswered()
     {
-        (await Locked().Run(In(_member, InvocationKind.Text)))
+        (await this.Locked().Run(In(_member, InvocationKind.Text)))
             .ShouldSucceed()
             .ShouldBe(CommandOutcome.ThreadLocked);
 
@@ -109,7 +109,7 @@ public sealed class ThreadLockGateTests
     [Fact]
     public async Task ASlash_FromALockedMember_RepliesPrivately()
     {
-        (await Locked().Run(In(_member, InvocationKind.Slash)))
+        (await this.Locked().Run(In(_member, InvocationKind.Slash)))
             .ShouldSucceed()
             .ShouldBe(CommandOutcome.Success);
 
@@ -120,7 +120,7 @@ public sealed class ThreadLockGateTests
     [Fact]
     public async Task AModerator_IsSpared()
     {
-        (await Locked().Run(In(Moderator, InvocationKind.Text)))
+        (await this.Locked().Run(In(Moderator, InvocationKind.Text)))
             .ShouldSucceed()
             .ShouldBe(CommandOutcome.Success);
 
@@ -130,7 +130,7 @@ public sealed class ThreadLockGateTests
     [Fact]
     public async Task WithoutALock_NoPermissionsAreRead()
     {
-        (await Unlocked().Run(In(_member, InvocationKind.Text)))
+        (await this.Unlocked().Run(In(_member, InvocationKind.Text)))
             .ShouldSucceed()
             .ShouldBe(CommandOutcome.Success);
 
@@ -143,7 +143,7 @@ public sealed class ThreadLockGateTests
     {
         this._env.Discord.Fails("Discord.PermissionsIn", FakeDiscord.Outage());
 
-        (await Locked().Run(In(_member, InvocationKind.Text)))
+        (await this.Locked().Run(In(_member, InvocationKind.Text)))
             .ShouldSucceed()
             .ShouldBe(CommandOutcome.Success);
 

@@ -26,7 +26,7 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
+    private GuildId GuildId => new(this.Guild.Id);
 
     private IFusionCache SettingsCache =>
         this
@@ -48,14 +48,14 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     [Fact]
     public async Task ModulesView_WhenTheModulesCannotBeRead_GivesTheGenericReplyPrivately()
     {
-        await SettingsCache.RemoveAsync(
-            Functional.Settings.SettingsCache.Document(SettingsDocument.Modules, GuildId),
+        await this.SettingsCache.RemoveAsync(
+            Functional.Settings.SettingsCache.Document(SettingsDocument.Modules, this.GuildId),
             token: TestContext.Current.CancellationToken
         );
-        var reply = await WhileUnreadableAsync(SettingsTable.Documents, () =>
+        var reply = await this.WhileUnreadableAsync(SettingsTable.Documents, () =>
             this._bot.RunSlashCommandAndWaitAsync(
                 "modules",
-                Guild.Admin,
+                this.Guild.Admin,
                 SlashOption.Subcommand("view")
             )
         );
@@ -64,7 +64,7 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
             .Description.ShouldNotBeNull()
             .ShouldStartWith("Something went wrong while running `/Modules View`.");
         reply.IsEphemeral.ShouldBeTrue();
-        ShouldNotHaveCrashed();
+        this.ShouldNotHaveCrashed();
     }
 
     /// <summary>
@@ -74,14 +74,14 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     [Fact]
     public async Task AGatedCommand_WhenTheModuleStatesCannotBeRead_GivesTheGenericReply_NotThatTheModuleIsOff()
     {
-        await SettingsCache.RemoveAsync(
-            Functional.Settings.SettingsCache.Document(SettingsDocument.Modules, GuildId),
+        await this.SettingsCache.RemoveAsync(
+            Functional.Settings.SettingsCache.Document(SettingsDocument.Modules, this.GuildId),
             token: TestContext.Current.CancellationToken
         );
-        var reply = await WhileUnreadableAsync(SettingsTable.Documents, () =>
+        var reply = await this.WhileUnreadableAsync(SettingsTable.Documents, () =>
             this._bot.RunSlashCommandAndWaitAsync(
                 "mutes",
-                Guild.Admin,
+                this.Guild.Admin,
                 SlashOption.Subcommand("view")
             )
         );
@@ -90,7 +90,7 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
             .Description.ShouldNotBeNull()
             .ShouldStartWith("Something went wrong while running `/Mutes View`.");
         reply.IsEphemeral.ShouldBeTrue();
-        ShouldNotHaveCrashed();
+        this.ShouldNotHaveCrashed();
     }
 
     /// <summary>
@@ -101,14 +101,14 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     [Fact]
     public async Task AGatedCommand_WithExpiredModuleStatesDuringAnOutage_PassesTheGate_OnTheLastGoodValue()
     {
-        await SettingsCache.ExpireAsync(
-            Functional.Settings.SettingsCache.Document(SettingsDocument.Modules, GuildId),
+        await this.SettingsCache.ExpireAsync(
+            Functional.Settings.SettingsCache.Document(SettingsDocument.Modules, this.GuildId),
             token: TestContext.Current.CancellationToken
         );
-        var reply = await WhileUnreadableAsync(SettingsTable.Documents, () =>
+        var reply = await this.WhileUnreadableAsync(SettingsTable.Documents, () =>
             this._bot.RunSlashCommandAndWaitAsync(
                 "ignore",
-                Guild.Admin,
+                this.Guild.Admin,
                 SlashOption.Subcommand("view")
             )
         );
@@ -116,17 +116,17 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
         reply
             .Description.ShouldNotBeNull()
             .ShouldStartWith("Something went wrong while running `/Ignore View`.");
-        ShouldNotHaveCrashed();
+        this.ShouldNotHaveCrashed();
     }
 
     /// <summary>A failed read is answered as an outage: the generic reply, privately.</summary>
     [Fact]
     public async Task LevelSettingsView_WhenTheSettingsCannotBeRead_GivesTheGenericReplyPrivately()
     {
-        var reply = await WhileUnreadableAsync(SettingsTable.Documents, () =>
+        var reply = await this.WhileUnreadableAsync(SettingsTable.Documents, () =>
             this._bot.RunSlashCommandAndWaitAsync(
                 "level_settings",
-                Guild.Admin,
+                this.Guild.Admin,
                 SlashOption.Subcommand("view")
             )
         );
@@ -135,17 +135,17 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
             .Description.ShouldNotBeNull()
             .ShouldStartWith("Something went wrong while running `/LevelSettings View`.");
         reply.IsEphemeral.ShouldBeTrue();
-        ShouldNotHaveCrashed();
+        this.ShouldNotHaveCrashed();
     }
 
     /// <summary>A rewards document that doesn't parse is a defect: the generic reply, privately.</summary>
     [Fact]
     public async Task RewardsView_WhenTheRewardsCannotBeRead_GivesTheGenericReplyPrivately()
     {
-        var reply = await WhileRewardsUnreadableAsync(() =>
+        var reply = await this.WhileRewardsUnreadableAsync(() =>
             this._bot.RunSlashCommandAndWaitAsync(
                 "rewards",
-                Guild.Admin,
+                this.Guild.Admin,
                 SlashOption.Subcommand("view")
             )
         );
@@ -154,42 +154,42 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
             .Description.ShouldNotBeNull()
             .ShouldStartWith("Something went wrong while running `/Rewards View`.");
         reply.IsEphemeral.ShouldBeTrue();
-        ShouldNotHaveCrashed();
+        this.ShouldNotHaveCrashed();
     }
 
     [Fact]
     public async Task Level_WhenTheRewardsCannotBeRead_StillShowsTheLevel()
     {
-        var reply = await WhileRewardsUnreadableAsync(() =>
-            this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1)
+        var reply = await this.WhileRewardsUnreadableAsync(() =>
+            this._bot.RunSlashCommandAndWaitAsync("level", this.Guild.User1)
         );
 
         Field(reply.Embed!, "Level").ShouldBe("1");
         Field(reply.Embed!, "Next Reward").ShouldBe("Unavailable");
-        ShouldNotHaveCrashed();
+        this.ShouldNotHaveCrashed();
     }
 
     [Fact]
     public async Task UserInfo_WhenTheRewardsCannotBeRead_LeavesOutOnlyTheLevelFields()
     {
-        var reply = await WhileRewardsUnreadableAsync(() =>
+        var reply = await this.WhileRewardsUnreadableAsync(() =>
             this._bot.RunSlashCommandAndWaitAsync(
                 "user_info",
-                Guild.Admin,
-                SlashOption.User("user", Guild.User1)
+                this.Guild.Admin,
+                SlashOption.User("user", this.Guild.User1)
             )
         );
 
         FieldNames(reply.Embed!).ShouldBe(["Joined On", "Warns", "Mutes", "Bans"]);
-        ShouldNotHaveCrashed();
+        this.ShouldNotHaveCrashed();
     }
 
     [Fact]
     public async Task GainingXp_WhenTheRewardsCannotBeRead_KeepsTheXp_AndDoesNotCrash()
     {
-        await WhileRewardsUnreadableAsync(async () =>
+        await this.WhileRewardsUnreadableAsync(async () =>
         {
-            this._bot.SendMessage(Guild.User1, Guild.General, "hello");
+            this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
             return await this._bot.Logs.WaitForAsync(
                 logEvent =>
                     logEvent
@@ -200,8 +200,10 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
         });
         await this._bot.SettleAsync();
 
-        (await database.Rows.EntriesAsync(GuildId, new UserId(Guild.User1.Id))).Count.ShouldBe(1);
-        ShouldNotHaveCrashed();
+        (
+            await database.Rows.EntriesAsync(this.GuildId, new UserId(this.Guild.User1.Id))
+        ).Count.ShouldBe(1);
+        this.ShouldNotHaveCrashed();
     }
 
     /// <summary>A null in place of the failed value surfaces as either, depending on whether LINQ or the code reads it.</summary>
@@ -233,15 +235,15 @@ public sealed class SettingLookupFailureTests(GrimoireCoreFactory database) : IA
     {
         await database.Rows.Execute(
             SettingsRows.AddRawVersion(
-                GuildId,
+                this.GuildId,
                 SettingsDocument.Rewards,
                 1,
                 """{"Roles": "unreadable"}"""
             )
         );
 
-        await SettingsCache.RemoveAsync(
-            Functional.Settings.SettingsCache.Document(SettingsDocument.Rewards, GuildId),
+        await this.SettingsCache.RemoveAsync(
+            Functional.Settings.SettingsCache.Document(SettingsDocument.Rewards, this.GuildId),
             token: TestContext.Current.CancellationToken
         );
         return await action();

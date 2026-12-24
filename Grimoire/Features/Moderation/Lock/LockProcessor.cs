@@ -31,7 +31,7 @@ internal sealed class LockProcessor(GrimoireEnv env, OutboxBacklog backlog)
 {
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         from guilds in Discord<GrimoireRuntime>.JoinedGuilds
-        from _ in Effect.Unless(guilds.IsEmpty, Process(guilds))
+        from _ in Effect.Unless(guilds.IsEmpty, this.Process(guilds))
         select unit;
 
     private Eff<GrimoireRuntime, Unit> Process(Seq<GuildId> guilds) =>
@@ -39,9 +39,9 @@ internal sealed class LockProcessor(GrimoireEnv env, OutboxBacklog backlog)
         from rows in Db<GrimoireRuntime>.Query<LockSql.DueRecord>(LockSql.Due(now, guilds, Limit))
         let channelLocks = rows.Choose(row => row.ChannelLock)
         let threadLocks = rows.Choose(row => row.ThreadLock)
-        from _ in RecordBacklog(channelLocks, threadLocks, now)
-        from __ in ProcessChannels(channelLocks, now)
-        from ___ in ExpireThreads(threadLocks, now)
+        from _ in this.RecordBacklog(channelLocks, threadLocks, now)
+        from __ in this.ProcessChannels(channelLocks, now)
+        from ___ in this.ExpireThreads(threadLocks, now)
         select unit;
 
     /// <summary>The most locks of each kind one tick takes; the rest wait for the next, earliest end first.</summary>
@@ -72,7 +72,7 @@ internal sealed class LockProcessor(GrimoireEnv env, OutboxBacklog backlog)
     ) =>
         channelLocks.Fold(Effect.Done<GrimoireRuntime>(), (done, channelLock) =>
             done.Bind(_ =>
-                Items.Item(
+                this.Items.Item(
                     $"channel lock {channelLock.Channel.Value}",
                     LockProcessing<GrimoireRuntime>.Process(channelLock, now)
                 )
@@ -86,7 +86,7 @@ internal sealed class LockProcessor(GrimoireEnv env, OutboxBacklog backlog)
     ) =>
         threadLocks.Fold(Effect.Done<GrimoireRuntime>(), (done, threadLock) =>
             done.Bind(_ =>
-                Items.Item(
+                this.Items.Item(
                     $"thread lock {threadLock.Channel.Value}",
                     LockProcessing<GrimoireRuntime>.Expire(threadLock, now)
                 )

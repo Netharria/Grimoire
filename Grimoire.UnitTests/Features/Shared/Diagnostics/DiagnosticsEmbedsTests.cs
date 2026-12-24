@@ -19,22 +19,22 @@ namespace Grimoire.UnitTests.Features.Shared.Diagnostics;
 
 public sealed class RemediesTests
 {
-    private static readonly ChannelId Category = new(200);
+    private static readonly ChannelId _category = new(200);
 
-    private static readonly DiscordPermissions Edits = new(
+    private static readonly DiscordPermissions _edits = new(
         DiscordPermission.ViewChannel,
         DiscordPermission.ManageRoles
     );
 
-    private static readonly ChannelSnapshot Inside = new(
+    private static readonly ChannelSnapshot _inside = new(
         new ChannelId(201),
         Some(TestGuild),
         "inside",
         DiscordChannelType.Text,
-        Some(Category)
+        Some(_category)
     );
 
-    private static readonly ChannelSnapshot Text = new(
+    private static readonly ChannelSnapshot _text = new(
         General,
         Some(TestGuild),
         "general",
@@ -42,15 +42,15 @@ public sealed class RemediesTests
         None
     );
 
-    private static readonly ChannelSnapshot Head = new(
-        Category,
+    private static readonly ChannelSnapshot _head = new(
+        _category,
         Some(TestGuild),
         "staff",
         DiscordChannelType.Category,
         None
     );
 
-    private static readonly ChannelSnapshot Voice = new(
+    private static readonly ChannelSnapshot _voice = new(
         new ChannelId(300),
         Some(TestGuild),
         "voice",
@@ -60,36 +60,36 @@ public sealed class RemediesTests
 
     [Fact]
     public void View_and_manage_roles_in_every_channel_is_automatic_whatever_else_is_missing() =>
-        Remedies.ForBot([(Text, Edits), (Head, Edits)]).ShouldBe(new Remedy.Automatic());
+        Remedies.ForBot([(_text, _edits), (_head, _edits)]).ShouldBe(new Remedy.Automatic());
 
     [Fact]
     public void Without_view_channel_it_must_be_granted_there() =>
         Remedies
-            .ForBot([(Text, Only(DiscordPermission.ManageRoles))])
+            .ForBot([(_text, Only(DiscordPermission.ManageRoles))])
             .ShouldBe(new Remedy.GrantIn(General, [DiscordPermission.ViewChannel]));
 
     [Fact]
     public void With_view_but_without_manage_roles_that_must_be_granted() =>
         Remedies
-            .ForBot([(Text, See)])
+            .ForBot([(_text, See)])
             .ShouldBe(new Remedy.GrantIn(General, [DiscordPermission.ManageRoles]));
 
     [Fact]
     public void Over_a_group_the_first_place_lacking_is_named_category_first() =>
         Remedies
-            .ForBot([(Head, See), (Text, DiscordPermissions.None)])
-            .ShouldBe(new Remedy.GrantIn(Category, [DiscordPermission.ManageRoles]));
+            .ForBot([(_head, See), (_text, DiscordPermissions.None)])
+            .ShouldBe(new Remedy.GrantIn(_category, [DiscordPermission.ManageRoles]));
 
     [Fact]
     public void A_voice_channel_also_needs_connect_before_manage_roles()
     {
         Remedies
-            .ForBot([(Voice, See)])
-            .ShouldBe(new Remedy.GrantIn(Voice.Id, [DiscordPermission.Connect]));
+            .ForBot([(_voice, See)])
+            .ShouldBe(new Remedy.GrantIn(_voice.Id, [DiscordPermission.Connect]));
         Remedies
-            .ForBot([(Voice, Edits | Only(DiscordPermission.Connect))])
+            .ForBot([(_voice, _edits | Only(DiscordPermission.Connect))])
             .ShouldBe(new Remedy.Automatic());
-        Remedies.ForBot([(Text, Edits)]).ShouldBe(new Remedy.Automatic());
+        Remedies.ForBot([(_text, _edits)]).ShouldBe(new Remedy.Automatic());
     }
 
     [Fact]
@@ -97,8 +97,8 @@ public sealed class RemediesTests
     {
         Remedies
             .Text(
-                new Remedy.GrantInServer(Inside.Id, DiscordPermission.Speak),
-                Some(Inside),
+                new Remedy.GrantInServer(_inside.Id, DiscordPermission.Speak),
+                Some(_inside),
                 TextStyle.Markdown
             )
             .ShouldBe(
@@ -107,8 +107,8 @@ public sealed class RemediesTests
             );
         Remedies
             .Text(
-                new Remedy.GrantInServer(Category, DiscordPermission.Speak),
-                Some(Inside),
+                new Remedy.GrantInServer(_category, DiscordPermission.Speak),
+                Some(_inside),
                 TextStyle.Markdown
             )
             .ShouldBe(
@@ -120,13 +120,13 @@ public sealed class RemediesTests
     [Fact]
     public void The_fix_text_for_each_remedy()
     {
-        var subject = Some(Inside);
+        var subject = Some(_inside);
         Remedies
             .Text(new Remedy.Automatic(), subject, TextStyle.Markdown)
             .ShouldBe("run `/Diagnostics Fix`.");
         Remedies
             .Text(
-                new Remedy.GrantIn(Inside.Id, [DiscordPermission.ManageRoles]),
+                new Remedy.GrantIn(_inside.Id, [DiscordPermission.ManageRoles]),
                 subject,
                 TextStyle.Markdown
             )
@@ -135,7 +135,7 @@ public sealed class RemediesTests
             );
         Remedies
             .Text(
-                new Remedy.GrantIn(Category, [DiscordPermission.ViewChannel]),
+                new Remedy.GrantIn(_category, [DiscordPermission.ViewChannel]),
                 subject,
                 TextStyle.Markdown
             )
@@ -151,12 +151,12 @@ public sealed class RemediesTests
             )
             .ShouldEndWith("It's synced with this channel's category, so I'd change it too.");
         Remedies
-            .Text(new Remedy.AllowOrIgnore(Inside.Id), subject, TextStyle.Markdown)
+            .Text(new Remedy.AllowOrIgnore(_inside.Id), subject, TextStyle.Markdown)
             .ShouldBe(
                 "remove the allow for those roles in this channel, or ignore the roles if that is intended."
             );
         Remedies
-            .Text(new Remedy.AllowOrIgnore(Category), subject, TextStyle.Markdown, LeakOf.Members)
+            .Text(new Remedy.AllowOrIgnore(_category), subject, TextStyle.Markdown, LeakOf.Members)
             .ShouldBe(
                 "remove their overwrite in <#200>, or ignore them. This channel is synced with it."
             );
@@ -165,7 +165,7 @@ public sealed class RemediesTests
 
 public sealed class DiagnosticsEmbedsTests
 {
-    private static readonly Seq<string> TwoChanges =
+    private static readonly Seq<string> _twoChanges =
     [
         "block muted members from posting in 7 channels",
         "make sure I can lock all 15 channels and still reply in them once they're locked",
@@ -231,7 +231,7 @@ public sealed class DiagnosticsEmbedsTests
     [Fact]
     public void A_healthy_report_says_what_fix_would_still_update_as_a_list() =>
         CheckDiagnostics
-            .Summary(Of(Section(0, 0) with { FixChanges = TwoChanges }, 15))
+            .Summary(Of(Section(0, 0) with { FixChanges = _twoChanges }, 15))
             .Description.ShouldBe(
                 "### Moderation\nNo problems found.\n\n`/Diagnostics Fix` would still update 15 "
                     + "channels, so mutes and locks keep working if permissions change later:\n"
@@ -243,7 +243,7 @@ public sealed class DiagnosticsEmbedsTests
     public void Problems_make_it_yellow_and_say_what_fix_fixes_then_what_it_would_update_then_what_is_left()
     {
         var embed = CheckDiagnostics.Summary(
-            Of(Section(3, 1, "lines") with { FixChanges = TwoChanges }, 15)
+            Of(Section(3, 1, "lines") with { FixChanges = _twoChanges }, 15)
         );
 
         embed.Color!.Value.ShouldBe(GrimoireColor.Yellow);
@@ -259,13 +259,13 @@ public sealed class DiagnosticsEmbedsTests
     [Fact]
     public void Problems_fix_resolves_entirely_point_at_the_report_for_the_channels() =>
         CheckDiagnostics
-            .Summary(Of(Section(1, 1, "lines") with { FixChanges = TwoChanges }, 15))
+            .Summary(Of(Section(1, 1, "lines") with { FixChanges = _twoChanges }, 15))
             .Description.ShouldEndWith("\nThe attached report lists every channel.");
 
     [Fact]
     public void Problems_fix_cant_resolve_still_list_what_it_would_update() =>
         CheckDiagnostics
-            .Summary(Of(Section(2, 0, "lines") with { FixChanges = TwoChanges }, 15))
+            .Summary(Of(Section(2, 0, "lines") with { FixChanges = _twoChanges }, 15))
             .Description.ShouldStartWith(
                 "### Moderation\nlines\n\n`/Diagnostics Fix` can't fix these problems. It would "
                     + "update 15 channels so mutes and locks keep working:\n"

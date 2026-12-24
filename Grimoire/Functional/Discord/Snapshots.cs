@@ -151,12 +151,12 @@ public sealed record GuildLayout(
 {
     /// <summary>The @everyone role: the one whose id is the guild's.</summary>
     public RoleSnapshot Everyone =>
-        Roles
-            .Find(role => role.Id.Value == Guild.Value)
+        this
+            .Roles.Find(role => role.Id.Value == this.Guild.Value)
             .IfNone(() =>
                 new RoleSnapshot(
-                    new RoleId(Guild.Value),
-                    Guild,
+                    new RoleId(this.Guild.Value),
+                    this.Guild,
                     "@everyone",
                     0,
                     DiscordPermissions.None,
@@ -197,8 +197,7 @@ public sealed record GuildLayout(
         this with
         {
             Roles = toSeq(
-                Roles
-                    .Filter(held => held.Id != role.Id)
+                this.Roles.Filter(held => held.Id != role.Id)
                     .Add(role)
                     .OrderBy(held => held.Position)
                     .ThenBy(held => held.Id.Value)
@@ -215,7 +214,7 @@ public sealed record GuildLayout(
     ) =>
         this with
         {
-            Channels = Channels.Map(channel =>
+            Channels = this.Channels.Map(channel =>
                 written
                     .Filter(write => write.Channel == channel.Channel.Id)
                     .Fold(channel, (current, write) =>
@@ -239,7 +238,7 @@ public sealed record GuildLayout(
 
     [Pure]
     public Option<ChannelLayout> Channel(ChannelId id) =>
-        Channels.Find(channel => channel.Channel.Id == id);
+        this.Channels.Find(channel => channel.Channel.Id == id);
 }
 
 public sealed record RoleSnapshot(
@@ -355,15 +354,15 @@ public sealed record MemberSnapshot(
 
     /// <summary>Server nickname, else global display name, else username.</summary>
     public string DisplayName =>
-        Nickname
-            .Filter(name => name.Length > 0)
-            .IfNone(() => User.GlobalName.IfNone(User.Username.Value));
+        this
+            .Nickname.Filter(name => name.Length > 0)
+            .IfNone(() => this.User.GlobalName.IfNone(this.User.Username.Value));
 
     /// <summary>The highest position among the member's roles other than <paramref name="ignoring" />; 0 with none.</summary>
     [Pure]
     public int Rank(Option<RoleId> ignoring) =>
-        RolePositions
-            .Filter((role, _) => !ignoring.Exists(ignored => ignored == role))
+        this
+            .RolePositions.Filter((role, _) => !ignoring.Exists(ignored => ignored == role))
             .Values.Fold(0, Math.Max);
 
     /// <summary>The member as it is now, with its cached roles read once.</summary>
@@ -460,7 +459,7 @@ public closed record InviteLimit
 
     public sealed record UpTo(int Max) : InviteLimit
     {
-        public override bool HasOneLeft(int uses) => uses + 1 == Max;
+        public override bool HasOneLeft(int uses) => uses + 1 == this.Max;
     }
 
     /// <summary>This case as a <see cref="InviteLimit" />.</summary>
@@ -486,7 +485,7 @@ public closed record InviteExpiry
 
     public sealed record At(DateTimeOffset Time) : InviteExpiry
     {
-        public override bool HasPassed(DateTimeOffset now) => now >= Time;
+        public override bool HasPassed(DateTimeOffset now) => now >= this.Time;
     }
 
     /// <summary>This case as a <see cref="InviteExpiry" />.</summary>

@@ -49,8 +49,8 @@ public sealed class FakeGatewayTransport(FakeGuild guild, FakeGuild? secondGuild
     public ValueTask ConnectAsync(string url, CancellationToken ct = default)
     {
         Volatile.Write(ref this._inbound, Channel.CreateUnbounded<TransportFrame>());
-        if (Interlocked.Increment(ref this._connects) == 1 || !HoldReconnects)
-            Enqueue(
+        if (Interlocked.Increment(ref this._connects) == 1 || !this.HoldReconnects)
+            this.Enqueue(
                 new JsonObject
                 {
                     ["op"] = HelloOpCode,
@@ -87,16 +87,16 @@ public sealed class FakeGatewayTransport(FakeGuild guild, FakeGuild? secondGuild
                                 ["unavailable"] = true,
                             }
                         );
-                Dispatch("READY", ready);
-                Dispatch("GUILD_CREATE", guild.GuildCreatePayload());
+                this.Dispatch("READY", ready);
+                this.Dispatch("GUILD_CREATE", guild.GuildCreatePayload());
                 if (secondGuild is not null)
-                    Dispatch("GUILD_CREATE", secondGuild.GuildCreatePayload());
+                    this.Dispatch("GUILD_CREATE", secondGuild.GuildCreatePayload());
                 break;
             case ResumeOpCode:
-                Dispatch("RESUMED", new JsonObject());
+                this.Dispatch("RESUMED", new JsonObject());
                 break;
             case HeartbeatOpCode:
-                Enqueue(new JsonObject { ["op"] = HeartbeatAckOpCode });
+                this.Enqueue(new JsonObject { ["op"] = HeartbeatAckOpCode });
                 break;
         }
 
@@ -115,7 +115,7 @@ public sealed class FakeGatewayTransport(FakeGuild guild, FakeGuild? secondGuild
     public void Dispose() => Volatile.Read(ref this._inbound).Writer.TryComplete();
 
     /// <summary>Discord asks the bot to reconnect (op 7). The bot resumes its session.</summary>
-    public void RequestReconnect() => Enqueue(new JsonObject { ["op"] = 7, ["d"] = null });
+    public void RequestReconnect() => this.Enqueue(new JsonObject { ["op"] = 7, ["d"] = null });
 
     /// <summary>Discord closes the websocket with a close code, as on a network drop or server restart.</summary>
     public void CloseFromServer(int closeCode) =>
@@ -125,7 +125,7 @@ public sealed class FakeGatewayTransport(FakeGuild guild, FakeGuild? secondGuild
 
     /// <summary>Sends a dispatch event (op 0), such as <c>INTERACTION_CREATE</c> or <c>MESSAGE_CREATE</c>, to the bot.</summary>
     public void Dispatch(string eventName, JsonNode data) =>
-        Enqueue(
+        this.Enqueue(
             new JsonObject
             {
                 ["op"] = DispatchOpCode,

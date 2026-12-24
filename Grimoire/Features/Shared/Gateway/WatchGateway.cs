@@ -25,7 +25,7 @@ public sealed class GatewayWatchdog(GrimoireEnv env) : EffectBackgroundService(e
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(30);
 
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
-        Items.Item("gateway", WatchGateway<GrimoireRuntime>.Tick);
+        this.Items.Item("gateway", WatchGateway<GrimoireRuntime>.Tick);
 }
 
 /// <summary>

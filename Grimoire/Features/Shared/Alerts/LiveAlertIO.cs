@@ -48,8 +48,8 @@ public sealed partial class LiveAlertIO(
         {
             var kept = alert.Severity switch
             {
-                AlertSeverity.Warning => AddWarning(alert),
-                AlertSeverity.Urgent => QueueUrgent(alert),
+                AlertSeverity.Warning => this.AddWarning(alert),
+                AlertSeverity.Urgent => this.QueueUrgent(alert),
                 _ => throw new UnreachableException($"Unhandled alert severity {alert.Severity}."),
             };
             metrics?.CountAlert(alert.Severity.ToString(), alert.Type.ToString(), !kept);

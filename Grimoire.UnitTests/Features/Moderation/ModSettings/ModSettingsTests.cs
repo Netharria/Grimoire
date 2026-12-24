@@ -41,13 +41,13 @@ public sealed class ModSettingsTests
     [Fact]
     public async Task AWindow_IsStored_AndLogged()
     {
-        var reply = await Set(PardonUnit.Months, 6).ShouldSucceed();
+        var reply = await this.Set(PardonUnit.Months, 6).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe("Sins are now pardoned automatically after 6 months.");
         reply
             .Log.Map(log => log.Message.Embeds.Single().Description ?? "")
             .ShouldBe(Some($"<@{Moderator}> set auto pardon to 6 months."));
-        Stored.ShouldBe(TimeSpan.FromDays(180));
+        this.Stored.ShouldBe(TimeSpan.FromDays(180));
     }
 
     [Fact]
@@ -61,10 +61,10 @@ public sealed class ModSettingsTests
             }
         );
 
-        var reply = await Set(PardonUnit.Days, 0).ShouldSucceed();
+        var reply = await this.Set(PardonUnit.Days, 0).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe("Auto pardon is back to its default, 30 years.");
-        Stored.ShouldBeNull();
+        this.Stored.ShouldBeNull();
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public sealed class ModSettingsTests
             }
         );
 
-        var reply = await Set(PardonUnit.Years, 1).ShouldSucceed();
+        var reply = await this.Set(PardonUnit.Years, 1).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe("Auto pardon is already 1 year.");
         reply.Embed.Color?.Value.ShouldBe(GrimoireColor.Yellow.Value);

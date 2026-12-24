@@ -138,6 +138,6 @@ internal static class SettingsRows
     )
     {
         public T Parse<T>()
-            where T : class, ISettingsDocument<T> => SettingsJson.Parse<T>(Value);
+            where T : class, ISettingsDocument<T> => SettingsJson.Parse<T>(this.Value);
     }
 }

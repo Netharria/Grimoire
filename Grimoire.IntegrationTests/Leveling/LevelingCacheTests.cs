@@ -24,13 +24,13 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
+    private GuildId GuildId => new(this.Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
     {
         await database.ResetDatabase();
-        await StartAsync();
+        await this.StartAsync();
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -51,75 +51,81 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
     [Fact]
     public async Task ASettingChangedInTheDatabase_IsOnlySeenAfterARestart()
     {
-        this._bot.SendMessage(Guild.User1, Guild.General, "warm the cache");
-        (await WaitForEarnedAsync(Guild.User1, 1)).ShouldHaveSingleItem().Xp.ShouldBe(5);
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "warm the cache");
+        (await this.WaitForEarnedAsync(this.Guild.User1, 1)).ShouldHaveSingleItem().Xp.ShouldBe(5);
 
-        var leveling = await SettingsRows.LatestParsed<LevelingConfig>(database.Rows, GuildId);
+        var leveling = await SettingsRows.LatestParsed<LevelingConfig>(database.Rows, this.GuildId);
         await SettingsRows.AddNextVersion(
             database.Rows,
-            GuildId,
+            this.GuildId,
             leveling with
             {
                 XpGainAmount = XpGainAmount.FromDatabase(40),
             }
         );
 
-        this._bot.SendMessage(Guild.Moderator, Guild.General, "still cached");
-        (await WaitForEarnedAsync(Guild.Moderator, 1)).ShouldHaveSingleItem().Xp.ShouldBe(5);
+        this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "still cached");
+        (await this.WaitForEarnedAsync(this.Guild.Moderator, 1))
+            .ShouldHaveSingleItem()
+            .Xp.ShouldBe(5);
 
-        await StartAsync();
-        this._bot.SendMessage(Guild.Admin, Guild.General, "after the restart");
-        (await WaitForEarnedAsync(Guild.Admin, 1)).ShouldHaveSingleItem().Xp.ShouldBe(40);
+        await this.StartAsync();
+        this._bot.SendMessage(this.Guild.Admin, this.Guild.General, "after the restart");
+        (await this.WaitForEarnedAsync(this.Guild.Admin, 1)).ShouldHaveSingleItem().Xp.ShouldBe(40);
     }
 
     /// <summary>A value set through <c>/LevelSettings Set</c> applies to the very next message.</summary>
     [Fact]
     public async Task ASettingSetByCommand_AppliesToTheNextMessage()
     {
-        this._bot.SendMessage(Guild.User1, Guild.General, "warm the cache");
-        await WaitForEarnedAsync(Guild.User1, 1);
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "warm the cache");
+        await this.WaitForEarnedAsync(this.Guild.User1, 1);
 
         await this._bot.RunSlashCommandAndWaitAsync(
             "level_settings",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand(
                 "set",
                 SlashOption.Enum("setting", Option.Amount),
                 SlashOption.Integer("value", 33)
             )
         );
-        this._bot.SendMessage(Guild.Moderator, Guild.General, "straight after");
+        this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "straight after");
 
-        (await WaitForEarnedAsync(Guild.Moderator, 1)).ShouldHaveSingleItem().Xp.ShouldBe(33);
+        (await this.WaitForEarnedAsync(this.Guild.Moderator, 1))
+            .ShouldHaveSingleItem()
+            .Xp.ShouldBe(33);
     }
 
     /// <summary>A reward and an ignore added by command both apply to the next XP gain.</summary>
     [Fact]
     public async Task ARewardAndAnIgnoreAddedByCommand_BothApplyAtOnce()
     {
-        this._bot.SendMessage(Guild.Moderator, Guild.General, "warm the cache");
-        await WaitForEarnedAsync(Guild.Moderator, 1);
+        this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "warm the cache");
+        await this.WaitForEarnedAsync(this.Guild.Moderator, 1);
 
         await this._bot.RunSlashCommandAndWaitAsync(
             "rewards",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand(
                 "add",
-                SlashOption.Role("role", Guild.KickerRoleId),
+                SlashOption.Role("role", this.Guild.KickerRoleId),
                 SlashOption.Integer("level", 1)
             )
         );
-        await this._bot.IgnoreForXpAsync(Guild.Admin, [Guild.User1]);
-        this._bot.SendMessage(Guild.User1, Guild.General, "ignored now");
-        this._bot.SendMessage(Guild.Admin, Guild.General, "rewarded now");
+        await this._bot.IgnoreForXpAsync(this.Guild.Admin, [this.Guild.User1]);
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "ignored now");
+        this._bot.SendMessage(this.Guild.Admin, this.Guild.General, "rewarded now");
 
         await GrimoireTestBot.EventuallyAsync(
-            () => Task.FromResult(Guild.GetMember(Guild.Admin).RoleIds),
-            roles => roles.Contains(Guild.KickerRoleId)
+            () => Task.FromResult(this.Guild.GetMember(this.Guild.Admin).RoleIds),
+            roles => roles.Contains(this.Guild.KickerRoleId)
         );
-        Guild.GetMember(Guild.Admin).RoleIds.ShouldContain(Guild.KickerRoleId);
-        (await this._bot.AfterSettlingAsync(() => EarnedAsync(Guild.User1))).ShouldBeEmpty();
-        Guild.GetMember(Guild.User1).RoleIds.ShouldNotContain(Guild.KickerRoleId);
+        this.Guild.GetMember(this.Guild.Admin).RoleIds.ShouldContain(this.Guild.KickerRoleId);
+        (
+            await this._bot.AfterSettlingAsync(() => this.EarnedAsync(this.Guild.User1))
+        ).ShouldBeEmpty();
+        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this.Guild.KickerRoleId);
     }
 
     /// <summary>
@@ -129,21 +135,32 @@ public sealed class LevelingCacheTests(GrimoireCoreFactory database) : IAsyncLif
     [Fact]
     public async Task TurningTheModuleOffAndOn_KeepsTheTimeout_AndOthersEarnAgain()
     {
-        this._bot.SendMessage(Guild.User1, Guild.General, "before");
-        await WaitForEarnedAsync(Guild.User1, 1);
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "before");
+        await this.WaitForEarnedAsync(this.Guild.User1, 1);
 
         await this._bot.SetModuleAsync(Module.Leveling, false);
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        this._bot.SendMessage(Guild.User1, Guild.General, "still in the timeout");
-        this._bot.SendMessage(Guild.Moderator, Guild.General, "earns again");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "still in the timeout");
+        this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "earns again");
 
-        (await WaitForEarnedAsync(Guild.Moderator, 1)).ShouldHaveSingleItem();
-        (await this._bot.AfterSettlingAsync(() => EarnedAsync(Guild.User1))).Count.ShouldBe(1);
+        (await this.WaitForEarnedAsync(this.Guild.Moderator, 1)).ShouldHaveSingleItem();
+        (
+            await this._bot.AfterSettlingAsync(() => this.EarnedAsync(this.Guild.User1))
+        ).Count.ShouldBe(1);
     }
 
     private Task<List<LevelingRows.StoredXp>> WaitForEarnedAsync(FakeUser user, int count) =>
-        GrimoireTestBot.EventuallyAsync(() => EarnedAsync(user), earned => earned.Count >= count);
+        GrimoireTestBot.EventuallyAsync(
+            () => this.EarnedAsync(user),
+            earned => earned.Count >= count
+        );
 
     private async Task<List<LevelingRows.StoredXp>> EarnedAsync(FakeUser user) =>
-        [.. await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpSql.Types.Earned)];
+        [
+            .. await database.Rows.EntriesAsync(
+                this.GuildId,
+                new UserId(user.Id),
+                XpSql.Types.Earned
+            ),
+        ];
 }

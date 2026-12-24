@@ -151,7 +151,7 @@ public sealed class PostUrgentTests
     [Fact]
     public async Task An_urgent_alert_is_posted_to_the_urgent_channel_and_counted()
     {
-        (await Post(AlertTestHelpers.Urgent())).ShouldSucceed().ShouldBe(UrgentOutcome.Posted);
+        (await this.Post(AlertTestHelpers.Urgent())).ShouldSucceed().ShouldBe(UrgentOutcome.Posted);
 
         var (channel, message) = this._env.Discord.Sent.ShouldHaveSingleItem();
         channel.ShouldBe(_channel);
@@ -165,7 +165,7 @@ public sealed class PostUrgentTests
     [Fact]
     public async Task An_urgent_alert_pings_nobody_whatever_its_text()
     {
-        await Post(AlertTestHelpers.Urgent() with { Message = "@everyone <@&5> <@6>" });
+        await this.Post(AlertTestHelpers.Urgent() with { Message = "@everyone <@&5> <@6>" });
 
         this._env.Discord.Sent.ShouldHaveSingleItem()
             .Message.Mentions.ShouldNotBeNull()
@@ -175,10 +175,10 @@ public sealed class PostUrgentTests
     [Fact]
     public async Task A_repeat_within_five_minutes_is_held_then_counted_in_the_next_post()
     {
-        await Post(AlertTestHelpers.Urgent());
-        (await Post(AlertTestHelpers.Urgent())).ShouldSucceed().ShouldBe(UrgentOutcome.Held);
+        await this.Post(AlertTestHelpers.Urgent());
+        (await this.Post(AlertTestHelpers.Urgent())).ShouldSucceed().ShouldBe(UrgentOutcome.Held);
         this._env.Clock.Advance(UrgentCooldown.Window);
-        await Post(AlertTestHelpers.Urgent());
+        await this.Post(AlertTestHelpers.Urgent());
 
         this._env.Discord.Sent.Count.ShouldBe(2);
         this._env.Discord.Sent[1]
@@ -188,7 +188,7 @@ public sealed class PostUrgentTests
     [Fact]
     public async Task Without_an_urgent_channel_nothing_is_posted()
     {
-        (await Post(AlertTestHelpers.Urgent(), AlertSettings.Off))
+        (await this.Post(AlertTestHelpers.Urgent(), AlertSettings.Off))
             .ShouldSucceed()
             .ShouldBe(UrgentOutcome.NoChannel);
 
@@ -200,8 +200,10 @@ public sealed class PostUrgentTests
     {
         this._env.Discord.Fails("Discord.SendMessage", new NotFound("That channel"), 1);
 
-        (await Post(AlertTestHelpers.Urgent())).ShouldSucceed().ShouldBe(UrgentOutcome.NotFound);
-        (await Post(AlertTestHelpers.Urgent())).ShouldSucceed().ShouldBe(UrgentOutcome.Posted);
+        (await this.Post(AlertTestHelpers.Urgent()))
+            .ShouldSucceed()
+            .ShouldBe(UrgentOutcome.NotFound);
+        (await this.Post(AlertTestHelpers.Urgent())).ShouldSucceed().ShouldBe(UrgentOutcome.Posted);
 
         this._env.Log.Entries.ShouldContain(entry =>
             entry.Template == "Urgent alert channel {Channel} not found; {AlertType} lost"
@@ -215,8 +217,10 @@ public sealed class PostUrgentTests
     {
         this._env.Discord.Fails("Discord.SendMessage", new Forbidden("Missing Access"), 1);
 
-        (await Post(AlertTestHelpers.Urgent())).ShouldSucceed().ShouldBe(UrgentOutcome.Refused);
-        (await Post(AlertTestHelpers.Urgent())).ShouldSucceed().ShouldBe(UrgentOutcome.Posted);
+        (await this.Post(AlertTestHelpers.Urgent()))
+            .ShouldSucceed()
+            .ShouldBe(UrgentOutcome.Refused);
+        (await this.Post(AlertTestHelpers.Urgent())).ShouldSucceed().ShouldBe(UrgentOutcome.Posted);
 
         this._env.Log.Entries.ShouldContain(entry =>
             entry.Template.StartsWith(
@@ -231,7 +235,7 @@ public sealed class PostUrgentTests
     {
         this._env.Discord.Fails("Discord.SendMessage", FakeDiscord.Outage("Discord.SendMessage"));
 
-        (await Post(AlertTestHelpers.Urgent())).ShouldSucceed().ShouldBe(UrgentOutcome.Failed);
+        (await this.Post(AlertTestHelpers.Urgent())).ShouldSucceed().ShouldBe(UrgentOutcome.Failed);
 
         this._env.Alerts.Sent.ShouldBeEmpty();
         this._env.GuildIssues.Reported.ShouldBeEmpty();

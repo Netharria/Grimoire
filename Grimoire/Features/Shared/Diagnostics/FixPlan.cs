@@ -38,7 +38,7 @@ public sealed record FixReason(string Code, int Order, string Heading, string Au
     /// <summary>What a run whose every write is for this reason keeps working: "mutes and locks".</summary>
     public Option<string> KeepsWorking { get; init; }
 
-    public int CompareTo(FixReason? other) => other is null ? 1 : Order.CompareTo(other.Order);
+    public int CompareTo(FixReason? other) => other is null ? 1 : this.Order.CompareTo(other.Order);
 }
 
 /// <summary>
@@ -54,7 +54,7 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
     public static FixPlan Empty { get; } = new([], []);
 
     /// <summary>The distinct channels Fix would change.</summary>
-    public int Channels => Edits.Map(edit => edit.Channel.Id).Distinct().Count;
+    public int Channels => this.Edits.Map(edit => edit.Channel.Id).Distinct().Count;
 
     /// <summary>
     ///     Every module's changes, grouped: by where the fix is made (the channel, or a category with every channel
@@ -129,8 +129,7 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
                 .Map(channel => channel.Channel.Id)
         );
         return layout.Apply(
-            Edits
-                .Filter(edit => categories.Contains(edit.FixedAt))
+            this.Edits.Filter(edit => categories.Contains(edit.FixedAt))
                 .Map(edit => (edit.Channel.Id, edit.Target, edit.After))
         );
     }
@@ -141,13 +140,13 @@ public sealed record FixPlan(Seq<PlannedEdit> Edits, Seq<BlockedFix> Blocked)
 
     /// <summary>The distinct channels where Fix would change the overwrite for <paramref name="purpose" />.</summary>
     [Pure]
-    public int ChannelsFor(FixReason purpose) => ChannelIdsFor(purpose).Count;
+    public int ChannelsFor(FixReason purpose) => this.ChannelIdsFor(purpose).Count;
 
     /// <summary>The channels <see cref="ChannelsFor" /> counts.</summary>
     [Pure]
     public Seq<ChannelId> ChannelIdsFor(FixReason purpose) =>
-        Edits
-            .Filter(edit => edit.Purposes.Contains(purpose))
+        this
+            .Edits.Filter(edit => edit.Purposes.Contains(purpose))
             .Map(edit => edit.Channel.Id)
             .Distinct();
 

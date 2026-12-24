@@ -41,7 +41,7 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
     public async ValueTask DisposeAsync()
     {
         await factory.ResetDatabase();
-        await Raw("REFRESH MATERIALIZED VIEW leaderboard_view");
+        await this.Raw("REFRESH MATERIALIZED VIEW leaderboard_view");
         await this._env.DisposeAsync();
     }
 
@@ -120,7 +120,7 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
     [Fact]
     public async Task Latest_WithNoRows_IsAllMissing()
     {
-        var stored = await Latest();
+        var stored = await this.Latest();
 
         stored.Username.ShouldBe(None);
         stored.DisplayName.ShouldBeOfType<StoredDisplayName.Missing>();
@@ -130,7 +130,7 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
     [Fact]
     public async Task Latest_TellsALegacyNullRowFromNoRow()
     {
-        await Raw(
+        await this.Raw(
             """
             INSERT INTO "ServerDisplayNameHistory" ("UserId", "GuildId", "DisplayName", "Timestamp")
             VALUES (40, 1, NULL, @At)
@@ -138,25 +138,25 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
             new { At = _at }
         );
 
-        (await Latest()).DisplayName.ShouldBeOfType<StoredDisplayName.LegacyNoNickname>();
-        (await Latest(_other)).DisplayName.ShouldBeOfType<StoredDisplayName.Missing>();
+        (await this.Latest()).DisplayName.ShouldBeOfType<StoredDisplayName.LegacyNoNickname>();
+        (await this.Latest(_other)).DisplayName.ShouldBeOfType<StoredDisplayName.Missing>();
     }
 
     [Fact]
     public async Task Latest_ReadsTheNewestOfEach()
     {
-        await Record(
+        await this.Record(
             Profile("first", "First", "https://cdn.discordapp.com/avatars/40/a.png"),
             _all,
             _at
         );
-        await Record(
+        await this.Record(
             Profile("second", "Second", "https://cdn.discordapp.com/avatars/40/b.png"),
             _all,
             _at.AddMinutes(1)
         );
 
-        (await Latest()).ShouldBe(
+        (await this.Latest()).ShouldBe(
             StoredProfile.Of(
                 Profile("second", "Second", "https://cdn.discordapp.com/avatars/40/b.png")
             )
@@ -166,42 +166,42 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
     [Fact]
     public async Task Record_WritesOnlyTheFieldsAsked()
     {
-        await Record(Profile(), [ProfileField.DisplayName], _at);
+        await this.Record(Profile(), [ProfileField.DisplayName], _at);
 
-        (await Count("UsernameHistory")).ShouldBe(0);
-        (await Count("ServerDisplayNameHistory")).ShouldBe(1);
-        (await Count("Avatars")).ShouldBe(0);
+        (await this.Count("UsernameHistory")).ShouldBe(0);
+        (await this.Count("ServerDisplayNameHistory")).ShouldBe(1);
+        (await this.Count("Avatars")).ShouldBe(0);
     }
 
     [Fact]
     public async Task Record_Repeated_WritesNothing()
     {
-        await Record(Profile(), _all, _at);
-        await Record(Profile(), _all, _at.AddMinutes(1));
+        await this.Record(Profile(), _all, _at);
+        await this.Record(Profile(), _all, _at.AddMinutes(1));
 
-        (await Count("UsernameHistory")).ShouldBe(1);
-        (await Count("ServerDisplayNameHistory")).ShouldBe(1);
-        (await Count("Avatars")).ShouldBe(1);
+        (await this.Count("UsernameHistory")).ShouldBe(1);
+        (await this.Count("ServerDisplayNameHistory")).ShouldBe(1);
+        (await this.Count("Avatars")).ShouldBe(1);
     }
 
     [Fact]
     public async Task Record_FromASecondGuild_WritesNoSecondUsername()
     {
-        await Record(Profile(), _all, _at);
-        await Record(Profile(guild: _other), _all, _at.AddSeconds(30));
+        await this.Record(Profile(), _all, _at);
+        await this.Record(Profile(guild: _other), _all, _at.AddSeconds(30));
 
-        (await Count("UsernameHistory")).ShouldBe(1);
-        (await Count("ServerDisplayNameHistory")).ShouldBe(2);
+        (await this.Count("UsernameHistory")).ShouldBe(1);
+        (await this.Count("ServerDisplayNameHistory")).ShouldBe(2);
     }
 
     [Fact]
     public async Task Record_AnOlderEqualValue_DoesNotSkipANewChange()
     {
-        await Record(Profile("a"), [ProfileField.Username], _at);
-        await Record(Profile("b"), [ProfileField.Username], _at.AddMinutes(1));
-        await Record(Profile("a"), [ProfileField.Username], _at.AddMinutes(2));
+        await this.Record(Profile("a"), [ProfileField.Username], _at);
+        await this.Record(Profile("b"), [ProfileField.Username], _at.AddMinutes(1));
+        await this.Record(Profile("a"), [ProfileField.Username], _at.AddMinutes(2));
 
-        (await Count("UsernameHistory")).ShouldBe(3);
+        (await this.Count("UsernameHistory")).ShouldBe(3);
     }
 
     [Fact]
@@ -210,17 +210,19 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
         await Task.WhenAll(
             Enumerable
                 .Range(0, 8)
-                .Select(i => Record(Profile("new"), [ProfileField.Username], _at.AddTicks(i * 10)))
+                .Select(i =>
+                    this.Record(Profile("new"), [ProfileField.Username], _at.AddTicks(i * 10))
+                )
         );
 
-        (await Count("UsernameHistory")).ShouldBe(1);
+        (await this.Count("UsernameHistory")).ShouldBe(1);
     }
 
     [Fact]
     public async Task RecordMany_AMemberOfTwoGuilds_GetsOneUsernameRow()
     {
-        var first = await RecordMany(_guild, Profile());
-        var second = await RecordMany(_other, Profile(guild: _other));
+        var first = await this.RecordMany(_guild, Profile());
+        var second = await this.RecordMany(_other, Profile(guild: _other));
 
         first.ShouldBe(new UserLogSql.RecordedCounts(1, 1, 1));
         second.ShouldBe(new UserLogSql.RecordedCounts(0, 1, 1));
@@ -229,9 +231,9 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
     [Fact]
     public async Task RecordMany_Rerun_WritesNothing()
     {
-        await RecordMany(_guild, Profile(), Profile(user: new UserId(41)));
+        await this.RecordMany(_guild, Profile(), Profile(user: new UserId(41)));
 
-        (await RecordMany(_guild, Profile(), Profile(user: new UserId(41)))).ShouldBe(
+        (await this.RecordMany(_guild, Profile(), Profile(user: new UserId(41)))).ShouldBe(
             new UserLogSql.RecordedCounts(0, 0, 0)
         );
     }
@@ -239,7 +241,7 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
     [Fact]
     public async Task LatestOf_ReturnsARowForEveryUser()
     {
-        await RecordMany(_guild, Profile());
+        await this.RecordMany(_guild, Profile());
         var users = toSeq(Enumerable.Range(40, 1000).Select(id => new UserId((ulong)id)).ToArray());
 
         var rows = await this
@@ -287,7 +289,7 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
     private async Task Ranked(params ulong[] users)
     {
         foreach (var user in users)
-            await Raw(
+            await this.Raw(
                 """
                 INSERT INTO "XpHistory" ("GuildId", "UserId", "At", "Type", "Xp") VALUES (@Guild, @User, @At, 'Earned', 10)
                 """,
@@ -298,30 +300,31 @@ public sealed class UserLogSqlTests(GrimoireCoreFactory factory) : IAsyncLifetim
                     At = _at,
                 }
             );
-        await Raw("REFRESH MATERIALIZED VIEW leaderboard_view");
+        await this.Raw("REFRESH MATERIALIZED VIEW leaderboard_view");
     }
 
     [Fact]
     public async Task RecordUsername_WritesTheFirstRow_ThenNothingForTheSameName_AndARowForANewOne()
     {
-        (await RecordUsername("alice", _at)).ShouldBe(1);
-        (await RecordUsername("alice", _at.AddMinutes(1))).ShouldBe(0);
-        (await RecordUsername("alicia", _at.AddMinutes(2))).ShouldBe(1);
+        (await this.RecordUsername("alice", _at)).ShouldBe(1);
+        (await this.RecordUsername("alice", _at.AddMinutes(1))).ShouldBe(0);
+        (await this.RecordUsername("alicia", _at.AddMinutes(2))).ShouldBe(1);
 
-        (await Count("UsernameHistory")).ShouldBe(2);
+        (await this.Count("UsernameHistory")).ShouldBe(2);
     }
 
     [Fact]
     public async Task Unnamed_ReturnsRankedUsersWithNoUsername_AfterTheCursor_InIdOrder()
     {
-        await Ranked(43, 41, 42, 40);
-        await RecordUsername("named", _at);
+        await this.Ranked(43, 41, 42, 40);
+        await this.RecordUsername("named", _at);
 
-        (await Unnamed()).ShouldBe([new UserId(41), new UserId(42), new UserId(43)]);
-        (await Unnamed(41)).ShouldBe([new UserId(42), new UserId(43)]);
-        (await Unnamed(batch: 1)).ShouldBe([new UserId(41)]);
+        (await this.Unnamed()).ShouldBe([new UserId(41), new UserId(42), new UserId(43)]);
+        (await this.Unnamed(41)).ShouldBe([new UserId(42), new UserId(43)]);
+        (await this.Unnamed(batch: 1)).ShouldBe([new UserId(41)]);
     }
 
     [Fact]
-    public async Task Unnamed_LeavesOutUsersWhoAreNotRanked() => (await Unnamed()).ShouldBeEmpty();
+    public async Task Unnamed_LeavesOutUsersWhoAreNotRanked() =>
+        (await this.Unnamed()).ShouldBeEmpty();
 }

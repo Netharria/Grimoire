@@ -89,17 +89,17 @@ public sealed record IssueThrottle(HashMap<(GuildId Guild, string Code), IssueSh
     )
     {
         var key = (guild, code);
-        var entry = Entries.Find(key).IfNone(new IssueShown(None, 0, false));
+        var entry = this.Entries.Find(key).IfNone(new IssueShown(None, 0, false));
         var held = entry.Posting || entry.LastShown.Exists(shown => now - shown < Window);
         return held
             ? (
                 new IssueThrottle(
-                    Entries.AddOrUpdate(key, entry with { Repeats = entry.Repeats + 1 })
+                    this.Entries.AddOrUpdate(key, entry with { Repeats = entry.Repeats + 1 })
                 ),
                 new IssueClaim.Hold()
             )
             : (
-                new IssueThrottle(Entries.AddOrUpdate(key, entry with { Posting = true })),
+                new IssueThrottle(this.Entries.AddOrUpdate(key, entry with { Posting = true })),
                 new IssueClaim.Post(entry.Repeats)
             );
     }
@@ -109,11 +109,11 @@ public sealed record IssueThrottle(HashMap<(GuildId Guild, string Code), IssueSh
     public IssueThrottle Shown(GuildId guild, string code, DateTimeOffset now)
     {
         var kept =
-            Entries.Count >= PruneThreshold
-                ? Entries.Filter(entry =>
+            this.Entries.Count >= PruneThreshold
+                ? this.Entries.Filter(entry =>
                     entry.Posting || entry.LastShown.Exists(shown => now - shown < Window)
                 )
-                : Entries;
+                : this.Entries;
         return new IssueThrottle(kept.AddOrUpdate((guild, code), new IssueShown(now, 0, false)));
     }
 
@@ -121,11 +121,10 @@ public sealed record IssueThrottle(HashMap<(GuildId Guild, string Code), IssueSh
     [Pure]
     public IssueThrottle Release(GuildId guild, string code) =>
         new(
-            Entries
-                .Find((guild, code))
+            this.Entries.Find((guild, code))
                 .Match(
                     entry =>
-                        Entries.SetItem(
+                        this.Entries.SetItem(
                             (guild, code),
                             entry with
                             {
@@ -133,7 +132,7 @@ public sealed record IssueThrottle(HashMap<(GuildId Guild, string Code), IssueSh
                                 Repeats = entry.Repeats + 1,
                             }
                         ),
-                    () => Entries
+                    () => this.Entries
                 )
         );
 }

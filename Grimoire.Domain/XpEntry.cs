@@ -16,12 +16,12 @@ public readonly record struct Level : IComparable<Level>
 
     private Level(int value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public int Value { get; }
 
-    public int CompareTo(Level other) => Value.CompareTo(other.Value);
+    public int CompareTo(Level other) => this.Value.CompareTo(other.Value);
 
     public static bool operator <(Level left, Level right) => left.Value < right.Value;
 
@@ -39,7 +39,7 @@ public readonly record struct Level : IComparable<Level>
     /// <summary>Wraps a stored or computed level without checking it.</summary>
     internal static Level FromDatabase(int value) => new(value);
 
-    public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
+    public override string ToString() => this.Value.ToString(CultureInfo.InvariantCulture);
 }
 
 /// <summary>A member's XP total: the sum of their ledger, at least 0.</summary>
@@ -49,7 +49,7 @@ public readonly record struct XpTotal
 
     private XpTotal(long value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public long Value { get; }
@@ -61,7 +61,7 @@ public readonly record struct XpTotal
     public static XpTotal operator +(XpTotal total, PositiveXpAmount gain) =>
         new(total.Value > long.MaxValue - gain.Value ? long.MaxValue : total.Value + gain.Value);
 
-    public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
+    public override string ToString() => this.Value.ToString(CultureInfo.InvariantCulture);
 }
 
 /// <summary>One entry of a member's XP ledger. The amount's type carries its sign.</summary>
@@ -69,9 +69,9 @@ public closed record XpEntry
 {
     private XpEntry(GuildId guild, UserId user, DateTimeOffset at)
     {
-        Guild = guild;
-        User = user;
-        At = at;
+        this.Guild = guild;
+        this.User = user;
+        this.At = at;
     }
 
     public GuildId Guild { get; }

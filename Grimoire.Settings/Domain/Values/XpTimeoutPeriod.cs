@@ -15,12 +15,12 @@ public readonly record struct XpTimeoutPeriod
 
     private XpTimeoutPeriod(TimeSpan value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public TimeSpan Value { get; }
 
-    internal long TotalSeconds => (long)Value.TotalSeconds;
+    internal long TotalSeconds => (long)this.Value.TotalSeconds;
 
     /// <summary>
     ///     Wraps a stored timeout, in whole seconds, without checking today's limits.

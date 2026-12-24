@@ -24,14 +24,14 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
-    private ModeratorId Owner => new(Guild.Owner.Id);
+    private GuildId GuildId => new(this.Guild.Id);
+    private ModeratorId Owner => new(this.Guild.Owner.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
     {
         await database.ResetDatabase();
-        await StartAsync();
+        await this.StartAsync();
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -51,19 +51,19 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         );
         await this._bot.ConfigureModerationAsync();
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        await this._bot.SetLogChannelAsync(GuildLogType.Leveling, Guild.LevelLog);
-        await this._bot.SetLogChannelAsync(GuildLogType.LevelRewards, Guild.LevelLog);
+        await this._bot.SetLogChannelAsync(GuildLogType.Leveling, this.Guild.LevelLog);
+        await this._bot.SetLogChannelAsync(GuildLogType.LevelRewards, this.Guild.LevelLog);
     }
 
     /// <summary>A reply counts like an ordinary message.</summary>
     [Fact]
     public async Task AReply_EarnsXp()
     {
-        var original = this._bot.SendMessage(Guild.Moderator, Guild.General, "question");
+        var original = this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "question");
 
-        DispatchMessage(Guild.User1, Guild.General, "answer", 19, original);
+        this.DispatchMessage(this.Guild.User1, this.Guild.General, "answer", 19, original);
 
-        (await WaitForEarnedAsync(Guild.User1, 1)).Count.ShouldBe(1);
+        (await this.WaitForEarnedAsync(this.Guild.User1, 1)).Count.ShouldBe(1);
     }
 
     /// <summary>
@@ -73,13 +73,15 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
     [Fact]
     public async Task ASystemMessageOrASlashCommand_EarnsNothing()
     {
-        DispatchMessage(Guild.User1, Guild.General, string.Empty, 6);
-        await this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1);
+        this.DispatchMessage(this.Guild.User1, this.Guild.General, string.Empty, 6);
+        await this._bot.RunSlashCommandAndWaitAsync("level", this.Guild.User1);
 
-        (await this._bot.AfterSettlingAsync(() => EarnedAsync(Guild.User1))).ShouldBeEmpty();
+        (
+            await this._bot.AfterSettlingAsync(() => this.EarnedAsync(this.Guild.User1))
+        ).ShouldBeEmpty();
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "hello");
-        (await WaitForEarnedAsync(Guild.User1, 1)).Count.ShouldBe(1);
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
+        (await this.WaitForEarnedAsync(this.Guild.User1, 1)).Count.ShouldBe(1);
     }
 
     /// <summary>
@@ -91,27 +93,30 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
     {
         var proxy = new FakeUser(1_100_000_000_000_009_001, "proxied member");
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "hello from my system");
-        this._bot.SendMessage(proxy, Guild.General, "hello from my system");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello from my system");
+        this._bot.SendMessage(proxy, this.Guild.General, "hello from my system");
 
-        (await WaitForEarnedAsync(Guild.User1, 1)).Count.ShouldBe(1);
-        (await this._bot.AfterSettlingAsync(() => EarnedAsync(proxy))).ShouldBeEmpty();
+        (await this.WaitForEarnedAsync(this.Guild.User1, 1)).Count.ShouldBe(1);
+        (await this._bot.AfterSettlingAsync(() => this.EarnedAsync(proxy))).ShouldBeEmpty();
     }
 
     /// <summary>One message that jumps from level 1 to level 5 posts one level-up, for level 5 only.</summary>
     [Fact]
     public async Task JumpingSeveralLevels_PostsOneLevelUp_ForTheNewLevel()
     {
-        await SetAmountAsync(100);
+        await this.SetAmountAsync(100);
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "big jump");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "big jump");
 
         await this._bot.WaitForLevelLogEmbedAsync(e =>
-            e["description"]?.GetValue<string>() == $"{Guild.User1.Mention} has leveled to level 5."
+            e["description"]?.GetValue<string>()
+            == $"{this.Guild.User1.Mention} has leveled to level 5."
         );
         await this._bot.SettleAsync();
-        LevelUpPosts().Count().ShouldBe(1);
-        (await WaitForEarnedAsync(Guild.User1, 1)).ShouldHaveSingleItem().Xp.ShouldBe(100);
+        this.LevelUpPosts().Count().ShouldBe(1);
+        (await this.WaitForEarnedAsync(this.Guild.User1, 1))
+            .ShouldHaveSingleItem()
+            .Xp.ShouldBe(100);
     }
 
     /// <summary>With the leveling log off, a level-up is posted nowhere, and the XP is still saved.</summary>
@@ -119,11 +124,11 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
     public async Task WithTheLevelingLogOff_ALevelUpIsPostedNowhere_ButTheXpIsSaved()
     {
         await this._bot.SetLogChannelAsync(GuildLogType.Leveling, null);
-        await SetAmountAsync(15);
+        await this.SetAmountAsync(15);
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "level me");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "level me");
 
-        (await WaitForEarnedAsync(Guild.User1, 1)).Count.ShouldBe(1);
+        (await this.WaitForEarnedAsync(this.Guild.User1, 1)).Count.ShouldBe(1);
         (
             await this._bot.SentAfterSettlingAsync(request =>
                 request.Method == HttpMethod.Post
@@ -136,12 +141,12 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
     [Fact]
     public async Task TwoMembers_EachEarnTheirOwnXp()
     {
-        this._bot.SendMessage(Guild.User1, Guild.General, "me");
-        (await WaitForEarnedAsync(Guild.User1, 1)).Count.ShouldBe(1);
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "me");
+        (await this.WaitForEarnedAsync(this.Guild.User1, 1)).Count.ShouldBe(1);
 
-        this._bot.SendMessage(Guild.Moderator, Guild.General, "me too");
+        this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "me too");
 
-        (await WaitForEarnedAsync(Guild.Moderator, 1)).Count.ShouldBe(1);
+        (await this.WaitForEarnedAsync(this.Guild.Moderator, 1)).Count.ShouldBe(1);
     }
 
     /// <summary>
@@ -151,16 +156,16 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
     [Fact]
     public async Task XpInOneGuild_IsSeparateFromAnother()
     {
-        await StartAsync(true);
+        await this.StartAsync(true);
         var second = this._bot.SecondGuild!;
         await this._bot.SetModuleAsync(Module.Leveling, true, second);
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "in A");
-        await WaitForEarnedAsync(Guild.User1, 1);
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "in A");
+        await this.WaitForEarnedAsync(this.Guild.User1, 1);
         this._bot.SendMessage(second.User1, second.General, "in B");
 
-        (await WaitForEarnedAsync(second.User1, 1, new GuildId(second.Id))).Count.ShouldBe(1);
-        (await this._bot.AfterSettlingAsync(() => EarnedAsync(Guild.User1)))
+        (await this.WaitForEarnedAsync(second.User1, 1, new GuildId(second.Id))).Count.ShouldBe(1);
+        (await this._bot.AfterSettlingAsync(() => this.EarnedAsync(this.Guild.User1)))
             .Sum(xp => xp.Xp)
             .ShouldBe(XpGainAmount.Default.Value);
     }
@@ -169,11 +174,13 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
     [Fact]
     public async Task AThreadUnderAnIgnoredChannel_EarnsNothing()
     {
-        await IgnoreChannelAsync(Guild.General);
+        await this.IgnoreChannelAsync(this.Guild.General);
 
-        this._bot.SendMessage(Guild.User1, Guild.PublicThread, "in the thread");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.PublicThread, "in the thread");
 
-        (await this._bot.AfterSettlingAsync(() => EarnedAsync(Guild.User1))).ShouldBeEmpty();
+        (
+            await this._bot.AfterSettlingAsync(() => this.EarnedAsync(this.Guild.User1))
+        ).ShouldBeEmpty();
     }
 
     /// <summary>
@@ -183,16 +190,18 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
     [Fact]
     public async Task AChannelInAnIgnoredCategory_EarnsNothing()
     {
-        await StartAsync(configureGuild: guild =>
+        await this.StartAsync(configureGuild: guild =>
             guild.SetParent(guild.Announcements, guild.Category)
         );
 
-        await this._bot.XpChannelRuleAsync(Guild.Admin, "never", Guild.Category);
+        await this._bot.XpChannelRuleAsync(this.Guild.Admin, "never", this.Guild.Category);
 
-        this._bot.SendMessage(Guild.User1, Guild.Announcements, "inside");
-        (await this._bot.AfterSettlingAsync(() => EarnedAsync(Guild.User1))).ShouldBeEmpty();
-        this._bot.SendMessage(Guild.User1, Guild.General, "outside");
-        (await WaitForEarnedAsync(Guild.User1, 1)).Count.ShouldBe(1);
+        this._bot.SendMessage(this.Guild.User1, this.Guild.Announcements, "inside");
+        (
+            await this._bot.AfterSettlingAsync(() => this.EarnedAsync(this.Guild.User1))
+        ).ShouldBeEmpty();
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "outside");
+        (await this.WaitForEarnedAsync(this.Guild.User1, 1)).Count.ShouldBe(1);
     }
 
     /// <summary>
@@ -212,9 +221,9 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
             {
                 ["id"] = FakeUser.Snowflake(this._bot.NextSnowflake()),
                 ["channel_id"] = FakeUser.Snowflake(channel.Id),
-                ["guild_id"] = FakeUser.Snowflake(Guild.Id),
+                ["guild_id"] = FakeUser.Snowflake(this.Guild.Id),
                 ["author"] = author.ToJson(),
-                ["member"] = FakeGuild.MemberJson(Guild.GetMember(author), false),
+                ["member"] = FakeGuild.MemberJson(this.Guild.GetMember(author), false),
                 ["content"] = content,
                 ["timestamp"] = DateTimeOffset.UtcNow.ToString("O"),
                 ["edited_timestamp"] = null,
@@ -233,7 +242,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
                     {
                         ["message_id"] = FakeUser.Snowflake(id),
                         ["channel_id"] = FakeUser.Snowflake(channel.Id),
-                        ["guild_id"] = FakeUser.Snowflake(Guild.Id),
+                        ["guild_id"] = FakeUser.Snowflake(this.Guild.Id),
                     }
                     : null,
             }
@@ -257,7 +266,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         GuildId? guildId = null
     ) =>
         GrimoireTestBot.EventuallyAsync(
-            () => EarnedAsync(user, guildId),
+            () => this.EarnedAsync(user, guildId),
             earned => earned.Count >= count
         );
 
@@ -266,7 +275,7 @@ public sealed class XpGainGapTests(GrimoireCoreFactory database) : IAsyncLifetim
         GuildId? guildId = null
     )
     {
-        var guild = guildId ?? GuildId;
+        var guild = guildId ?? this.GuildId;
         return
         [
             .. await database.Rows.EntriesAsync(guild, new UserId(user.Id), XpSql.Types.Earned),

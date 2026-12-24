@@ -18,7 +18,7 @@ public sealed class ReactionEmbedsTests
 {
     private const ulong Snowflake = 100_000_000_000_000_000;
 
-    private static readonly DeletedMessage TheDelete = new(
+    private static readonly DeletedMessage _theDelete = new(
         Guild,
         Channel,
         "general",
@@ -28,7 +28,7 @@ public sealed class ReactionEmbedsTests
         BotId
     );
 
-    private static readonly ReactionLines ThreeAndTwo = new(
+    private static readonly ReactionLines _threeAndTwo = new(
         [
             new PresentReaction(ThumbsUp, [Member(1), Member(2), Member(3)]),
             new PresentReaction(Skull, [Member(4), Member(5)]),
@@ -62,7 +62,7 @@ public sealed class ReactionEmbedsTests
 
         var embed = MessageLogEmbeds.Deleted(
             Stored(),
-            TheDelete,
+            _theDelete,
             new Deleter.Unknown(),
             BotId,
             At,
@@ -71,13 +71,13 @@ public sealed class ReactionEmbedsTests
 
         Field(embed, "Reactions")
             .ShouldBe("💀 2: <@1> <@2>\n👍 1: <@3>\nRemoved: <:party:301> <@5> (up 2 s)");
-        embed.Fields.Last().Name.ShouldBe("Reactions");
+        embed.Fields[^1].Name.ShouldBe("Reactions");
     }
 
     [Fact]
     public void ADeleteWithoutReactions_HasNoReactionsField() =>
         MessageLogEmbeds
-            .Deleted(Stored(), TheDelete, new Deleter.Unknown(), BotId, At, ReactionLines.Empty)
+            .Deleted(Stored(), _theDelete, new Deleter.Unknown(), BotId, At, ReactionLines.Empty)
             .Fields.ShouldNotContain(field => field.Name == "Reactions");
 
     [Fact]
@@ -141,7 +141,7 @@ public sealed class ReactionEmbedsTests
 
         var embed = MessageLogEmbeds.Deleted(
             Stored(new string('x', 4000)),
-            TheDelete,
+            _theDelete,
             new Deleter.Unknown(),
             BotId,
             At,
@@ -285,13 +285,13 @@ public sealed class ReactionEmbedsTests
     [InlineData(13, "👍 3: +3 more")]
     public void OneLine_TakesTheMostMembersThatFit(int room, string expected) =>
         MessageLogEmbeds
-            .Reactions(ThreeAndTwo with { Present = ThreeAndTwo.Present.Take(1) }, room)
+            .Reactions(_threeAndTwo with { Present = _threeAndTwo.Present.Take(1) }, room)
             .ShouldBe(Some(expected));
 
     [Fact]
     public void OneLine_WithoutRoomForItsCount_IsNone() =>
         MessageLogEmbeds
-            .Reactions(ThreeAndTwo with { Present = ThreeAndTwo.Present.Take(1) }, 12)
+            .Reactions(_threeAndTwo with { Present = _threeAndTwo.Present.Take(1) }, 12)
             .ShouldBe(None);
 
     [Theory]
@@ -301,7 +301,7 @@ public sealed class ReactionEmbedsTests
     [InlineData(33, "👍 3: <@1> +2 more\n💀 2: +2 more")]
     [InlineData(27, "👍 3: +3 more\n💀 2: +2 more")]
     public void TwoLines_ShareTheRoom_KeepingTheSecondsCount(int room, string expected) =>
-        MessageLogEmbeds.Reactions(ThreeAndTwo, room).ShouldBe(Some(expected));
+        MessageLogEmbeds.Reactions(_threeAndTwo, room).ShouldBe(Some(expected));
 
     [Theory]
     [InlineData(62, "👍 3: <@1> <@2> <@3>\n💀 2: <@4> <@5>\nRemoved: 👍 <@9> (up 2 s)")]
@@ -309,7 +309,7 @@ public sealed class ReactionEmbedsTests
     public void ALaterLine_GetsWhatTheEarlierLinesLeft(int room, string expected) =>
         MessageLogEmbeds
             .Reactions(
-                ThreeAndTwo with
+                _threeAndTwo with
                 {
                     Removed =
                     [
@@ -322,7 +322,7 @@ public sealed class ReactionEmbedsTests
 
     [Fact]
     public void TwoLines_WithoutRoomForBothCounts_AreNone() =>
-        MessageLogEmbeds.Reactions(ThreeAndTwo, 26).ShouldBe(None);
+        MessageLogEmbeds.Reactions(_threeAndTwo, 26).ShouldBe(None);
 
     [Fact]
     public void RemovedReactions_AreOneLine_SeparatedByCommas() =>

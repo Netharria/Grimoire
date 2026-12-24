@@ -32,7 +32,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
+    private GuildId GuildId => new(this.Guild.Id);
 
     public async ValueTask InitializeAsync()
     {
@@ -46,7 +46,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
     [Fact]
     public async Task View_WithNothingConfigured_ShowsNoneForBoth_Ephemerally()
     {
-        var reply = await MutesAsync(Guild.Admin, "view");
+        var reply = await this.MutesAsync(this.Guild.Admin, "view");
 
         reply.IsEphemeral.ShouldBeTrue();
         reply.Description.ShouldBe("**Mute role:** Off\n\n**Muted members**\nNone");
@@ -64,9 +64,9 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
     {
         var user = who switch
         {
-            "owner" => Guild.Owner,
-            "admin" => Guild.Admin,
-            _ => Guild.Moderator,
+            "owner" => this.Guild.Owner,
+            "admin" => this.Guild.Admin,
+            _ => this.Guild.Moderator,
         };
         var roleId = this._bot.Rest.CreateRole("Muted");
 
@@ -77,7 +77,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
                     user,
                     SlashOption.Subcommand("set", SlashOption.Role("role", roleId))
                 )
-                : await MutesAsync(user, subcommand);
+                : await this.MutesAsync(user, subcommand);
 
         (reply.Description == PermissionError).ShouldBe(!allowed);
         if (!allowed)
@@ -89,7 +89,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
     {
         await this._bot.SetModuleAsync(Module.Moderation, false);
 
-        (await MutesAsync(Guild.Admin, "view")).Description.ShouldBe(
+        (await this.MutesAsync(this.Guild.Admin, "view")).Description.ShouldBe(
             "This module is disabled in this server."
         );
     }
@@ -100,7 +100,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         var roleId = this._bot.Rest.CreateRole("Muted");
         await this._bot.SetMuteRoleAsync(roleId);
 
-        MuteRoleLine(await MutesAsync(Guild.Admin, "view"))
+        MuteRoleLine(await this.MutesAsync(this.Guild.Admin, "view"))
             .ShouldBe($"**Mute role:** <@&{roleId}>");
     }
 
@@ -111,7 +111,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         const ulong gone = 1_100_000_000_000_099_999;
         await this._bot.SetMuteRoleAsync(gone);
 
-        MuteRoleLine(await MutesAsync(Guild.Admin, "view"))
+        MuteRoleLine(await this.MutesAsync(this.Guild.Admin, "view"))
             .ShouldBe($"**Mute role:** deleted role (`{gone}`)");
     }
 
@@ -120,24 +120,24 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
     public async Task View_ListsMutedMembers()
     {
         await this._bot.SeedActiveMuteAsync(
-            GuildId,
-            new UserId(Guild.User1.Id),
-            new ModeratorId(Guild.Moderator.Id),
+            this.GuildId,
+            new UserId(this.Guild.User1.Id),
+            new ModeratorId(this.Guild.Moderator.Id),
             new RoleId(1)
         );
 
-        (await MutesAsync(Guild.Admin, "view"))
+        (await this.MutesAsync(this.Guild.Admin, "view"))
             .Description.ShouldNotBeNull()
-            .ShouldContain($"{Guild.User1.Mention} · ends <t:");
+            .ShouldContain($"{this.Guild.User1.Mention} · ends <t:");
     }
 
     /// <summary>A mute past its end time is only waiting for the expiry task.</summary>
     [Fact]
     public async Task View_LeavesOutExpiredMutes()
     {
-        await RecordMuteAsync(Guild.User1.Id, true);
+        await this.RecordMuteAsync(this.Guild.User1.Id, true);
 
-        (await MutesAsync(Guild.Admin, "view"))
+        (await this.MutesAsync(this.Guild.Admin, "view"))
             .Description.ShouldNotBeNull()
             .ShouldEndWith("**Muted members**\nNone");
     }
@@ -147,9 +147,9 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
     public async Task View_ShowsMembersWhoLeft()
     {
         const ulong left = 1_100_000_000_000_000_096;
-        await RecordMuteAsync(left);
+        await this.RecordMuteAsync(left);
 
-        (await MutesAsync(Guild.Admin, "view"))
+        (await this.MutesAsync(this.Guild.Admin, "view"))
             .Description.ShouldNotBeNull()
             .ShouldMatch(
                 $@"\*\*Muted members\*\*\n<@{left}> · ends <t:\d+:R> \(left the server\)\n?$"
@@ -161,11 +161,11 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
     public async Task View_PagesALongList()
     {
         foreach (var id in Enumerable.Range(0, 200))
-            await RecordMuteAsync(1_100_000_000_000_010_000 + (ulong)id);
+            await this.RecordMuteAsync(1_100_000_000_000_010_000 + (ulong)id);
 
         var interaction = this._bot.RunSlashCommand(
             "mutes",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand("view")
         );
         var followUp = await this._bot.Rest.WaitForRequestAsync(interaction.IsFollowup);
@@ -181,12 +181,12 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
 
     private Task RecordMuteAsync(ulong userId, bool expired = false) =>
         database.Rows.SeedActiveMuteAsync(
-            GuildId,
+            this.GuildId,
             new UserId(userId),
-            new ModeratorId(Guild.Moderator.Id),
+            new ModeratorId(this.Guild.Moderator.Id),
             DateTimeOffset.UtcNow.AddMinutes(-10),
             expired ? 9 : 20,
-            new RoleId(Guild.Id)
+            new RoleId(this.Guild.Id)
         );
 
     [Fact]
@@ -196,7 +196,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "mutes",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand("set", SlashOption.Role("role", roleId))
         );
 
@@ -206,7 +206,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         (await this._bot.MuteRoleAsync()).ShouldBe(new RoleId(roleId));
         await this._bot.WaitForModLogEmbedAsync(embed =>
             embed["description"]?.GetValue<string>()
-            == $"{Guild.Admin.Mention} set the mute role to <@&{roleId}>."
+            == $"{this.Guild.Admin.Mention} set the mute role to <@&{roleId}>."
         );
     }
 
@@ -216,11 +216,11 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
     [InlineData("higher", null)]
     public async Task Set_RefusesARoleTheBotCannotUse(string which, string? expected)
     {
-        var roleId = which == "everyone" ? Guild.Id : Guild.HigherRoleId;
+        var roleId = which == "everyone" ? this.Guild.Id : this.Guild.HigherRoleId;
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "mutes",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand("set", SlashOption.Role("role", roleId))
         );
 
@@ -252,10 +252,10 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
             subcommand == "set"
                 ? await this._bot.RunSlashCommandAndWaitAsync(
                     "mutes",
-                    Guild.Admin,
+                    this.Guild.Admin,
                     SlashOption.Subcommand("set", SlashOption.Role("role", roleId))
                 )
-                : await MutesAsync(Guild.Admin, "create");
+                : await this.MutesAsync(this.Guild.Admin, "create");
 
         reply.Description.ShouldBe(
             "The bot did not have the needed permissions to execute this command."
@@ -277,7 +277,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
     {
         var interaction = this._bot.RunSlashCommand(
             "mutes",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand("create")
         );
 
@@ -304,29 +304,28 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         foreach (
             var channel in new[]
             {
-                Guild.General,
-                Guild.ModLog,
-                Guild.Forum,
-                Guild.Private,
-                Guild.Category,
+                this.Guild.General,
+                this.Guild.ModLog,
+                this.Guild.Forum,
+                this.Guild.Private,
+                this.Guild.Category,
             }
         )
-            ((Guild.OverwriteOf(channel.Id, roleId)?.Deny ?? 0) & TextLock).ShouldBe(
+            ((this.Guild.OverwriteOf(channel.Id, roleId)?.Deny ?? 0) & TextLock).ShouldBe(
                 TextLock,
                 channel.Name
             );
-        foreach (var channel in new[] { Guild.Voice, Guild.Stage })
-            ((Guild.OverwriteOf(channel.Id, roleId)?.Deny ?? 0) & VoiceMute).ShouldBe(
+        foreach (var channel in new[] { this.Guild.Voice, this.Guild.Stage })
+            ((this.Guild.OverwriteOf(channel.Id, roleId)?.Deny ?? 0) & VoiceMute).ShouldBe(
                 VoiceMute,
                 channel.Name
             );
-        Guild
-            .OverwriteOf(Guild.PublicThread.Id, roleId)
+        this.Guild.OverwriteOf(this.Guild.PublicThread.Id, roleId)
             .ShouldBeNull("threads inherit from their parent");
 
         await this._bot.WaitForModLogEmbedAsync(embed =>
             embed["description"]?.GetValue<string>()
-            == $"<@{Guild.Admin.Id}> created <@&{roleId}> to use as the mute role."
+            == $"<@{this.Guild.Admin.Id}> created <@&{roleId}> to use as the mute role."
         );
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -347,7 +346,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         await this._bot.ConfigureModerationAsync();
         var interaction = this._bot.RunSlashCommand(
             "mutes",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand("create")
         );
 
@@ -358,11 +357,11 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         var report = this._bot.Rest.Requests.Last(interaction.IsOriginalResponseEdit).Files[
             FixFile
         ];
-        report.ShouldContain($"#{Guild.Private.Name}");
+        report.ShouldContain($"#{this.Guild.Private.Name}");
         this._bot.Rest.Requests.ShouldNotContain(request =>
             request.Method == HttpMethod.Put
             && request.Path.StartsWith(
-                $"channels/{Guild.Private.Id}/permissions/",
+                $"channels/{this.Guild.Private.Id}/permissions/",
                 StringComparison.Ordinal
             )
         );
@@ -375,11 +374,11 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
     {
         var roleId = this._bot.Rest.CreateRole("Muted");
         await this._bot.SetMuteRoleAsync(roleId);
-        var rolesCreated = RolesCreated();
+        var rolesCreated = this.RolesCreated();
 
         var interaction = this._bot.RunSlashCommand(
             "mutes",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand("create")
         );
         var refusal = await this._bot.Rest.WaitForRequestAsync(
@@ -393,7 +392,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
                 $"<@&{roleId}> is already the mute role. Run `/Diagnostics Fix` to update its permissions, or `/Mutes Set` to choose another."
             );
         (await this._bot.MuteRoleAsync()).ShouldBe(new RoleId(roleId));
-        RolesCreated().ShouldBe(rolesCreated);
+        this.RolesCreated().ShouldBe(rolesCreated);
     }
 
     private int RolesCreated() =>

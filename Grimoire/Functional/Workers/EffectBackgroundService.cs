@@ -36,7 +36,7 @@ public abstract class EffectBackgroundService : BackgroundService
     {
         this._env = env;
         this._interval = interval;
-        Items = new Items(this._state, TaskName, Category);
+        this.Items = new Items(this._state, this.TaskName, this.Category);
     }
 
     /// <summary>The worker's current state, for tests.</summary>
@@ -52,8 +52,8 @@ public abstract class EffectBackgroundService : BackgroundService
     private Eff<GrimoireRuntime, Unit> Supervised() =>
         from start in Clock<GrimoireRuntime>.Timestamp
         from traced in Telemetry<GrimoireRuntime>.Span(
-            Operation.WorkerTick(TaskName),
-            TracedTick(),
+            Operation.WorkerTick(this.TaskName),
+            this.TracedTick(),
             tick =>
                 tick.Result.Match(
                     _ => SpanResult.Succeeded(),
@@ -68,11 +68,11 @@ public abstract class EffectBackgroundService : BackgroundService
             )
         )
         from now in Clock<GrimoireRuntime>.UtcNow
-        from __ in RecordRun(elapsed, traced.Result.IsFail, now)
+        from __ in this.RecordRun(elapsed, traced.Result.IsFail, now)
         select unit;
 
-    private string TaskName => GetType().Name;
-    private string Category => GetType().FullName ?? TaskName;
+    private string TaskName => this.GetType().Name;
+    private string Category => this.GetType().FullName ?? this.TaskName;
 
     /// <summary>Runs an effect outside the schedule, unsupervised: the caller handles its result.</summary>
     protected async Task<Fin<A>> RunAsync<A>(
@@ -89,7 +89,7 @@ public abstract class EffectBackgroundService : BackgroundService
     {
         using var linkedEnvIO = LinkedEnvIO.To(cancellationToken);
         var envIO = linkedEnvIO.Env;
-        await Supervised().RunAsync(new GrimoireRuntime(this._env), envIO);
+        await this.Supervised().RunAsync(new GrimoireRuntime(this._env), envIO);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -100,9 +100,9 @@ public abstract class EffectBackgroundService : BackgroundService
         var runtime = new GrimoireRuntime(this._env);
         await Log<GrimoireRuntime>
             .Information(
-                Category,
+                this.Category,
                 "Starting Background task {TaskName} with delay {TimeSpan}",
-                TaskName,
+                this.TaskName,
                 delay
             )
             .RunAsync(runtime, envIO);
@@ -110,7 +110,7 @@ public abstract class EffectBackgroundService : BackgroundService
         try
         {
             await Task.Delay(delay, stoppingToken);
-            await repeat(Schedule.spaced(this._interval), Supervised())
+            await repeat(Schedule.spaced(this._interval), this.Supervised())
                 .As()
                 .RunAsync(runtime, envIO);
         }
@@ -118,16 +118,16 @@ public abstract class EffectBackgroundService : BackgroundService
     }
 
     private Eff<GrimoireRuntime, TickResult> TracedTick() =>
-        from _ in Items.Begin()
+        from _ in this.Items.Begin()
         from result in Boundary<GrimoireRuntime>.Attempt(
-            Eff<GrimoireRuntime, Unit>.Pure(unit).Bind(_ => Tick())
+            Eff<GrimoireRuntime, Unit>.Pure(unit).Bind(_ => this.Tick())
         )
         from shuttingDown in Boundary<GrimoireRuntime>.ShuttingDown
         from __ in result.Match(
-            _ => Swap(state => state.TickSucceeded()).Map(_ => unit),
-            error => shuttingDown ? Effect.Done<GrimoireRuntime>() : ReportTickFailure(error)
+            _ => this.Swap(state => state.TickSucceeded()).Map(_ => unit),
+            error => shuttingDown ? Effect.Done<GrimoireRuntime>() : this.ReportTickFailure(error)
         )
-        from attempted in Items.Attempted
+        from attempted in this.Items.Attempted
         from ___ in Telemetry<GrimoireRuntime>.Tag(Tags.Of((TelemetryNames.WorkerItems, attempted)))
         select new TickResult(result, shuttingDown);
 
@@ -140,21 +140,21 @@ public abstract class EffectBackgroundService : BackgroundService
     private Eff<GrimoireRuntime, Unit> RecordRun(TimeSpan elapsed, bool failed, DateTimeOffset now)
     {
         var (stats, summary) = this._state.Value.Stats.Record(elapsed, failed, now);
-        return from _ in Swap(state => state with { Stats = stats })
-            from __ in Effect.ForSome(summary, LogSummary)
+        return from _ in this.Swap(state => state with { Stats = stats })
+            from __ in Effect.ForSome(summary, this.LogSummary)
             select unit;
     }
 
     private Eff<GrimoireRuntime, Unit> ReportTickFailure(Error error) =>
         from errorId in Telemetry<GrimoireRuntime>.ErrorId
-        from state in Swap(current => current.TickFailed())
+        from state in this.Swap(current => current.TickFailed())
         let outcome = Outcome.Classify(error, false)
         from _ in Log<GrimoireRuntime>.Error(
-            Category,
+            this.Category,
             Boundary<GrimoireRuntime>.ExceptionOf(error),
             "Exception was thrown when running background task {TaskName} (consecutive failures: "
                 + "{ConsecutiveFailures}). Message: ({Message})",
-            TaskName,
+            this.TaskName,
             state.ConsecutiveFailures,
             error.Messages
         )
@@ -163,9 +163,9 @@ public abstract class EffectBackgroundService : BackgroundService
             {
                 Severity = WorkerState.SeverityFor(state.ConsecutiveFailures, outcome),
                 Type = AlertType.BackgroundTaskFailure,
-                Discriminator = TaskName,
+                Discriminator = this.TaskName,
                 Message =
-                    $"{TaskName} failed {state.ConsecutiveFailures} time(s) in a row [Id `{errorId}`]: "
+                    $"{this.TaskName} failed {state.ConsecutiveFailures} time(s) in a row [Id `{errorId}`]: "
                     + error.Messages,
                 Exception = Boundary<GrimoireRuntime>.ExceptionOf(error),
                 TraceId = errorId,
@@ -175,10 +175,10 @@ public abstract class EffectBackgroundService : BackgroundService
 
     private Eff<GrimoireRuntime, Unit> LogSummary(RunSummary summary) =>
         Log<GrimoireRuntime>.Information(
-            Category,
+            this.Category,
             "Background task {TaskName} summary: {Runs} runs, {Failures} failures, avg {AvgMs}ms, max {MaxMs}ms, "
                 + "working set {WorkingSetMb}MB, managed heap {HeapMb}MB, gen2 collections {Gen2Collections}",
-            TaskName,
+            this.TaskName,
             summary.Runs,
             summary.Failures,
             (long)summary.Average.TotalMilliseconds,
@@ -231,7 +231,7 @@ public sealed class Items
         from now in Clock<GrimoireRuntime>.UtcNow
         from _ in Effect.When(
             this._state.Value.Backoff.ShouldAttempt(key, now),
-            Attempt(key, work, now)
+            this.Attempt(key, work, now)
         )
         select unit;
 
@@ -241,7 +241,7 @@ public sealed class Items
         Eff<GrimoireRuntime, Unit> work,
         DateTimeOffset now
     ) =>
-        from counted in CountAttempt
+        from counted in this.CountAttempt
         from result in Boundary<GrimoireRuntime>.Attempt(
             Telemetry<GrimoireRuntime>.Span(
                 Operation.WorkerItem(this._taskName, key),
@@ -250,7 +250,7 @@ public sealed class Items
         )
         from shuttingDown in Boundary<GrimoireRuntime>.ShuttingDown
         from _ in result.Match(
-            _ => Swap(state => state with { Backoff = state.Backoff.Succeeded(key) }),
+            _ => this.Swap(state => state with { Backoff = state.Backoff.Succeeded(key) }),
             error =>
                 Outcome.Classify(error, shuttingDown) switch
                 {
@@ -258,7 +258,7 @@ public sealed class Items
                         GrimoireRuntime,
                         Unit
                     >.Fail(error),
-                    var outcome => ItemFailed(key, error, outcome, now),
+                    var outcome => this.ItemFailed(key, error, outcome, now),
                 }
         )
         select unit;
@@ -276,7 +276,7 @@ public sealed class Items
         CommandOutcome outcome,
         DateTimeOffset now
     ) =>
-        from _ in Swap(state => state with { Backoff = state.Backoff.Failed(key, now) })
+        from _ in this.Swap(state => state with { Backoff = state.Backoff.Failed(key, now) })
         from errorId in Telemetry<GrimoireRuntime>.ErrorId
         from __ in Log<GrimoireRuntime>.Warning(
             this._category,

@@ -55,9 +55,9 @@ public sealed record UpdateReasonRequest
 {
     private UpdateReasonRequest(ModeratorCall call, SinId sin, ModerationReason reason)
     {
-        Call = call;
-        Sin = sin;
-        Reason = reason;
+        this.Call = call;
+        this.Sin = sin;
+        this.Reason = reason;
     }
 
     public ModeratorCall Call { get; }

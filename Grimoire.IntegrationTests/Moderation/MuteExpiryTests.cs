@@ -26,7 +26,7 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     private ulong _muteRoleId;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
+    private GuildId GuildId => new(this.Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
@@ -44,21 +44,22 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task ExpiredMute_RemovesTheRole_TellsEveryone_AndRecordsIt()
     {
-        await MuteByHandAsync(Guild.User1, true);
+        await this.MuteByHandAsync(this.Guild.User1, true);
 
         await this._bot.RunEffectTickAsync<MuteProcessor>();
 
-        this._bot.Rest.Requests.Single(IsRoleRevoke(Guild.User1))
+        this._bot.Rest.Requests.Single(this.IsRoleRevoke(this.Guild.User1))
             .AuditLogReason.ShouldBe("Mute expired");
-        Guild.GetMember(Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
-        var dm = await this._bot.Rest.WaitForRequestAsync(IsDmTo(Guild.User1));
+        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
+        var dm = await this._bot.Rest.WaitForRequestAsync(IsDmTo(this.Guild.User1));
         dm.Json!["embeds"]![0]!["description"]!
             .GetValue<string>()
-            .ShouldBe($"Your mute in **{Guild.Name}** has ended.");
+            .ShouldBe($"Your mute in **{this.Guild.Name}** has ended.");
         await this._bot.WaitForModLogEmbedAsync(e =>
-            e["description"]?.GetValue<string>() == $"Mute on {Guild.User1.Mention} has expired."
+            e["description"]?.GetValue<string>()
+            == $"Mute on {this.Guild.User1.Mention} has expired."
         );
-        (await StateAsync(Guild.User1)).State.ShouldBe("Expired");
+        (await this.StateAsync(this.Guild.User1)).State.ShouldBe("Expired");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -67,22 +68,22 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     public async Task ARefusedRevoke_IsRecordedOnTheRow_AndWaitsItsTurn()
     {
         var aboveTheBot = this._bot.Rest.CreateRole("Muted above", 0, FakeGuild.RoleAboveTheBot);
-        await MuteByHandAsync(Guild.User1, true, aboveTheBot);
+        await this.MuteByHandAsync(this.Guild.User1, true, aboveTheBot);
 
         await this._bot.RunEffectTickAsync<MuteProcessor>();
         await this._bot.RunEffectTickAsync<MuteProcessor>();
 
-        var row = await StateAsync(Guild.User1);
+        var row = await this.StateAsync(this.Guild.User1);
         (row.State, row.Attempts, row.LastFailure).ShouldBe(("Active", 1, "Refused"));
         row.NextAttemptAt.ShouldNotBeNull()
             .ShouldBeGreaterThan(DateTimeOffset.UtcNow.AddSeconds(30));
-        Guild.GetMember(Guild.User1).RoleIds.ShouldContain(aboveTheBot);
-        this._bot.Rest.Requests.Count(IsRoleRevoke(Guild.User1))
+        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldContain(aboveTheBot);
+        this._bot.Rest.Requests.Count(this.IsRoleRevoke(this.Guild.User1))
             .ShouldBe(1, "the second tick is before its next try");
         await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]
                 ?.GetValue<string>()
-                ?.Contains(Guild.User1.Mention, StringComparison.Ordinal) == true
+                ?.Contains(this.Guild.User1.Mention, StringComparison.Ordinal) == true
         );
     }
 
@@ -90,8 +91,8 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task ExpiredMute_InAGuildTheBotLeft_IsKept()
     {
-        await MuteByHandAsync(
-            Guild.User1,
+        await this.MuteByHandAsync(
+            this.Guild.User1,
             true,
             guildId: new GuildId(1_100_000_000_000_000_999),
             giveRole: false
@@ -101,7 +102,7 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         await this._bot.RunEffectTickAsync<MuteProcessor>();
 
-        (await StateAsync(Guild.User1)).State.ShouldBe("Active");
+        (await this.StateAsync(this.Guild.User1)).State.ShouldBe("Active");
         this._bot.Rest.Requests.Count.ShouldBe(requestsBefore);
     }
 
@@ -109,8 +110,8 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task AMuteInAServerTheBotLeft_ExpiresAtItsEnd()
     {
-        await MuteByHandAsync(
-            Guild.User1,
+        await this.MuteByHandAsync(
+            this.Guild.User1,
             true,
             guildId: new GuildId(1_100_000_000_000_000_999),
             giveRole: false
@@ -121,7 +122,7 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         await this._bot.RunEffectTickAsync<StrandedItemsService>();
 
-        var row = await StateAsync(Guild.User1);
+        var row = await this.StateAsync(this.Guild.User1);
         (row.State, row.LastFailure).ShouldBe(("Expired", "BotRemoved"));
         this._bot.Rest.Requests.ShouldContain(request =>
             request.Path == "guilds/1100000000000000999"
@@ -139,7 +140,7 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task Unmute_AfterAMuteExpiredWhileTheBotWasAway_TakesTheRoleOff()
     {
-        await MuteByHandAsync(Guild.User1, true);
+        await this.MuteByHandAsync(this.Guild.User1, true);
         foreach (var mute in await database.Rows.AllMutes())
             await database.Rows.Execute(
                 MuteSql.Expire(mute.Sin, mute.EndTime, ItemFailure.BotRemoved)
@@ -149,10 +150,10 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         this._bot.Gateway.Dispatch(
             "GUILD_DELETE",
-            new JsonObject { ["id"] = FakeUser.Snowflake(Guild.Id) }
+            new JsonObject { ["id"] = FakeUser.Snowflake(this.Guild.Id) }
         );
         await this._bot.SettleAsync();
-        this._bot.Gateway.Dispatch("GUILD_CREATE", Guild.GuildCreatePayload());
+        this._bot.Gateway.Dispatch("GUILD_CREATE", this.Guild.GuildCreatePayload());
         await this._bot.WaitForModLogEmbedAsync(embed =>
             embed["description"]
                 ?.GetValue<string>()
@@ -161,46 +162,46 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
 
         await this._bot.RunSlashCommandAndWaitAsync(
             "unmute",
-            Guild.Moderator,
-            SlashOption.User("user", Guild.User1)
+            this.Guild.Moderator,
+            SlashOption.User("user", this.Guild.User1)
         );
 
-        this._bot.Rest.Requests.Any(IsRoleRevoke(Guild.User1)).ShouldBeTrue();
-        Guild.GetMember(Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
-        (await StateAsync(Guild.User1)).State.ShouldBe("Expired");
+        this._bot.Rest.Requests.Any(this.IsRoleRevoke(this.Guild.User1)).ShouldBeTrue();
+        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
+        (await this.StateAsync(this.Guild.User1)).State.ShouldBe("Expired");
     }
 
     /// <summary>A timed-out revoke is retried, and both mutes end in the same tick.</summary>
     [Fact]
     public async Task ATimedOutRevoke_IsRetried_AndTheOthersAreStillHandled()
     {
-        await MuteByHandAsync(Guild.User1, true);
-        await MuteByHandAsync(Guild.Admin, true);
+        await this.MuteByHandAsync(this.Guild.User1, true);
+        await this.MuteByHandAsync(this.Guild.Admin, true);
         var timedOut = this._bot.Rest.TimeOutOnce(
             HttpMethod.Delete,
-            $"guilds/{Guild.Id}/members/{Guild.User1.Id}/roles/{this._muteRoleId}"
+            $"guilds/{this.Guild.Id}/members/{this.Guild.User1.Id}/roles/{this._muteRoleId}"
         );
 
         await this._bot.RunEffectTickAsync<MuteProcessor>();
 
         timedOut.IsCompleted.ShouldBeTrue();
-        Guild.GetMember(Guild.Admin).RoleIds.ShouldNotContain(this._muteRoleId);
-        Guild.GetMember(Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
-        (await StateAsync(Guild.User1)).State.ShouldBe("Expired");
-        (await StateAsync(Guild.Admin)).State.ShouldBe("Expired");
+        this.Guild.GetMember(this.Guild.Admin).RoleIds.ShouldNotContain(this._muteRoleId);
+        this.Guild.GetMember(this.Guild.User1).RoleIds.ShouldNotContain(this._muteRoleId);
+        (await this.StateAsync(this.Guild.User1)).State.ShouldBe("Expired");
+        (await this.StateAsync(this.Guild.Admin)).State.ShouldBe("Expired");
     }
 
     /// <summary>The real timer picks up an expired mute without being ticked by hand.</summary>
     [Fact]
     public async Task TheRealTimer_ExpiresMutes()
     {
-        await MuteByHandAsync(Guild.User1, true);
+        await this.MuteByHandAsync(this.Guild.User1, true);
 
         await this._bot.StartBackgroundServiceAsync<MuteProcessor>();
 
         (
             await GrimoireTestBot.EventuallyAsync(
-                async () => (await StateAsync(Guild.User1)).State,
+                async () => (await this.StateAsync(this.Guild.User1)).State,
                 state => state == "Expired",
                 TimeSpan.FromSeconds(15)
             )
@@ -214,26 +215,29 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task LeavingAndRejoining_DuringAMute_GivesTheRoleBack()
     {
-        await MuteByHandAsync(Guild.User1, false);
-        this._bot.MemberLeaves(Guild.User1);
+        await this.MuteByHandAsync(this.Guild.User1, false);
+        this._bot.MemberLeaves(this.Guild.User1);
         await this._bot.SettleAsync();
 
         await this._bot.RunEffectTickAsync<MuteProcessor>();
-        (await StateAsync(Guild.User1)).State.ShouldBe("Active", "leaving doesn't end a mute");
+        (await this.StateAsync(this.Guild.User1)).State.ShouldBe(
+            "Active",
+            "leaving doesn't end a mute"
+        );
 
-        this._bot.MemberJoins(Guild.User1);
+        this._bot.MemberJoins(this.Guild.User1);
 
         var grant = await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Put
             && request.Path
-                == $"guilds/{Guild.Id}/members/{Guild.User1.Id}/roles/{this._muteRoleId}"
+                == $"guilds/{this.Guild.Id}/members/{this.Guild.User1.Id}/roles/{this._muteRoleId}"
         );
         grant.AuditLogReason.ShouldBe("Rejoined while muted");
         await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]?.GetValue<string>()
-            == $"{Guild.User1.Mention} rejoined while muted; the mute role is back on."
+            == $"{this.Guild.User1.Mention} rejoined while muted; the mute role is back on."
         );
-        (await StateAsync(Guild.User1)).State.ShouldBe("Active");
+        (await this.StateAsync(this.Guild.User1)).State.ShouldBe("Active");
     }
 
     /// <summary>
@@ -243,21 +247,22 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     [Fact]
     public async Task TheStartupCheck_GivesTheRoleBack_AfterARestart()
     {
-        var muteRole = Guild.KickerRoleId;
+        var muteRole = this.Guild.KickerRoleId;
         await this._bot.SetMuteRoleAsync(muteRole);
-        await MuteByHandAsync(Guild.User1, false, muteRole, giveRole: false);
+        await this.MuteByHandAsync(this.Guild.User1, false, muteRole, giveRole: false);
 
         await this._bot.DisposeAsync();
         this._bot = await GrimoireTestBot.StartAsync(database);
 
         var grant = await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Put
-            && request.Path == $"guilds/{Guild.Id}/members/{Guild.User1.Id}/roles/{muteRole}"
+            && request.Path
+                == $"guilds/{this.Guild.Id}/members/{this.Guild.User1.Id}/roles/{muteRole}"
         );
         grant.AuditLogReason.ShouldBe(MuteRestore<GrimoireRuntime>.AuditReason);
         await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]?.GetValue<string>()
-            == $"{Guild.User1.Mention} rejoined while I was offline; the mute role is back on."
+            == $"{this.Guild.User1.Mention} rejoined while I was offline; the mute role is back on."
         );
     }
 
@@ -272,16 +277,16 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
     {
         var role = roleId ?? this._muteRoleId;
         await database.Rows.SeedActiveMuteAsync(
-            guildId ?? GuildId,
+            guildId ?? this.GuildId,
             new UserId(user.Id),
-            new ModeratorId(Guild.Moderator.Id),
+            new ModeratorId(this.Guild.Moderator.Id),
             DateTimeOffset.UtcNow.AddMinutes(-10),
             expired ? 9 : 20,
             new RoleId(role)
         );
 
         if (giveRole)
-            this._bot.SetRolesByHand(user, [.. Guild.GetMember(user).RoleIds, role]);
+            this._bot.SetRolesByHand(user, [.. this.Guild.GetMember(user).RoleIds, role]);
         await this._bot.SettleAsync();
     }
 
@@ -303,11 +308,11 @@ public sealed class MuteExpiryTests(GrimoireCoreFactory database) : IAsyncLifeti
         request =>
             request.Method == HttpMethod.Delete
             && request.Path.StartsWith(
-                $"guilds/{Guild.Id}/members/{user.Id}/roles/",
+                $"guilds/{this.Guild.Id}/members/{user.Id}/roles/",
                 StringComparison.Ordinal
             );
 
-    private Func<RecordedRequest, bool> IsDmTo(FakeUser user) =>
+    private static Func<RecordedRequest, bool> IsDmTo(FakeUser user) =>
         request =>
             request.Method == HttpMethod.Post
             && request.Path == $"channels/{user.Id + 1_000}/messages";

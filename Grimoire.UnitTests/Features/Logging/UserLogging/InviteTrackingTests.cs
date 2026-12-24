@@ -642,7 +642,7 @@ public sealed class InviteUsedTests
 
 public sealed class InviteEffectTests : UserLogEffectTestBase
 {
-    private static readonly InviteListing Listed = InviteFixture.Listing(
+    private static readonly InviteListing _listed = InviteFixture.Listing(
         InviteFixture.Invite("a", 2)
     );
 
@@ -650,24 +650,25 @@ public sealed class InviteEffectTests : UserLogEffectTestBase
     {
         using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
         return (
-            await Invites<GrimoireRuntime>.Used(Guild).RunAsync(Env.Runtime, linked.Env)
+            await Invites<GrimoireRuntime>.Used(Guild).RunAsync(this.Env.Runtime, linked.Env)
         ).ShouldSucceed();
     }
 
     [Fact]
     public async Task AJoin_ListsTheInvites_AndMatchesThemAgainstTheTrackedOnes()
     {
-        Env.Invites.Track(Guild, InviteFixture.Listing(InviteFixture.Invite("a", 1)), At).Run();
-        Env.Discord.HasInvites(Guild, Listed);
+        this.Env.Invites.Track(Guild, InviteFixture.Listing(InviteFixture.Invite("a", 1)), At)
+            .Run();
+        this.Env.Discord.HasInvites(Guild, _listed);
 
-        (await Used()).ShouldBe(
+        (await this.Used()).ShouldBe(
             new InviteUsed.Invite(
                 InviteUrl.FromDiscord("https://discord.gg/a"),
                 2,
                 Username.FromDiscord("mod")
             )
         );
-        Env.Invites.Of(Guild)
+        this.Env.Invites.Of(Guild)
             .ShouldBeSome()
             .Invites.Find(InviteCode.FromDiscord("a"))
             .Map(tracked => tracked.Invite.Uses)
@@ -677,114 +678,116 @@ public sealed class InviteEffectTests : UserLogEffectTestBase
     [Fact]
     public async Task AJoin_InAnUntrackedGuild_IsUnknown_AndStartsTracking()
     {
-        Env.Discord.HasInvites(Guild, Listed with { HasVanityUrl = true });
+        this.Env.Discord.HasInvites(Guild, _listed with { HasVanityUrl = true });
 
-        (await Used()).ShouldBeOfType<InviteUsed.Unknown>();
-        Env.Invites.Of(Guild).IsSome.ShouldBeTrue();
+        (await this.Used()).ShouldBeOfType<InviteUsed.Unknown>();
+        this.Env.Invites.Of(Guild).IsSome.ShouldBeTrue();
     }
 
     [Fact]
     public async Task ARefusedListing_CannotSee_AndUntracksTheGuild()
     {
-        Env.Invites.Track(Guild, Listed, At).Run();
-        Env.Discord.Fails(
+        this.Env.Invites.Track(Guild, _listed, At).Run();
+        this.Env.Discord.Fails(
             "Discord.GetInvites",
             FakeDiscord.MissingPermission(Guild, "Manage Server")
         );
 
-        (await Used()).ShouldBeOfType<InviteUsed.CannotSee>();
-        Env.Invites.Of(Guild).IsNone.ShouldBeTrue();
+        (await this.Used()).ShouldBeOfType<InviteUsed.CannotSee>();
+        this.Env.Invites.Of(Guild).IsNone.ShouldBeTrue();
     }
 
     [Fact]
     public async Task AnOutage_IsUnknown_Logged_AndLeavesTheStateAlone()
     {
-        Env.Invites.Track(Guild, Listed, At).Run();
-        Env.Discord.Fails("Discord.GetInvites", FakeDiscord.Outage());
+        this.Env.Invites.Track(Guild, _listed, At).Run();
+        this.Env.Discord.Fails("Discord.GetInvites", FakeDiscord.Outage());
 
-        (await Used()).ShouldBeOfType<InviteUsed.Unknown>();
-        Env.Log.Entries.ShouldContain(entry =>
+        (await this.Used()).ShouldBeOfType<InviteUsed.Unknown>();
+        this.Env.Log.Entries.ShouldContain(entry =>
             entry.Level == LogLevel.Warning
             && entry.Template.StartsWith("Could not tell which invite", StringComparison.Ordinal)
         );
-        Env.Invites.Of(Guild).ShouldBe(Some(InviteTracking.Track(None, Listed, At)));
+        this.Env.Invites.Of(Guild).ShouldBe(Some(InviteTracking.Track(None, _listed, At)));
     }
 
     [Fact]
     public async Task Syncing_TracksTheListing()
     {
-        Env.Discord.HasInvites(Guild, Listed);
+        this.Env.Discord.HasInvites(Guild, _listed);
 
-        await Run(TrackInvites<GrimoireRuntime>.Guild(Guild));
+        await this.Run(TrackInvites<GrimoireRuntime>.Guild(Guild));
 
-        Env.Invites.Of(Guild).ShouldBe(Some(InviteTracking.Track(None, Listed, At)));
-        Tag(UserLogTelemetry.InviteSync).ShouldBe(Some((object)"tracked"));
+        this.Env.Invites.Of(Guild).ShouldBe(Some(InviteTracking.Track(None, _listed, At)));
+        this.Tag(UserLogTelemetry.InviteSync).ShouldBe(Some((object)"tracked"));
     }
 
     [Fact]
     public async Task Syncing_WithoutManageServer_UntracksTheGuild()
     {
-        Env.Invites.Track(Guild, Listed, At).Run();
-        Env.Discord.Fails(
+        this.Env.Invites.Track(Guild, _listed, At).Run();
+        this.Env.Discord.Fails(
             "Discord.GetInvites",
             FakeDiscord.MissingPermission(Guild, "Manage Server")
         );
 
-        await Run(TrackInvites<GrimoireRuntime>.Guild(Guild));
+        await this.Run(TrackInvites<GrimoireRuntime>.Guild(Guild));
 
-        Env.Invites.Of(Guild).IsNone.ShouldBeTrue();
-        Tag(UserLogTelemetry.InviteSync).ShouldBe(Some((object)"cannot_see"));
+        this.Env.Invites.Of(Guild).IsNone.ShouldBeTrue();
+        this.Tag(UserLogTelemetry.InviteSync).ShouldBe(Some((object)"cannot_see"));
     }
 
     [Fact]
     public async Task Syncing_AGuildTheBotLeft_IsSkipped()
     {
-        await Run(TrackInvites<GrimoireRuntime>.Guild(Guild));
+        await this.Run(TrackInvites<GrimoireRuntime>.Guild(Guild));
 
-        Env.Invites.Of(Guild).IsNone.ShouldBeTrue();
-        Tag(UserLogTelemetry.InviteSync).ShouldBe(Some((object)"gone"));
+        this.Env.Invites.Of(Guild).IsNone.ShouldBeTrue();
+        this.Tag(UserLogTelemetry.InviteSync).ShouldBe(Some((object)"gone"));
     }
 
     [Fact]
     public async Task Syncing_ThroughAnOutage_Fails_AndLeavesTheGuildAsItWas()
     {
-        Env.Invites.Track(Guild, InviteFixture.Listing(InviteFixture.Invite("old")), At).Run();
-        Env.Discord.Fails("Discord.GetInvites", FakeDiscord.Outage());
+        this.Env.Invites.Track(Guild, InviteFixture.Listing(InviteFixture.Invite("old")), At).Run();
+        this.Env.Discord.Fails("Discord.GetInvites", FakeDiscord.Outage());
 
-        (await Attempt(TrackInvites<GrimoireRuntime>.Guild(Guild))).IsFail.ShouldBeTrue();
-        Env.Invites.Of(Guild).ShouldBe(InviteFixture.Tracked(InviteFixture.Invite("old")));
+        (await this.Attempt(TrackInvites<GrimoireRuntime>.Guild(Guild))).IsFail.ShouldBeTrue();
+        this.Env.Invites.Of(Guild).ShouldBe(InviteFixture.Tracked(InviteFixture.Invite("old")));
     }
 
     [Fact]
     public async Task ADelete_MarksTheInviteGoneAtTheEventsTime()
     {
-        Env.Invites.Track(Guild, Listed, At).Run();
+        this.Env.Invites.Track(Guild, _listed, At).Run();
 
-        await Run(TrackInvites<GrimoireRuntime>.Deleted(Guild, InviteCode.FromDiscord("a")));
+        await this.Run(TrackInvites<GrimoireRuntime>.Deleted(Guild, InviteCode.FromDiscord("a")));
 
-        Env.Invites.Of(Guild)
+        this.Env.Invites.Of(Guild)
             .ShouldBeSome()
             .Invites.Find(InviteCode.FromDiscord("a"))
             .ShouldBe(
                 Some<TrackedInvite>(new TrackedInvite.Gone(InviteFixture.Invite("a", 2), At))
             );
-        Tag(UserLogTelemetry.InviteDeleted).ShouldBe(Some((object)"tracked"));
-        Entries.ShouldNotContain(entry => entry.Contains("Audit", StringComparison.Ordinal));
+        this.Tag(UserLogTelemetry.InviteDeleted).ShouldBe(Some((object)"tracked"));
+        this.Entries.ShouldNotContain(entry => entry.Contains("Audit", StringComparison.Ordinal));
     }
 
     [Fact]
     public async Task ACreatedInvite_IsTracked_AndMatchedWhenUsed()
     {
-        Env.Invites.Track(Guild, InviteFixture.Listing(), At).Run();
-        Env.Discord.HasInvites(Guild, InviteFixture.Listing(InviteFixture.Invite("fresh", 1)));
+        this.Env.Invites.Track(Guild, InviteFixture.Listing(), At).Run();
+        this.Env.Discord.HasInvites(Guild, InviteFixture.Listing(InviteFixture.Invite("fresh", 1)));
 
-        await Run(InviteTracker<GrimoireRuntime>.Created(Guild, InviteFixture.Invite("fresh")));
+        await this.Run(
+            InviteTracker<GrimoireRuntime>.Created(Guild, InviteFixture.Invite("fresh"))
+        );
 
-        Env.Invites.Of(Guild)
+        this.Env.Invites.Of(Guild)
             .ShouldBeSome()
             .Invites.ContainsKey(InviteCode.FromDiscord("fresh"))
             .ShouldBeTrue();
-        (await Used()).ShouldBe(
+        (await this.Used()).ShouldBe(
             new InviteUsed.Invite(
                 InviteUrl.FromDiscord("https://discord.gg/fresh"),
                 1,
@@ -796,10 +799,10 @@ public sealed class InviteEffectTests : UserLogEffectTestBase
     [Fact]
     public async Task ADelete_InAnUntrackedGuild_ChangesNothing()
     {
-        await Run(TrackInvites<GrimoireRuntime>.Deleted(Guild, InviteCode.FromDiscord("a")));
+        await this.Run(TrackInvites<GrimoireRuntime>.Deleted(Guild, InviteCode.FromDiscord("a")));
 
-        Env.Invites.Of(Guild).IsNone.ShouldBeTrue();
-        Tag(UserLogTelemetry.InviteDeleted).ShouldBe(Some((object)"untracked"));
+        this.Env.Invites.Of(Guild).IsNone.ShouldBeTrue();
+        this.Tag(UserLogTelemetry.InviteDeleted).ShouldBe(Some((object)"untracked"));
     }
 }
 

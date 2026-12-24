@@ -58,8 +58,8 @@ public sealed record ReactionWindowRequest
 {
     private ReactionWindowRequest(ModeratorCall call, QuickRemovalWindow window)
     {
-        Call = call;
-        Window = window;
+        this.Call = call;
+        this.Window = window;
     }
 
     public ModeratorCall Call { get; }

@@ -34,8 +34,8 @@ public sealed partial class WarningReports(
     private readonly Atom<Option<DateOnly>> _done = Atom(Option<DateOnly>.None);
 
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
-        from _ in Items.Item("flush", FlushWarnings<GrimoireRuntime>.Run)
-        from __ in Items.Item(
+        from _ in this.Items.Item("flush", FlushWarnings<GrimoireRuntime>.Run)
+        from __ in this.Items.Item(
             "report",
             ReportWarnings<GrimoireRuntime>.Run(settings, this._done).Map(_ => unit)
         )
@@ -44,10 +44,10 @@ public sealed partial class WarningReports(
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         await base.StopAsync(cancellationToken);
-        var flushed = await RunAsync(FlushWarnings<GrimoireRuntime>.Run, cancellationToken);
+        var flushed = await this.RunAsync(FlushWarnings<GrimoireRuntime>.Run, cancellationToken);
         if (flushed is Fin<Unit>.Fail(var error))
         {
-            var lost = await RunAsync(Warnings<GrimoireRuntime>.Drain, CancellationToken.None);
+            var lost = await this.RunAsync(Warnings<GrimoireRuntime>.Drain, CancellationToken.None);
             LogShutdownFlushFailed(
                 logger,
                 Boundary<GrimoireRuntime>.ExceptionOf(error).OrNull(),

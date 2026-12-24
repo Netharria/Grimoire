@@ -37,7 +37,7 @@ public sealed class PublishCommands(CommandRunner runner)
         [Parameter("sin_id")]
         [Description("The id of the sin to be published.")]
             SinId sinId
-    ) => Publish(ctx, sinId, PublishType.Ban);
+    ) => this.Publish(ctx, sinId, PublishType.Ban);
 
     private Task Publish(CommandContext ctx, SinId sinId, PublishType what) =>
         runner.Run(
@@ -56,7 +56,7 @@ public sealed class PublishCommands(CommandRunner runner)
         [Parameter("sin_id")]
         [Description("The id of the sin to be published.")]
             SinId sinId
-    ) => Publish(ctx, sinId, PublishType.Kick);
+    ) => this.Publish(ctx, sinId, PublishType.Kick);
 
     [UsedImplicitly]
     [Command("Unban")]
@@ -67,7 +67,7 @@ public sealed class PublishCommands(CommandRunner runner)
         [Parameter("sin_id")]
         [Description("The id of the sin to be published.")]
             SinId sinId
-    ) => Publish(ctx, sinId, PublishType.Unban);
+    ) => this.Publish(ctx, sinId, PublishType.Unban);
 }
 
 public sealed record PublishInput(ModeratorCallInput Call, SinId Sin, PublishType What);
@@ -76,9 +76,9 @@ public sealed record PublishRequest
 {
     private PublishRequest(ModeratorCall call, SinId sin, PublishType what)
     {
-        Call = call;
-        Sin = sin;
-        What = what;
+        this.Call = call;
+        this.Sin = sin;
+        this.What = what;
     }
 
     public ModeratorCall Call { get; }
@@ -86,10 +86,10 @@ public sealed record PublishRequest
     public PublishType What { get; }
 
     /// <summary>The sin type, from what is published: Kick for a kick, Ban for a ban or an unban.</summary>
-    public SinType SinType => What is PublishType.Kick ? SinType.Kick : SinType.Ban;
+    public SinType SinType => this.What is PublishType.Kick ? SinType.Kick : SinType.Ban;
 
     /// <summary>"ban", "kick" or "unban", as the replies name it.</summary>
-    public string Noun => What.ToString().ToLowerInvariant();
+    public string Noun => this.What.ToString().ToLowerInvariant();
 
     [Pure]
     public static Validation<Error, PublishRequest> Validate(
@@ -271,7 +271,7 @@ public closed record PublishPost
 {
     private PublishPost(MessageId message)
     {
-        Message = message;
+        this.Message = message;
     }
 
     public MessageId Message { get; }

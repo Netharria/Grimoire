@@ -34,12 +34,12 @@ public sealed class FakeDatabase(Journal journal) : IDatabaseIO, IDatabaseSessio
     /// <summary>The same three retries as production, without the waits.</summary>
     public Schedule ReadRetry => Schedule.recurs(3);
 
-    public IO<Seq<A>> Query<A>(Sql sql) => Call(sql).Map(answer => Cast<Seq<A>>(sql, answer));
+    public IO<Seq<A>> Query<A>(Sql sql) => this.Call(sql).Map(answer => Cast<Seq<A>>(sql, answer));
 
-    public IO<Option<A>> QueryOptional<A>(Sql sql) => Query<A>(sql).Map(rows => rows.Head);
+    public IO<Option<A>> QueryOptional<A>(Sql sql) => this.Query<A>(sql).Map(rows => rows.Head);
 
     public IO<A> QuerySingle<A>(Sql sql) =>
-        Query<A>(sql)
+        this.Query<A>(sql)
             .Bind(rows =>
                 rows.Count == 1
                     ? IO.pure(rows[0])
@@ -52,7 +52,7 @@ public sealed class FakeDatabase(Journal journal) : IDatabaseIO, IDatabaseSessio
                     )
             );
 
-    public IO<int> Execute(Sql sql) => Call(sql).Map(answer => Cast<int>(sql, answer));
+    public IO<int> Execute(Sql sql) => this.Call(sql).Map(answer => Cast<int>(sql, answer));
 
     public IO<A> Transaction<A>(
         Func<IDatabaseSession, IO<A>> body,
@@ -77,20 +77,22 @@ public sealed class FakeDatabase(Journal journal) : IDatabaseIO, IDatabaseSessio
             .As();
 
     public IO<S> Fold<A, S>(Sql sql, S seed, Func<S, A, S> step) =>
-        Query<A>(sql).Map(rows => rows.Fold(seed, step));
+        this.Query<A>(sql).Map(rows => rows.Fold(seed, step));
 
     /// <summary>The rows a query returns.</summary>
-    public FakeDatabase Returns<A>(string name, params A[] rows) => Answer(name, _ => toSeq(rows));
+    public FakeDatabase Returns<A>(string name, params A[] rows) =>
+        this.Answer(name, _ => toSeq(rows));
 
     /// <summary>The rows a query returns, worked out from the statement (its parameters, say).</summary>
     public FakeDatabase Returns<A>(string name, Func<Sql, Seq<A>> rows) =>
-        Answer(name, sql => rows(sql));
+        this.Answer(name, sql => rows(sql));
 
     /// <summary>The affected-row count an <c>Execute</c> returns.</summary>
-    public FakeDatabase Affects(string name, int rows) => Answer(name, _ => rows);
+    public FakeDatabase Affects(string name, int rows) => this.Answer(name, _ => rows);
 
     /// <summary>The affected-row count, worked out per call: a write that loses a race, then wins.</summary>
-    public FakeDatabase Affects(string name, Func<Sql, int> rows) => Answer(name, sql => rows(sql));
+    public FakeDatabase Affects(string name, Func<Sql, int> rows) =>
+        this.Answer(name, sql => rows(sql));
 
     /// <summary>Fails the statement with <paramref name="error" />, the first <paramref name="times" /> times it runs.</summary>
     public FakeDatabase Fails(string name, Error error, int times = int.MaxValue)
@@ -111,7 +113,7 @@ public sealed class FakeDatabase(Journal journal) : IDatabaseIO, IDatabaseSessio
                 journal.Add($"db {sql.Name}");
                 this._calls.Swap(calls => calls.Add(sql));
 
-                if (TakeFailure(sql.Name).Case is Error error)
+                if (this.TakeFailure(sql.Name).Case is Error error)
                     return Fin.Fail<object>(error);
 
                 return this._answers.Value.Find(sql.Name).Case is Func<Sql, object> answer

@@ -482,7 +482,7 @@ public sealed class CreateMuteRoleTests
 
 public sealed class FixEmbedsTests
 {
-    private static readonly ChannelSnapshot First = new(
+    private static readonly ChannelSnapshot _first = new(
         new ChannelId(1000),
         Guild,
         "general",
@@ -490,7 +490,7 @@ public sealed class FixEmbedsTests
         None
     );
 
-    private static readonly ChannelSnapshot Second = new(
+    private static readonly ChannelSnapshot _second = new(
         new ChannelId(1001),
         Guild,
         "chat",
@@ -498,12 +498,12 @@ public sealed class FixEmbedsTests
         None
     );
 
-    private static readonly GuildLayout EmptyLayout = new(Guild, [], [], TheBot);
+    private static readonly GuildLayout _emptyLayout = new(Guild, [], [], TheBot);
 
     private static Seq<PartFindings> Found(int setup) =>
         [
             ModerationDiagnostics.Findings(
-                EmptyLayout,
+                _emptyLayout,
                 new DiagnosticsResult(
                     [],
                     [],
@@ -524,9 +524,9 @@ public sealed class FixEmbedsTests
         bool outage = false
     )
     {
-        var layout = EmptyLayout;
+        var layout = _emptyLayout;
 
-        FixStep Step(ChannelSnapshot channel, FixReason purpose) =>
+        static FixStep Step(ChannelSnapshot channel, FixReason purpose) =>
             new(channel, channel.Id, new OverwriteTarget.Member(BotId), Overwrite.None, [purpose]);
 
         var channels = Enumerable

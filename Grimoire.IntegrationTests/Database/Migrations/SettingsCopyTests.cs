@@ -51,7 +51,7 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
     public async ValueTask InitializeAsync()
     {
         await ExecuteAsync(database.ConnectionString, $"CREATE DATABASE {this._name}");
-        await using var chain = MigrationChain.Context(ConnectionString);
+        await using var chain = MigrationChain.Context(this.ConnectionString);
         var migrations = chain.Database.GetMigrations().ToList();
         var initial = migrations.FindIndex(name =>
             name.EndsWith("_Initial", StringComparison.Ordinal)
@@ -71,9 +71,9 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task EveryLegacySetting_IsReadTheSameWayAfterTheCopy()
     {
-        await SeedSettingsAsync();
-        await FinishTheChainAsync();
-        var settings = LiveSettingsFactory.Create(ConnectionString);
+        await this.SeedSettingsAsync();
+        await this.FinishTheChainAsync();
+        var settings = LiveSettingsFactory.Create(this.ConnectionString);
         var guild = new GuildId(Configured);
 
         var modules = await settings.ReadAsync<ModuleStates>(guild);
@@ -127,11 +127,11 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task AGuildWithOnlyDefaults_GetsNoDocuments_AndReadsAsDefaults()
     {
-        await SeedSettingsAsync();
-        await FinishTheChainAsync();
-        var settings = LiveSettingsFactory.Create(ConnectionString);
+        await this.SeedSettingsAsync();
+        await this.FinishTheChainAsync();
+        var settings = LiveSettingsFactory.Create(this.ConnectionString);
         var guild = new GuildId(Untouched);
-        await using var rows = new DatabaseTestEnv(ConnectionString);
+        await using var rows = new DatabaseTestEnv(this.ConnectionString);
 
         (await rows.Single<long>(SettingsRows.GuildDocumentCount(guild))).ShouldBe(0);
 
@@ -150,9 +150,9 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task OnlyTheChosenValues_AreStored_AsVersionOne()
     {
-        await SeedSettingsAsync();
-        await FinishTheChainAsync();
-        await using var rows = new DatabaseTestEnv(ConnectionString);
+        await this.SeedSettingsAsync();
+        await this.FinishTheChainAsync();
+        await using var rows = new DatabaseTestEnv(this.ConnectionString);
 
         var leveling = (
             await rows.Query<SettingsRows.StoredDocument>(
@@ -187,9 +187,9 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task TheRewardLog_StartsAsTheLevelLog_InANewVersion()
     {
-        await SeedSettingsAsync();
-        await FinishTheChainAsync();
-        await using var rows = new DatabaseTestEnv(ConnectionString);
+        await this.SeedSettingsAsync();
+        await this.FinishTheChainAsync();
+        await using var rows = new DatabaseTestEnv(this.ConnectionString);
 
         var latest = (
             await SettingsRows.LatestDocument(
@@ -215,8 +215,8 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task EveryLegacyMute_IsActive_WithItsSinsModeratorAndTime_AndTheMuteRole()
     {
-        await SeedSettingsAsync();
-        await SeedAsync(
+        await this.SeedSettingsAsync();
+        await this.SeedAsync(
             $"""
             INSERT INTO public."Sins" ("Id", "UserId", "ModeratorId", "GuildId", "SinOn", "SinType")
             OVERRIDING SYSTEM VALUE VALUES
@@ -228,8 +228,8 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
                 (99, 103, {Untouched}, now() + interval '1 hour');
             """
         );
-        await FinishTheChainAsync();
-        await using var rows = new DatabaseTestEnv(ConnectionString);
+        await this.FinishTheChainAsync();
+        await using var rows = new DatabaseTestEnv(this.ConnectionString);
 
         var inForce = await MuteOf(rows, Configured, 100);
         inForce.State.ShouldBe(new ItemState.Active(_sinOn));
@@ -251,16 +251,16 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task ALegacyLock_IsActive_WithItsPermissions()
     {
-        await SeedSettingsAsync();
-        await SeedAsync(
+        await this.SeedSettingsAsync();
+        await this.SeedAsync(
             $"""
             INSERT INTO public."Locks" ("ChannelId", "GuildId", "ModeratorId", "Reason", "EndTime",
                                         "PreviouslyAllowed", "PreviouslyDenied") VALUES
                 (30, {Configured}, NULL, '', now() + interval '1 hour', 2048, 64);
             """
         );
-        await FinishTheChainAsync();
-        await using var env = new DatabaseTestEnv(ConnectionString);
+        await this.FinishTheChainAsync();
+        await using var env = new DatabaseTestEnv(this.ConnectionString);
 
         var channelLock = (
             await env.Run(
@@ -289,8 +289,8 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task EveryLegacyCollection_BecomesADocument_ReadTheSameWay()
     {
-        await SeedSettingsAsync();
-        await SeedAsync(
+        await this.SeedSettingsAsync();
+        await this.SeedAsync(
             $"""
             INSERT INTO public."Rewards" ("RoleId", "GuildId", "RewardLevel", "RewardMessage") VALUES
                 (40, {Configured}, 5, 'Well done'), (41, {Configured}, 0, NULL), ({LargeChannel}, 3, 10, NULL);
@@ -303,8 +303,8 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
                 (70, {Configured}, 0), (71, {Configured}, 1), (72, {Configured}, 2), (73, 3, 2);
             """
         );
-        await FinishTheChainAsync();
-        var settings = LiveSettingsFactory.Create(ConnectionString);
+        await this.FinishTheChainAsync();
+        var settings = LiveSettingsFactory.Create(this.ConnectionString);
         var guild = new GuildId(Configured);
 
         (await settings.ReadAsync<LevelRewards>(guild)).Entries.ShouldBe(
@@ -349,7 +349,7 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
             ])
         );
 
-        await using var rows = new DatabaseTestEnv(ConnectionString);
+        await using var rows = new DatabaseTestEnv(this.ConnectionString);
         (
             await SettingsRows.LatestDocument(
                 rows,
@@ -369,8 +369,8 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task ACopiedCollection_IsWhatTheBotWouldWrite()
     {
-        await SeedSettingsAsync();
-        await SeedAsync(
+        await this.SeedSettingsAsync();
+        await this.SeedAsync(
             $"""
             INSERT INTO public."Rewards" ("RoleId", "GuildId", "RewardLevel", "RewardMessage") VALUES
                 (40, {Configured}, 5, 'Well done'), (41, {Configured}, 3, NULL);
@@ -378,8 +378,8 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
             INSERT INTO public."IgnoredRoles" ("RoleId", "GuildId") VALUES (52, {Configured});
             """
         );
-        await FinishTheChainAsync();
-        await using var rows = new DatabaseTestEnv(ConnectionString);
+        await this.FinishTheChainAsync();
+        await using var rows = new DatabaseTestEnv(this.ConnectionString);
 
         var rewards = (
             await SettingsRows.LatestDocument(
@@ -437,7 +437,7 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
     ///     Each settings table gets a row per guild, as main created them.
     /// </summary>
     private Task SeedSettingsAsync() =>
-        SeedAsync(
+        this.SeedAsync(
             $"""
             INSERT INTO public."Guilds" ("Id", "ModChannelLog", "UserCommandChannelId") VALUES
                 ({Configured}, 10, 11), ({Untouched}, NULL, NULL), (3, {LargeChannel}, NULL);
@@ -467,11 +467,11 @@ public sealed class SettingsCopyTests(GrimoireCoreFactory database) : IAsyncLife
 
     /// <summary>Seeds main's tables with their foreign keys off, so a test seeds only the rows it is about.</summary>
     private Task SeedAsync(string sql) =>
-        ExecuteAsync(ConnectionString, $"SET session_replication_role = replica;\n{sql}");
+        ExecuteAsync(this.ConnectionString, $"SET session_replication_role = replica;\n{sql}");
 
     private async Task FinishTheChainAsync()
     {
-        await using var chain = MigrationChain.Context(ConnectionString);
+        await using var chain = MigrationChain.Context(this.ConnectionString);
         await chain.Database.MigrateAsync(Token);
     }
 

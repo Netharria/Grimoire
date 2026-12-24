@@ -34,11 +34,11 @@ public sealed class GrimoireCoreFactory : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        ConnectionString = await TestPostgres.CreateDatabaseAsync();
-        DataSource = NpgsqlDataSource.Create(ConnectionString);
-        Rows = new DatabaseTestEnv(ConnectionString);
+        this.ConnectionString = await TestPostgres.CreateDatabaseAsync();
+        this.DataSource = NpgsqlDataSource.Create(this.ConnectionString);
+        this.Rows = new DatabaseTestEnv(this.ConnectionString);
 
-        this._dbConnection = new NpgsqlConnection(ConnectionString);
+        this._dbConnection = new NpgsqlConnection(this.ConnectionString);
         await this._dbConnection.OpenAsync();
         this._respawner = await Respawner.CreateAsync(
             this._dbConnection,
@@ -52,8 +52,8 @@ public sealed class GrimoireCoreFactory : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
-        await Rows.DisposeAsync();
-        await DataSource.DisposeAsync();
+        await this.Rows.DisposeAsync();
+        await this.DataSource.DisposeAsync();
         await this._dbConnection.DisposeAsync();
     }
 
@@ -63,7 +63,7 @@ public sealed class GrimoireCoreFactory : IAsyncLifetime
     ///     Moves every stored username back by <paramref name="age" />, as if each had been recorded that much earlier.
     /// </summary>
     public Task AgeUsernamesAsync(TimeSpan age) =>
-        Rows.Execute(
+        this.Rows.Execute(
             Sql.Write(
                 "Test.AgeUsernames",
                 """UPDATE "UsernameHistory" SET "Timestamp" = "Timestamp" - @Age""",
@@ -76,7 +76,7 @@ public sealed class GrimoireCoreFactory : IAsyncLifetime
     ///     are refused too.
     /// </summary>
     public Task<IAsyncDisposable> RefuseSettingsInsertsAsync(params SettingsTable[] tables) =>
-        AlterAsync(
+        this.AlterAsync(
             tables,
             table =>
                 $"""ALTER TABLE {table.Qualified} ADD CONSTRAINT "TestRefusesInserts" CHECK (false) NOT VALID""",
@@ -87,11 +87,11 @@ public sealed class GrimoireCoreFactory : IAsyncLifetime
     public Task<IAsyncDisposable> MakeSettingsTablesUnreadableAsync(
         params SettingsTable[] tables
     ) =>
-        AlterAsync(
+        this.AlterAsync(
             tables,
             table => $"""ALTER TABLE {table.Qualified} RENAME TO "{table.Name}_Unreadable" """,
             table =>
-                $"""ALTER TABLE "{table.Schema}"."{table.Name}_Unreadable" RENAME TO "{table.Name}" """
+                $"""ALTER TABLE "{SettingsTable.Schema}"."{table.Name}_Unreadable" RENAME TO "{table.Name}" """
         );
 
     private async Task<IAsyncDisposable> AlterAsync(
@@ -101,8 +101,8 @@ public sealed class GrimoireCoreFactory : IAsyncLifetime
     )
     {
         foreach (var table in tables)
-            await Rows.Execute(Sql.Write("Test.AlterTable", apply(table)));
-        return new Undo(Rows, [.. tables.Select(undo)]);
+            await this.Rows.Execute(Sql.Write("Test.AlterTable", apply(table)));
+        return new Undo(this.Rows, [.. tables.Select(undo)]);
     }
 
     private sealed class Undo(DatabaseTestEnv rows, string[] statements) : IAsyncDisposable

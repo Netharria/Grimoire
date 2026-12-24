@@ -56,7 +56,7 @@ public sealed class CustomCommandsCaseMigrationTests(GrimoireCoreFactory factory
             .ShouldSucceed();
 
     private Task<Fin<int>> Command(string name, long guild = 1) =>
-        Run(
+        this.Run(
             """
             INSERT INTO "CustomCommands" ("Name", "GuildId", "CreatedAt", "CommandType", "Content")
             VALUES (@Name, @Guild, @At, 'Text', 'hi')
@@ -72,10 +72,10 @@ public sealed class CustomCommandsCaseMigrationTests(GrimoireCoreFactory factory
     [Fact]
     public async Task MixedCaseNames_AreLowered_InEveryTable_AndTheRolesStillCascade()
     {
-        (await Command("Hello")).ShouldSucceed();
-        (await Command("HELLO", 2)).ShouldSucceed();
+        (await this.Command("Hello")).ShouldSucceed();
+        (await this.Command("HELLO", 2)).ShouldSucceed();
         (
-            await Run(
+            await this.Run(
                 """
                 INSERT INTO "CustomCommandsRole" ("Name", "GuildId", "CreatedAt", "RoleId", "RoleType")
                 VALUES ('Hello', 1, @At, 70, 'Allow')
@@ -84,7 +84,7 @@ public sealed class CustomCommandsCaseMigrationTests(GrimoireCoreFactory factory
             )
         ).ShouldSucceed();
         (
-            await Run(
+            await this.Run(
                 """
                 INSERT INTO "CustomCommandUsages" ("Name", "GuildId", "UserId", "UsedAt")
                 VALUES ('Hello', 1, 40, @At)
@@ -93,32 +93,32 @@ public sealed class CustomCommandsCaseMigrationTests(GrimoireCoreFactory factory
             )
         ).ShouldSucceed();
 
-        (await Run(CustomCommandsCaseAndUses.LowercaseNames)).ShouldSucceed();
+        (await this.Run(CustomCommandsCaseAndUses.LowercaseNames)).ShouldSucceed();
 
-        (await Names("CustomCommands")).ShouldBe(["hello", "hello"]);
-        (await Names("CustomCommandsRole")).ShouldBe(["hello"]);
-        (await Names("CustomCommandUsages")).ShouldBe(["hello"]);
-        (await Run("""DELETE FROM "CustomCommands" WHERE "GuildId" = 1""")).ShouldSucceed();
-        (await Names("CustomCommandsRole")).ShouldBeEmpty();
+        (await this.Names("CustomCommands")).ShouldBe(["hello", "hello"]);
+        (await this.Names("CustomCommandsRole")).ShouldBe(["hello"]);
+        (await this.Names("CustomCommandUsages")).ShouldBe(["hello"]);
+        (await this.Run("""DELETE FROM "CustomCommands" WHERE "GuildId" = 1""")).ShouldSucceed();
+        (await this.Names("CustomCommandsRole")).ShouldBeEmpty();
     }
 
     [Fact]
     public async Task NamesThatDifferOnlyInCase_InOneServer_StopTheMigration()
     {
-        (await Command("Hello")).ShouldSucceed();
-        (await Command("hello")).ShouldSucceed();
+        (await this.Command("Hello")).ShouldSucceed();
+        (await this.Command("hello")).ShouldSucceed();
 
-        var result = await Run(CustomCommandsCaseAndUses.LowercaseNames);
+        var result = await this.Run(CustomCommandsCaseAndUses.LowercaseNames);
 
         result.ShouldFail().Message.ShouldContain("1 custom command name(s) differ only in case");
-        (await Names("CustomCommands")).ShouldBe(["Hello", "hello"]);
+        (await this.Names("CustomCommands")).ShouldBe(["Hello", "hello"]);
     }
 
     [Fact]
     public async Task UsesDefaultToOne_AndMustBePositive()
     {
         (
-            await Run(
+            await this.Run(
                 """
                 INSERT INTO "CustomCommandUsages" ("Name", "GuildId", "UserId", "UsedAt")
                 VALUES ('hello', 1, 40, @At)
@@ -138,7 +138,7 @@ public sealed class CustomCommandsCaseMigrationTests(GrimoireCoreFactory factory
             .ShouldBe(1);
 
         (
-            await Run(
+            await this.Run(
                 """
                 INSERT INTO "CustomCommandUsages" ("Name", "GuildId", "UserId", "UsedAt", "Uses")
                 VALUES ('hello', 1, 41, @At, 0)

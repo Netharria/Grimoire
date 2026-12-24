@@ -61,7 +61,7 @@ public readonly record struct AvatarUrl
 {
     private AvatarUrl(string value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public string Value { get; }
@@ -74,7 +74,7 @@ public readonly record struct AvatarUrl
 
     [Pure]
     public bool Equals(AvatarUrl other, StringComparison comparison) =>
-        string.Equals(Value, other.Value, comparison);
+        string.Equals(this.Value, other.Value, comparison);
 
-    public override string ToString() => Value;
+    public override string ToString() => this.Value;
 }

@@ -83,9 +83,9 @@ public sealed record ReclaimRequest
 
     private ReclaimRequest(ModeratorCall call, UserSnapshot user, ReclaimAmount amount)
     {
-        Call = call;
-        User = user;
-        Amount = amount;
+        this.Call = call;
+        this.User = user;
+        this.Amount = amount;
     }
 
     public ModeratorCall Call { get; }

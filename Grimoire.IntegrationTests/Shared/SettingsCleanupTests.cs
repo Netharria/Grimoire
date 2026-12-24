@@ -19,7 +19,7 @@ public sealed class SettingsCleanupTests(GrimoireCoreFactory database) : IAsyncL
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
+    private GuildId GuildId => new(this.Guild.Id);
 
     public async ValueTask InitializeAsync()
     {
@@ -38,9 +38,9 @@ public sealed class SettingsCleanupTests(GrimoireCoreFactory database) : IAsyncL
     public async Task DeletingALogChannel_TurnsTheLogOff_AndRaisesAnIssue()
     {
         await this._bot.SetModuleAsync(Module.MessageLog, true);
-        await this._bot.SetLogChannelAsync(GuildLogType.MessageDeleted, Guild.Announcements);
+        await this._bot.SetLogChannelAsync(GuildLogType.MessageDeleted, this.Guild.Announcements);
 
-        this._bot.DeleteChannel(Guild.Announcements);
+        this._bot.DeleteChannel(this.Guild.Announcements);
 
         var issue = await this._bot.WaitForModLogEmbedAsync(embed =>
             embed["description"]
@@ -51,13 +51,17 @@ public sealed class SettingsCleanupTests(GrimoireCoreFactory database) : IAsyncL
         issue["description"]!
             .GetValue<string>()
             .ShouldStartWith(
-                $"The delete log channel (#{Guild.Announcements.Name}) was deleted, so I turned off the delete log.\n"
+                $"The delete log channel (#{this.Guild.Announcements.Name}) was deleted, so I turned off the delete log.\n"
                     + "**Fix (by hand):** Choose another channel with `/Log Message Set`."
             );
         var latest = (
-            await SettingsRows.LatestDocument(database.Rows, GuildId, SettingsDocument.MessageLog)
+            await SettingsRows.LatestDocument(
+                database.Rows,
+                this.GuildId,
+                SettingsDocument.MessageLog
+            )
         ).ShouldBeSome();
-        latest.SetBy.ShouldBe(new ModeratorId(Guild.Bot.Id));
+        latest.SetBy.ShouldBe(new ModeratorId(this.Guild.Bot.Id));
         latest.Parse<MessageLogConfig>().DeleteLogChannel.ShouldBeNull();
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -68,8 +72,8 @@ public sealed class SettingsCleanupTests(GrimoireCoreFactory database) : IAsyncL
         await this._bot.SetModuleAsync(Module.MessageLog, true);
         await this._bot.Settings.SetLogChannelAsync(
             GuildLogType.MessageDeleted,
-            GuildId,
-            new ModeratorId(Guild.Owner.Id),
+            this.GuildId,
+            new ModeratorId(this.Guild.Owner.Id),
             channel
         );
     }
@@ -77,7 +81,11 @@ public sealed class SettingsCleanupTests(GrimoireCoreFactory database) : IAsyncL
     private async Task<MessageLogConfig> MessageLogAsync()
     {
         return (
-            await SettingsRows.LatestDocument(database.Rows, GuildId, SettingsDocument.MessageLog)
+            await SettingsRows.LatestDocument(
+                database.Rows,
+                this.GuildId,
+                SettingsDocument.MessageLog
+            )
         )
             .ShouldBeSome()
             .Parse<MessageLogConfig>();
@@ -90,7 +98,7 @@ public sealed class SettingsCleanupTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task TheScan_TurnsOffALogWhoseChannelDiscordSaysIsDeleted()
     {
-        await SetDeleteLogAsync(new ChannelId(1_100_000_000_000_009_999));
+        await this.SetDeleteLogAsync(new ChannelId(1_100_000_000_000_009_999));
 
         await this._bot.RunEffectTickAsync<SettingsScanService>();
 
@@ -105,8 +113,8 @@ public sealed class SettingsCleanupTests(GrimoireCoreFactory database) : IAsyncL
                 "Some channels and roles my settings named were deleted while I was offline or their module was off, so I "
                     + "turned off the delete log."
             );
-        (await MessageLogAsync()).DeleteLogChannel.ShouldBeNull();
-        this._bot.Rest.Requests.ShouldContain(request => request.Path == $"guilds/{Guild.Id}");
+        (await this.MessageLogAsync()).DeleteLogChannel.ShouldBeNull();
+        this._bot.Rest.Requests.ShouldContain(request => request.Path == $"guilds/{this.Guild.Id}");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -115,13 +123,13 @@ public sealed class SettingsCleanupTests(GrimoireCoreFactory database) : IAsyncL
     public async Task TheScan_ChangesNothingInAServerDiscordSaysTheBotLeft()
     {
         var gone = new ChannelId(1_100_000_000_000_009_999);
-        await SetDeleteLogAsync(gone);
-        Guild.Left = true;
+        await this.SetDeleteLogAsync(gone);
+        this.Guild.Left = true;
 
         await this._bot.RunEffectTickAsync<SettingsScanService>();
         await this._bot.SettleAsync();
 
-        (await MessageLogAsync()).DeleteLogChannel.ShouldBe(gone);
+        (await this.MessageLogAsync()).DeleteLogChannel.ShouldBe(gone);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -129,13 +137,13 @@ public sealed class SettingsCleanupTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task TheScan_LeavesASettingWhoseChannelIsThere()
     {
-        var there = new ChannelId(Guild.Announcements.Id);
-        await SetDeleteLogAsync(there);
+        var there = new ChannelId(this.Guild.Announcements.Id);
+        await this.SetDeleteLogAsync(there);
 
         await this._bot.RunEffectTickAsync<SettingsScanService>();
         await this._bot.SettleAsync();
 
-        (await MessageLogAsync()).DeleteLogChannel.ShouldBe(there);
+        (await this.MessageLogAsync()).DeleteLogChannel.ShouldBe(there);
         this._bot.Rest.Requests.ShouldNotContain(request =>
             request.Path == $"channels/{there.Value}"
         );

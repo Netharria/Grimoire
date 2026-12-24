@@ -49,21 +49,21 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
     public async Task RepeatsTheSameDay_AreNotPosted_ButAreCounted()
     {
         await this._bot.ConfigureModerationAsync();
-        var issue = GuildIssueCatalog.CannotReadAuditLog(new GuildId(Guild.Id));
+        var issue = GuildIssueCatalog.CannotReadAuditLog(new GuildId(this.Guild.Id));
 
-        await Reporter.ReportAsync(issue);
+        await this.Reporter.ReportAsync(issue);
         await this._bot.WaitForModLogEmbedAsync(embed =>
             embed["description"]
                 ?.GetValue<string>()
                 ?.StartsWith(issue.Summary, StringComparison.Ordinal) == true
         );
-        await Reporter.ReportAsync(issue);
-        await Reporter.ReportAsync(issue);
+        await this.Reporter.ReportAsync(issue);
+        await this.Reporter.ReportAsync(issue);
 
-        (await PostsWithinAsync(Guild.ModLog, issue.Summary)).ShouldBe(1);
-        (await FlushedOccurrenceAsync("audit-log.forbidden", 3))
+        (await this.PostsWithinAsync(this.Guild.ModLog, issue.Summary)).ShouldBe(1);
+        (await this.FlushedOccurrenceAsync("audit-log.forbidden", 3))
             .GuildIds.Select(id => new GuildId(unchecked((ulong)id)))
-            .ShouldBe([new GuildId(Guild.Id)]);
+            .ShouldBe([new GuildId(this.Guild.Id)]);
         this._bot.Logs.Events.Count(logEvent =>
                 logEvent.MessageTemplate.Text == "Guild {GuildId} has a setup problem: {Code}"
             )
@@ -77,35 +77,35 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
     public async Task TheSameProblemInAnotherGuild_IsPostedThereToo()
     {
         await this._bot.ConfigureModerationAsync();
-        await this._bot.ConfigureModerationAsync(SecondGuild);
-        var first = GuildIssueCatalog.CannotReadAuditLog(new GuildId(Guild.Id));
-        var second = GuildIssueCatalog.CannotReadAuditLog(new GuildId(SecondGuild.Id));
+        await this._bot.ConfigureModerationAsync(this.SecondGuild);
+        var first = GuildIssueCatalog.CannotReadAuditLog(new GuildId(this.Guild.Id));
+        var second = GuildIssueCatalog.CannotReadAuditLog(new GuildId(this.SecondGuild.Id));
 
-        await Reporter.ReportAsync(first);
+        await this.Reporter.ReportAsync(first);
         await this._bot.WaitForModLogEmbedAsync(embed =>
             embed["description"]
                 ?.GetValue<string>()
                 ?.StartsWith(first.Summary, StringComparison.Ordinal) == true
         );
-        await Reporter.ReportAsync(second);
+        await this.Reporter.ReportAsync(second);
 
         var post = await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Post
-            && request.Path == $"channels/{SecondGuild.ModLog.Id}/messages"
+            && request.Path == $"channels/{this.SecondGuild.ModLog.Id}/messages"
         );
         post.Json!["embeds"]![0]!["description"]!
             .GetValue<string>()
             .ShouldStartWith(second.Summary);
-        (await PostsWithinAsync(Guild.ModLog, first.Summary)).ShouldBe(1);
+        (await this.PostsWithinAsync(this.Guild.ModLog, first.Summary)).ShouldBe(1);
     }
 
     /// <summary>With no mod log set, a setup problem posts nothing; it is only logged and counted.</summary>
     [Fact]
     public async Task WithoutAModLog_NothingIsPosted_ButTheProblemIsLoggedAndCounted()
     {
-        var issue = GuildIssueCatalog.CannotReadAuditLog(new GuildId(Guild.Id));
+        var issue = GuildIssueCatalog.CannotReadAuditLog(new GuildId(this.Guild.Id));
 
-        await Reporter.ReportAsync(issue);
+        await this.Reporter.ReportAsync(issue);
 
         (
             await this._bot.SentAfterSettlingAsync(request =>
@@ -116,7 +116,7 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
         this._bot.Logs.Events.ShouldContain(logEvent =>
             logEvent.MessageTemplate.Text == "Guild {GuildId} has a setup problem: {Code}"
         );
-        await FlushedOccurrenceAsync("audit-log.forbidden", 1);
+        await this.FlushedOccurrenceAsync("audit-log.forbidden", 1);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -124,12 +124,12 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task AProblemWithNowhereToGo_IsShownOnceAModLogIsSet()
     {
-        var issue = GuildIssueCatalog.CannotReadAuditLog(new GuildId(Guild.Id));
-        await Reporter.ReportAsync(issue);
-        (await PostsWithinAsync(Guild.ModLog, issue.Summary)).ShouldBe(0);
+        var issue = GuildIssueCatalog.CannotReadAuditLog(new GuildId(this.Guild.Id));
+        await this.Reporter.ReportAsync(issue);
+        (await this.PostsWithinAsync(this.Guild.ModLog, issue.Summary)).ShouldBe(0);
 
         await this._bot.ConfigureModerationAsync();
-        await Reporter.ReportAsync(issue);
+        await this.Reporter.ReportAsync(issue);
 
         (
             await this._bot.Rest.ReceivesRequestWithinAsync(
@@ -152,19 +152,21 @@ public sealed class GuildIssueThrottleTests(GrimoireCoreFactory database) : IAsy
         await this._bot.ConfigureModerationAsync();
         await this._bot.SetLogChannelIdAsync(GuildLogType.Moderation, deletedChannel);
 
-        await Reporter.ReportAsync(GuildIssueCatalog.MuteRoleMissing(new GuildId(Guild.Id)));
+        await this.Reporter.ReportAsync(
+            GuildIssueCatalog.MuteRoleMissing(new GuildId(this.Guild.Id))
+        );
 
         (
-            await FlushedOccurrenceAsync("log.channel-missing:Moderation", 1)
+            await this.FlushedOccurrenceAsync("log.channel-missing:Moderation", 1)
         ).SampleMessage.ShouldContain($"<#{deletedChannel}>");
-        await FlushedOccurrenceAsync("mute.role-missing", 1);
+        await this.FlushedOccurrenceAsync("mute.role-missing", 1);
         (
             await this._bot.SentAfterSettlingAsync(request =>
                 request.Method == HttpMethod.Post
                 && request.Path.StartsWith("channels/", StringComparison.Ordinal)
             )
         ).ShouldBeFalse();
-        (await database.Rows.IssuesAsync(new GuildId(Guild.Id), this._clock.GetUtcNow()))
+        (await database.Rows.IssuesAsync(new GuildId(this.Guild.Id), this._clock.GetUtcNow()))
             .Map(issue => issue.Code)
             .ShouldBe(["log.channel-missing:Moderation", "mute.role-missing"], true);
     }

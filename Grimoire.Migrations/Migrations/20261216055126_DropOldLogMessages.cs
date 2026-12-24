@@ -16,10 +16,8 @@ namespace Grimoire.Migrations
     public partial class DropOldLogMessages : Migration
     {
         /// <inheritdoc />
-        protected override void Up(MigrationBuilder migrationBuilder)
-        {
+        protected override void Up(MigrationBuilder migrationBuilder) =>
             migrationBuilder.DropTable(name: "OldLogMessages");
-        }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
@@ -42,10 +40,7 @@ namespace Grimoire.Migrations
                         defaultValue: 0
                     ),
                 },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_OldLogMessages", x => x.Id);
-                }
+                constraints: table => table.PrimaryKey("PK_OldLogMessages", x => x.Id)
             );
 
             migrationBuilder.CreateIndex(

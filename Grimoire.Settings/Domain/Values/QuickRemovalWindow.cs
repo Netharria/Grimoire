@@ -16,12 +16,12 @@ public readonly record struct QuickRemovalWindow
 
     private QuickRemovalWindow(TimeSpan value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public TimeSpan Value { get; }
 
-    internal long TotalSeconds => (long)Value.TotalSeconds;
+    internal long TotalSeconds => (long)this.Value.TotalSeconds;
 
     /// <summary>Wraps a stored window, in whole seconds, without checking today's limits.</summary>
     internal static QuickRemovalWindow FromDatabase(long seconds) =>

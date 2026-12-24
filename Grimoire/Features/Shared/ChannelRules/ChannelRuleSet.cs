@@ -37,7 +37,7 @@ public sealed record ChannelRuleSet<TDoc>(
 
     /// <summary>The launcher's button: opens the editor on its first page.</summary>
     [Pure]
-    public InteractionId Open => SettingsEditorIds.Of(Feature, SettingsEditorIds.Open, 0);
+    public InteractionId Open => SettingsEditorIds.Of(this.Feature, SettingsEditorIds.Open, 0);
 }
 
 /// <summary>A channel's rule in a setting that follows the channel hierarchy. No rule means it follows its parent.</summary>
@@ -60,10 +60,12 @@ public sealed record RuleWords(
 )
 {
     [Pure]
-    public string Label(ChannelRule option) => option is ChannelRule.Always ? Always : Never;
+    public string Label(ChannelRule option) =>
+        option is ChannelRule.Always ? this.Always : this.Never;
 
     [Pure]
-    public string Effect(ChannelRule option) => option is ChannelRule.Always ? Applies : Skipped;
+    public string Effect(ChannelRule option) =>
+        option is ChannelRule.Always ? this.Applies : this.Skipped;
 }
 
 /// <summary>The channel rule editor's own actions; the rest of its ids are <see cref="SettingsEditorIds" />.</summary>
@@ -93,8 +95,8 @@ public closed record ChannelRuleChange
     public (Map<ChannelId, ChannelRule> Rules, Seq<ChannelId> Changed) Apply(
         Map<ChannelId, ChannelRule> rules
     ) =>
-        Picked
-            .Distinct()
+        this
+            .Picked.Distinct()
             .Fold((Rules: rules, Changed: Seq<ChannelId>()), (state, channel) =>
                 (this, state.Rules.Find(channel)) switch
                 {

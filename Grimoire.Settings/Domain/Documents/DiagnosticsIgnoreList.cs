@@ -24,8 +24,8 @@ public sealed record DiagnosticsIgnoreList : IModuleDocument<DiagnosticsIgnoreLi
     [JsonIgnore]
     public IReadOnlySet<DiagnosticsTarget> Targets =>
         Enumerable
-            .Select(Roles, id => new DiagnosticsTarget.Role(id).As())
-            .Concat(Enumerable.Select(Members, id => new DiagnosticsTarget.Member(id).As()))
+            .Select(this.Roles, id => new DiagnosticsTarget.Role(id).As())
+            .Concat(Enumerable.Select(this.Members, id => new DiagnosticsTarget.Member(id).As()))
             .ToFrozenSet();
 
     public static SettingsDocument Kind => SettingsDocument.DiagnosticsIgnores;
@@ -35,8 +35,8 @@ public sealed record DiagnosticsIgnoreList : IModuleDocument<DiagnosticsIgnoreLi
     public bool Ignores(DiagnosticsTarget target) =>
         target switch
         {
-            DiagnosticsTarget.Role role => Roles.Contains(role.Id),
-            DiagnosticsTarget.Member member => Members.Contains(member.Id),
+            DiagnosticsTarget.Role role => this.Roles.Contains(role.Id),
+            DiagnosticsTarget.Member member => this.Members.Contains(member.Id),
         };
 
     /// <summary>Ignores the targets. Returns only the ones that weren't ignored yet, in the order given.</summary>
@@ -44,7 +44,7 @@ public sealed record DiagnosticsIgnoreList : IModuleDocument<DiagnosticsIgnoreLi
         IEnumerable<DiagnosticsTarget> targets
     )
     {
-        var added = targets.Distinct().Where(target => !Ignores(target)).ToList();
+        var added = targets.Distinct().Where(target => !this.Ignores(target)).ToList();
         return (added.Aggregate(this, (document, target) => document.With(target, true)), added);
     }
 
@@ -53,7 +53,7 @@ public sealed record DiagnosticsIgnoreList : IModuleDocument<DiagnosticsIgnoreLi
         IEnumerable<DiagnosticsTarget> targets
     )
     {
-        var removed = targets.Distinct().Where(Ignores).ToList();
+        var removed = targets.Distinct().Where(this.Ignores).ToList();
         return (
             removed.Aggregate(this, (document, target) => document.With(target, false)),
             removed
@@ -65,11 +65,13 @@ public sealed record DiagnosticsIgnoreList : IModuleDocument<DiagnosticsIgnoreLi
         {
             DiagnosticsTarget.Role role => this with
             {
-                Roles = ignored ? Roles.AddOrUpdate(role.Id) : Roles.Remove(role.Id),
+                Roles = ignored ? this.Roles.AddOrUpdate(role.Id) : this.Roles.Remove(role.Id),
             },
             DiagnosticsTarget.Member member => this with
             {
-                Members = ignored ? Members.AddOrUpdate(member.Id) : Members.Remove(member.Id),
+                Members = ignored
+                    ? this.Members.AddOrUpdate(member.Id)
+                    : this.Members.Remove(member.Id),
             },
         };
 }

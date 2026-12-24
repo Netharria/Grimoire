@@ -19,7 +19,7 @@ public sealed record WarningBatch(HashMap<AlertKey, PendingWarning> Pending)
 
     public static WarningBatch Empty { get; } = new(HashMap<AlertKey, PendingWarning>());
 
-    public bool IsEmpty => Pending.IsEmpty;
+    public bool IsEmpty => this.Pending.IsEmpty;
 
     /// <summary>
     ///     The batch with the warning merged in, and whether it was kept: a known key always merges; a new key is
@@ -29,18 +29,20 @@ public sealed record WarningBatch(HashMap<AlertKey, PendingWarning> Pending)
     public (WarningBatch Batch, bool Kept) Add(Alert alert, DateTimeOffset now)
     {
         var incoming = PendingWarning.From(alert, now);
-        return Pending
-            .Find(incoming.Key)
+        return this
+            .Pending.Find(incoming.Key)
             .Match(
                 existing =>
                     (
-                        new WarningBatch(Pending.SetItem(incoming.Key, existing.Merge(incoming))),
+                        new WarningBatch(
+                            this.Pending.SetItem(incoming.Key, existing.Merge(incoming))
+                        ),
                         true
                     ),
                 () =>
-                    Pending.Count >= MaxKinds
+                    this.Pending.Count >= MaxKinds
                         ? (this, false)
-                        : (new WarningBatch(Pending.Add(incoming.Key, incoming)), true)
+                        : (new WarningBatch(this.Pending.Add(incoming.Key, incoming)), true)
             );
     }
 
@@ -51,7 +53,7 @@ public sealed record WarningBatch(HashMap<AlertKey, PendingWarning> Pending)
     [Pure]
     public WarningBatch Restore(Seq<PendingWarning> failed) =>
         new(
-            failed.Fold(Pending, (pending, warning) =>
+            failed.Fold(this.Pending, (pending, warning) =>
                 pending.AddOrUpdate(warning.Key, arrived => warning.Merge(arrived), warning)
             )
         );
@@ -102,10 +104,10 @@ public sealed record PendingWarning(
     public PendingWarning Merge(PendingWarning other) =>
         this with
         {
-            Count = Count + other.Count,
-            FirstSeen = FirstSeen < other.FirstSeen ? FirstSeen : other.FirstSeen,
-            LastSeen = LastSeen > other.LastSeen ? LastSeen : other.LastSeen,
-            Guilds = MergeGuilds(Guilds, other.Guilds),
+            Count = this.Count + other.Count,
+            FirstSeen = this.FirstSeen < other.FirstSeen ? this.FirstSeen : other.FirstSeen,
+            LastSeen = this.LastSeen > other.LastSeen ? this.LastSeen : other.LastSeen,
+            Guilds = MergeGuilds(this.Guilds, other.Guilds),
         };
 
     /// <summary>The first list's guilds, then the second's new ones, up to 20.</summary>

@@ -32,7 +32,7 @@ public sealed partial class LiveGuildIssueIO(
     public IO<Unit> Report(GuildIssue issue) =>
         IO.lift(() =>
         {
-            _ = ReportAsync(issue);
+            _ = this.ReportAsync(issue);
             return unit;
         });
 

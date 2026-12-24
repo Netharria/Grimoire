@@ -44,7 +44,7 @@ public sealed class ViewSpamFilterOverridesTests
 
     [Fact]
     public async Task NoRules_SaysNone() =>
-        (await View().ShouldSucceed()).Embed.Description.ShouldBe("None");
+        (await this.View().ShouldSucceed()).Embed.Description.ShouldBe("None");
 
     [Fact]
     public async Task EachRule_IsListed_AndADeletedChannelMarked()
@@ -52,12 +52,12 @@ public sealed class ViewSpamFilterOverridesTests
         this._env.Settings.Has(
             Guild,
             SpamFilterOverrides
-                .Empty.With(Channel(20), ChannelRule.Never)
-                .With(Channel(21), ChannelRule.Always)
+                .Empty.With(this.Channel(20), ChannelRule.Never)
+                .With(this.Channel(21), ChannelRule.Always)
                 .With(new ChannelId(22), ChannelRule.Never)
         );
 
-        var reply = await View().ShouldSucceed();
+        var reply = await this.View().ShouldSucceed();
 
         reply.Embed.Author!.Name.ShouldBe(ViewSpamFilterOverrides.Title);
         reply.Embed.Description.ShouldBe(
@@ -72,7 +72,7 @@ public sealed class ViewSpamFilterOverridesTests
     {
         this._env.Discord.Fails("Discord.GetLayout", new Unavailable("down"));
 
-        (await View().ShouldFail()).ShouldBeOfType<Unavailable>();
+        (await this.View().ShouldFail()).ShouldBeOfType<Unavailable>();
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public sealed class ViewSpamFilterOverridesTests
     {
         this._env.Settings.Fails<SpamFilterOverrides>(new Unavailable("down"));
 
-        (await View().ShouldFail()).ShouldBeOfType<Unavailable>();
+        (await this.View().ShouldFail()).ShouldBeOfType<Unavailable>();
     }
 
     /// <summary>Many rules are paged, the first page the reply and the rest follow-ups.</summary>
@@ -90,11 +90,11 @@ public sealed class ViewSpamFilterOverridesTests
         var overrides = Enumerable
             .Range(100, 150)
             .Aggregate(SpamFilterOverrides.Empty, (document, id) =>
-                document.With(Channel((ulong)id), ChannelRule.Never)
+                document.With(this.Channel((ulong)id), ChannelRule.Never)
             );
         this._env.Settings.Has(Guild, overrides);
 
-        var reply = await View().ShouldSucceed();
+        var reply = await this.View().ShouldSucceed();
 
         reply.FollowUps.IsEmpty.ShouldBeFalse();
         reply.FollowUps.ShouldAllBe(page => page.Author!.Name == ViewSpamFilterOverrides.Title);

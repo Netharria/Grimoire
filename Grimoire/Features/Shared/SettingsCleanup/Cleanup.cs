@@ -414,7 +414,7 @@ public closed record RemovedSetting
 /// <summary>Channels and roles confirmed deleted, whose settings are to be removed.</summary>
 public sealed record DeletedTargets(Seq<ChannelId> Channels, Seq<RoleId> Roles)
 {
-    public bool IsEmpty => Channels.IsEmpty && Roles.IsEmpty;
+    public bool IsEmpty => this.Channels.IsEmpty && this.Roles.IsEmpty;
 
     public static DeletedTargets Channel(ChannelId channel) => new([channel], []);
 

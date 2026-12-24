@@ -78,8 +78,8 @@ public sealed record UrgentCooldown(HashMap<AlertKey, CooldownEntry> Entries)
     /// <summary>Hold within five minutes of the problem's last post; otherwise post with its repeats.</summary>
     [Pure]
     public UrgentDecision Decide(AlertKey key, DateTimeOffset now) =>
-        Entries
-            .Find(key)
+        this
+            .Entries.Find(key)
             .Match(
                 entry =>
                     now - entry.LastPosted < Window
@@ -92,7 +92,7 @@ public sealed record UrgentCooldown(HashMap<AlertKey, CooldownEntry> Entries)
     [Pure]
     public UrgentCooldown Held(AlertKey key) =>
         new(
-            Entries.AddOrUpdate(
+            this.Entries.AddOrUpdate(
                 key,
                 entry => entry with { Repeats = entry.Repeats + 1 },
                 new CooldownEntry(DateTimeOffset.MinValue, 1)
@@ -104,9 +104,9 @@ public sealed record UrgentCooldown(HashMap<AlertKey, CooldownEntry> Entries)
     public UrgentCooldown Posted(AlertKey key, DateTimeOffset now)
     {
         var kept =
-            Entries.Count >= PruneThreshold
-                ? Entries.Filter(entry => now - entry.LastPosted < Window)
-                : Entries;
+            this.Entries.Count >= PruneThreshold
+                ? this.Entries.Filter(entry => now - entry.LastPosted < Window)
+                : this.Entries;
         return new UrgentCooldown(kept.AddOrUpdate(key, new CooldownEntry(now, 0)));
     }
 }

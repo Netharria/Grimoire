@@ -41,7 +41,7 @@ internal abstract class CompactionWorker<TKey, TCandidate, TTotal>(
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         from now in Clock<GrimoireRuntime>.UtcNow
         from _ in Effect.ForSome(this._state.Value.Current(now, Every, ledger.Kept), run =>
-            Batches(run, now + TickBudget)
+            this.Batches(run, now + TickBudget)
         )
         select unit;
 
@@ -53,17 +53,17 @@ internal abstract class CompactionWorker<TKey, TCandidate, TTotal>(
         CompactionState<TKey>.Running run,
         DateTimeOffset until
     ) =>
-        from _ in Batch(run)
+        from _ in this.Batch(run)
         from now in Clock<GrimoireRuntime>.UtcNow
-        from __ in Next(run, this._state.Value, now, until)
+        from __ in this.Next(run, this._state.Value, now, until)
         select unit;
 
     /// <summary>One batch as the tick's item; the state moves only when the batch succeeds.</summary>
     private Eff<GrimoireRuntime, Unit> Batch(CompactionState<TKey>.Running run) =>
-        Items.Item(
+        this.Items.Item(
             ledger.Item,
             from batch in Compact<GrimoireRuntime>.Batch(ledger, run.Cutoff, run.Cursor)
-            from _ in Moved(CompactionState<TKey>.After(run, batch))
+            from _ in this.Moved(CompactionState<TKey>.After(run, batch))
             select unit
         );
 
@@ -76,7 +76,7 @@ internal abstract class CompactionWorker<TKey, TCandidate, TTotal>(
         state is CompactionState<TKey>.Running running
         && !ReferenceEquals(running, previous)
         && now < until
-            ? Batches(running, until)
+            ? this.Batches(running, until)
             : Effect.Done<GrimoireRuntime>();
 
     private Eff<GrimoireRuntime, Unit> Moved(CompactionState<TKey> next) =>

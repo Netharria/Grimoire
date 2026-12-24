@@ -56,9 +56,9 @@ public sealed record AwardRequest
 {
     private AwardRequest(ModeratorCall call, MemberSnapshot member, PositiveXpAmount xp)
     {
-        Call = call;
-        Member = member;
-        Xp = xp;
+        this.Call = call;
+        this.Member = member;
+        this.Xp = xp;
     }
 
     public ModeratorCall Call { get; }
@@ -66,7 +66,13 @@ public sealed record AwardRequest
     public PositiveXpAmount Xp { get; }
 
     public XpEntry.Awarded Entry =>
-        new(Call.Guild, Member.User.Id, Call.At, Xp, Call.Acting.Moderator);
+        new(
+            this.Call.Guild,
+            this.Member.User.Id,
+            this.Call.At,
+            this.Xp,
+            this.Call.Acting.Moderator
+        );
 
     [Pure]
     public static Validation<Error, AwardRequest> Validate(

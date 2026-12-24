@@ -29,7 +29,7 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private string BotMemberPath =>
-        $"guilds/{FakeUser.Snowflake(Guild.Id)}/members/{FakeUser.Snowflake(Guild.Bot.Id)}";
+        $"guilds/{FakeUser.Snowflake(this.Guild.Id)}/members/{FakeUser.Snowflake(this.Guild.Bot.Id)}";
 
     public async ValueTask InitializeAsync()
     {
@@ -49,8 +49,8 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         var interaction = this._bot.RunSlashCommand(
             "Warn",
-            Guild.Moderator,
-            SlashOption.User("user", Guild.User1),
+            this.Guild.Moderator,
+            SlashOption.User("user", this.Guild.User1),
             SlashOption.String("reason", "be nice")
         );
 
@@ -62,8 +62,8 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
         var reply = await this._bot.Rest.WaitForRequestAsync(interaction.IsOriginalResponseEdit);
         var embed = reply.Json!["embeds"]![0]!;
         embed["author"]!["name"]!.GetValue<string>().ShouldBe("Warn");
-        Field(embed, "User").ShouldBe(Guild.User1.Mention);
-        Field(embed, "Moderator").ShouldBe(Guild.Moderator.Mention);
+        Field(embed, "User").ShouldBe(this.Guild.User1.Mention);
+        Field(embed, "Moderator").ShouldBe(this.Guild.Moderator.Mention);
         Field(embed, "Reason").ShouldBe("be nice");
         Field(embed, "Notified").ShouldBe("By DM");
 
@@ -74,7 +74,7 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
         dmChannel.ShouldBeGreaterThanOrEqualTo(0, "the member is DMed");
         requests[dmChannel].Json!["recipient_id"]!
             .ToString()
-            .ShouldBe(FakeUser.Snowflake(Guild.User1.Id));
+            .ShouldBe(FakeUser.Snowflake(this.Guild.User1.Id));
         var dm = requests.FindIndex(dmChannel, request =>
             request.Method == HttpMethod.Post
             && request.Path.StartsWith("channels/", StringComparison.Ordinal)
@@ -83,7 +83,7 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
         requests[dm].Json!["embeds"]![0]!["description"]!
             .GetValue<string>()
             .ShouldBe(
-                $"You have been warned in **{Guild.Name}** by {Guild.Moderator.Mention} for be nice"
+                $"You have been warned in **{this.Guild.Name}** by {this.Guild.Moderator.Mention} for be nice"
             );
         dm.ShouldBeLessThan(
             requests.FindIndex(interaction.IsOriginalResponseEdit),
@@ -92,9 +92,9 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
 
         var sin = await database.Rows.SingleSinAsync();
         sin.SinType.ShouldBe(SinType.Warn);
-        sin.UserId.ShouldBe(new UserId(Guild.User1.Id));
-        sin.GuildId.ShouldBe(new GuildId(Guild.Id));
-        sin.Actor.ShouldBe(new ModerationActor.Moderator(new ModeratorId(Guild.Moderator.Id)));
+        sin.UserId.ShouldBe(new UserId(this.Guild.User1.Id));
+        sin.GuildId.ShouldBe(new GuildId(this.Guild.Id));
+        sin.Actor.ShouldBe(new ModerationActor.Moderator(new ModeratorId(this.Guild.Moderator.Id)));
         sin.Reasons.ShouldHaveSingleItem().ShouldBe("be nice");
         Field(embed, "Sin Id")
             .ShouldBe($"**{sin.Id.Value.ToString(CultureInfo.InvariantCulture)}**");
@@ -116,18 +116,18 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task Warn_WhenTheBotIsNotInTheMemberCache_AsksDiscord_AndWarns()
     {
-        this._bot.EvictCachedMember(Guild.Bot);
+        this._bot.EvictCachedMember(this.Guild.Bot);
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "Warn",
-            Guild.Moderator,
-            SlashOption.User("user", Guild.User1),
+            this.Guild.Moderator,
+            SlashOption.User("user", this.Guild.User1),
             SlashOption.String("reason", "be nice")
         );
 
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Warn");
         this._bot.Rest.Requests.ShouldContain(request =>
-            request.Method == HttpMethod.Get && request.Path == BotMemberPath
+            request.Method == HttpMethod.Get && request.Path == this.BotMemberPath
         );
         (await database.Rows.SingleSinAsync()).SinType.ShouldBe(SinType.Warn);
         this._bot.Logs.Errors.ShouldBeEmpty();
@@ -137,15 +137,15 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task Warn_WhenDiscordIsDownForTheBotsLookup_GivesTheGenericReply_AndRecordsNothing()
     {
-        this._bot.EvictCachedMember(Guild.Bot);
-        this._bot.Rest.On(HttpMethod.Get, Regex.Escape(BotMemberPath), _ =>
+        this._bot.EvictCachedMember(this.Guild.Bot);
+        this._bot.Rest.On(HttpMethod.Get, Regex.Escape(this.BotMemberPath), _ =>
             FakeDiscordRest.Error(HttpStatusCode.ServiceUnavailable, 0, "Service Unavailable")
         );
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "Warn",
-            Guild.Moderator,
-            SlashOption.User("user", Guild.User1),
+            this.Guild.Moderator,
+            SlashOption.User("user", this.Guild.User1),
             SlashOption.String("reason", "be nice")
         );
 
@@ -194,12 +194,12 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
     [InlineData("admin")]
     public async Task Warn_ByTheOwnerOrAnAdmin_IsAllowed(string moderatorName)
     {
-        var moderator = moderatorName == "owner" ? Guild.Owner : Guild.Admin;
+        var moderator = moderatorName == "owner" ? this.Guild.Owner : this.Guild.Admin;
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "Warn",
             moderator,
-            SlashOption.User("user", Guild.User1),
+            SlashOption.User("user", this.Guild.User1),
             SlashOption.String("reason", "x")
         );
 
@@ -214,15 +214,15 @@ public sealed class WarnTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async Task Warn_AsText_RepliesPublicly_WithTheWholeReason()
     {
         this._bot.SendMessageMentioning(
-            Guild.Moderator,
-            Guild.General,
-            $"!warn {Guild.User1.Mention} be nice to everyone",
-            Guild.User1
+            this.Guild.Moderator,
+            this.Guild.General,
+            $"!warn {this.Guild.User1.Mention} be nice to everyone",
+            this.Guild.User1
         );
 
         var post = await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Post
-            && request.Path == $"channels/{Guild.General.Id}/messages"
+            && request.Path == $"channels/{this.Guild.General.Id}/messages"
             && request.Json?["embeds"]?[0]?["author"]?["name"] is not null
         );
         var embed = post.Json!["embeds"]![0]!;

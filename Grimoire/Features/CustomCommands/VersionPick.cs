@@ -29,7 +29,7 @@ public sealed record VersionPick(
 )
 {
     /// <summary>The picked version is the one that was newest when the picker opened.</summary>
-    public bool PickedIsCurrent => Picked.Command.CreatedAt == OpenedAt;
+    public bool PickedIsCurrent => this.Picked.Command.CreatedAt == this.OpenedAt;
 
     /// <summary>A picker on the newest version of <paramref name="page" />, which must hold it. Pure.</summary>
     [Pure]
@@ -80,22 +80,24 @@ public sealed record VersionPick(
 /// <summary>Up to <see cref="Size" /> versions, newest first, and how many the command has.</summary>
 public sealed record VersionPage(Seq<VersionEntry> Entries, int Total)
 {
-    public bool HasOlder => Entries.Last.Exists(entry => entry.Number > 1);
-    public bool HasNewer => Entries.Head.Exists(entry => entry.Number < Total);
+    public bool HasOlder => this.Entries.Last.Exists(entry => entry.Number > 1);
+    public bool HasNewer => this.Entries.Head.Exists(entry => entry.Number < this.Total);
 
     /// <summary>The highest number of the page before this one, toward the oldest.</summary>
-    public int OlderFrom => Entries.Last.Map(entry => entry.Number - 1).IfNone(0);
+    public int OlderFrom => this.Entries.Last.Map(entry => entry.Number - 1).IfNone(0);
 
     /// <summary>The highest number of the page after this one, toward the newest.</summary>
     public int NewerFrom =>
-        Entries.Head.Map(entry => Math.Min(Total, entry.Number + Size)).IfNone(Total);
+        this
+            .Entries.Head.Map(entry => Math.Min(this.Total, entry.Number + Size))
+            .IfNone(this.Total);
 
     /// <summary>A menu holds 25 entries: 23 versions and the two page entries.</summary>
     public const int Size = 23;
 
     [Pure]
     public Option<VersionEntry> Find(CustomCommandVersion version) =>
-        Entries.Find(entry => entry.CreatedAt == version.CreatedAt);
+        this.Entries.Find(entry => entry.CreatedAt == version.CreatedAt);
 }
 
 /// <summary>A version as the menu lists it.</summary>
@@ -107,7 +109,7 @@ public sealed record VersionEntry(DateTimeOffset CreatedAt, Option<string> By, i
 public readonly record struct CustomCommandVersion(DateTimeOffset CreatedAt)
 {
     /// <summary>The menu value for this version.</summary>
-    public string Value => CreatedAt.UtcTicks.ToString(CultureInfo.InvariantCulture);
+    public string Value => this.CreatedAt.UtcTicks.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>A number of ticks inside <see cref="DateTimeOffset" />'s range; anything else is None. Pure.</summary>
     [Pure]

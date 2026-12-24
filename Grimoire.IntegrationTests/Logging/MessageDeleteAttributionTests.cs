@@ -36,7 +36,7 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
     {
         await database.ResetDatabase();
         this._bot = await GrimoireTestBot.StartAsync(database);
-        await ConfigureAsync();
+        await this.ConfigureAsync();
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -45,32 +45,32 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
     {
         await this._bot.ConfigureModerationAsync();
         await this._bot.ConfigureMessageLogAsync();
-        await this._bot.SetLogChannelAsync(GuildLogType.MessageDeleted, Guild.ModLog);
+        await this._bot.SetLogChannelAsync(GuildLogType.MessageDeleted, this.Guild.ModLog);
     }
 
     /// <summary>Two deletes by the same moderator raise the entry's count to 1, then 2. Both are credited.</summary>
     [Fact]
     public async Task TwoDeletesByAModerator_AreBothAttributed()
     {
-        var first = await SendLoggedAsync("first");
-        var second = await SendLoggedAsync("second");
-        var options = ModeratorDeletes(1);
+        var first = await this.SendLoggedAsync("first");
+        var second = await this.SendLoggedAsync("second");
+        var options = this.ModeratorDeletes(1);
 
-        this._bot.DeleteMessage(first, Channel);
-        (await WaitForDeleteLogAsync("first")).ShouldContain(
-            ("Deleted By", Guild.Moderator.Mention)
+        this._bot.DeleteMessage(first, this.Channel);
+        (await this.WaitForDeleteLogAsync("first")).ShouldContain(
+            ("Deleted By", this.Guild.Moderator.Mention)
         );
 
         options["count"] = "2";
-        this._bot.DeleteMessage(second, Channel);
+        this._bot.DeleteMessage(second, this.Channel);
 
-        (await WaitForDeleteLogAsync("second")).ShouldContain(
-            ("Deleted By", Guild.Moderator.Mention)
+        (await this.WaitForDeleteLogAsync("second")).ShouldContain(
+            ("Deleted By", this.Guild.Moderator.Mention)
         );
         foreach (var messageId in new[] { first, second })
-            (await HistoryOfAsync(messageId, MessageHistoryKind.DeletedByModerator))
+            (await this.HistoryOfAsync(messageId, MessageHistoryKind.DeletedByModerator))
                 .ShouldHaveSingleItem()
-                .Moderator.ShouldBe(new ModeratorId(Guild.Moderator.Id));
+                .Moderator.ShouldBe(new ModeratorId(this.Guild.Moderator.Id));
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -79,21 +79,21 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
     [Fact]
     public async Task ASelfDelete_AfterAModeratorsDelete_IsNotAttributed()
     {
-        var byModerator = await SendLoggedAsync("removed by mod");
-        var bySelf = await SendLoggedAsync("removed by me");
-        ModeratorDeletes(1);
-        this._bot.DeleteMessage(byModerator, Channel);
-        (await WaitForDeleteLogAsync("removed by mod")).ShouldContain(
-            ("Deleted By", Guild.Moderator.Mention)
+        var byModerator = await this.SendLoggedAsync("removed by mod");
+        var bySelf = await this.SendLoggedAsync("removed by me");
+        this.ModeratorDeletes(1);
+        this._bot.DeleteMessage(byModerator, this.Channel);
+        (await this.WaitForDeleteLogAsync("removed by mod")).ShouldContain(
+            ("Deleted By", this.Guild.Moderator.Mention)
         );
 
-        this._bot.DeleteMessage(bySelf, Channel);
+        this._bot.DeleteMessage(bySelf, this.Channel);
 
-        (await WaitForDeleteLogAsync("removed by me"))
+        (await this.WaitForDeleteLogAsync("removed by me"))
             .Select(field => field.Name)
             .ShouldNotContain("Deleted By");
-        (await HistoryOfAsync(bySelf, MessageHistoryKind.DeletedByModerator)).ShouldBeEmpty();
-        (await HistoryOfAsync(bySelf, MessageHistoryKind.Deleted)).ShouldHaveSingleItem();
+        (await this.HistoryOfAsync(bySelf, MessageHistoryKind.DeletedByModerator)).ShouldBeEmpty();
+        (await this.HistoryOfAsync(bySelf, MessageHistoryKind.Deleted)).ShouldHaveSingleItem();
     }
 
     /// <summary>
@@ -105,19 +105,19 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
     public async Task ASelfDelete_AfterAModeratorDeletedAnUnsavedMessage_IsNotAttributed()
     {
         var unsaved = this._bot.NextSnowflake();
-        var saved = await SendLoggedAsync("removed by me");
-        ModeratorDeletes(1);
-        this._bot.DeleteMessage(unsaved, Channel);
-        (await this._bot.SentAfterSettlingAsync(IsLog)).ShouldBeFalse(
+        var saved = await this.SendLoggedAsync("removed by me");
+        this.ModeratorDeletes(1);
+        this._bot.DeleteMessage(unsaved, this.Channel);
+        (await this._bot.SentAfterSettlingAsync(this.IsLog)).ShouldBeFalse(
             "the unsaved message isn't logged"
         );
 
-        this._bot.DeleteMessage(saved, Channel);
+        this._bot.DeleteMessage(saved, this.Channel);
 
-        (await WaitForDeleteLogAsync("removed by me"))
+        (await this.WaitForDeleteLogAsync("removed by me"))
             .Select(field => field.Name)
             .ShouldNotContain("Deleted By");
-        (await HistoryOfAsync(saved, MessageHistoryKind.DeletedByModerator)).ShouldBeEmpty();
+        (await this.HistoryOfAsync(saved, MessageHistoryKind.DeletedByModerator)).ShouldBeEmpty();
     }
 
     /// <summary>Without View Audit Log the delete is logged unattributed, and the guild hears why.</summary>
@@ -131,13 +131,13 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
                 | FakeGuild.SendMessagesPermission
                 | FakeGuild.EmbedLinksPermission
         );
-        await ConfigureAsync();
-        var messageId = await SendLoggedAsync("rule breaking");
-        ModeratorDeletes(1);
+        await this.ConfigureAsync();
+        var messageId = await this.SendLoggedAsync("rule breaking");
+        this.ModeratorDeletes(1);
 
-        this._bot.DeleteMessage(messageId, Channel);
+        this._bot.DeleteMessage(messageId, this.Channel);
 
-        (await WaitForDeleteLogAsync("rule breaking"))
+        (await this.WaitForDeleteLogAsync("rule breaking"))
             .Select(field => field.Name)
             .ShouldNotContain("Deleted By");
         await this._bot.WaitForModLogEmbedAsync(embed =>
@@ -148,8 +148,10 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
                     StringComparison.Ordinal
                 ) == true
         );
-        (await HistoryOfAsync(messageId, MessageHistoryKind.Deleted)).ShouldHaveSingleItem();
-        (await HistoryOfAsync(messageId, MessageHistoryKind.DeletedByModerator)).ShouldBeEmpty();
+        (await this.HistoryOfAsync(messageId, MessageHistoryKind.Deleted)).ShouldHaveSingleItem();
+        (
+            await this.HistoryOfAsync(messageId, MessageHistoryKind.DeletedByModerator)
+        ).ShouldBeEmpty();
     }
 
     /// <summary>A message-delete audit entry: the moderator deleted <c>user1</c>'s messages in <c>#general</c>.</summary>
@@ -157,13 +159,13 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
     {
         var options = new JsonObject
         {
-            ["channel_id"] = FakeUser.Snowflake(Channel.Id),
+            ["channel_id"] = FakeUser.Snowflake(this.Channel.Id),
             ["count"] = count.ToString(),
         };
         this._bot.Rest.AddAuditLogEntry(
             FakeDiscordRest.MessageDeleteAuditAction,
-            Guild.Moderator,
-            Guild.User1.Id,
+            this.Guild.Moderator,
+            this.Guild.User1.Id,
             null,
             options
         );
@@ -172,7 +174,7 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
 
     private async Task<ulong> SendLoggedAsync(string content)
     {
-        var messageId = this._bot.SendMessage(Guild.User1, Channel, content);
+        var messageId = this._bot.SendMessage(this.Guild.User1, this.Channel, content);
         (
             await GrimoireTestBot.EventuallyAsync(
                 () => database.Rows.IsSavedAsync(messageId),
@@ -186,7 +188,8 @@ public sealed class MessageDeleteAttributionTests(GrimoireCoreFactory database) 
     private async Task<List<(string Name, string Value)>> WaitForDeleteLogAsync(string content)
     {
         var embed = await this._bot.WaitForModLogEmbedAsync(embed =>
-            embed["author"]?["name"]?.GetValue<string>() == $"Message deleted in #{Channel.Name}"
+            embed["author"]?["name"]?.GetValue<string>()
+                == $"Message deleted in #{this.Channel.Name}"
             && embed["fields"]
                 ?.AsArray()
                 .Any(field =>

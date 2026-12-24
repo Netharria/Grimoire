@@ -22,22 +22,22 @@ namespace Grimoire.UnitTests.Features.Moderation;
 /// <summary>Mutes and locks in a server the bot left: expired at their end, only once Discord says it's gone.</summary>
 public sealed class StrandedItemsTests
 {
-    private static readonly DateTimeOffset Now = TestEnv.Start;
+    private static readonly DateTimeOffset _now = TestEnv.Start;
     private readonly TestEnv _env = new();
 
     public StrandedItemsTests()
     {
         this._env.Database.Returns(
                 MuteSql.ExpireStrandedName,
-                new MuteSql.StrandedMuteRecord(new SinId(5), new UserId(40), Now.AddHours(-1))
+                new MuteSql.StrandedMuteRecord(new SinId(5), new UserId(40), _now.AddHours(-1))
             )
             .Returns(
                 LockSql.ExpireStrandedChannelsName,
-                new LockSql.StrandedLockRecord(new ChannelId(70), Now.AddMinutes(-3))
+                new LockSql.StrandedLockRecord(new ChannelId(70), _now.AddMinutes(-3))
             )
             .Returns(
                 LockSql.ExpireStrandedThreadsName,
-                new LockSql.StrandedLockRecord(new ChannelId(71), Now.AddMinutes(-2))
+                new LockSql.StrandedLockRecord(new ChannelId(71), _now.AddMinutes(-2))
             );
     }
 
@@ -47,16 +47,16 @@ public sealed class StrandedItemsTests
         this._env.Run(
             Telemetry<GrimoireRuntime>.Span(
                 Operation.WorkerItem("StrandedItemsService", "stranded 10"),
-                StrandedItems<GrimoireRuntime>.Expire(Guild, Now)
+                StrandedItems<GrimoireRuntime>.Expire(Guild, _now)
             )
         );
 
     [Fact]
     public async Task A_server_Discord_no_longer_has_expires_every_item_in_one_transaction()
     {
-        await Expire().ShouldSucceed();
+        await this.Expire().ShouldSucceed();
 
-        Writes.ShouldBe([
+        this.Writes.ShouldBe([
             MuteSql.ExpireStrandedName,
             LockSql.ExpireStrandedChannelsName,
             LockSql.ExpireStrandedThreadsName,
@@ -73,7 +73,7 @@ public sealed class StrandedItemsTests
     [Fact]
     public async Task Each_expiry_is_counted_as_left_server()
     {
-        await Expire().ShouldSucceed();
+        await this.Expire().ShouldSucceed();
 
         this._env.Telemetry.Counts.Filter(count => count.Counter == Counter.MuteTransitions)
             .ShouldHaveSingleItem()
@@ -88,7 +88,7 @@ public sealed class StrandedItemsTests
     {
         this._env.Discord.Has(new GuildSnapshot(Guild, GuildName, Owner));
 
-        await Expire().ShouldSucceed();
+        await this.Expire().ShouldSucceed();
 
         this._env.Database.Calls.ShouldBeEmpty();
     }
@@ -98,18 +98,18 @@ public sealed class StrandedItemsTests
     {
         this._env.Discord.Fails("Discord.GetGuild", FakeDiscord.Outage());
 
-        (await Expire()).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await this.Expire()).ShouldFail().ShouldBeOfType<Unavailable>();
         this._env.Database.Calls.ShouldBeEmpty();
     }
 
     [Fact]
     public void The_mute_and_channel_lock_expire_with_BotRemoved_and_the_thread_lock_with_none()
     {
-        MuteSql.ExpireStranded(Guild, Now).Text.ShouldContain("\"LastFailure\" = 'BotRemoved'");
+        MuteSql.ExpireStranded(Guild, _now).Text.ShouldContain("\"LastFailure\" = 'BotRemoved'");
         LockSql
-            .ExpireStrandedChannels(Guild, Now)
+            .ExpireStrandedChannels(Guild, _now)
             .Text.ShouldContain("\"LastFailure\" = 'BotRemoved'");
-        LockSql.ExpireStrandedThreads(Guild, Now).Text.ShouldContain("\"LastFailure\" = NULL");
+        LockSql.ExpireStrandedThreads(Guild, _now).Text.ShouldContain("\"LastFailure\" = NULL");
     }
 }
 
@@ -127,7 +127,7 @@ public sealed class StrandedItemsServiceTests
         this._env.Discord.Downloaded = false;
         this._env.Discord.Guilds = Seq(Guild);
 
-        await Tick();
+        await this.Tick();
 
         this._env.Database.Calls.ShouldBeEmpty();
     }
@@ -137,7 +137,7 @@ public sealed class StrandedItemsServiceTests
     {
         this._env.Discord.Guilds = Seq<GuildId>();
 
-        await Tick();
+        await this.Tick();
 
         this._env.Database.Calls.ShouldBeEmpty();
     }
@@ -156,7 +156,7 @@ public sealed class StrandedItemsServiceTests
             .Returns<LockSql.StrandedLockRecord>(LockSql.ExpireStrandedChannelsName)
             .Returns<LockSql.StrandedLockRecord>(LockSql.ExpireStrandedThreadsName);
 
-        await Tick();
+        await this.Tick();
 
         this._env.Telemetry.Spans.Filter(span => span.Operation.Kind == OperationKind.WorkerItem)
             .ShouldHaveSingleItem()
@@ -185,7 +185,7 @@ public sealed class StrandedItemsRejoinTests
                 new LockSql.StrandedLockRecord(new ChannelId(70), At)
             );
 
-        await Rejoin().ShouldSucceed();
+        await this.Rejoin().ShouldSucceed();
 
         var issue = this._env.GuildIssues.Reported.ShouldHaveSingleItem();
         issue.ShouldBe(
@@ -201,7 +201,7 @@ public sealed class StrandedItemsRejoinTests
         this._env.Database.Returns<MuteSql.StrandedMuteRecord>(MuteSql.BotRemovedSinceName)
             .Returns<LockSql.StrandedLockRecord>(LockSql.ChannelsBotRemovedSinceName);
 
-        await Rejoin().ShouldSucceed();
+        await this.Rejoin().ShouldSucceed();
 
         this._env.GuildIssues.Reported.ShouldBeEmpty();
     }

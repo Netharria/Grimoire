@@ -99,6 +99,10 @@ Seven projects in the solution:
   harness (fake gateway and REST around the real host). `Database/` holds SQL/settings tests; the other folders are
   harness tests by feature area.
 
+Package versions live only in `Directory.Packages.props` (central package management): a csproj names a package
+without a `Version`, and a new package gets its version added there. Settings shared by every project (nullable,
+runtime async, analyzers, warnings as errors) are in `Directory.Build.props`, not in each csproj.
+
 ## Feature Organization
 
 Features live in `Grimoire/Features/<Module>/`; cross-cutting ones (diagnostics, alerts, guild sync…) in `Shared/`.

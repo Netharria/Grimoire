@@ -37,10 +37,10 @@ public sealed class BotNeedsTests
 
 public sealed class TrimmedPlanTests
 {
-    private static readonly OverwriteTarget Mute = new OverwriteTarget.Role(MuteRole);
+    private static readonly OverwriteTarget _mute = new OverwriteTarget.Role(MuteRole);
 
     /// <summary>Lockable without Send Text-to-Speech Messages: what a server that took it away gives the bot.</summary>
-    private static readonly DiscordPermissions NoTts =
+    private static readonly DiscordPermissions _noTts =
         Lockable & ~Only(DiscordPermission.SendTtsMessages);
 
     private static FixPlan Plan(GuildLayout layout) =>
@@ -49,10 +49,10 @@ public sealed class TrimmedPlanTests
     [Fact]
     public void A_bit_the_bot_doesnt_hold_is_left_out_of_the_edit_and_listed()
     {
-        var layout = Guild([Channel()], bot: NoTts);
+        var layout = Guild([Channel()], bot: _noTts);
         var plan = Plan(layout);
 
-        plan.Edits.Filter(edit => edit.Target == Mute)
+        plan.Edits.Filter(edit => edit.Target == _mute)
             .ShouldHaveSingleItem()
             .After.Denied.ShouldBe(Speak & ~Only(DiscordPermission.SendTtsMessages));
         plan.Trimmed.ShouldBe([
@@ -64,11 +64,14 @@ public sealed class TrimmedPlanTests
     public void A_channel_a_person_granted_manage_permissions_in_is_not_trimmed()
     {
         var plan = Plan(
-            Guild([Channel(overwrites: BotMember(Only(DiscordPermission.ManageRoles)))], bot: NoTts)
+            Guild(
+                [Channel(overwrites: BotMember(Only(DiscordPermission.ManageRoles)))],
+                bot: _noTts
+            )
         );
 
         plan.Trimmed.ShouldBeEmpty();
-        plan.Edits.Filter(edit => edit.Target == Mute)
+        plan.Edits.Filter(edit => edit.Target == _mute)
             .ShouldHaveSingleItem()
             .After.Denied.ShouldBe(Speak);
     }
@@ -87,7 +90,7 @@ public sealed class TrimmedPlanTests
                         ]
                     ),
                 ],
-                bot: NoTts
+                bot: _noTts
             )
         );
 
@@ -102,8 +105,8 @@ public sealed class TrimmedPlanTests
 
 public sealed class MissingServerPermissionsTests
 {
-    private static readonly ChannelId Voice = new(300);
-    private static readonly ChannelId Other = new(101);
+    private static readonly ChannelId _voice = new(300);
+    private static readonly ChannelId _other = new(101);
 
     private static Seq<MissingPermission> Missing(DiagnosticsResult result) =>
         result
@@ -118,7 +121,7 @@ public sealed class MissingServerPermissionsTests
     public void A_missing_bit_is_a_setup_problem_naming_the_channels_it_was_trimmed_in()
     {
         var layout = Guild(
-            [Channel(), Channel(Other, DiscordChannelType.Text, None)],
+            [Channel(), Channel(_other, DiscordChannelType.Text, None)],
             bot: Lockable & ~Only(DiscordPermission.SendTtsMessages)
         );
 
@@ -137,7 +140,7 @@ public sealed class MissingServerPermissionsTests
         var layout = Guild(
             [
                 Channel(overwrites: BotMember(Only(DiscordPermission.ManageRoles))),
-                Channel(Other, DiscordChannelType.Text, None),
+                Channel(_other, DiscordChannelType.Text, None),
             ],
             bot: Lockable & ~Only(DiscordPermission.SendTtsMessages)
         );
@@ -145,7 +148,7 @@ public sealed class MissingServerPermissionsTests
         Missing(Analyze(layout))
             .ShouldHaveSingleItem()
             .Channels.Map(channel => channel.Id)
-            .ShouldBe([Other]);
+            .ShouldBe([_other]);
     }
 
     [Fact]
@@ -157,7 +160,7 @@ public sealed class MissingServerPermissionsTests
     public void Without_connect_and_speak_the_voice_channels_are_named_and_the_text_bits_are_still_written()
     {
         var layout = Guild(
-            [Channel(), Channel(Voice, DiscordChannelType.Voice, None)],
+            [Channel(), Channel(_voice, DiscordChannelType.Voice, None)],
             bot: Lockable & ~Only(DiscordPermission.Connect, DiscordPermission.Speak)
         );
         var result = Analyze(layout);
@@ -200,12 +203,12 @@ public sealed class MissingServerPermissionsTests
     {
         Seq<ChannelSnapshot> voice =
         [
-            new(Voice, Some(TestGuild), "v", DiscordChannelType.Voice, None),
+            new(_voice, Some(TestGuild), "v", DiscordChannelType.Voice, None),
         ];
         Seq<ChannelSnapshot> text =
         [
             new(General, Some(TestGuild), "g", DiscordChannelType.Text, None),
-            new(Other, Some(TestGuild), "o", DiscordChannelType.Text, None),
+            new(_other, Some(TestGuild), "o", DiscordChannelType.Text, None),
         ];
 
         ModerationDiagnosticsEmbeds

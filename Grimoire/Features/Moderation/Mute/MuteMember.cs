@@ -79,10 +79,10 @@ public sealed record MuteRequest
         Option<ModerationReason> reason
     )
     {
-        Call = call;
-        Target = target;
-        Duration = duration;
-        Reason = reason;
+        this.Call = call;
+        this.Target = target;
+        this.Duration = duration;
+        this.Reason = reason;
     }
 
     /// <summary>The call's time is the sin's, the mute's and the reply's.</summary>

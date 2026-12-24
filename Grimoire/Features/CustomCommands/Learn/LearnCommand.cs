@@ -103,8 +103,8 @@ namespace Grimoire.Features.CustomCommands.Learn
     {
         private LearnRequest(ModeratorCall call, CustomCommandName name)
         {
-            Call = call;
-            Name = name;
+            this.Call = call;
+            this.Name = name;
         }
 
         public ModeratorCall Call { get; }

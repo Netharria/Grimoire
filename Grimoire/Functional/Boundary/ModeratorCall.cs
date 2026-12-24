@@ -93,10 +93,10 @@ public sealed record ModeratorCall
 
     private ModeratorCall(GuildId guild, string guildName, ActingMembers acting, DateTimeOffset at)
     {
-        Guild = guild;
-        GuildName = guildName;
-        Acting = acting;
-        At = at;
+        this.Guild = guild;
+        this.GuildName = guildName;
+        this.Acting = acting;
+        this.At = at;
     }
 
     public GuildId Guild { get; }
@@ -130,11 +130,11 @@ public sealed record ModeratorCallInput(ActingMembers Acting, string GuildName)
 public sealed record ActingMembers(MemberSnapshot Invoker, MemberSnapshot Bot, UserId Owner)
 {
     /// <summary>The invoker as a sin's actor.</summary>
-    public ModerationActor.Moderator Actor => new(Moderator);
+    public ModerationActor.Moderator Actor => new(this.Moderator);
 
     /// <summary>The invoker, as rows, sins and settings versions record them.</summary>
-    public ModeratorId Moderator => new(Invoker.User.Id.Value);
+    public ModeratorId Moderator => new(this.Invoker.User.Id.Value);
 
     /// <summary>The invoker's username, for an audit-log reason.</summary>
-    public string ModeratorName => Invoker.User.Username.Value;
+    public string ModeratorName => this.Invoker.User.Username.Value;
 }

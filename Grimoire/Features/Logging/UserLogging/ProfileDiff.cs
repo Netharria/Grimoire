@@ -125,7 +125,7 @@ public closed record ProfileChange
     /// <summary>Recorded without a log: a first value, a sync, or an old row brought up to date.</summary>
     public sealed record Silent(ProfileField Recorded) : ProfileChange
     {
-        public override ProfileField Field => Recorded;
+        public override ProfileField Field => this.Recorded;
     }
 
     /// <summary>This case as a <see cref="ProfileChange" />.</summary>

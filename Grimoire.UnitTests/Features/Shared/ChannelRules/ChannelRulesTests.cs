@@ -22,26 +22,26 @@ namespace Grimoire.UnitTests.Features.Shared.ChannelRules;
 /// <summary>The shared channel rules editor, through the message log's description.</summary>
 public sealed class ChannelRulesTests
 {
-    private static readonly ChannelId Staff = new(100);
-    private static readonly ChannelId Appeals = new(101);
-    private static readonly ChannelId ModChat = new(102);
-    private static readonly ChannelId Events = new(200);
-    private static readonly ChannelId EventChat = new(201);
-    private static readonly ChannelId Loose = new(300);
-    private static readonly ChannelId Thread = new(400);
+    private static readonly ChannelId _staff = new(100);
+    private static readonly ChannelId _appeals = new(101);
+    private static readonly ChannelId _modChat = new(102);
+    private static readonly ChannelId _events = new(200);
+    private static readonly ChannelId _eventChat = new(201);
+    private static readonly ChannelId _loose = new(300);
+    private static readonly ChannelId _thread = new(400);
 
     private static readonly Seq<ChannelSnapshot> _channels =
     [
-        Channel(Loose, DiscordChannelType.Text, None),
-        Channel(Staff, DiscordChannelType.Category, None),
-        Channel(Appeals, DiscordChannelType.Text, Staff),
-        Channel(ModChat, DiscordChannelType.Text, Staff),
-        Channel(Events, DiscordChannelType.Category, None),
-        Channel(EventChat, DiscordChannelType.Text, Events),
+        Channel(_loose, DiscordChannelType.Text, None),
+        Channel(_staff, DiscordChannelType.Category, None),
+        Channel(_appeals, DiscordChannelType.Text, _staff),
+        Channel(_modChat, DiscordChannelType.Text, _staff),
+        Channel(_events, DiscordChannelType.Category, None),
+        Channel(_eventChat, DiscordChannelType.Text, _events),
     ];
 
-    private static readonly ChannelRuleSet<MessageLogOverrides> Set = MessageLogChannels.Rules;
-    private static readonly RuleWords Words = Set.Words;
+    private static readonly ChannelRuleSet<MessageLogOverrides> _set = MessageLogChannels.Rules;
+    private static readonly RuleWords _words = _set.Words;
 
     private readonly TestEnv _env = new();
 
@@ -90,23 +90,23 @@ public sealed class ChannelRulesTests
     {
         var tree = ChannelRuleTree.Of(
             Rules(
-                (Staff, ChannelRule.Never),
-                (Appeals, ChannelRule.Always),
-                (EventChat, ChannelRule.Never),
-                (Loose, ChannelRule.Never),
-                (Thread, ChannelRule.Always)
+                (_staff, ChannelRule.Never),
+                (_appeals, ChannelRule.Always),
+                (_eventChat, ChannelRule.Never),
+                (_loose, ChannelRule.Never),
+                (_thread, ChannelRule.Always)
             ),
             Layout
         );
 
         tree.Lines.ShouldBe([
-            new RuleLine.Rule(Loose, false, 0, ChannelRule.Never, false),
-            new RuleLine.Rule(Staff, true, 0, ChannelRule.Never, false),
-            new RuleLine.Rule(Appeals, false, 1, ChannelRule.Always, false),
-            new RuleLine.Followers(Staff, 1),
-            new RuleLine.Heading(Events),
-            new RuleLine.Rule(EventChat, false, 1, ChannelRule.Never, false),
-            new RuleLine.Unlisted(Thread, ChannelRule.Always),
+            new RuleLine.Rule(_loose, false, 0, ChannelRule.Never, false),
+            new RuleLine.Rule(_staff, true, 0, ChannelRule.Never, false),
+            new RuleLine.Rule(_appeals, false, 1, ChannelRule.Always, false),
+            new RuleLine.Followers(_staff, 1),
+            new RuleLine.Heading(_events),
+            new RuleLine.Rule(_eventChat, false, 1, ChannelRule.Never, false),
+            new RuleLine.Unlisted(_thread, ChannelRule.Always),
         ]);
     }
 
@@ -115,64 +115,66 @@ public sealed class ChannelRulesTests
     {
         var tree = ChannelRuleTree.Of(
             Rules(
-                (Staff, ChannelRule.Never),
-                (ModChat, ChannelRule.Never),
-                (Loose, ChannelRule.Always)
+                (_staff, ChannelRule.Never),
+                (_modChat, ChannelRule.Never),
+                (_loose, ChannelRule.Always)
             ),
             Layout
         );
 
-        tree.Lines.ShouldContain(new RuleLine.Rule(ModChat, false, 1, ChannelRule.Never, true));
-        tree.Lines.ShouldContain(new RuleLine.Rule(Loose, false, 0, ChannelRule.Always, true));
+        tree.Lines.ShouldContain(new RuleLine.Rule(_modChat, false, 1, ChannelRule.Never, true));
+        tree.Lines.ShouldContain(new RuleLine.Rule(_loose, false, 0, ChannelRule.Always, true));
     }
 
     [Fact]
     public void ACategoryWithoutRules_IsLeftOut() =>
         ChannelRuleTree
-            .Of(Rules((Loose, ChannelRule.Never)), Layout)
+            .Of(Rules((_loose, ChannelRule.Never)), Layout)
             .Lines.ShouldNotContain(line => line is RuleLine.Heading);
 
     [Fact]
     public void TheLines_ReadAsTheEditorShowsThem()
     {
         ChannelRulesView
-            .Line(new RuleLine.Rule(Staff, true, 0, ChannelRule.Never, false), Words)
+            .Line(new RuleLine.Rule(_staff, true, 0, ChannelRule.Never, false), _words)
             .ShouldBe("📁 <#100> · ✖ Never log");
         ChannelRulesView
-            .Line(new RuleLine.Rule(Appeals, false, 1, ChannelRule.Always, false), Words)
+            .Line(new RuleLine.Rule(_appeals, false, 1, ChannelRule.Always, false), _words)
             .ShouldBe("└ <#101> · ✔ Always log");
         ChannelRulesView
-            .Line(new RuleLine.Rule(ModChat, false, 1, ChannelRule.Never, true), Words)
+            .Line(new RuleLine.Rule(_modChat, false, 1, ChannelRule.Never, true), _words)
             .ShouldBe("-# └ <#102> · ✖ Never log *(same as its category)*");
         ChannelRulesView
-            .Line(new RuleLine.Followers(Staff, 4), Words)
+            .Line(new RuleLine.Followers(_staff, 4), _words)
             .ShouldBe("-# └ and 4 more channels follow <#100>");
         ChannelRulesView
-            .Line(new RuleLine.Unlisted(Thread, ChannelRule.Always), Words)
+            .Line(new RuleLine.Unlisted(_thread, ChannelRule.Always), _words)
             .ShouldBe("<#400> · ✔ Always log *(a thread, or a deleted channel)*");
     }
 
     [Fact]
     public void WhatAChannelFollows_IsItsCategorysRule_TheDefault_OrItsChannel()
     {
-        var rules = Rules((Staff, ChannelRule.Never));
+        var rules = Rules((_staff, ChannelRule.Never));
 
         ChannelRuleTree
-            .Follows(Appeals, rules, Layout, Words)
+            .Follows(_appeals, rules, Layout, _words)
             .ShouldBe("follows <#100> (not logged)");
         ChannelRuleTree
-            .Follows(EventChat, rules, Layout, Words)
+            .Follows(_eventChat, rules, Layout, _words)
             .ShouldBe("uses the default (logged)");
-        ChannelRuleTree.Follows(Staff, rules, Layout, Words).ShouldBe("uses the default (logged)");
-        ChannelRuleTree.Follows(Thread, rules, Layout, Words).ShouldBe("follows its channel");
+        ChannelRuleTree
+            .Follows(_staff, rules, Layout, _words)
+            .ShouldBe("uses the default (logged)");
+        ChannelRuleTree.Follows(_thread, rules, Layout, _words).ShouldBe("follows its channel");
     }
 
     [Fact]
     public void TheEditor_HasTheThreeMenus_AndAPagerOnlyWithMorePages()
     {
         var one = ChannelRulesView.Of(
-            Set,
-            ChannelRuleTree.Of(Rules((Loose, ChannelRule.Never)), Layout),
+            _set,
+            ChannelRuleTree.Of(Rules((_loose, ChannelRule.Never)), Layout),
             0,
             "",
             At
@@ -186,7 +188,7 @@ public sealed class ChannelRulesTests
                     )
             )
         );
-        var paged = ChannelRulesView.Of(Set, many, 1, "", At);
+        var paged = ChannelRulesView.Of(_set, many, 1, "", At);
 
         Ids(one).ShouldBe(["mlog:never:0.0", "mlog:always:0.0", "mlog:clear:0.0"]);
         Ids(paged)
@@ -220,7 +222,7 @@ public sealed class ChannelRulesTests
     public void TheMenus_OfferEveryChannelKind_UpTo25()
     {
         var menu = ChannelRulesView
-            .Of(Set, new ChannelRuleTree([]), 0, "", At)
+            .Of(_set, new ChannelRuleTree([]), 0, "", At)
             .Components.OfType<DiscordActionRowComponent>()
             .First()
             .Components.Single()
@@ -234,14 +236,14 @@ public sealed class ChannelRulesTests
     [Fact]
     public void AChange_ReportsOnlyTheChannelsItChanged()
     {
-        var rules = Rules((Appeals, ChannelRule.Never));
+        var rules = Rules((_appeals, ChannelRule.Never));
 
-        new ChannelRuleChange.Set([Appeals, Loose, Appeals], ChannelRule.Never)
+        new ChannelRuleChange.Set([_appeals, _loose, _appeals], ChannelRule.Never)
             .Apply(rules)
-            .Changed.ShouldBe([Loose]);
-        new ChannelRuleChange.Clear([Loose, Appeals])
+            .Changed.ShouldBe([_loose]);
+        new ChannelRuleChange.Clear([_loose, _appeals])
             .Apply(rules)
-            .ShouldBe((Map<ChannelId, ChannelRule>(), Seq(Appeals)));
+            .ShouldBe((Map<ChannelId, ChannelRule>(), Seq(_appeals)));
     }
 
     [Fact]
@@ -250,8 +252,8 @@ public sealed class ChannelRulesTests
         var answer = await this
             ._env.Run(
                 ApplyChannelRule<GrimoireRuntime>.Run(
-                    Set,
-                    new ChannelRuleChange.Set([Staff, Loose], ChannelRule.Never),
+                    _set,
+                    new ChannelRuleChange.Set([_staff, _loose], ChannelRule.Never),
                     0,
                     TheCall
                 )
@@ -259,7 +261,9 @@ public sealed class ChannelRulesTests
             .ShouldSucceed();
 
         this._env.Settings.Versions<MessageLogOverrides>(Guild).Count.ShouldBe(1);
-        Stored.Channels.ShouldBe(Map((Staff, ChannelRule.Never), (Loose, ChannelRule.Never)));
+        this.Stored.Channels.ShouldBe(
+            Map((_staff, ChannelRule.Never), (_loose, ChannelRule.Never))
+        );
         var update = answer.ShouldBeOfType<Answer.Update>();
         Text(update.Message, 2).ShouldBe("✖ Never log set on <#100>, <#300>.");
         var log = answer.Log.ShouldBeSome();
@@ -274,15 +278,15 @@ public sealed class ChannelRulesTests
         this._env.Settings.Has(
             Guild,
             MessageLogOverrides
-                .Empty.With(Staff, ChannelRule.Never)
-                .With(Appeals, ChannelRule.Always)
+                .Empty.With(_staff, ChannelRule.Never)
+                .With(_appeals, ChannelRule.Always)
         );
 
         var answer = await this
             ._env.Run(
                 ApplyChannelRule<GrimoireRuntime>.Run(
-                    Set,
-                    new ChannelRuleChange.Clear([Appeals, EventChat]),
+                    _set,
+                    new ChannelRuleChange.Clear([_appeals, _eventChat]),
                     0,
                     TheCall
                 )
@@ -303,14 +307,14 @@ public sealed class ChannelRulesTests
     [Fact]
     public async Task AChoiceThatChangesNothing_WritesNothing_AndLogsNothing()
     {
-        this._env.Settings.Has(Guild, MessageLogOverrides.Empty.With(Loose, ChannelRule.Never));
+        this._env.Settings.Has(Guild, MessageLogOverrides.Empty.With(_loose, ChannelRule.Never));
         var before = this._env.Settings.Versions<MessageLogOverrides>(Guild).Count;
 
         var answer = await this
             ._env.Run(
                 ApplyChannelRule<GrimoireRuntime>.Run(
-                    Set,
-                    new ChannelRuleChange.Set([Loose], ChannelRule.Never),
+                    _set,
+                    new ChannelRuleChange.Set([_loose], ChannelRule.Never),
                     0,
                     TheCall
                 )
@@ -332,8 +336,8 @@ public sealed class ChannelRulesTests
             await this
                 ._env.Run(
                     ApplyChannelRule<GrimoireRuntime>.Run(
-                        Set,
-                        new ChannelRuleChange.Set([Loose], ChannelRule.Never),
+                        _set,
+                        new ChannelRuleChange.Set([_loose], ChannelRule.Never),
                         0,
                         TheCall
                     )
@@ -346,20 +350,20 @@ public sealed class ChannelRulesTests
     public void TheRoutes_CarryTheSetsModuleAndPermission_AndNeedAPage()
     {
         var route = ChannelRuleRoutes<GrimoireRuntime>
-            .Of(Set, new InteractionId("mlog", "clear", "3"))
+            .Of(_set, new InteractionId("mlog", "clear", "3"))
             .ShouldBeSome();
 
         (route.Name, route.Gate, route.Requires).ShouldBe(
             ("log_channels.clear", Module.MessageLog, DiscordPermission.ManageGuild)
         );
         ChannelRuleRoutes<GrimoireRuntime>
-            .Of(Set, new InteractionId("mlog", "clear", "-1"))
+            .Of(_set, new InteractionId("mlog", "clear", "-1"))
             .IsNone.ShouldBeTrue();
         ChannelRuleRoutes<GrimoireRuntime>
-            .Of(Set, new InteractionId("mlog", "other", "0"))
+            .Of(_set, new InteractionId("mlog", "other", "0"))
             .IsNone.ShouldBeTrue();
         ChannelRuleRoutes<GrimoireRuntime>
-            .Of(Set, new InteractionId("spam", "clear", "0"))
+            .Of(_set, new InteractionId("spam", "clear", "0"))
             .IsNone.ShouldBeTrue();
     }
 
@@ -377,5 +381,5 @@ public sealed class ChannelRulesTests
                     None
                 )
             )
-            .ShouldBe([Loose, Staff]);
+            .ShouldBe([_loose, _staff]);
 }

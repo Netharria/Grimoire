@@ -57,12 +57,12 @@ public sealed record LockOrder
         Option<ModerationReason> reason
     )
     {
-        Guild = guild;
-        Channel = channel;
-        SetBy = setBy;
-        SetAt = StoredTime.Of(setAt);
-        Duration = duration;
-        Reason = reason;
+        this.Guild = guild;
+        this.Channel = channel;
+        this.SetBy = setBy;
+        this.SetAt = StoredTime.Of(setAt);
+        this.Duration = duration;
+        this.Reason = reason;
     }
 
     public GuildId Guild { get; }
@@ -73,5 +73,5 @@ public sealed record LockOrder
     public Option<ModerationReason> Reason { get; }
 
     /// <summary>The set time plus the duration, so it can't come before the set time.</summary>
-    public DateTimeOffset EndTime => SetAt + Duration.Value;
+    public DateTimeOffset EndTime => this.SetAt + this.Duration.Value;
 }

@@ -166,7 +166,7 @@ public sealed class SinLogTests
         );
         this._env.Database.Returns("Sins.ForUser", Row(at: At.AddDays(-1)));
 
-        var reply = await Run(Input()).ShouldSucceed();
+        var reply = await this.Run(Input()).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldBe(["settings.read Moderation", "db Sins.ForUser"]);
         reply.Embed.Author!.Name.ShouldBe("Sin log for someone");
@@ -181,7 +181,7 @@ public sealed class SinLogTests
     {
         this._env.Database.Returns<SinSql.SinRow>("Sins.ForUser");
 
-        await Run(Input(SinQueryType.Mute)).ShouldSucceed();
+        await this.Run(Input(SinQueryType.Mute)).ShouldSucceed();
 
         Value(this._env.Database.Calls.Single().Parameters!, "Type").ShouldBe((int)SinType.Mute);
     }
@@ -191,7 +191,7 @@ public sealed class SinLogTests
     {
         this._env.Database.Returns<SinSql.SinRow>("Sins.ForUser");
 
-        (await Run(Input()).ShouldSucceed()).Embed.Description.ShouldBe(
+        (await this.Run(Input()).ShouldSucceed()).Embed.Description.ShouldBe(
             "That user does not have any logs"
         );
     }
@@ -212,7 +212,7 @@ public sealed class SinLogTests
             Row(8, at: At.AddDays(-20))
         );
 
-        (await Run(Input()).ShouldSucceed()).Embed.Description.ShouldBe(
+        (await this.Run(Input()).ShouldSucceed()).Embed.Description.ShouldBe(
             "Nothing inside the auto-pardon window.\n\n**Older than the auto-pardon window:** 2 warns. "
                 + "Use `show: Full` to list them."
         );
@@ -226,7 +226,7 @@ public sealed class SinLogTests
             Enumerable.Range(1, 40).Select(id => Row(id, reason: new string('x', 200))).ToArray()
         );
 
-        var reply = await Run(Input()).ShouldSucceed();
+        var reply = await this.Run(Input()).ShouldSucceed();
 
         reply.FollowUps.ShouldNotBeEmpty();
         reply.FollowUps.ShouldAllBe(page => page.Author!.Name == "Sin log for someone");
@@ -237,7 +237,7 @@ public sealed class SinLogTests
     {
         this._env.Settings.Fails<ModerationConfig>(new Unavailable("down"));
 
-        (await Run(Input())).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await this.Run(Input())).ShouldFail().ShouldBeOfType<Unavailable>();
     }
 
     [Fact]
@@ -249,7 +249,7 @@ public sealed class SinLogTests
             new SinSql.CountRow((int)SinType.Kick, 1)
         );
 
-        var reply = await Run(Input(SinQueryType.Mod, User(Moderator))).ShouldSucceed();
+        var reply = await this.Run(Input(SinQueryType.Mod, User(Moderator))).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldBe(["db Sins.CountsByModerator"]);
         reply.Embed.Author!.Name.ShouldBe("Moderation log for someone");

@@ -11,7 +11,7 @@ public readonly record struct ModerationReason
 {
     private ModerationReason(string value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public string Value { get; }
@@ -32,5 +32,5 @@ public readonly record struct ModerationReason
         return Success<Error, ModerationReason>(new ModerationReason(trimmed));
     }
 
-    public override string ToString() => Value;
+    public override string ToString() => this.Value;
 }

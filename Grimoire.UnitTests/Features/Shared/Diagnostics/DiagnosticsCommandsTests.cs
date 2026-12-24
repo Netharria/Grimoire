@@ -211,10 +211,10 @@ public sealed class CheckDiagnosticsTests
 
 public sealed class IgnoreListCommandsTests
 {
-    private static readonly DiagnosticsTarget Role = new DiagnosticsTarget.Role(
+    private static readonly DiagnosticsTarget _role = new DiagnosticsTarget.Role(
         DiagnosticsGuild.Helpers
     );
-    private static readonly DiagnosticsTarget Someone = new DiagnosticsTarget.Member(
+    private static readonly DiagnosticsTarget _someone = new DiagnosticsTarget.Member(
         new UserId(77)
     );
 
@@ -224,7 +224,7 @@ public sealed class IgnoreListCommandsTests
     public void The_list_editor_adds_and_removes_returning_only_what_changed()
     {
         var set = DiagnosticsIgnoreEditor.List;
-        var start = DiagnosticsIgnoreList.Empty.Add([Someone]).Document;
+        var start = DiagnosticsIgnoreList.Empty.Add([_someone]).Document;
         Seq<ListTarget> picked =
         [
             new ListTarget.Role(DiagnosticsGuild.Helpers),
@@ -247,7 +247,7 @@ public sealed class IgnoreListCommandsTests
         this._env.Settings.Has(
             Guild,
             DiagnosticsIgnoreList
-                .Empty.Add([Role, new DiagnosticsTarget.Role(new RoleId(999)), Someone])
+                .Empty.Add([_role, new DiagnosticsTarget.Role(new RoleId(999)), _someone])
                 .Document
         );
 
@@ -280,7 +280,7 @@ public sealed class IgnoreListCommandsTests
                 ._env.Run(ViewDiagnosticsIgnores<CommandRuntime>.Run(DiagnosticsGuild.TheCall))
                 .ShouldSucceed()
         )
-            .Embed.Fields!.Last()
+            .Embed.Fields![^1]
             .Value.ShouldBe("<@30> <@90>");
     }
 }

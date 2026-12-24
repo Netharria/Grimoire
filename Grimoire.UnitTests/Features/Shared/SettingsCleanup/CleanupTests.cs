@@ -12,10 +12,10 @@ namespace Grimoire.UnitTests.Features.Shared.SettingsCleanup;
 
 public sealed class CleanupTests
 {
-    private static readonly ChannelId Deleted = new(1);
-    private static readonly ChannelId Kept = new(2);
-    private static readonly RoleId Gone = new(3);
-    private static readonly RoleId Stays = new(4);
+    private static readonly ChannelId _deleted = new(1);
+    private static readonly ChannelId _kept = new(2);
+    private static readonly RoleId _gone = new(3);
+    private static readonly RoleId _stays = new(4);
 
     [Fact]
     public void Every_log_on_the_channel_goes_and_the_others_stay()
@@ -23,14 +23,14 @@ public sealed class CleanupTests
         var (document, removed) = Cleanup.WithoutChannel(
             new MessageLogConfig
             {
-                DeleteLogChannel = Deleted,
-                EditLogChannel = Deleted,
-                BulkDeleteLogChannel = Kept,
+                DeleteLogChannel = _deleted,
+                EditLogChannel = _deleted,
+                BulkDeleteLogChannel = _kept,
             },
-            Deleted
+            _deleted
         );
 
-        document.ShouldBe(new MessageLogConfig { BulkDeleteLogChannel = Kept });
+        document.ShouldBe(new MessageLogConfig { BulkDeleteLogChannel = _kept });
         removed.ShouldBe([
             new RemovedSetting.Log(GuildLogType.MessageDeleted),
             new RemovedSetting.Log(GuildLogType.MessageEdited),
@@ -41,8 +41,8 @@ public sealed class CleanupTests
     public void The_moderation_log_and_the_user_command_channel_both_go()
     {
         var (document, removed) = Cleanup.WithoutChannel(
-            new GeneralConfig { ModerationLogChannel = Deleted, UserCommandChannel = Deleted },
-            Deleted
+            new GeneralConfig { ModerationLogChannel = _deleted, UserCommandChannel = _deleted },
+            _deleted
         );
 
         document.ShouldBe(GeneralConfig.Empty);
@@ -56,7 +56,7 @@ public sealed class CleanupTests
     public void A_channel_rule_goes_and_is_reported_as_an_entry_of_its_collection()
     {
         Cleanup
-            .WithoutChannel(MessageLogOverrides.Empty.With(Deleted, ChannelRule.Never), Deleted)
+            .WithoutChannel(MessageLogOverrides.Empty.With(_deleted, ChannelRule.Never), _deleted)
             .ShouldBe(
                 (
                     MessageLogOverrides.Empty,
@@ -64,7 +64,7 @@ public sealed class CleanupTests
                 )
             );
         Cleanup
-            .WithoutChannel(SpamFilterOverrides.Empty.With(Deleted, ChannelRule.Always), Deleted)
+            .WithoutChannel(SpamFilterOverrides.Empty.With(_deleted, ChannelRule.Always), _deleted)
             .ShouldBe(
                 (
                     SpamFilterOverrides.Empty,
@@ -72,7 +72,7 @@ public sealed class CleanupTests
                 )
             );
         Cleanup
-            .WithoutChannel(XpExclusions.Empty.With(Deleted, ChannelRule.Never), Deleted)
+            .WithoutChannel(XpExclusions.Empty.With(_deleted, ChannelRule.Never), _deleted)
             .ShouldBe(
                 (XpExclusions.Empty, [new RemovedSetting.Entry(SettingsCollection.XpExclusions)])
             );
@@ -81,36 +81,40 @@ public sealed class CleanupTests
     [Fact]
     public void A_channel_rule_document_without_the_channel_comes_back_the_same()
     {
-        var overrides = MessageLogOverrides.Empty.With(Kept, ChannelRule.Never);
-        Cleanup.WithoutChannel(overrides, Deleted).ShouldBe((overrides, Seq<RemovedSetting>()));
+        var overrides = MessageLogOverrides.Empty.With(_kept, ChannelRule.Never);
+        Cleanup.WithoutChannel(overrides, _deleted).ShouldBe((overrides, Seq<RemovedSetting>()));
     }
 
     [Fact]
     public void A_document_that_does_not_name_it_comes_back_the_same()
     {
-        var general = new GeneralConfig { ModerationLogChannel = Kept, UserCommandChannel = Kept };
-        Cleanup.WithoutChannel(general, Deleted).ShouldBe((general, Seq<RemovedSetting>()));
+        var general = new GeneralConfig
+        {
+            ModerationLogChannel = _kept,
+            UserCommandChannel = _kept,
+        };
+        Cleanup.WithoutChannel(general, _deleted).ShouldBe((general, Seq<RemovedSetting>()));
 
-        var moderation = new ModerationConfig { MuteRole = Stays };
-        Cleanup.WithoutRole(moderation, Gone).ShouldBe((moderation, Seq<RemovedSetting>()));
+        var moderation = new ModerationConfig { MuteRole = _stays };
+        Cleanup.WithoutRole(moderation, _gone).ShouldBe((moderation, Seq<RemovedSetting>()));
 
         var rewards = LevelRewards
-            .Empty.Set(new RewardEntry(Stays, Level.FromDatabase(5), None))
+            .Empty.Set(new RewardEntry(_stays, Level.FromDatabase(5), None))
             .Document;
-        Cleanup.WithoutRole(rewards, Gone).ShouldBe((rewards, Seq<RemovedSetting>()));
+        Cleanup.WithoutRole(rewards, _gone).ShouldBe((rewards, Seq<RemovedSetting>()));
     }
 
     [Fact]
     public void A_reward_reports_its_level()
     {
         var rewards = LevelRewards
-            .Empty.Set(new RewardEntry(Gone, Level.FromDatabase(20), None))
-            .Document.Set(new RewardEntry(Stays, Level.FromDatabase(5), None))
+            .Empty.Set(new RewardEntry(_gone, Level.FromDatabase(20), None))
+            .Document.Set(new RewardEntry(_stays, Level.FromDatabase(5), None))
             .Document;
 
-        var (document, removed) = Cleanup.WithoutRole(rewards, Gone);
+        var (document, removed) = Cleanup.WithoutRole(rewards, _gone);
 
-        document.Roles.Keys.ShouldBe([Stays]);
+        document.Roles.Keys.ShouldBe([_stays]);
         removed.ShouldBe([new RemovedSetting.Reward(20)]);
     }
 
@@ -118,18 +122,20 @@ public sealed class CleanupTests
     public void Members_never_go()
     {
         var exclusions = XpExclusions
-            .Empty.Add([new XpTarget.Member(new UserId(Gone.Value)), new XpTarget.Role(Gone)])
+            .Empty.Add([new XpTarget.Member(new UserId(_gone.Value)), new XpTarget.Role(_gone)])
             .Document;
         var ignores = DiagnosticsIgnoreList
             .Empty.Add([
-                new DiagnosticsTarget.Member(new UserId(Gone.Value)),
-                new DiagnosticsTarget.Role(Gone),
+                new DiagnosticsTarget.Member(new UserId(_gone.Value)),
+                new DiagnosticsTarget.Role(_gone),
             ])
             .Document;
 
-        Cleanup.WithoutRole(exclusions, Gone).Document.Members.ShouldBe([new UserId(Gone.Value)]);
-        Cleanup.WithoutRole(ignores, Gone).Document.Members.ShouldBe([new UserId(Gone.Value)]);
-        Cleanup.WithoutChannel(exclusions, new ChannelId(Gone.Value)).Document.ShouldBe(exclusions);
+        Cleanup.WithoutRole(exclusions, _gone).Document.Members.ShouldBe([new UserId(_gone.Value)]);
+        Cleanup.WithoutRole(ignores, _gone).Document.Members.ShouldBe([new UserId(_gone.Value)]);
+        Cleanup
+            .WithoutChannel(exclusions, new ChannelId(_gone.Value))
+            .Document.ShouldBe(exclusions);
     }
 
     [Fact]

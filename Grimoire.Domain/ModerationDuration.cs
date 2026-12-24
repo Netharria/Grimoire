@@ -29,9 +29,9 @@ public readonly record struct ModerationDuration
 
     private ModerationDuration(DurationType unit, int amount, TimeSpan value)
     {
-        Unit = unit;
-        Amount = amount;
-        Value = value;
+        this.Unit = unit;
+        this.Amount = amount;
+        this.Value = value;
     }
 
     public DurationType Unit { get; }
@@ -93,13 +93,13 @@ public readonly record struct ModerationDuration
     /// <summary>"1 Minute", "5 Minutes".</summary>
     public override string ToString()
     {
-        var unit = Unit switch
+        var unit = this.Unit switch
         {
             DurationType.Minutes => "Minute",
             DurationType.Hours => "Hour",
             _ => "Day",
         };
-        return Amount == 1 ? $"1 {unit}" : $"{Amount} {unit}s";
+        return this.Amount == 1 ? $"1 {unit}" : $"{this.Amount} {unit}s";
     }
 }
 

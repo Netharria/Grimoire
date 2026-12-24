@@ -39,7 +39,7 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await database.ResetDatabase();
-        await StartAsync();
+        await this.StartAsync();
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -69,11 +69,11 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task AnUrgentAlert_IsPostedAtOnce()
     {
-        Send(Urgent("disc", "it broke"));
+        this.Send(Urgent("disc", "it broke"));
 
-        (await this._bot.WaitForPostAsync(Guild.General))["content"]!
+        (await this._bot.WaitForPostAsync(this.Guild.General))["content"]!
             .GetValue<string>()
-            .ShouldBe($"**[URGENT]** Unavailable `disc` (guild {Guild.Id})\nit broke");
+            .ShouldBe($"**[URGENT]** Unavailable `disc` (guild {this.Guild.Id})\nit broke");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -83,59 +83,59 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         var timedOut = this._bot.Rest.TimeOutOnce(
             HttpMethod.Post,
-            $"channels/{Guild.General.Id}/messages"
+            $"channels/{this.Guild.General.Id}/messages"
         );
 
-        Send(Urgent("first", "times out"));
+        this.Send(Urgent("first", "times out"));
         await timedOut.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        Send(Urgent("second", "after the timeout"));
+        this.Send(Urgent("second", "after the timeout"));
 
-        await this._bot.WaitForPostAsync(Guild.General, "after the timeout");
+        await this._bot.WaitForPostAsync(this.Guild.General, "after the timeout");
     }
 
     /// <summary>The same problem posts once per cooldown, and the next post says how many repeats it held back.</summary>
     [Fact]
     public async Task RepeatsOfTheSameProblem_AreHeldBack_ThenCounted()
     {
-        Send(Urgent("disc", "first"));
-        await this._bot.WaitForPostAsync(Guild.General);
+        this.Send(Urgent("disc", "first"));
+        await this._bot.WaitForPostAsync(this.Guild.General);
 
-        Send(Urgent("disc", "second"));
-        Send(Urgent("disc", "third"));
-        Send(Urgent("marker", "processed"));
-        await this._bot.WaitForPostAsync(Guild.General, "processed");
+        this.Send(Urgent("disc", "second"));
+        this.Send(Urgent("disc", "third"));
+        this.Send(Urgent("marker", "processed"));
+        await this._bot.WaitForPostAsync(this.Guild.General, "processed");
         this._bot.Rest.Requests.ShouldNotContain(request =>
-            GrimoireTestBot.IsPost(Guild.General, "second")(request)
-            || GrimoireTestBot.IsPost(Guild.General, "third")(request)
+            GrimoireTestBot.IsPost(this.Guild.General, "second")(request)
+            || GrimoireTestBot.IsPost(this.Guild.General, "third")(request)
         );
 
         this._clock.Advance(TimeSpan.FromMinutes(6));
-        Send(Urgent("disc", "fourth"));
+        this.Send(Urgent("disc", "fourth"));
 
-        (await this._bot.WaitForPostAsync(Guild.General, "fourth"))["content"]!
+        (await this._bot.WaitForPostAsync(this.Guild.General, "fourth"))["content"]!
             .GetValue<string>()
             .ShouldStartWith(
-                $"**[URGENT]** Unavailable `disc` (guild {Guild.Id}) — repeated 2 more times since the last alert"
+                $"**[URGENT]** Unavailable `disc` (guild {this.Guild.Id}) — repeated 2 more times since the last alert"
             );
     }
 
     [Fact]
     public async Task DifferentProblems_AreNotHeldBackByEachOther()
     {
-        Send(Urgent("one", "first"));
-        await this._bot.WaitForPostAsync(Guild.General, "first");
+        this.Send(Urgent("one", "first"));
+        await this._bot.WaitForPostAsync(this.Guild.General, "first");
 
-        Send(Urgent("two", "second"));
+        this.Send(Urgent("two", "second"));
 
-        await this._bot.WaitForPostAsync(Guild.General, "second");
+        await this._bot.WaitForPostAsync(this.Guild.General, "second");
     }
 
     [Fact]
     public async Task WithoutAnUrgentChannel_NothingIsPosted()
     {
-        await StartAsync(false);
+        await this.StartAsync(false);
 
-        Send(Urgent("disc", "it broke"));
+        this.Send(Urgent("disc", "it broke"));
 
         (
             await this._bot.SentAfterSettlingAsync(GrimoireTestBot.IsPost(null, "it broke"))
@@ -146,9 +146,9 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task AMissingUrgentChannel_IsLogged()
     {
-        await StartAsync(channel: DeletedChannelId);
+        await this.StartAsync(channel: DeletedChannelId);
 
-        Send(Urgent("disc", "it broke"));
+        this.Send(Urgent("disc", "it broke"));
 
         (
             await this._bot.Logs.WaitForAsync(
@@ -167,11 +167,11 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task AnUrgentPostThatIsRefused_IsLogged_AndNotAlertedAbout()
     {
-        this._bot.Rest.On(HttpMethod.Post, $"channels/{Guild.General.Id}/messages", _ =>
+        this._bot.Rest.On(HttpMethod.Post, $"channels/{this.Guild.General.Id}/messages", _ =>
             FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions")
         );
 
-        Send(Urgent("disc", "it broke"));
+        this.Send(Urgent("disc", "it broke"));
 
         await this._bot.Logs.WaitForAsync(
             logEvent =>
@@ -194,10 +194,10 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         this._bot.Rest.FailOnce(
             HttpMethod.Post,
-            $"channels/{Guild.General.Id}/messages",
+            $"channels/{this.Guild.General.Id}/messages",
             FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions")
         );
-        Send(Urgent("disc", "refused"));
+        this.Send(Urgent("disc", "refused"));
         await this._bot.Logs.WaitForAsync(
             logEvent =>
                 logEvent.MessageTemplate.Text.StartsWith(
@@ -207,9 +207,9 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
             TimeSpan.FromSeconds(10)
         );
 
-        Send(Urgent("disc", "retried"));
+        this.Send(Urgent("disc", "retried"));
 
-        (await this._bot.WaitForPostAsync(Guild.General, "retried"))["content"]!
+        (await this._bot.WaitForPostAsync(this.Guild.General, "retried"))["content"]!
             .GetValue<string>()
             .ShouldContain("repeated 1 more time since the last alert");
     }
@@ -218,21 +218,21 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task AfterARestart_TheCooldownStartsEmpty()
     {
-        Send(Urgent("disc", "before"));
-        await this._bot.WaitForPostAsync(Guild.General, "before");
-        Send(Urgent("disc", "held back"));
+        this.Send(Urgent("disc", "before"));
+        await this._bot.WaitForPostAsync(this.Guild.General, "before");
+        this.Send(Urgent("disc", "held back"));
         (
             await this._bot.SentAfterSettlingAsync(
-                GrimoireTestBot.IsPost(Guild.General, "held back")
+                GrimoireTestBot.IsPost(this.Guild.General, "held back")
             )
         ).ShouldBeFalse();
 
-        await StartAsync();
-        Send(Urgent("disc", "after"));
+        await this.StartAsync();
+        this.Send(Urgent("disc", "after"));
 
-        (await this._bot.WaitForPostAsync(Guild.General, "after"))["content"]!
+        (await this._bot.WaitForPostAsync(this.Guild.General, "after"))["content"]!
             .GetValue<string>()
-            .ShouldBe($"**[URGENT]** Unavailable `disc` (guild {Guild.Id})\nafter");
+            .ShouldBe($"**[URGENT]** Unavailable `disc` (guild {this.Guild.Id})\nafter");
     }
 
     /// <summary>
@@ -244,20 +244,20 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         var posting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var release = new ManualResetEventSlim();
-        this._bot.Rest.On(HttpMethod.Post, $"channels/{Guild.General.Id}/messages", _ =>
+        this._bot.Rest.On(HttpMethod.Post, $"channels/{this.Guild.General.Id}/messages", _ =>
         {
             posting.TrySetResult();
             release.Wait(TimeSpan.FromSeconds(30));
             return FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions");
         });
-        Send(Urgent("disc", "holds the poster"));
+        this.Send(Urgent("disc", "holds the poster"));
         await posting.Task.WaitAsync(
             TimeSpan.FromSeconds(10),
             TestContext.Current.CancellationToken
         );
 
         foreach (var i in Enumerable.Range(0, LiveAlertIO.QueueCapacity + 10))
-            Send(Urgent($"flood {i}", "flood"));
+            this.Send(Urgent($"flood {i}", "flood"));
 
         this._bot.Logs.Events.Count(logEvent =>
                 logEvent.MessageTemplate.Text
@@ -268,7 +268,9 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
         await GrimoireTestBot.EventuallyAsync(
             () =>
                 Task.FromResult(
-                    this._bot.Rest.Requests.Count(GrimoireTestBot.IsPost(Guild.General, "flood"))
+                    this._bot.Rest.Requests.Count(
+                        GrimoireTestBot.IsPost(this.Guild.General, "flood")
+                    )
                 ),
             posts => posts == LiveAlertIO.QueueCapacity
         );
@@ -291,14 +293,14 @@ public sealed class AlertTests(GrimoireCoreFactory database) : IAsyncLifetime
         {
             this._bot.RunSlashCommand(
                 "user_info",
-                Guild.Admin,
-                SlashOption.User("user", Guild.User1)
+                this.Guild.Admin,
+                SlashOption.User("user", this.Guild.User1)
             );
 
-            (await this._bot.WaitForPostAsync(Guild.General, "UnhandledException"))["content"]!
+            (await this._bot.WaitForPostAsync(this.Guild.General, "UnhandledException"))["content"]!
                 .GetValue<string>()
                 .ShouldStartWith(
-                    $"**[URGENT]** UnhandledException `UserInfo` (guild {Guild.Id})\n"
+                    $"**[URGENT]** UnhandledException `UserInfo` (guild {this.Guild.Id})\n"
                 );
         }
         finally

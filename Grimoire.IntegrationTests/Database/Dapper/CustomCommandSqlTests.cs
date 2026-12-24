@@ -112,8 +112,8 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
     [Fact]
     public async Task Current_IsTheNewestVersionPerName_WithItsRoles()
     {
-        await Save(Command("hello", "old", _at.AddDays(-1), new CommandAccess([_role], [])));
-        await Save(
+        await this.Save(Command("hello", "old", _at.AddDays(-1), new CommandAccess([_role], [])));
+        await this.Save(
             Command(
                 "hello",
                 "new",
@@ -124,9 +124,9 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
                 )
             )
         );
-        await Save(Command("bye", "elsewhere", _at), guild: _otherGuild);
+        await this.Save(Command("bye", "elsewhere", _at), guild: _otherGuild);
 
-        var command = (await Current()).ShouldHaveSingleItem();
+        var command = (await this.Current()).ShouldHaveSingleItem();
 
         command.Content.Value.ShouldBe("new");
         command.Access.ShouldBe(new CommandAccess([], [_role]));
@@ -137,11 +137,11 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
     [Fact]
     public async Task Save_SaysWhetherTheNameExisted()
     {
-        (await Save(Command("hello", "a", _at.AddMinutes(-1)))).ShouldBe(
+        (await this.Save(Command("hello", "a", _at.AddMinutes(-1)))).ShouldBe(
             new CustomCommandSql.Saving(true, null, 0)
         );
 
-        var second = await Save(
+        var second = await this.Save(
             Command("hello", "b", _at, new CommandAccess([_role], [new RoleId(71UL)]))
         );
 
@@ -154,33 +154,35 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
     public async Task Save_BasedOnAStaleVersion_SavesNothing_AndReturnsTheNewest()
     {
         var first = _at.AddMinutes(-2);
-        await Save(Command("hello", "a", first));
-        await Save(Command("hello", "b", _at.AddMinutes(-1)));
+        await this.Save(Command("hello", "a", first));
+        await this.Save(Command("hello", "b", _at.AddMinutes(-1)));
 
-        var stale = await Save(Command("hello", "c", _at), new SaveBasis.Newest(Some(first)));
+        var stale = await this.Save(Command("hello", "c", _at), new SaveBasis.Newest(Some(first)));
 
         stale.Saved.ShouldBeFalse();
         stale.Newest.ShouldBe(_at.AddMinutes(-1));
-        (await Current()).ShouldHaveSingleItem().Content.Value.ShouldBe("b");
+        (await this.Current()).ShouldHaveSingleItem().Content.Value.ShouldBe("b");
     }
 
     [Fact]
     public async Task Save_OfANewName_BasedOnNone_Saves_ButNotOnceItExists()
     {
         (
-            await Save(Command("hello", "a", _at.AddMinutes(-1)), new SaveBasis.Newest(None))
+            await this.Save(Command("hello", "a", _at.AddMinutes(-1)), new SaveBasis.Newest(None))
         ).Saved.ShouldBeTrue();
-        (await Save(Command("hello", "b", _at), new SaveBasis.Newest(None))).Saved.ShouldBeFalse();
+        (
+            await this.Save(Command("hello", "b", _at), new SaveBasis.Newest(None))
+        ).Saved.ShouldBeFalse();
     }
 
     [Fact]
     public async Task Forget_DeletesEveryVersionAndUse_OfThatNameOnly()
     {
-        await Save(Command("hello", "a", _at.AddMinutes(-1), new CommandAccess([_role], [])));
-        await Save(Command("hello", "b", _at));
-        await Save(Command("bye", "c", _at));
-        await Use("hello", _user, _at);
-        await Use("bye", _user, _at);
+        await this.Save(Command("hello", "a", _at.AddMinutes(-1), new CommandAccess([_role], [])));
+        await this.Save(Command("hello", "b", _at));
+        await this.Save(Command("bye", "c", _at));
+        await this.Use("hello", _user, _at);
+        await this.Use("bye", _user, _at);
 
         (
             await this
@@ -193,9 +195,9 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
                 .ShouldSucceed()
         ).ShouldBe(2);
 
-        (await Current()).ShouldHaveSingleItem().Name.ShouldBe(Name("bye"));
-        (await Stats("hello")).Total.ShouldBe(0);
-        (await Stats("bye")).Total.ShouldBe(1);
+        (await this.Current()).ShouldHaveSingleItem().Name.ShouldBe(Name("bye"));
+        (await this.Stats("hello")).Total.ShouldBe(0);
+        (await this.Stats("bye")).Total.ShouldBe(1);
     }
 
     [Fact]
@@ -203,18 +205,18 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
     {
         var local = _at.ToOffset(TimeSpan.FromHours(-5)).AddTicks(3);
 
-        (await Use("hello", _user, local)).ShouldBe(1);
-        (await Use("hello", _user, local.AddTicks(1))).ShouldBe(0);
+        (await this.Use("hello", _user, local)).ShouldBe(1);
+        (await this.Use("hello", _user, local.AddTicks(1))).ShouldBe(0);
 
-        (await Stats("hello")).LastUsed.ShouldBe(_at);
+        (await this.Stats("hello")).LastUsed.ShouldBe(_at);
     }
 
     [Fact]
     public async Task Stats_SumUses_ByPeriod()
     {
-        await Use("hello", _user, _at.AddDays(-400));
-        await Use("hello", _user, _at.AddDays(-100));
-        await Use("hello", _other, _at.AddDays(-1));
+        await this.Use("hello", _user, _at.AddDays(-400));
+        await this.Use("hello", _user, _at.AddDays(-100));
+        await this.Use("hello", _other, _at.AddDays(-1));
         await this
             ._env.Run(
                 Db<DatabaseRuntime>.Execute(
@@ -228,15 +230,17 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
             )
             .ShouldSucceed();
 
-        (await Stats("hello")).ShouldBe(new CustomCommandSql.StatsRow(7, 1, 2, _at.AddDays(-1)));
+        (await this.Stats("hello")).ShouldBe(
+            new CustomCommandSql.StatsRow(7, 1, 2, _at.AddDays(-1))
+        );
     }
 
     [Fact]
     public async Task Ranking_SumsUses_WithTheNewestNames()
     {
-        await Use("hello", _user, _at.AddDays(-2));
-        await Use("hello", _user, _at.AddDays(-1));
-        await Use("hello", _other, _at);
+        await this.Use("hello", _user, _at.AddDays(-2));
+        await this.Use("hello", _user, _at.AddDays(-1));
+        await this.Use("hello", _other, _at);
         await this
             ._env.Run(
                 Db<DatabaseRuntime>.Execute(
@@ -269,11 +273,13 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
     [Fact]
     public async Task StatsAndRanking_CountOnlyThatNameInThatGuild()
     {
-        await Use("hello", _user, _at.AddDays(-1));
-        await Use("hello", _other, _at, _otherGuild);
-        await Use("bye", _other, _at);
+        await this.Use("hello", _user, _at.AddDays(-1));
+        await this.Use("hello", _other, _at, _otherGuild);
+        await this.Use("bye", _other, _at);
 
-        (await Stats("hello")).ShouldBe(new CustomCommandSql.StatsRow(1, 1, 1, _at.AddDays(-1)));
+        (await this.Stats("hello")).ShouldBe(
+            new CustomCommandSql.StatsRow(1, 1, 1, _at.AddDays(-1))
+        );
         (
             await this
                 ._env.Run(
@@ -289,10 +295,10 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
     [Fact]
     public async Task Overall_SumsUsesPerName()
     {
-        await Use("a", _user, _at.AddDays(-1));
-        await Use("a", _other, _at);
-        await Use("b", _user, _at);
-        await Use("c", _user, _at, _otherGuild);
+        await this.Use("a", _user, _at.AddDays(-1));
+        await this.Use("a", _other, _at);
+        await this.Use("b", _user, _at);
+        await this.Use("c", _user, _at, _otherGuild);
 
         (
             await this
@@ -315,11 +321,11 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
     public async Task FoldUses_KeepsTheTotalAndTheLastUse_AndLeavesNewerRows()
     {
         var cutoff = _at.AddDays(-366);
-        await Use("hello", _user, cutoff.AddDays(-3));
-        await Use("hello", _user, cutoff.AddDays(-2));
-        await Use("hello", _user, cutoff.AddDays(-1));
-        await Use("hello", _user, _at);
-        await Use("hello", _other, cutoff.AddDays(-1));
+        await this.Use("hello", _user, cutoff.AddDays(-3));
+        await this.Use("hello", _user, cutoff.AddDays(-2));
+        await this.Use("hello", _user, cutoff.AddDays(-1));
+        await this.Use("hello", _user, _at);
+        await this.Use("hello", _other, cutoff.AddDays(-1));
 
         var candidates = await this
             ._env.Run(
@@ -354,7 +360,7 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
         )
             .ShouldHaveSingleItem()
             .Total.ShouldBe(4);
-        (await Stats("hello")).Total.ShouldBe(5);
+        (await this.Stats("hello")).Total.ShouldBe(5);
         (
             await this
                 ._env.Run(
@@ -398,33 +404,33 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
     [Fact]
     public async Task Version_IsThatVersionWhole_WithItsRoles()
     {
-        await Save(Command("hello", "old", _at.AddDays(-1), new CommandAccess([_role], [])));
-        await Save(Command("hello", "new", _at));
+        await this.Save(Command("hello", "old", _at.AddDays(-1), new CommandAccess([_role], [])));
+        await this.Save(Command("hello", "new", _at));
 
-        var old = (await Version(_at.AddDays(-1))).ShouldBeSome();
+        var old = (await this.Version(_at.AddDays(-1))).ShouldBeSome();
 
         old.Content.Value.ShouldBe("old");
         old.Access.ShouldBe(new CommandAccess([_role], []));
-        (await Version(_at.AddDays(-2))).IsNone.ShouldBeTrue();
-        (await Version(_at, "bye")).IsNone.ShouldBeTrue();
-        await Save(Command("hello", "elsewhere", _at.AddDays(-3)), guild: _otherGuild);
-        (await Version(_at.AddDays(-3))).IsNone.ShouldBeTrue();
+        (await this.Version(_at.AddDays(-2))).IsNone.ShouldBeTrue();
+        (await this.Version(_at, "bye")).IsNone.ShouldBeTrue();
+        await this.Save(Command("hello", "elsewhere", _at.AddDays(-3)), guild: _otherGuild);
+        (await this.Version(_at.AddDays(-3))).IsNone.ShouldBeTrue();
     }
 
     [Fact]
     public async Task VersionPage_NumbersFromTheOldest_NewestFirst_UpToAndCounted()
     {
         for (var day = 1; day <= 5; day++)
-            await Save(Command("hello", $"v{day}", _at.AddDays(day)));
-        await Save(Command("bye", "other", _at));
-        await Save(Command("hello", "elsewhere", _at), guild: _otherGuild);
+            await this.Save(Command("hello", $"v{day}", _at.AddDays(day)));
+        await this.Save(Command("bye", "other", _at));
+        await this.Save(Command("hello", "elsewhere", _at), guild: _otherGuild);
 
-        var newest = await Page(None, 2);
+        var newest = await this.Page(None, 2);
         newest.Map(entry => entry.Number).ShouldBe([5, 4]);
         newest.Head.ShouldBeSome().CreatedAt.ShouldBe(_at.AddDays(5));
 
-        (await Page(Some(3), 2)).Map(entry => entry.Number).ShouldBe([3, 2]);
-        (await Page(Some(1), 23)).Map(entry => entry.Number).ShouldBe([1]);
+        (await this.Page(Some(3), 2)).Map(entry => entry.Number).ShouldBe([3, 2]);
+        (await this.Page(Some(1), 23)).Map(entry => entry.Number).ShouldBe([1]);
 
         var rows = await this
             ._env.Run(
@@ -440,13 +446,13 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
     [Fact]
     public async Task VersionPage_NamesTheAuthor_AndNoOneForALegacyVersion()
     {
-        await Save(
+        await this.Save(
             Command("hello", "legacy", _at.AddDays(-1)) with
             {
                 Author = new ModerationActor.System(),
             }
         );
-        await Save(Command("hello", "named", _at));
+        await this.Save(Command("hello", "named", _at));
         await this
             ._env.Run(
                 Db<DatabaseRuntime>.Execute(
@@ -460,20 +466,20 @@ public sealed class CustomCommandSqlTests(GrimoireCoreFactory factory) : IAsyncL
             )
             .ShouldSucceed();
 
-        var entries = await Page(None, 23);
+        var entries = await this.Page(None, 23);
 
         entries.Map(entry => entry.By).ShouldBe([Some("mara"), None]);
     }
 
     [Fact]
     public async Task VersionPage_OfAnUnknownName_IsEmpty() =>
-        (await Page(None, 23, "nobody")).IsEmpty.ShouldBeTrue();
+        (await this.Page(None, 23, "nobody")).IsEmpty.ShouldBeTrue();
 
     [Fact]
     public async Task Unnamed_IncludesCommandUsersWithNoUsername()
     {
-        await Use("hello", _user, _at);
-        await Use("hello", _other, _at);
+        await this.Use("hello", _user, _at);
+        await this.Use("hello", _other, _at);
         await this
             ._env.Run(
                 Db<DatabaseRuntime>.Execute(

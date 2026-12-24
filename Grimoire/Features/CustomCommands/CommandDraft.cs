@@ -40,7 +40,7 @@ public sealed record CommandDraft(
 {
     /// <summary>What's wrong with the draft, one sentence each; empty when Save may write it.</summary>
     public Seq<string> Problems =>
-        Parts.Match(
+        this.Parts.Match(
             Succ: _ => Seq<string>(),
             Fail: errors => toSeq(errors.AsIterable().Select(error => error.Message).Distinct())
         );
@@ -49,20 +49,20 @@ public sealed record CommandDraft(
         Error,
         (CustomCommandContent Content, CommandFormat Format, CommandAccess Access)
     > Parts =>
-        (CustomCommandContent.Create(Text, Limit), ValidFormat, ValidAccess)
+        (CustomCommandContent.Create(this.Text, this.Limit), this.ValidFormat, this.ValidAccess)
             .Apply((content, format, access) => (content, format, access))
             .As();
 
     private ContentLimit Limit =>
-        Format is DraftFormat.Embed ? ContentLimit.Embed : ContentLimit.Plain;
+        this.Format is DraftFormat.Embed ? ContentLimit.Embed : ContentLimit.Plain;
 
     private Validation<Error, CommandFormat> ValidFormat =>
-        (Format, string.IsNullOrWhiteSpace(Colour)) switch
+        (this.Format, string.IsNullOrWhiteSpace(this.Colour)) switch
         {
             (DraftFormat.Plain, _) => Success<Error, CommandFormat>(CommandFormat.PlainText),
             (_, true) => Success<Error, CommandFormat>(new CommandFormat.Embed(None)),
             _ => CustomCommandEmbedColor
-                .Create(Colour)
+                .Create(this.Colour)
                 .Match(
                     Succ: colour =>
                         Success<Error, CommandFormat>(new CommandFormat.Embed(Some(colour))),
@@ -75,10 +75,12 @@ public sealed record CommandDraft(
 
     private Validation<Error, CommandAccess> ValidAccess =>
         toSeq(
-            Access.Allow.Filter(Access.Deny.Contains).AsEnumerable().OrderBy(role => role.Value)
+            this.Access.Allow.Filter(this.Access.Deny.Contains)
+                .AsEnumerable()
+                .OrderBy(role => role.Value)
         ) switch
         {
-            { IsEmpty: true } => Success<Error, CommandAccess>(Access),
+            { IsEmpty: true } => Success<Error, CommandAccess>(this.Access),
             var both => Fail<Error, CommandAccess>(
                 Error.Many(
                     both.Map(role =>
@@ -90,9 +92,9 @@ public sealed record CommandDraft(
 
     /// <summary>Whether saving would make a version that differs from <see cref="Current" />.</summary>
     public bool Changed =>
-        Current.Match(
+        this.Current.Match(
             current =>
-                Parts.Match(
+                this.Parts.Match(
                     Succ: parts =>
                         parts.Content != current.Content
                         || parts.Format != current.Format
@@ -110,8 +112,8 @@ public sealed record CommandDraft(
 
     /// <summary>The format the text would be posted in, with the colour when it's valid.</summary>
     public CommandFormat Shown =>
-        Format is DraftFormat.Embed
-            ? new CommandFormat.Embed(CustomCommandEmbedColor.Create(Colour).ToOption())
+        this.Format is DraftFormat.Embed
+            ? new CommandFormat.Embed(CustomCommandEmbedColor.Create(this.Colour).ToOption())
             : CommandFormat.PlainText;
 
     /// <summary>
@@ -228,11 +230,11 @@ public sealed record CommandDraft(
                 DraftChange.Format(var to) => this with { Format = to },
                 DraftChange.Allow(var roles) => this with
                 {
-                    Access = Access with { Allow = toHashSet(roles) },
+                    Access = this.Access with { Allow = toHashSet(roles) },
                 },
                 DraftChange.Deny(var roles) => this with
                 {
-                    Access = Access with { Deny = toHashSet(roles) },
+                    Access = this.Access with { Deny = toHashSet(roles) },
                 },
             }
         ) with
@@ -252,8 +254,8 @@ public sealed record CommandDraft(
     /// <summary>The version Save would write, by <paramref name="call" />'s moderator at its time. Pure.</summary>
     [Pure]
     public Validation<Error, LearnedCommand> Validate(ModeratorCall call) =>
-        Parts.Map(parts => new LearnedCommand(
-            Name,
+        this.Parts.Map(parts => new LearnedCommand(
+            this.Name,
             parts.Format,
             parts.Content,
             parts.Access,
@@ -296,7 +298,7 @@ public sealed record SaveConflict(Option<DateTimeOffset> Newest)
     /// <summary>"Someone else changed !x 2 minutes ago." or "Someone else forgot !x."</summary>
     [Pure]
     public string Sentence(CustomCommandName name) =>
-        Newest.Match(
+        this.Newest.Match(
             at => $"Someone else changed !{name} <t:{at.ToUnixTimeSeconds()}:R>.",
             () => $"Someone else forgot !{name}."
         );

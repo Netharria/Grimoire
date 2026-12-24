@@ -22,7 +22,7 @@ public sealed class LogRetentionTests(GrimoireCoreFactory database) : IAsyncLife
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
+    private GuildId GuildId => new(this.Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
@@ -39,15 +39,15 @@ public sealed class LogRetentionTests(GrimoireCoreFactory database) : IAsyncLife
         foreach (var (id, age) in new[] { (1UL, 32), (2UL, 30) })
             await database.Rows.SaveMessageAsync(
                 id,
-                GuildId,
-                new ChannelId(Guild.General.Id),
-                new UserId(Guild.User1.Id),
+                this.GuildId,
+                new ChannelId(this.Guild.General.Id),
+                new UserId(this.Guild.User1.Id),
                 DateTimeOffset.UtcNow.AddDays(-age)
             );
 
         await this._bot.RunEffectTickAsync<LogRetention>();
 
-        (await database.Rows.MessageIdsAsync(GuildId)).ShouldBe([new MessageId(2)]);
+        (await database.Rows.MessageIdsAsync(this.GuildId)).ShouldBe([new MessageId(2)]);
     }
 
     /// <summary>
@@ -61,27 +61,27 @@ public sealed class LogRetentionTests(GrimoireCoreFactory database) : IAsyncLife
         this._bot = await GrimoireTestBot.StartAsync(database, configureHost: builder =>
             builder.Services.Replace(ServiceDescriptor.Singleton<TimeProvider>(clock))
         );
-        var user = new UserId(Guild.User1.Id);
+        var user = new UserId(this.Guild.User1.Id);
 
-        await AddAvatarsAsync(user, 5);
+        await this.AddAvatarsAsync(user, 5);
         await this._bot.RunEffectTickAsync<LogRetention>();
-        (await AvatarCountAsync(user)).ShouldBe(3);
+        (await this.AvatarCountAsync(user)).ShouldBe(3);
 
-        await AddAvatarsAsync(user, 2);
+        await this.AddAvatarsAsync(user, 2);
         clock.Advance(TimeSpan.FromHours(23));
         await this._bot.RunEffectTickAsync<LogRetention>();
-        (await AvatarCountAsync(user)).ShouldBe(5, "less than a day since the last trim");
+        (await this.AvatarCountAsync(user)).ShouldBe(5, "less than a day since the last trim");
 
         clock.Advance(TimeSpan.FromHours(1));
         await this._bot.RunEffectTickAsync<LogRetention>();
-        (await AvatarCountAsync(user)).ShouldBe(3);
+        (await this.AvatarCountAsync(user)).ShouldBe(3);
     }
 
     private async Task AddAvatarsAsync(UserId user, int count)
     {
         for (var i = 1; i <= count; i++)
             await database.Rows.RecordAvatarAsync(
-                GuildId,
+                this.GuildId,
                 user,
                 $"https://cdn/{Guid.NewGuid()}.png",
                 DateTimeOffset.UtcNow.AddDays(-10 + i)
@@ -95,10 +95,10 @@ public sealed class LogRetentionTests(GrimoireCoreFactory database) : IAsyncLife
     [Fact]
     public async Task UserHistory_IsTrimmedToTheNewestThree()
     {
-        var user = new UserId(Guild.User1.Id);
+        var user = new UserId(this.Guild.User1.Id);
         for (var i = 1; i <= 5; i++)
             await database.Rows.RecordProfileAsync(
-                GuildId,
+                this.GuildId,
                 user,
                 $"name{i}",
                 $"nick{i}",
@@ -113,7 +113,7 @@ public sealed class LogRetentionTests(GrimoireCoreFactory database) : IAsyncLife
         avatars.Count.ShouldBe(3);
         (await database.Rows.DisplayNamesAsync(user)).Count.ShouldBe(3);
         (await database.Rows.UsernamesAsync(user)).Take(2).ShouldBe(["name4", "name5"]);
-        (await database.Rows.AvatarsAsync(new UserId(Guild.Moderator.Id))).Count.ShouldBe(
+        (await database.Rows.AvatarsAsync(new UserId(this.Guild.Moderator.Id))).Count.ShouldBe(
             1,
             "other members' history is untouched"
         );

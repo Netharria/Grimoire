@@ -36,7 +36,7 @@ public sealed class SchemaIndexTests(GrimoireCoreFactory database)
 
     [Fact]
     public async Task NoIndexRepeatsThePrimaryKey() =>
-        (await QueryNamesAsync(IndexesRepeatingThePrimaryKey)).ShouldBeEmpty();
+        (await this.QueryNamesAsync(IndexesRepeatingThePrimaryKey)).ShouldBeEmpty();
 
     /// <summary>
     ///     Indexes no query uses. Most repeat the primary key, which the test above catches, but
@@ -46,7 +46,7 @@ public sealed class SchemaIndexTests(GrimoireCoreFactory database)
     [Fact]
     public async Task TheRedundantIndexesAreDropped() =>
         (
-            await QueryNamesAsync(
+            await this.QueryNamesAsync(
                 "SELECT indexname FROM pg_indexes WHERE indexname = ANY(@names)",
                 new NpgsqlParameter(
                     "names",

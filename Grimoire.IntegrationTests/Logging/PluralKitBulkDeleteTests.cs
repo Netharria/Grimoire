@@ -39,7 +39,7 @@ public sealed class PluralKitBulkDeleteTests(GrimoireCoreFactory database) : IAs
         });
         await this._bot.ConfigureModerationAsync();
         await this._bot.ConfigureMessageLogAsync();
-        await this._bot.SetLogChannelAsync(GuildLogType.BulkMessageDeleted, Guild.ModLog);
+        await this._bot.SetLogChannelAsync(GuildLogType.BulkMessageDeleted, this.Guild.ModLog);
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -50,9 +50,9 @@ public sealed class PluralKitBulkDeleteTests(GrimoireCoreFactory database) : IAs
     {
         var proxies = new List<ulong>();
         foreach (var content in new[] { "one", "two", "three" })
-            proxies.Add(await ProxyAsync(content));
+            proxies.Add(await this.ProxyAsync(content));
 
-        this._bot.BulkDeleteMessages(Channel, [.. proxies]);
+        this._bot.BulkDeleteMessages(this.Channel, [.. proxies]);
 
         var post = await this._bot.Rest.WaitForRequestAsync(request =>
             this._bot.IsModLogPost(request)
@@ -64,7 +64,7 @@ public sealed class PluralKitBulkDeleteTests(GrimoireCoreFactory database) : IAs
         var dump = post.Files.ShouldHaveSingleItem().Value;
         foreach (var proxy in proxies)
             dump.ShouldContain(
-                $"**user1** (`{Guild.User1.Id}`) via PluralKit (system `abcde`, member `fghij`) · message `{proxy}`\n"
+                $"**user1** (`{this.Guild.User1.Id}`) via PluralKit (system `abcde`, member `fghij`) · message `{proxy}`\n"
             );
         dump.ShouldNotContain(this._webhook.Id.ToString());
     }
@@ -72,10 +72,10 @@ public sealed class PluralKitBulkDeleteTests(GrimoireCoreFactory database) : IAs
     /// <summary>The original, replaced by a proxy and linked to it, as when PluralKit deletes the original. Returns the proxy.</summary>
     private async Task<ulong> ProxyAsync(string content)
     {
-        var original = await SendLoggedAsync(Guild.User1, $"a:{content}");
-        var proxy = await SendLoggedAsync(this._webhook, content);
-        this._pluralKit.AddProxy(original, proxy, Guild.User1, Guild, "abcde", "fghij");
-        this._bot.DeleteMessage(original, Channel);
+        var original = await this.SendLoggedAsync(this.Guild.User1, $"a:{content}");
+        var proxy = await this.SendLoggedAsync(this._webhook, content);
+        this._pluralKit.AddProxy(original, proxy, this.Guild.User1, this.Guild, "abcde", "fghij");
+        this._bot.DeleteMessage(original, this.Channel);
         (
             await GrimoireTestBot.EventuallyAsync(
                 async () =>
@@ -89,7 +89,7 @@ public sealed class PluralKitBulkDeleteTests(GrimoireCoreFactory database) : IAs
 
     private async Task<ulong> SendLoggedAsync(FakeUser author, string content)
     {
-        var messageId = this._bot.SendMessage(author, Channel, content);
+        var messageId = this._bot.SendMessage(author, this.Channel, content);
         (
             await GrimoireTestBot.EventuallyAsync(
                 () => database.Rows.IsSavedAsync(messageId),

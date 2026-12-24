@@ -179,7 +179,7 @@ public sealed class MuteMemberTests
     [Fact]
     public async Task AMember_IsChecked_Recorded_Muted_Dmed_ThenReplied()
     {
-        var reply = (await Mute(Some(Muted(false)))).ShouldSucceed();
+        var reply = (await this.Mute(Some(Muted(false)))).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldBe([
             ReadModeration,
@@ -218,7 +218,7 @@ public sealed class MuteMemberTests
     [Fact]
     public async Task TheSinAndTheMute_AreRecordedAtTheInvocationsTime_WithTheLease()
     {
-        (await Mute(Some(Muted(false)))).ShouldSucceed();
+        (await this.Mute(Some(Muted(false)))).ShouldSucceed();
 
         (
             Parameter(this._env, "Sins.Insert", "Type"),
@@ -236,7 +236,7 @@ public sealed class MuteMemberTests
     [Fact]
     public async Task NoReason_LeavesItOut_Everywhere()
     {
-        var reply = (await Mute(Some(Muted(false)), null)).ShouldSucceed();
+        var reply = (await this.Mute(Some(Muted(false)), null)).ShouldSucceed();
 
         FieldNames(reply.Embed).ShouldNotContain("Reason");
         this._env.Discord.RoleChanges.Single().Reason.IsNone.ShouldBeTrue();
@@ -249,7 +249,7 @@ public sealed class MuteMemberTests
     [Fact]
     public async Task AnAbsentUser_IsRecorded_NotRanked_NotDmed_AndWaits()
     {
-        var reply = (await Mute(None)).ShouldSucceed();
+        var reply = (await this.Mute(None)).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldBe([
             ReadModeration,
@@ -271,7 +271,7 @@ public sealed class MuteMemberTests
     [Fact]
     public async Task AMemberAlreadyHoldingTheRole_IsNotGivenItAgain()
     {
-        (await Mute(Some(Muted()))).ShouldSucceed();
+        (await this.Mute(Some(Muted()))).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldNotContain(Grant);
         this._env.Journal.Entries.ShouldContain(Activate);
@@ -282,7 +282,7 @@ public sealed class MuteMemberTests
     {
         this._env.Settings.Has(Guild, new ModerationConfig());
 
-        (await Mute(Some(Muted(false))))
+        (await this.Mute(Some(Muted(false))))
             .ShouldFail()
             .ShouldBeOfType<NotFound>()
             .Message.ShouldBe(MuteMember<CommandRuntime>.NotConfigured);
@@ -294,7 +294,7 @@ public sealed class MuteMemberTests
     {
         this._env.Settings.Has(Guild, new ModerationConfig { MuteRole = new RoleId(999) });
 
-        (await Mute(Some(Muted(false))))
+        (await this.Mute(Some(Muted(false))))
             .ShouldFail()
             .ShouldBeOfType<NotFound>()
             .Message.ShouldBe(MuteMember<CommandRuntime>.RoleDeleted);
@@ -307,7 +307,9 @@ public sealed class MuteMemberTests
     {
         this._env.Discord.Has(TheMuteRole with { Position = 50 });
 
-        var refusal = (await Mute(Some(Muted(false)))).ShouldFail().ShouldBeOfType<Forbidden>();
+        var refusal = (await this.Mute(Some(Muted(false))))
+            .ShouldFail()
+            .ShouldBeOfType<Forbidden>();
 
         refusal.Refusal.ShouldBeSome().Permission.ShouldBe("Manage Roles");
         this._env.Database.Calls.ShouldBeEmpty();
@@ -316,7 +318,7 @@ public sealed class MuteMemberTests
     [Fact]
     public async Task ARankRefusal_RecordsNothing()
     {
-        (await Mute(Some(Member(Target, 30))))
+        (await this.Mute(Some(Member(Target, 30))))
             .ShouldFail()
             .ShouldBeOfType<Forbidden>()
             .Message.ShouldBe("You can't mute someone ranked at or above you.");
@@ -326,7 +328,7 @@ public sealed class MuteMemberTests
     /// <summary>The mute role doesn't rank the target, so a muted member can be muted again.</summary>
     [Fact]
     public async Task TheMuteRole_DoesntCountTowardsTheTargetsRank() =>
-        (await Mute(Some(Member(Target, 10, more: (MuteRole, 40))))).ShouldSucceed();
+        (await this.Mute(Some(Member(Target, 10, more: (MuteRole, 40))))).ShouldSucceed();
 
     /// <summary>Nothing is given before the record, so an outage leaves nothing behind.</summary>
     [Fact]
@@ -334,7 +336,7 @@ public sealed class MuteMemberTests
     {
         this._env.Database.Fails("Sins.Insert", new Unavailable("down"));
 
-        (await Mute(Some(Muted(false)))).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await this.Mute(Some(Muted(false)))).ShouldFail().ShouldBeOfType<Unavailable>();
         this._env.Journal.Entries.ShouldContain("rollback");
         this._env.Journal.Entries.ShouldNotContain(Grant);
     }
@@ -345,7 +347,7 @@ public sealed class MuteMemberTests
     {
         this._env.Discord.Fails("Discord.GrantRole", error);
 
-        var reply = (await Mute(Some(Muted(false)))).ShouldSucceed();
+        var reply = (await this.Mute(Some(Muted(false)))).ShouldSucceed();
 
         Field(reply.Embed, "Status").ShouldBe(status);
         this._env.Journal.Entries.ShouldNotContain(Activate);
@@ -358,7 +360,7 @@ public sealed class MuteMemberTests
     {
         this._env.Database.Fails(MuteSql.ActivateName, new Unavailable("down"));
 
-        var reply = (await Mute(Some(Muted(false)))).ShouldSucceed();
+        var reply = (await this.Mute(Some(Muted(false)))).ShouldSucceed();
 
         FieldNames(reply.Embed).ShouldNotContain("Status");
         this._env.Log.Entries.ShouldContain(entry =>
@@ -372,7 +374,7 @@ public sealed class MuteMemberTests
     [Fact]
     public async Task ABot_IsMuted_WithoutADm()
     {
-        var reply = (await Mute(Some(Muted(false, true)))).ShouldSucceed();
+        var reply = (await this.Mute(Some(Muted(false, true)))).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldNotContain(SendDm);
         Field(reply.Embed, "Notified").ShouldBe("No: bots can't receive DMs");
@@ -381,7 +383,7 @@ public sealed class MuteMemberTests
     [Fact]
     public async Task TheCounters_SayAppliedByTheCommand()
     {
-        (await Mute(Some(Muted(false)))).ShouldSucceed();
+        (await this.Mute(Some(Muted(false)))).ShouldSucceed();
 
         this._env.Telemetry.Counts.ShouldContain(count =>
             count.Counter == Counter.MuteTransitions
@@ -419,23 +421,23 @@ public sealed class MuteMemberDetailTests
     [Fact]
     public async Task TheRootSpan_SaysApplied()
     {
-        await Mute(Some(Muted(false))).ShouldSucceed();
-        RootTag.ShouldBe(Some((object)"applied"));
+        await this.Mute(Some(Muted(false))).ShouldSucceed();
+        this.RootTag.ShouldBe(Some((object)"applied"));
     }
 
     [Fact]
     public async Task TheRootSpan_SaysAwaitingRejoin()
     {
-        await Mute(None).ShouldSucceed();
-        RootTag.ShouldBe(Some((object)"awaiting_rejoin"));
+        await this.Mute(None).ShouldSucceed();
+        this.RootTag.ShouldBe(Some((object)"awaiting_rejoin"));
     }
 
     [Fact]
     public async Task TheRootSpan_SaysQueued()
     {
         this._env.Discord.Fails("Discord.GrantRole", FakeDiscord.Outage());
-        await Mute(Some(Muted(false))).ShouldSucceed();
-        RootTag.ShouldBe(Some((object)"queued"));
+        await this.Mute(Some(Muted(false))).ShouldSucceed();
+        this.RootTag.ShouldBe(Some((object)"queued"));
     }
 
     /// <summary>Length and Notified share the second row, above the Reason.</summary>
@@ -466,7 +468,9 @@ public sealed class MuteMemberDetailTests
     {
         this._env.Discord.Has(TheMuteRole with { Position = 50 });
 
-        var refused = (await Mute(Some(Muted(false)))).ShouldFail().ShouldBeOfType<Forbidden>();
+        var refused = (await this.Mute(Some(Muted(false))))
+            .ShouldFail()
+            .ShouldBeOfType<Forbidden>();
 
         refused.Message.ShouldBe(
             "I can't give the mute role: it's at or above my highest role. I need **Manage Roles**, "

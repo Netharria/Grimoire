@@ -49,8 +49,8 @@ public sealed class BackfillUsernamesTests
     [Fact]
     public async Task EachUser_IsAsked_Recorded_AndCounted()
     {
-        Named(new UserId(41), "known");
-        Named(new UserId(42), "deleted_user_1");
+        this.Named(new UserId(41), "known");
+        this.Named(new UserId(42), "deleted_user_1");
         this._env.Database.Returns(
             UserLogSql.UnnamedName,
             new UserId(41),
@@ -64,7 +64,7 @@ public sealed class BackfillUsernamesTests
             .ShouldSucceed()
             .ShouldBe(None);
 
-        Outcomes.ShouldBe(["recorded", "deleted", "unknown"]);
+        this.Outcomes.ShouldBe(["recorded", "deleted", "unknown"]);
         this._env.Database.Calls.Count(call => call.Name == UserLogSql.RecordUsernameName)
             .ShouldBe(2);
     }
@@ -99,7 +99,7 @@ public sealed class BackfillUsernamesTests
             .GetProperty("Batch")!
             .GetValue(read)
             .ShouldBe(BackfillUsernames<GrimoireRuntime>.Batch);
-        Outcomes.Count.ShouldBe(BackfillUsernames<GrimoireRuntime>.Batch);
+        this.Outcomes.Count.ShouldBe(BackfillUsernames<GrimoireRuntime>.Batch);
     }
 
     [Fact]
@@ -111,27 +111,27 @@ public sealed class BackfillUsernamesTests
         (await this._env.Run(BackfillUsernames<GrimoireRuntime>.Page(new UserId(0))))
             .ShouldFail()
             .ShouldBeOfType<Unavailable>();
-        Outcomes.ShouldBeEmpty();
+        this.Outcomes.ShouldBeEmpty();
     }
 
     [Fact]
     public async Task AnUnknownUser_IsSkipped_AndThePageGoesOn()
     {
-        Named(new UserId(42), "known");
+        this.Named(new UserId(42), "known");
         this._env.Database.Returns(UserLogSql.UnnamedName, new UserId(41), new UserId(42));
         this._env.Database.Affects(UserLogSql.LockName, 1);
         this._env.Database.Affects(UserLogSql.RecordUsernameName, 1);
 
         await this._env.Run(BackfillUsernames<GrimoireRuntime>.Page(new UserId(0))).ShouldSucceed();
 
-        Outcomes.ShouldBe(["unknown", "recorded"]);
+        this.Outcomes.ShouldBe(["unknown", "recorded"]);
     }
 
     /// <summary>A deleted account is recorded under the placeholder Discord gives it.</summary>
     [Fact]
     public async Task ADeletedAccount_IsRecordedAsNamed()
     {
-        Named(new UserId(41), "deleted_user_1");
+        this.Named(new UserId(41), "deleted_user_1");
         this._env.Database.Returns(UserLogSql.UnnamedName, new UserId(41));
         this._env.Database.Affects(UserLogSql.LockName, 1);
         this._env.Database.Affects(UserLogSql.RecordUsernameName, 1);
@@ -185,6 +185,6 @@ public sealed class BackfillUsernamesTests
         await worker.RunTickAsync(CancellationToken.None);
 
         this._env.Database.Calls.Count(call => call.Name == UserLogSql.UnnamedName).ShouldBe(2);
-        Outcomes.ShouldBe(["unknown"]);
+        this.Outcomes.ShouldBe(["unknown"]);
     }
 }

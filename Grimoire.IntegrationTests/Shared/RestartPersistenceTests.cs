@@ -27,14 +27,14 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
-    private ModeratorId Owner => new(Guild.Owner.Id);
+    private GuildId GuildId => new(this.Guild.Id);
+    private ModeratorId Owner => new(this.Guild.Owner.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
     {
         await database.ResetDatabase();
-        await StartAsync();
+        await this.StartAsync();
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -48,22 +48,22 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
     private async Task RestartAsync()
     {
         await this._bot.DisposeAsync();
-        await StartAsync();
+        await this.StartAsync();
     }
 
     /// <summary>Module states set through /Modules Set are the same after a restart.</summary>
     [Fact]
     public async Task ModuleStates_SurviveARestart()
     {
-        await SetModuleAsync(ModuleArgument.Leveling, true);
-        await SetModuleAsync(ModuleArgument.Commands, true);
-        await SetModuleAsync(ModuleArgument.Moderation, false);
-        var before = (await ModulesViewAsync()).Description;
+        await this.SetModuleAsync(ModuleArgument.Leveling, true);
+        await this.SetModuleAsync(ModuleArgument.Commands, true);
+        await this.SetModuleAsync(ModuleArgument.Moderation, false);
+        var before = (await this.ModulesViewAsync()).Description;
 
         await this._bot.DisposeAsync();
         this._bot = await GrimoireTestBot.StartAsync(database);
 
-        (await ModulesViewAsync()).Description.ShouldBe(before);
+        (await this.ModulesViewAsync()).Description.ShouldBe(before);
         before.ShouldBe(ModuleWording.View(ModuleArgument.Leveling, ModuleArgument.Commands));
     }
 
@@ -71,14 +71,18 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task ThreadLock_SurvivesARestart()
     {
-        await this._bot.LockThreadAsync(Guild.PublicThread, TimeSpan.FromMinutes(30));
+        await this._bot.LockThreadAsync(this.Guild.PublicThread, TimeSpan.FromMinutes(30));
 
-        await RestartAsync();
-        var messageId = this._bot.SendMessage(Guild.User1, Guild.PublicThread, "still locked?");
+        await this.RestartAsync();
+        var messageId = this._bot.SendMessage(
+            this.Guild.User1,
+            this.Guild.PublicThread,
+            "still locked?"
+        );
 
         await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Delete
-            && request.Path == $"channels/{Guild.PublicThread.Id}/messages/{messageId}"
+            && request.Path == $"channels/{this.Guild.PublicThread.Id}/messages/{messageId}"
         );
     }
 
@@ -89,24 +93,25 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
         var muteRoleId = this._bot.Rest.CreateRole("Muted");
         await this._bot.SetMuteRoleAsync(muteRoleId);
         await database.Rows.SeedActiveMuteAsync(
-            GuildId,
-            new UserId(Guild.User1.Id),
-            new ModeratorId(Guild.Moderator.Id),
+            this.GuildId,
+            new UserId(this.Guild.User1.Id),
+            new ModeratorId(this.Guild.Moderator.Id),
             DateTimeOffset.UtcNow.AddMinutes(-1),
             31,
             new RoleId(muteRoleId)
         );
 
-        await RestartAsync();
+        await this.RestartAsync();
         this._bot.Rest.CreateRole("Muted").ShouldBe(muteRoleId);
         await this._bot.SettleAsync();
-        this._bot.MemberLeaves(Guild.User1);
+        this._bot.MemberLeaves(this.Guild.User1);
         await this._bot.SettleAsync();
-        this._bot.MemberJoins(Guild.User1);
+        this._bot.MemberJoins(this.Guild.User1);
 
         var grant = await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Put
-            && request.Path == $"guilds/{Guild.Id}/members/{Guild.User1.Id}/roles/{muteRoleId}"
+            && request.Path
+                == $"guilds/{this.Guild.Id}/members/{this.Guild.User1.Id}/roles/{muteRoleId}"
         );
         grant.AuditLogReason.ShouldBeOneOf(
             "Rejoined while muted",
@@ -119,13 +124,15 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
     public async Task XpTimeout_SurvivesARestart()
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
-        this._bot.SendMessage(Guild.User1, Guild.General, "first");
-        (await WaitForEarnedCountAsync(Guild.User1, count => count > 0)).ShouldBe(1);
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "first");
+        (await this.WaitForEarnedCountAsync(this.Guild.User1, count => count > 0)).ShouldBe(1);
 
-        await RestartAsync();
-        this._bot.SendMessage(Guild.User1, Guild.General, "second");
+        await this.RestartAsync();
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "second");
 
-        (await this._bot.AfterSettlingAsync(() => EarnedCountAsync(Guild.User1))).ShouldBe(1);
+        (
+            await this._bot.AfterSettlingAsync(() => this.EarnedCountAsync(this.Guild.User1))
+        ).ShouldBe(1);
     }
 
     /// <summary>
@@ -138,16 +145,16 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
         await this._bot.SetModuleAsync(Module.AntiSpam, true);
         var muteRoleId = this._bot.Rest.CreateRole("Muted");
         await this._bot.SetMuteRoleAsync(muteRoleId);
-        await SpamAsync();
-        Field(await WaitForSpamMuteAsync(), "Length").ShouldBe("1 Minute");
+        await this.SpamAsync();
+        Field(await this.WaitForSpamMuteAsync(), "Length").ShouldBe("1 Minute");
         await this._bot.SettleAsync();
-        await this._bot.EndMuteAsync(GuildId, new UserId(Guild.User1.Id), Owner);
+        await this._bot.EndMuteAsync(this.GuildId, new UserId(this.Guild.User1.Id), this.Owner);
 
-        await RestartAsync();
+        await this.RestartAsync();
         this._bot.Rest.CreateRole("Muted").ShouldBe(muteRoleId);
-        await SpamAsync();
+        await this.SpamAsync();
 
-        Field(await WaitForSpamMuteAsync(), "Length").ShouldBe("2 Minutes");
+        Field(await this.WaitForSpamMuteAsync(), "Length").ShouldBe("2 Minutes");
     }
 
     /// <summary>A learned custom command answers both its text trigger and /Command after a restart.</summary>
@@ -157,18 +164,18 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
         await this._bot.SetModuleAsync(Module.Commands, true);
         await this._bot.LearnCommandAsync("hello", "Hello there!");
 
-        await RestartAsync();
-        this._bot.SendMessage(Guild.User1, Guild.General, "!hello");
+        await this.RestartAsync();
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!hello");
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "command",
-            Guild.User1,
+            this.Guild.User1,
             SlashOption.String("command_name", "hello")
         );
 
         reply.Message["content"]!.GetValue<string>().ShouldBe("Hello there!");
         var post = await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Post
-            && request.Path == $"channels/{Guild.General.Id}/messages"
+            && request.Path == $"channels/{this.Guild.General.Id}/messages"
         );
         post.Json!["content"]!.GetValue<string>().ShouldBe("Hello there!");
     }
@@ -176,7 +183,7 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
     private Task<FakeReply> SetModuleAsync(ModuleArgument module, bool enable) =>
         this._bot.RunSlashCommandAndWaitAsync(
             "modules",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand(
                 "set",
                 SlashOption.Enum("module", module),
@@ -187,21 +194,23 @@ public sealed class RestartPersistenceTests(GrimoireCoreFactory database) : IAsy
     private Task<FakeReply> ModulesViewAsync() =>
         this._bot.RunSlashCommandAndWaitAsync(
             "modules",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand("view")
         );
 
     private Task<int> WaitForEarnedCountAsync(FakeUser user, Func<int, bool> isDone) =>
-        GrimoireTestBot.EventuallyAsync(() => EarnedCountAsync(user), isDone);
+        GrimoireTestBot.EventuallyAsync(() => this.EarnedCountAsync(user), isDone);
 
     private async Task<int> EarnedCountAsync(FakeUser user) =>
-        (await database.Rows.EntriesAsync(GuildId, new UserId(user.Id), XpSql.Types.Earned)).Count;
+        (
+            await database.Rows.EntriesAsync(this.GuildId, new UserId(user.Id), XpSql.Types.Earned)
+        ).Count;
 
     private async Task SpamAsync()
     {
         for (var i = 0; i < 6; i++)
         {
-            this._bot.SendMessage(Guild.User1, Guild.General, "buy cheap gold now");
+            this._bot.SendMessage(this.Guild.User1, this.Guild.General, "buy cheap gold now");
             await Task.Delay(TimeSpan.FromMilliseconds(30), Token);
         }
     }

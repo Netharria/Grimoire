@@ -24,7 +24,7 @@ internal sealed class GuildStatusEvents(EventRunner runner)
         IEventHandler<GuildDeletedEventArgs>
 {
     public Task HandleEventAsync(DiscordClient sender, GuildCreatedEventArgs args) =>
-        Show(args.Guild.GetGuildId());
+        this.Show(args.Guild.GetGuildId());
 
     private Task Show(Option<GuildId> guild) =>
         runner.Run(ShowGuildStatus<GrimoireRuntime>.Handler, guild, () =>
@@ -32,10 +32,10 @@ internal sealed class GuildStatusEvents(EventRunner runner)
         );
 
     public Task HandleEventAsync(DiscordClient sender, GuildDeletedEventArgs args) =>
-        Show(args.Guild.GetGuildId());
+        this.Show(args.Guild.GetGuildId());
 
     public Task HandleEventAsync(DiscordClient sender, GuildDownloadCompletedEventArgs args) =>
-        Show(None);
+        this.Show(None);
 }
 
 public static class ShowGuildStatus

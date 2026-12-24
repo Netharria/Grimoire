@@ -57,10 +57,7 @@ namespace Grimoire.Migrations
                         nullable: true
                     ),
                 },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_AlertOccurrences", x => x.Id);
-                }
+                constraints: table => table.PrimaryKey("PK_AlertOccurrences", x => x.Id)
             );
 
             migrationBuilder.CreateIndex(
@@ -79,9 +76,7 @@ namespace Grimoire.Migrations
         }
 
         /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
+        protected override void Down(MigrationBuilder migrationBuilder) =>
             migrationBuilder.DropTable(name: "AlertOccurrences");
-        }
     }
 }

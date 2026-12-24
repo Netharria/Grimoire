@@ -7,11 +7,10 @@
 
 using Grimoire.Migrations.Conventions;
 using Grimoire.Migrations.Model;
+using ProxiedMessageLink = Grimoire.Migrations.Model.ProxiedMessageLink;
+using Sin = Grimoire.Migrations.Model.Sin;
 
 namespace Grimoire.Migrations;
-
-using ProxiedMessageLink = Model.ProxiedMessageLink;
-using Sin = Model.Sin;
 
 /// <summary>
 ///     The one EF context: it migrates the database, the <c>public</c> and <c>Settings</c> schemas as one ordered

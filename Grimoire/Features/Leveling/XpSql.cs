@@ -194,7 +194,7 @@ public static class XpSql
             """,
             new
             {
-                Earned = Types.Earned,
+                Types.Earned,
                 Compacted = Types.EarnedCompacted,
                 Cutoff = cutoff,
                 AfterUser = after.Map(member => unchecked((long)member.User.Value)).IfNone(-1L),
@@ -256,7 +256,7 @@ public static class XpSql
             {
                 Guilds = DatabaseColumns.Ids(members.Map(member => member.Guild)),
                 Users = DatabaseColumns.Ids(members.Map(member => member.User)),
-                Earned = Types.Earned,
+                Types.Earned,
                 Compacted = Types.EarnedCompacted,
                 Cutoff = cutoff,
             }
@@ -278,13 +278,13 @@ public static class XpSql
     /// <summary>A member <see cref="CompactionCandidates" /> returns.</summary>
     public sealed record Candidate(GuildId Guild, UserId User)
     {
-        public XpMember Member => new(Guild, User);
+        public XpMember Member => new(this.Guild, this.User);
     }
 
     /// <summary>A member's total, as <see cref="Totals" /> returns it.</summary>
     public sealed record MemberTotal(GuildId Guild, UserId User, long Total)
     {
-        public XpMember Member => new(Guild, User);
+        public XpMember Member => new(this.Guild, this.User);
     }
 
     /// <summary>The stored <c>Type</c> of each kind of entry.</summary>

@@ -54,11 +54,11 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task AnIssue_PostsOncePerDay_AndCountsRepeats()
     {
-        var issue = GuildIssueCatalog.CannotReadAuditLog(new GuildId(Guild.Id));
+        var issue = GuildIssueCatalog.CannotReadAuditLog(new GuildId(this.Guild.Id));
 
-        await Reporter.ReportAsync(issue);
-        await Reporter.ReportAsync(issue);
-        await Reporter.ReportAsync(issue);
+        await this.Reporter.ReportAsync(issue);
+        await this.Reporter.ReportAsync(issue);
+        await this.Reporter.ReportAsync(issue);
 
         var first = await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]
@@ -69,10 +69,10 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
         first["description"]!
             .GetValue<string>()
             .ShouldBe($"{issue.Summary}\n{ReportIssue.FixLine(issue)}");
-        (await ModLogPostsAfterSettlingAsync(issue.Summary)).ShouldBe(1);
+        (await this.ModLogPostsAfterSettlingAsync(issue.Summary)).ShouldBe(1);
 
         this._clock.Advance(TimeSpan.FromDays(1) + TimeSpan.FromMinutes(1));
-        await Reporter.ReportAsync(issue);
+        await this.Reporter.ReportAsync(issue);
 
         await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]
@@ -85,7 +85,7 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
         await this._bot.RunEffectTickAsync<WarningReports>();
         (await database.Rows.AlertsAsync()).ShouldHaveSingleItem().Count.ShouldBe(4);
         var recorded = (
-            await database.Rows.IssuesAsync(new GuildId(Guild.Id), this._clock.GetUtcNow())
+            await database.Rows.IssuesAsync(new GuildId(this.Guild.Id), this._clock.GetUtcNow())
         ).ShouldHaveSingleItem();
         recorded.Code.ShouldBe(issue.Code);
         recorded.Count.ShouldBe(4);
@@ -96,10 +96,10 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task DifferentIssues_AreThrottledSeparately()
     {
-        var guildId = new GuildId(Guild.Id);
+        var guildId = new GuildId(this.Guild.Id);
 
-        await Reporter.ReportAsync(GuildIssueCatalog.CannotReadAuditLog(guildId));
-        await Reporter.ReportAsync(GuildIssueCatalog.MuteRoleMissing(guildId));
+        await this.Reporter.ReportAsync(GuildIssueCatalog.CannotReadAuditLog(guildId));
+        await this.Reporter.ReportAsync(GuildIssueCatalog.MuteRoleMissing(guildId));
 
         await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]
@@ -129,7 +129,7 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
                 resumes => resumes > 0
             )
         ).ShouldBe(1);
-        (await this._bot.RunSlashCommandAndWaitAsync("level", Guild.User1)).ShouldNotBeNull();
+        (await this._bot.RunSlashCommandAndWaitAsync("level", this.Guild.User1)).ShouldNotBeNull();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -184,7 +184,7 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
         this._clock.Advance(TimeSpan.FromMinutes(2));
         await this._bot.RunEffectTickAsync<GatewayWatchdog>();
 
-        (await this._bot.Rest.WaitForRequestAsync(IsUrgentPost)).Json!["content"]!
+        (await this._bot.Rest.WaitForRequestAsync(this.IsUrgentPost)).Json!["content"]!
             .GetValue<string>()
             .ShouldBe(
                 "**[URGENT]** GatewayDisconnected\nNo data from the Discord gateway for 3 minutes. Events in this "
@@ -194,7 +194,7 @@ public sealed class GatewayAndIssueTests(GrimoireCoreFactory database) : IAsyncL
 
     private bool IsUrgentPost(RecordedRequest request) =>
         request.Method == HttpMethod.Post
-        && request.Path == $"channels/{Guild.General.Id}/messages"
+        && request.Path == $"channels/{this.Guild.General.Id}/messages"
         && request.Body?.Contains("[URGENT]", StringComparison.Ordinal) == true;
 
     private async Task<int> ModLogPostsAfterSettlingAsync(string text)

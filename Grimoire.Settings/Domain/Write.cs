@@ -16,7 +16,7 @@ public closed record Write<T>
 {
     /// <summary>Maps a saved value. An unchanged write stays unchanged.</summary>
     public Write<TOut> Map<TOut>(Func<T, TOut> mapper) =>
-        Match<Write<TOut>>(
+        this.Match<Write<TOut>>(
             value => new Write<TOut>.Saved(mapper(value)),
             () => new Write<TOut>.Unchanged()
         );

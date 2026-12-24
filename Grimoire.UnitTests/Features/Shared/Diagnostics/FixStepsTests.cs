@@ -18,19 +18,19 @@ namespace Grimoire.UnitTests.Features.Shared.Diagnostics;
 
 public sealed class FixStepsTests
 {
-    private static readonly ChannelId Category = new(200);
-    private static readonly ChannelId Inside = new(201);
-    private static readonly ChannelId Alone = new(150);
-    private static readonly OverwriteTarget Bot = new OverwriteTarget.Member(BotUser);
+    private static readonly ChannelId _category = new(200);
+    private static readonly ChannelId _inside = new(201);
+    private static readonly ChannelId _alone = new(150);
+    private static readonly OverwriteTarget _bot = new OverwriteTarget.Member(BotUser);
 
     private static FixPlan Plan(GuildLayout layout) =>
         FixPlan.Of(layout, ModerationChanges.Of(layout, MuteRoleState.Of(Some(MuteRole), layout)));
 
     private static GuildLayout Grouped() =>
         Guild([
-            Channel(Inside, DiscordChannelType.Text, Some(Category)),
-            Channel(Alone, DiscordChannelType.Text, None),
-            Channel(Category, DiscordChannelType.Category, None),
+            Channel(_inside, DiscordChannelType.Text, Some(_category)),
+            Channel(_alone, DiscordChannelType.Text, None),
+            Channel(_category, DiscordChannelType.Category, None),
         ]);
 
     [Fact]
@@ -38,8 +38,8 @@ public sealed class FixStepsTests
     {
         var groups = FixSteps.Of(Plan(Grouped()));
 
-        groups.Map(group => group.FixedAt).ShouldBe([Category, Alone]);
-        groups[0].Channels.Map(channel => channel.Channel.Id).ShouldBe([Category, Inside]);
+        groups.Map(group => group.FixedAt).ShouldBe([_category, _alone]);
+        groups[0].Channels.Map(channel => channel.Channel.Id).ShouldBe([_category, _inside]);
         groups
             .Bind(group => group.Channels)
             .ForAll(channel =>
@@ -65,9 +65,9 @@ public sealed class FixStepsTests
             .Of(plan)
             .Bind(group => group.Channels)
             .Bind(channel => channel.Steps)
-            .Find(step => step.Target == Bot)
+            .Find(step => step.Target == _bot)
             .ShouldBeSome()
-            .Value.ShouldBe(plan.Edits.Find(edit => edit.Target == Bot).ShouldBeSome().After);
+            .Value.ShouldBe(plan.Edits.Find(edit => edit.Target == _bot).ShouldBeSome().After);
     }
 
     [Fact]
@@ -113,9 +113,9 @@ public sealed class FixStepsTests
         var groups = FixSteps.Of(
             Plan(
                 Guild([
-                    Channel(Inside, DiscordChannelType.Text, Some(Category)),
-                    Channel(new ChannelId(202), DiscordChannelType.Text, Some(Category)),
-                    Channel(Category, DiscordChannelType.Category, None),
+                    Channel(_inside, DiscordChannelType.Text, Some(_category)),
+                    Channel(new ChannelId(202), DiscordChannelType.Text, Some(_category)),
+                    Channel(_category, DiscordChannelType.Category, None),
                 ])
             )
         );
@@ -172,7 +172,7 @@ public sealed class FixStepsTests
 
 public sealed class GuildLayoutTests
 {
-    private static readonly OverwriteTarget Mute = new OverwriteTarget.Role(MuteRole);
+    private static readonly OverwriteTarget _mute = new OverwriteTarget.Role(MuteRole);
 
     [Fact]
     public void WithRole_adds_a_role_and_replaces_one_with_the_same_id()
@@ -198,13 +198,13 @@ public sealed class GuildLayoutTests
         var bot = new Overwrite(See, DiscordPermissions.None);
 
         var after = layout.Apply([
-            (General, Mute, denied),
+            (General, _mute, denied),
             (General, new OverwriteTarget.Member(BotUser), bot),
-            (new ChannelId(999), Mute, denied),
+            (new ChannelId(999), _mute, denied),
         ]);
 
         var overwrites = after.Channels.ShouldHaveSingleItem().Overwrites;
-        overwrites.Find(entry => entry.Target == Mute).ShouldBeSome().Value.ShouldBe(denied);
+        overwrites.Find(entry => entry.Target == _mute).ShouldBeSome().Value.ShouldBe(denied);
         overwrites
             .Find(entry => entry.Target == new OverwriteTarget.Member(BotUser))
             .ShouldBeSome()

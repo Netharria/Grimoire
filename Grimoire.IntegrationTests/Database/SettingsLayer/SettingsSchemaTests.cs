@@ -123,7 +123,7 @@ public sealed class SettingsSchemaTests(SettingsTestsFactory factory) : IAsyncLi
     public async Task ADocumentRow_NeedsAVersionFromOne_AndAnObject(string value, int version) =>
         (
             await Should.ThrowAsync<PostgresException>(() =>
-                ExecuteAsync(
+                this.ExecuteAsync(
                     $"""
                     INSERT INTO "Settings"."GuildSettings" ("GuildId", "Document", "Version", "Value", "SetBy", "SetAt")
                     VALUES (1, 'Modules', {version}, '{value}', 0, now());
@@ -146,7 +146,7 @@ public sealed class SettingsSchemaTests(SettingsTestsFactory factory) : IAsyncLi
     public async Task AMuteRow_HoldsExactlyWhatItsStateNeeds(string state) =>
         (
             await Should.ThrowAsync<PostgresException>(() =>
-                ExecuteAsync(
+                this.ExecuteAsync(
                     $"""
                     INSERT INTO "Settings"."Mutes" ("GuildId", "UserId", "SinId", "ModeratorId", "SetAt", "EndTime",
                         "State", "ActivatedAt", "EndedAt", "RemovedBy")
@@ -159,7 +159,7 @@ public sealed class SettingsSchemaTests(SettingsTestsFactory factory) : IAsyncLi
     [Fact]
     public async Task AMember_HasAtMostOneMuteInForce_ButAnyNumberEnded()
     {
-        await ExecuteAsync(
+        await this.ExecuteAsync(
             """
             INSERT INTO "Settings"."Mutes" ("GuildId", "UserId", "SinId", "ModeratorId", "SetAt", "EndTime", "State",
                 "ActivatedAt", "EndedAt", "RemovedBy")
@@ -171,7 +171,7 @@ public sealed class SettingsSchemaTests(SettingsTestsFactory factory) : IAsyncLi
 
         (
             await Should.ThrowAsync<PostgresException>(() =>
-                ExecuteAsync(
+                this.ExecuteAsync(
                     """
                     INSERT INTO "Settings"."Mutes" ("GuildId", "UserId", "SinId", "ModeratorId", "SetAt", "EndTime", "State")
                     VALUES (1, 2, 6, 9, now(), now() + interval '1 hour', 'Pending');
@@ -191,17 +191,17 @@ public sealed class SettingsSchemaTests(SettingsTestsFactory factory) : IAsyncLi
                 "ActivatedAt"{columns})
             VALUES (1, 2, 9, now(), now() + interval '1 hour', 'Active', now(){values});
             """;
-        await ExecuteAsync(insert);
+        await this.ExecuteAsync(insert);
 
-        (await Should.ThrowAsync<PostgresException>(() => ExecuteAsync(insert))).SqlState.ShouldBe(
-            UniqueViolation
-        );
+        (
+            await Should.ThrowAsync<PostgresException>(() => this.ExecuteAsync(insert))
+        ).SqlState.ShouldBe(UniqueViolation);
     }
 
     [Fact]
     public async Task EachMute_ComesFromItsOwnSin()
     {
-        await ExecuteAsync(
+        await this.ExecuteAsync(
             """
             INSERT INTO "Settings"."Mutes" ("GuildId", "UserId", "SinId", "ModeratorId", "SetAt", "EndTime", "State",
                                             "ActivatedAt")
@@ -211,7 +211,7 @@ public sealed class SettingsSchemaTests(SettingsTestsFactory factory) : IAsyncLi
 
         (
             await Should.ThrowAsync<PostgresException>(() =>
-                ExecuteAsync(
+                this.ExecuteAsync(
                     """
                     INSERT INTO "Settings"."Mutes" ("GuildId", "UserId", "SinId", "ModeratorId", "SetAt", "EndTime", "State")
                     VALUES (1, 3, 7, 9, now(), now() + interval '1 hour', 'Pending');

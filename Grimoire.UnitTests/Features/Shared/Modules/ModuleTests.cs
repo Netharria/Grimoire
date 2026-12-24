@@ -39,7 +39,7 @@ public sealed class ModuleTests
     [Fact]
     public async Task TurningAModuleOn_IsStored_AndLogged()
     {
-        var reply = await Set(ModuleChoice.UserLog, true).ShouldSucceed();
+        var reply = await this.Set(ModuleChoice.UserLog, true).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe("The user log is now on.");
         reply
@@ -54,7 +54,7 @@ public sealed class ModuleTests
     [Fact]
     public async Task TurningOffAModuleThatIsOff_SaysSo_InYellow_AndWritesNothing()
     {
-        var reply = await Set(ModuleChoice.Leveling, false).ShouldSucceed();
+        var reply = await this.Set(ModuleChoice.Leveling, false).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe("Leveling is already off.");
         reply.Embed.Color?.Value.ShouldBe(GrimoireColor.Yellow.Value);

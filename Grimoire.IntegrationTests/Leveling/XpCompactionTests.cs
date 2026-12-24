@@ -18,7 +18,7 @@ public sealed class XpCompactionTests(GrimoireCoreFactory database) : IAsyncLife
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
+    private GuildId GuildId => new(this.Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
@@ -32,36 +32,41 @@ public sealed class XpCompactionTests(GrimoireCoreFactory database) : IAsyncLife
     {
         await this._bot.DisposeAsync();
         await database.ResetDatabase();
-        await RefreshLeaderboardAsync();
+        await this.RefreshLeaderboardAsync();
     }
 
     /// <summary>Old earned rows become one; every member's total and <c>/Level</c> stay the same.</summary>
     [Fact]
     public async Task OldEarnedXp_IsFolded_AndTotalsAndLevelsAreUnchanged()
     {
-        await SeedAsync(Guild.User1, DateTimeOffset.UtcNow.AddDays(-45), 7, 9, 11);
-        await SeedAsync(Guild.User1, DateTimeOffset.UtcNow.AddDays(-1), 5);
-        await SeedAsync(Guild.Moderator, DateTimeOffset.UtcNow.AddDays(-45), 4);
-        var before = await LevelAsync(Guild.User1);
-        var totalsBefore = await TotalsAsync();
+        await this.SeedAsync(this.Guild.User1, DateTimeOffset.UtcNow.AddDays(-45), 7, 9, 11);
+        await this.SeedAsync(this.Guild.User1, DateTimeOffset.UtcNow.AddDays(-1), 5);
+        await this.SeedAsync(this.Guild.Moderator, DateTimeOffset.UtcNow.AddDays(-45), 4);
+        var before = await this.LevelAsync(this.Guild.User1);
+        var totalsBefore = await this.TotalsAsync();
 
         await this._bot.RunEffectTickAsync<XpCompaction>();
 
-        (await RowsAsync(Guild.User1)).ShouldBe(2);
-        (await RowsAsync(Guild.Moderator)).ShouldBe(1);
-        (await LevelAsync(Guild.User1)).ShouldBe(before);
-        (await TotalsAsync()).ShouldBe(totalsBefore);
+        (await this.RowsAsync(this.Guild.User1)).ShouldBe(2);
+        (await this.RowsAsync(this.Guild.Moderator)).ShouldBe(1);
+        (await this.LevelAsync(this.Guild.User1)).ShouldBe(before);
+        (await this.TotalsAsync()).ShouldBe(totalsBefore);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
     private async Task SeedAsync(FakeUser user, DateTimeOffset at, params int[] amounts)
     {
         foreach (var (xp, index) in amounts.Select((xp, index) => (xp, index)))
-            await database.Rows.EarnAsync(GuildId, new UserId(user.Id), xp, at.AddMinutes(index));
+            await database.Rows.EarnAsync(
+                this.GuildId,
+                new UserId(user.Id),
+                xp,
+                at.AddMinutes(index)
+            );
     }
 
     private async Task<int> RowsAsync(FakeUser user) =>
-        (await database.Rows.EntriesAsync(GuildId, new UserId(user.Id))).Count;
+        (await database.Rows.EntriesAsync(this.GuildId, new UserId(user.Id))).Count;
 
     private async Task<(string Xp, string Level, string Progress)> LevelAsync(FakeUser user)
     {
@@ -73,7 +78,7 @@ public sealed class XpCompactionTests(GrimoireCoreFactory database) : IAsyncLife
     {
         return
         [
-            .. (await database.Rows.EntriesAsync(GuildId))
+            .. (await database.Rows.EntriesAsync(this.GuildId))
                 .GroupBy(xp => xp.UserId)
                 .Select(group => (User: unchecked((ulong)group.Key), Xp: group.Sum(xp => xp.Xp)))
                 .OrderBy(row => row.User),

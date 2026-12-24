@@ -19,7 +19,11 @@ public sealed record WorkerState(int ConsecutiveFailures, RunStats Stats, Backof
     public static WorkerState Initial { get; } = new(0, RunStats.Empty, Backoffs.Empty);
 
     [Pure]
-    public WorkerState TickFailed() => this with { ConsecutiveFailures = ConsecutiveFailures + 1 };
+    public WorkerState TickFailed() =>
+        this with
+        {
+            ConsecutiveFailures = this.ConsecutiveFailures + 1,
+        };
 
     /// <summary>
     ///     A single failed tick is a warning. From the third in a row it's urgent, unless the cause is
@@ -61,14 +65,14 @@ public sealed record RunStats(
     {
         var counted = this with
         {
-            Runs = Runs + 1,
-            Failures = Failures + (failed ? 1 : 0),
-            Total = Total + elapsed,
-            Max = elapsed > Max ? elapsed : Max,
-            NextSummary = NextSummary.IfNone(now + SummaryInterval),
+            Runs = this.Runs + 1,
+            Failures = this.Failures + (failed ? 1 : 0),
+            Total = this.Total + elapsed,
+            Max = elapsed > this.Max ? elapsed : this.Max,
+            NextSummary = this.NextSummary.IfNone(now + SummaryInterval),
         };
 
-        return NextSummary.Match(
+        return this.NextSummary.Match(
             due =>
                 now >= due
                     ? (
@@ -105,26 +109,26 @@ public sealed record Backoffs(HashMap<string, ItemBackoff> Entries)
 
     [Pure]
     public bool ShouldAttempt(string key, DateTimeOffset now) =>
-        Entries.Find(key).Match(entry => now >= entry.NextAttempt, () => true);
+        this.Entries.Find(key).Match(entry => now >= entry.NextAttempt, () => true);
 
     /// <summary>30 s, 1 min, 2 min, 4 min … up to 15 min. Idle entries are pruned once there are 1,000.</summary>
     [Pure]
     public Backoffs Failed(string key, DateTimeOffset now)
     {
-        var failures = Entries.Find(key).Match(entry => entry.Failures + 1, () => 1);
+        var failures = this.Entries.Find(key).Match(entry => entry.Failures + 1, () => 1);
         var delay = TimeSpan.FromTicks(
             Math.Min(FirstDelay.Ticks * (1L << Math.Min(failures - 1, 20)), MaxDelay.Ticks)
         );
 
         var kept =
-            Entries.Count >= PruneThreshold
-                ? Entries.Filter(entry => entry.NextAttempt >= now - MaxDelay)
-                : Entries;
+            this.Entries.Count >= PruneThreshold
+                ? this.Entries.Filter(entry => entry.NextAttempt >= now - MaxDelay)
+                : this.Entries;
         return new Backoffs(kept.AddOrUpdate(key, new ItemBackoff(failures, now + delay)));
     }
 
     [Pure]
-    public Backoffs Succeeded(string key) => new(Entries.Remove(key));
+    public Backoffs Succeeded(string key) => new(this.Entries.Remove(key));
 }
 
 /// <summary>How often one item has failed in a row, and when it may next be tried.</summary>

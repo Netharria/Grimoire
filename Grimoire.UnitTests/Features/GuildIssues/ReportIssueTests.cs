@@ -127,7 +127,7 @@ public sealed class ReportIssueTests
     {
         var issue = GuildIssueCatalog.CannotReadAuditLog(_guild);
 
-        (await Report(issue)).ShouldSucceed().ShouldBe(IssuePost.Posted);
+        (await this.Report(issue)).ShouldSucceed().ShouldBe(IssuePost.Posted);
 
         this._env.Database.Calls.ShouldHaveSingleItem().Name.ShouldBe(GuildIssueSql.RecordName);
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
@@ -148,10 +148,10 @@ public sealed class ReportIssueTests
     {
         var issue = GuildIssueCatalog.CannotReadAuditLog(_guild);
 
-        await Report(issue);
-        (await Report(issue)).ShouldSucceed().ShouldBe(IssuePost.Held);
+        await this.Report(issue);
+        (await this.Report(issue)).ShouldSucceed().ShouldBe(IssuePost.Held);
         this._env.Clock.Advance(TimeSpan.FromDays(1));
-        await Report(issue);
+        await this.Report(issue);
 
         this._env.Database.Calls.Count.ShouldBe(3);
         this._env.Alerts.Sent.Count.ShouldBe(3);
@@ -167,9 +167,9 @@ public sealed class ReportIssueTests
         this._env.Settings.Has(_guild, GeneralConfig.Empty);
         var issue = GuildIssueCatalog.CannotReadAuditLog(_guild);
 
-        (await Report(issue)).ShouldSucceed().ShouldBe(IssuePost.NoLog);
+        (await this.Report(issue)).ShouldSucceed().ShouldBe(IssuePost.NoLog);
         this._env.Settings.Has(_guild, GeneralConfig.Empty with { ModerationLogChannel = _modLog });
-        (await Report(issue)).ShouldSucceed().ShouldBe(IssuePost.Posted);
+        (await this.Report(issue)).ShouldSucceed().ShouldBe(IssuePost.Posted);
 
         this._env.Discord.Sent.ShouldHaveSingleItem();
     }
@@ -180,12 +180,12 @@ public sealed class ReportIssueTests
         this._env.Discord.Fails("Discord.SendMessage", new NotFound("That channel"));
         var issue = GuildIssueCatalog.MuteRoleMissing(_guild);
 
-        (await Report(issue)).ShouldSucceed().ShouldBe(IssuePost.NotFound);
+        (await this.Report(issue)).ShouldSucceed().ShouldBe(IssuePost.NotFound);
 
         this._env.Alerts.Sent.Map(alert => alert.Discriminator)
             .ShouldBe([Some(issue.Code), Some("log.channel-missing:Moderation")]);
         this._env.Discord.Sent.ShouldBeEmpty();
-        (await Report(issue)).ShouldSucceed().ShouldBe(IssuePost.NotFound);
+        (await this.Report(issue)).ShouldSucceed().ShouldBe(IssuePost.NotFound);
     }
 
     [Fact]
@@ -193,7 +193,7 @@ public sealed class ReportIssueTests
     {
         this._env.Discord.Fails("Discord.SendMessage", new Forbidden("Missing Access"));
 
-        (await Report(GuildIssueCatalog.MuteRoleMissing(_guild)))
+        (await this.Report(GuildIssueCatalog.MuteRoleMissing(_guild)))
             .ShouldSucceed()
             .ShouldBe(IssuePost.Refused);
 
@@ -205,7 +205,9 @@ public sealed class ReportIssueTests
     {
         this._env.Discord.Fails("Discord.SendMessage", new NotFound("That channel"));
 
-        await Report(GuildIssueCatalog.LogChannelMissing(_guild, GuildLogType.Moderation, _modLog));
+        await this.Report(
+            GuildIssueCatalog.LogChannelMissing(_guild, GuildLogType.Moderation, _modLog)
+        );
 
         this._env.Alerts.Sent.ShouldHaveSingleItem();
         this._env.Database.Calls.ShouldHaveSingleItem();
@@ -221,8 +223,8 @@ public sealed class ReportIssueTests
         );
         var issue = GuildIssueCatalog.CannotReadAuditLog(_guild);
 
-        (await Report(issue)).ShouldSucceed().ShouldBe(IssuePost.Failed);
-        (await Report(issue)).ShouldSucceed().ShouldBe(IssuePost.Posted);
+        (await this.Report(issue)).ShouldSucceed().ShouldBe(IssuePost.Failed);
+        (await this.Report(issue)).ShouldSucceed().ShouldBe(IssuePost.Posted);
     }
 
     [Fact]
@@ -231,8 +233,8 @@ public sealed class ReportIssueTests
         this._env.Settings.Fails<GeneralConfig>(FakeDiscord.Outage("settings"), 1);
         var issue = GuildIssueCatalog.CannotReadAuditLog(_guild);
 
-        (await Report(issue)).ShouldSucceed().ShouldBe(IssuePost.Failed);
-        (await Report(issue)).ShouldSucceed().ShouldBe(IssuePost.Posted);
+        (await this.Report(issue)).ShouldSucceed().ShouldBe(IssuePost.Failed);
+        (await this.Report(issue)).ShouldSucceed().ShouldBe(IssuePost.Posted);
     }
 
     [Fact]
@@ -240,7 +242,7 @@ public sealed class ReportIssueTests
     {
         this._env.Database.Fails(GuildIssueSql.RecordName, Error.New("database down"));
 
-        (await Report(GuildIssueCatalog.CannotReadAuditLog(_guild)))
+        (await this.Report(GuildIssueCatalog.CannotReadAuditLog(_guild)))
             .ShouldSucceed()
             .ShouldBe(IssuePost.Posted);
 
@@ -257,7 +259,7 @@ public sealed class ReportIssueTests
     {
         var issue = GuildIssueCatalog.CannotDeleteSpam(_guild, new ChannelId(7));
 
-        await Report(issue);
+        await this.Report(issue);
 
         this._env.Database.Calls.ShouldHaveSingleItem()
             .Parameters.ShouldBe(GuildIssueSql.Record(issue, TestEnv.Start).Parameters);
@@ -283,7 +285,7 @@ public sealed class ReportIssueTests
     [Fact]
     public async Task A_report_is_logged_and_its_record_counted()
     {
-        await Report(GuildIssueCatalog.CannotReadAuditLog(_guild));
+        await this.Report(GuildIssueCatalog.CannotReadAuditLog(_guild));
 
         this._env.Log.Entries.ShouldContain(entry =>
             entry.Template == "Guild {GuildId} has a setup problem: {Code}"
@@ -302,7 +304,7 @@ public sealed class ReportIssueTests
         this._env.Database.Fails(GuildIssueSql.RecordName, Error.New("database down"));
         this._env.Discord.Fails("Discord.SendMessage", FakeDiscord.Outage("Discord.SendMessage"));
 
-        await Report(GuildIssueCatalog.CannotReadAuditLog(_guild));
+        await this.Report(GuildIssueCatalog.CannotReadAuditLog(_guild));
 
         this._env.Log.Entries.Map(entry => entry.Template)
             .ShouldContain(

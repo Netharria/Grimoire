@@ -37,11 +37,12 @@ internal sealed partial class LiveSettingsIO(
 
     public IO<T> Read<T>(GuildId guild)
         where T : class, ISettingsDocument<T> =>
-        IO.liftAsync(env => ReadCached<T>(guild, env.Token))
+        IO.liftAsync(env => this.ReadCached<T>(guild, env.Token))
             .Bind(read =>
                 read.Match(
                     value =>
-                        Describe<T>(value.Outcome, value.Failure).Map(_ => value.Stored.Document),
+                        this.Describe<T>(value.Outcome, value.Failure)
+                            .Map(_ => value.Stored.Document),
                     IO.fail<T>
                 )
             );
@@ -57,7 +58,7 @@ internal sealed partial class LiveSettingsIO(
         DateTimeOffset at,
         Func<T, Fin<(T Document, R Result)>> change
     )
-        where T : class, ISettingsDocument<T> => Attempt(guild, by, at, change, 1);
+        where T : class, ISettingsDocument<T> => this.Attempt(guild, by, at, change, 1);
 
     private IO<Write<R>> Attempt<T, R>(
         GuildId guild,
@@ -67,10 +68,10 @@ internal sealed partial class LiveSettingsIO(
         int attempt
     )
         where T : class, ISettingsDocument<T> =>
-        Latest<T>(guild)
+        this.Latest<T>(guild)
             .Bind(latest =>
                 Lift(DocumentWrite.Plan(latest, change))
-                    .Bind(plan => Carry(guild, by, at, change, attempt, latest, plan))
+                    .Bind(plan => this.Carry(guild, by, at, change, attempt, latest, plan))
             );
 
     /// <summary>A plan carried out: a kept document is cached as it is; an insert is stored, or retried when it lost a race.</summary>
@@ -86,12 +87,12 @@ internal sealed partial class LiveSettingsIO(
         where T : class, ISettingsDocument<T> =>
         plan switch
         {
-            WritePlan<T, R>.Keep(var current) => Store(
+            WritePlan<T, R>.Keep(var current) => this.Store(
                     guild,
                     new StoredDocument<T>(latest.Map(stored => stored.Version).IfNone(0), current)
                 )
-                .Bind(_ => Written<R>(new Write<R>.Unchanged(), "unchanged", attempt)),
-            WritePlan<T, R>.Insert(var version, var document, var result) => Insert(
+                .Bind(_ => this.Written(new Write<R>.Unchanged(), "unchanged", attempt)),
+            WritePlan<T, R>.Insert(var version, var document, var result) => this.Insert(
                     guild,
                     by,
                     at,
@@ -100,9 +101,9 @@ internal sealed partial class LiveSettingsIO(
                 )
                 .Bind(stored =>
                     stored
-                        ? Store(guild, new StoredDocument<T>(version, document))
-                            .Bind(_ => Written(new Write<R>.Saved(result), "saved", attempt))
-                        : LostRace(guild, by, at, change, attempt)
+                        ? this.Store(guild, new StoredDocument<T>(version, document))
+                            .Bind(_ => this.Written(new Write<R>.Saved(result), "saved", attempt))
+                        : this.LostRace(guild, by, at, change, attempt)
                 ),
         };
 
@@ -176,7 +177,7 @@ internal sealed partial class LiveSettingsIO(
         attempt < WriteAttempts
             ? telemetry
                 .Event(TelemetryNames.ConflictEvent, Tags.Of((TelemetryNames.Attempt, attempt)))
-                .Bind(_ => Attempt(guild, by, at, change, attempt + 1))
+                .Bind(_ => this.Attempt(guild, by, at, change, attempt + 1))
             : IO.fail<Write<R>>(
                 new Unavailable($"The {T.Kind} settings kept changing while they were being saved.")
             );
@@ -193,11 +194,15 @@ internal sealed partial class LiveSettingsIO(
         var key = SettingsCache.Document(T.Kind, guild);
         try
         {
-            var read = await ReadThrough<T>(guild, key, token);
-            for (var attempt = 1; attempt < ReadAttempts && IsBehind(key, read.Stored); attempt++)
+            var read = await this.ReadThrough<T>(guild, key, token);
+            for (
+                var attempt = 1;
+                attempt < ReadAttempts && this.IsBehind(key, read.Stored);
+                attempt++
+            )
             {
                 await this._cache.ExpireAsync(key, token: token);
-                read = await ReadThrough<T>(guild, key, token);
+                read = await this.ReadThrough<T>(guild, key, token);
             }
 
             return read;
@@ -231,7 +236,7 @@ internal sealed partial class LiveSettingsIO(
                     var loaded = await telemetry
                         .Span(
                             Operation.Settings(T.Kind, SettingsAction.Read, guild),
-                            Latest<T>(guild),
+                            this.Latest<T>(guild),
                             _ => SpanResult.Succeeded()
                         )
                         .RunAsync(envIO);
@@ -292,14 +297,7 @@ internal sealed partial class LiveSettingsIO(
             .Bind(_ =>
                 IO.lift(() =>
                 {
-                    failure.Iter(error =>
-                        LogStale(
-                            logger,
-                            error.IsExceptional ? LogLevel.Error : LogLevel.Warning,
-                            T.Kind,
-                            error.ToException()
-                        )
-                    );
+                    failure.Iter(error => LogStaleRead(logger, T.Kind, error));
                     return unit;
                 })
             );
@@ -324,6 +322,15 @@ internal sealed partial class LiveSettingsIO(
 
     private bool IsBehind<T>(string key, StoredDocument<T> stored) =>
         this._newest.TryGetValue(key, out var newest) && stored.Version < newest;
+
+    private static void LogStaleRead(ILogger logger, SettingsDocument document, Error error)
+    {
+        var level = error.IsExceptional ? LogLevel.Error : LogLevel.Warning;
+        if (logger.IsEnabled(level))
+#pragma warning disable CA1873
+            LogStale(logger, level, document, error.ToException());
+#pragma warning restore CA1873
+    }
 
     [LoggerMessage(
         "The {Document} settings could not be loaded, so the last good version was used"

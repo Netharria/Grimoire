@@ -49,9 +49,9 @@ public closed partial record ReactionEmoji
     {
         private Custom(EmojiId id, Option<EmojiName> name, bool isAnimated)
         {
-            Id = id;
-            Name = name;
-            IsAnimated = isAnimated;
+            this.Id = id;
+            this.Name = name;
+            this.IsAnimated = isAnimated;
         }
 
         public EmojiId Id { get; }
@@ -62,9 +62,9 @@ public closed partial record ReactionEmoji
         public bool IsAnimated { get; }
 
         public override string Display =>
-            Name.Match(
-                _ => ToString(),
-                () => $"deleted emoji ({Id.Value.ToString(CultureInfo.InvariantCulture)})"
+            this.Name.Match(
+                _ => this.ToString(),
+                () => $"deleted emoji ({this.Id.Value.ToString(CultureInfo.InvariantCulture)})"
             );
 
         /// <param name="name"><c>None</c> for an emoji that has been deleted.</param>
@@ -103,7 +103,7 @@ public closed partial record ReactionEmoji
 
         /// <summary>Discord's message markup, which is also the stored form.</summary>
         public override string ToString() =>
-            $"<{(IsAnimated ? "a" : "")}:{Name.Map(name => name.Value).IfNone(string.Empty)}:{Id.Value.ToString(CultureInfo.InvariantCulture)}>";
+            $"<{(this.IsAnimated ? "a" : "")}:{this.Name.Map(name => name.Value).IfNone(string.Empty)}:{this.Id.Value.ToString(CultureInfo.InvariantCulture)}>";
     }
 
     /// <summary>A standard Unicode emoji, such as 👍, stored as the emoji itself.</summary>
@@ -111,12 +111,12 @@ public closed partial record ReactionEmoji
     {
         private Standard(string value)
         {
-            Value = value;
+            this.Value = value;
         }
 
         public string Value { get; }
 
-        public override string Display => Value;
+        public override string Display => this.Value;
 
         public static Validation<Error, Standard> Create(string? value) =>
             value switch
@@ -142,7 +142,7 @@ public closed partial record ReactionEmoji
                         )
                 );
 
-        public override string ToString() => Value;
+        public override string ToString() => this.Value;
     }
 
     /// <summary>This case as a <see cref="ReactionEmoji" />.</summary>
@@ -154,7 +154,7 @@ public readonly partial record struct EmojiName
 {
     private EmojiName(string value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public string Value { get; }
@@ -167,7 +167,7 @@ public readonly partial record struct EmojiName
     [GeneratedRegex(@"^[A-Za-z0-9_]{2,32}$", RegexOptions.None, 1000)]
     private static partial Regex ValidName();
 
-    public override string ToString() => Value;
+    public override string ToString() => this.Value;
 }
 
 /// <summary>Whether a recorded reaction is still on its message.</summary>
@@ -176,10 +176,10 @@ public closed record ReactionState
     /// <summary>The state the <c>RemovedAt</c> column holds: none is present.</summary>
     [Pure]
     public static ReactionState Of(DateTimeOffset? removedAt) =>
-        removedAt is { } at ? new Removed(at).As() : PresentState;
+        removedAt is { } at ? new Removed(at).As() : _presentState;
 
     /// <summary>The one <see cref="Present" /> state.</summary>
-    private static readonly ReactionState PresentState = new Present();
+    private static readonly ReactionState _presentState = new Present();
 
     public sealed record Present : ReactionState;
 

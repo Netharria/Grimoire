@@ -38,9 +38,7 @@ namespace Grimoire.Migrations
                     Count = table.Column<int>(type: "integer", nullable: false),
                 },
                 constraints: table =>
-                {
-                    table.PrimaryKey("PK_GuildIssues", x => new { x.GuildId, x.Code });
-                }
+                    table.PrimaryKey("PK_GuildIssues", x => new { x.GuildId, x.Code })
             );
 
             migrationBuilder.CreateIndex(
@@ -51,9 +49,7 @@ namespace Grimoire.Migrations
         }
 
         /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
+        protected override void Down(MigrationBuilder migrationBuilder) =>
             migrationBuilder.DropTable(name: "GuildIssues");
-        }
     }
 }

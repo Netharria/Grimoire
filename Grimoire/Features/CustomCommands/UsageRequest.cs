@@ -40,10 +40,10 @@ public sealed record UsageRequest
         DateTimeOffset at
     )
     {
-        Guild = guild;
-        Viewer = viewer;
-        Name = name;
-        At = at;
+        this.Guild = guild;
+        this.Viewer = viewer;
+        this.Name = name;
+        this.At = at;
     }
 
     public GuildId Guild { get; }

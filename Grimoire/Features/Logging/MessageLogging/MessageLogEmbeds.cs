@@ -170,7 +170,7 @@ public sealed record ReactionLines(Seq<PresentReaction> Present, Seq<RemovedReac
 {
     public static ReactionLines Empty { get; } = new([], []);
 
-    public bool IsEmpty => Present.IsEmpty && Removed.IsEmpty;
+    public bool IsEmpty => this.Present.IsEmpty && this.Removed.IsEmpty;
 
     /// <summary>
     ///     The present reactions by emoji, in the order each emoji was first added, members in the order they

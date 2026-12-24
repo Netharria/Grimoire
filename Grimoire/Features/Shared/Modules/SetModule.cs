@@ -66,9 +66,9 @@ public sealed record SetModuleRequest
 {
     private SetModuleRequest(ModeratorCall call, ToggleableModule module, bool enable)
     {
-        Call = call;
-        Module = module;
-        Enable = enable;
+        this.Call = call;
+        this.Module = module;
+        this.Enable = enable;
     }
 
     public ModeratorCall Call { get; }

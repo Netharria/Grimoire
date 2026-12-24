@@ -36,7 +36,9 @@ public sealed class CodeShapeTests
     [Fact]
     public void EveryUnionDeclaresAs() =>
         SourceFiles
-            .All.Where(root => !SourceFiles.Where(root).StartsWith("Grimoire.Migrations"))
+            .All.Where(root =>
+                !SourceFiles.Where(root).StartsWith("Grimoire.Migrations", StringComparison.Ordinal)
+            )
             .SelectMany(CodeShape.Unions)
             .Where(union => !CodeShape.DeclaresAs(union))
             .Select(union => $"{SourceFiles.Where(union)} {union.Identifier.Text}")

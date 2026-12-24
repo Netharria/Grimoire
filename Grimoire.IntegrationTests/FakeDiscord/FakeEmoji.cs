@@ -16,7 +16,7 @@ public abstract record FakeEmoji
 
     public sealed record Standard(string Unicode) : FakeEmoji
     {
-        public override JsonObject ToJson() => new() { ["id"] = null, ["name"] = Unicode };
+        public override JsonObject ToJson() => new() { ["id"] = null, ["name"] = this.Unicode };
     }
 
     public sealed record Custom(ulong Id, string Name, bool IsAnimated = false) : FakeEmoji
@@ -24,9 +24,9 @@ public abstract record FakeEmoji
         public override JsonObject ToJson() =>
             new()
             {
-                ["id"] = FakeUser.Snowflake(Id),
-                ["name"] = Name,
-                ["animated"] = IsAnimated,
+                ["id"] = FakeUser.Snowflake(this.Id),
+                ["name"] = this.Name,
+                ["animated"] = this.IsAnimated,
             };
     }
 }

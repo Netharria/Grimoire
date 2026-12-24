@@ -36,8 +36,8 @@ public sealed record NewMute
 {
     private NewMute(MuteOrder order, SinId sin)
     {
-        Order = order;
-        Sin = sin;
+        this.Order = order;
+        this.Sin = sin;
     }
 
     public MuteOrder Order { get; }
@@ -68,12 +68,12 @@ public sealed record MuteOrder
         RoleId muteRole
     )
     {
-        Guild = guild;
-        User = user;
-        SetBy = setBy;
-        SetAt = StoredTime.Of(setAt);
-        Duration = duration;
-        MuteRole = muteRole;
+        this.Guild = guild;
+        this.User = user;
+        this.SetBy = setBy;
+        this.SetAt = StoredTime.Of(setAt);
+        this.Duration = duration;
+        this.MuteRole = muteRole;
     }
 
     public GuildId Guild { get; }
@@ -87,5 +87,5 @@ public sealed record MuteOrder
     public RoleId MuteRole { get; }
 
     /// <summary>The set time plus the duration, so it can't come before the set time.</summary>
-    public DateTimeOffset EndTime => SetAt + Duration.Value;
+    public DateTimeOffset EndTime => this.SetAt + this.Duration.Value;
 }

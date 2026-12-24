@@ -78,9 +78,9 @@ public sealed record UnlockRequest
 {
     private UnlockRequest(ModeratorCall call, TargetInput target, Option<ModerationReason> reason)
     {
-        Call = call;
-        Target = target;
-        Reason = reason;
+        this.Call = call;
+        this.Target = target;
+        this.Reason = reason;
     }
 
     public ModeratorCall Call { get; }
@@ -90,7 +90,7 @@ public sealed record UnlockRequest
     public Option<ModerationReason> Reason { get; }
 
     public string AuditReason =>
-        LockChecks.AuditReason("Unlocked", Call.Acting.ModeratorName, Reason);
+        LockChecks.AuditReason("Unlocked", this.Call.Acting.ModeratorName, this.Reason);
 
     /// <summary>Pure and applicative: the call, the target's kind, the reason.</summary>
     public static Validation<Error, UnlockRequest> Validate(

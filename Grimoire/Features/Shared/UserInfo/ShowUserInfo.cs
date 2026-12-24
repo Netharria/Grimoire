@@ -58,9 +58,9 @@ public sealed record UserInfoRequest
         Option<DiscordColor> bannerColour
     )
     {
-        Call = call;
-        Target = target;
-        BannerColour = bannerColour;
+        this.Call = call;
+        this.Target = target;
+        this.BannerColour = bannerColour;
     }
 
     public ModeratorCall Call { get; }

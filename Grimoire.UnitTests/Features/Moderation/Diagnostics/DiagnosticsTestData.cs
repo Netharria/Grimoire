@@ -68,7 +68,7 @@ internal static class DiagnosticsTestData
         int muteRolePosition = 5
     ) =>
         [
-            RoleOf(Everyone, "@everyone", 0, everyone ?? See | Speak | VoiceSpeak),
+            RoleOf(Everyone, "@everyone", 0, everyone ?? (See | Speak | VoiceSpeak)),
             RoleOf(MemberRole, "Member", 2, DiscordPermissions.None),
             RoleOf(ModeratorRole, "Moderator", 3, DiscordPermissions.None),
             RoleOf(MuteRole, "Muted", muteRolePosition, DiscordPermissions.None),

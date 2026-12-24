@@ -31,8 +31,8 @@ public sealed class TestLogSink : ILogEventSink
 
     public IReadOnlyList<string> Errors =>
         [
-            .. Events
-                .Where(logEvent => logEvent.Level >= LogEventLevel.Error)
+            .. this
+                .Events.Where(logEvent => logEvent.Level >= LogEventLevel.Error)
                 .Select(logEvent => $"{logEvent.RenderMessage()} {logEvent.Exception}"),
         ];
 

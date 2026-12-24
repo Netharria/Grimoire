@@ -27,14 +27,14 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
     public Schedule ReadRetry => DatabaseRetry.Reads;
 
     public IO<Seq<A>> Query<A>(Sql sql) =>
-        WithConnection(sql, (connection, token) =>
+        this.WithConnection(sql, (connection, token) =>
             Statements.Query<A>(connection, null, sql, token)
         );
 
     private IO<A> WithConnection<A>(
         Sql sql,
         Func<NpgsqlConnection, CancellationToken, Task<A>> work
-    ) => Attempt(sql, false, async token =>
+    ) => this.Attempt(sql, false, async token =>
         {
             await using var connection = await dataSource.OpenConnectionAsync(token);
             return await work(connection, token);
@@ -66,12 +66,12 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
             .Bind(result => result.Match(IO.pure, IO.fail<A>));
 
     public IO<Option<A>> QueryOptional<A>(Sql sql) =>
-        WithConnection(sql, (connection, token) =>
+        this.WithConnection(sql, (connection, token) =>
             Statements.QueryOptional<A>(connection, null, sql, token)
         );
 
     public IO<A> QuerySingle<A>(Sql sql) =>
-        WithConnection(sql, (connection, token) =>
+        this.WithConnection(sql, (connection, token) =>
             Statements.QuerySingle<A>(connection, null, sql, token)
         );
 
@@ -89,7 +89,7 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
         Session session;
         try
         {
-            session = await Begin(isolation, env.Token);
+            session = await this.Begin(isolation, env.Token);
         }
         catch (Exception exception)
         {
@@ -100,7 +100,7 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
 
         await using var disposing = session;
         return await body(session)
-            .Bind(result => Attempt(_commit, true, async token =>
+            .Bind(result => this.Attempt(_commit, true, async token =>
                 {
                     await session.Transaction.CommitAsync(token);
                     return result;
@@ -127,7 +127,7 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
     }
 
     public IO<int> Execute(Sql sql) =>
-        WithConnection(sql, (connection, token) =>
+        this.WithConnection(sql, (connection, token) =>
             Statements.Execute(connection, null, sql, token)
         );
 
@@ -136,11 +136,11 @@ internal sealed class NpgsqlDatabaseIO(NpgsqlDataSource dataSource) : IDatabaseI
         IsolationLevel isolation = IsolationLevel.ReadCommitted
     )
         where A : notnull =>
-        IO.liftAsync(env => InTransaction(body, isolation, env))
+        IO.liftAsync(env => this.InTransaction(body, isolation, env))
             .Bind(result => result.Match(IO.pure, IO.fail<A>));
 
     public IO<S> Fold<A, S>(Sql sql, S seed, Func<S, A, S> step) =>
-        WithConnection(sql, async (connection, token) =>
+        this.WithConnection(sql, async (connection, token) =>
         {
             var state = seed;
             await foreach (

@@ -86,7 +86,7 @@ internal sealed class TrackingEventDispatcher : IEventDispatcher, IDisposable
             return ValueTask.CompletedTask;
         }
 
-        _ = this._waiters.DispatchAsync(client, eventArgs);
+        _ = this._waiters.DispatchAsync(client, eventArgs).AsTask();
 
         IReadOnlyList<object> handlers =
         [
@@ -109,7 +109,7 @@ internal sealed class TrackingEventDispatcher : IEventDispatcher, IDisposable
         var run = Interlocked.Increment(ref this._dispatchCount);
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         this._running[run] = finished.Task;
-        _ = RunAsync(client, eventArgs, handlers, scope)
+        _ = this.RunAsync(client, eventArgs, handlers, scope)
             .ContinueWith(
                 _ =>
                 {

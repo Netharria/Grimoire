@@ -134,17 +134,17 @@ public sealed class CompactTests
     [Fact]
     public async Task ABatch_SaysHowManyMembersItFolded()
     {
-        Ledger(1);
+        this.Ledger(1);
 
-        (await Batch().ShouldSucceed()).ShouldBe(2);
-        (await Batch().ShouldSucceed()).ShouldBe(0);
+        (await this.Batch().ShouldSucceed()).ShouldBe(2);
+        (await this.Batch().ShouldSucceed()).ShouldBe(0);
     }
 
     /// <summary>One batch a tick; the run goes on, past its day, until a batch folds nobody, then waits a day.</summary>
     [Fact]
     public async Task TheWorker_FoldsOneBatchATick_UntilOneFoldsNobody()
     {
-        Ledger(2);
+        this.Ledger(2);
         var worker = new XpCompaction(this._env.Env);
 
         foreach (var _ in Enumerable.Range(0, 4))
@@ -154,7 +154,7 @@ public sealed class CompactTests
         }
 
         this._batches.ShouldBe(3);
-        Commits.ShouldBe(3);
+        this.Commits.ShouldBe(3);
         this._env.Telemetry.Added.Filter(added => added.Counter == Counter.XpCompacted)
             .Map(added =>
                 (
@@ -168,12 +168,11 @@ public sealed class CompactTests
     [Fact]
     public async Task EachBatch_ReadsTotals_FoldsThenReadsTotalsAgain_InOneTransaction()
     {
-        Ledger(1);
+        this.Ledger(1);
 
-        await Batch().ShouldSucceed();
+        await this.Batch().ShouldSucceed();
 
-        Statements
-            .Take(6)
+        this.Statements.Take(6)
             .ShouldBe([
                 "begin",
                 "db " + XpSql.CompactionCandidatesName,
@@ -197,37 +196,37 @@ public sealed class CompactTests
     [Fact]
     public async Task ACommittedBatch_TagsTheCheckMatched()
     {
-        Ledger(1);
+        this.Ledger(1);
 
-        await RunInASpan().ShouldSucceed();
+        await this.RunInASpan().ShouldSucceed();
 
-        CheckTag.ShouldBe(Some((object)"matched"));
+        this.CheckTag.ShouldBe(Some((object)"matched"));
     }
 
     [Fact]
     public async Task NothingToFold_TagsNoCheck()
     {
-        Ledger(0);
+        this.Ledger(0);
 
-        await RunInASpan().ShouldSucceed();
+        await this.RunInASpan().ShouldSucceed();
 
-        CheckTag.IsNone.ShouldBeTrue();
+        this.CheckTag.IsNone.ShouldBeTrue();
     }
 
     [Fact]
     public async Task AMismatch_TagsTheCheckMismatched()
     {
-        Ledger(1, read => read == 2 ? 99 : 100);
+        this.Ledger(1, read => read == 2 ? 99 : 100);
 
-        (await RunInASpan()).ShouldFail();
+        (await this.RunInASpan()).ShouldFail();
 
-        CheckTag.ShouldBe(Some((object)"mismatched"));
+        this.CheckTag.ShouldBe(Some((object)"mismatched"));
     }
 
     [Fact]
     public async Task TheWorker_FoldsWhatIsThirtyDaysOld()
     {
-        Ledger(0);
+        this.Ledger(0);
 
         await new XpCompaction(this._env.Env).RunTickAsync(CancellationToken.None);
 
@@ -239,9 +238,9 @@ public sealed class CompactTests
     [Fact]
     public async Task TheCutoff_IsThirtyDaysBeforeTheClock()
     {
-        Ledger(0);
+        this.Ledger(0);
 
-        await Batch().ShouldSucceed();
+        await this.Batch().ShouldSucceed();
 
         ModerationFixture
             .Value(this._env.Database.Calls.Single().Parameters!, "Cutoff")
@@ -251,9 +250,9 @@ public sealed class CompactTests
     [Fact]
     public async Task AMismatch_RollsBack_FailsTheBatch_AlertsUrgently_AndCountsNothing()
     {
-        Ledger(3, read => read == 2 ? 99 : 100);
+        this.Ledger(3, read => read == 2 ? 99 : 100);
 
-        var error = (await Batch()).ShouldFail();
+        var error = (await this.Batch()).ShouldFail();
 
         error.Exception.IsSome.ShouldBeTrue();
         this._env.Journal.Entries.ShouldContain("rollback");
@@ -271,10 +270,10 @@ public sealed class CompactTests
     [Fact]
     public async Task AFailedStatement_RollsBack_WithoutTheMismatchAlert()
     {
-        Ledger(1);
+        this.Ledger(1);
         this._env.Database.Fails(XpSql.FoldName, new Unavailable("down"));
 
-        (await Batch()).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await this.Batch()).ShouldFail().ShouldBeOfType<Unavailable>();
 
         this._env.Journal.Entries.ShouldContain("rollback");
         this._env.Alerts.Sent.ShouldBeEmpty();
@@ -283,7 +282,7 @@ public sealed class CompactTests
     [Fact]
     public async Task TheWorker_RunsOnItsFirstTick_ThenOnceADay()
     {
-        Ledger(0);
+        this.Ledger(0);
         var worker = new XpCompaction(this._env.Env);
 
         await worker.RunTickAsync(CancellationToken.None);
@@ -298,7 +297,7 @@ public sealed class CompactTests
     [Fact]
     public async Task AFailedRun_IsTriedAgain_OnTheNextTick()
     {
-        Ledger(0);
+        this.Ledger(0);
         this._env.Database.Fails(XpSql.CompactionCandidatesName, new Unavailable("down"), 1);
         var worker = new XpCompaction(this._env.Env);
 
@@ -307,39 +306,39 @@ public sealed class CompactTests
         await worker.RunTickAsync(CancellationToken.None);
 
         this._batches.ShouldBe(1);
-        Commits.ShouldBe(1);
+        this.Commits.ShouldBe(1);
     }
 
     /// <summary>A run keeps the cutoff it started with, however long its batches take.</summary>
     [Fact]
     public async Task ARun_KeepsItsCutoff_AcrossTicks()
     {
-        Ledger(2, readTakes: TimeSpan.FromSeconds(11));
+        this.Ledger(2, readTakes: TimeSpan.FromSeconds(11));
         var worker = new XpCompaction(this._env.Env);
 
         await worker.RunTickAsync(CancellationToken.None);
         this._env.Clock.Advance(TimeSpan.FromHours(2));
         await worker.RunTickAsync(CancellationToken.None);
 
-        CandidateReads(call => ModerationFixture.Value(call.Parameters!, "Cutoff"))
+        this.CandidateReads(call => ModerationFixture.Value(call.Parameters!, "Cutoff"))
             .ShouldBe([TestEnv.Start.AddDays(-30), TestEnv.Start.AddDays(-30)]);
     }
 
     [Fact]
     public async Task ATick_FoldsBatches_UntilNoneAreLeft()
     {
-        Ledger(2);
+        this.Ledger(2);
 
         await new XpCompaction(this._env.Env).RunTickAsync(CancellationToken.None);
 
         this._batches.ShouldBe(3);
-        Commits.ShouldBe(3);
+        this.Commits.ShouldBe(3);
     }
 
     [Fact]
     public async Task ATick_StopsStartingBatches_AfterItsBudget()
     {
-        Ledger(5, readTakes: TimeSpan.FromSeconds(4));
+        this.Ledger(5, readTakes: TimeSpan.FromSeconds(4));
 
         await new XpCompaction(this._env.Env).RunTickAsync(CancellationToken.None);
 
@@ -349,11 +348,11 @@ public sealed class CompactTests
     [Fact]
     public async Task EachBatch_StartsAfterThePreviousBatchsLastKey()
     {
-        Ledger(2);
+        this.Ledger(2);
 
         await new XpCompaction(this._env.Env).RunTickAsync(CancellationToken.None);
 
-        CandidateReads(call => ModerationFixture.Value(call.Parameters!, "AfterUser"))
+        this.CandidateReads(call => ModerationFixture.Value(call.Parameters!, "AfterUser"))
             .ShouldBe([-1L, (long)_second.User.Value, (long)_second.User.Value]);
     }
 
@@ -419,9 +418,9 @@ public sealed class CompactUsageTests
     [Fact]
     public async Task ACommittedBatch_IsCountedAsRowsAndKeys_AndTaggedMatched()
     {
-        Ledger();
+        this.Ledger();
 
-        (await RunInASpan().ShouldSucceed()).ShouldBe(1);
+        (await this.RunInASpan().ShouldSucceed()).ShouldBe(1);
 
         this._env.Telemetry.Added.Filter(added =>
                 added.Counter == Counter.CustomCommandUsageCompacted
@@ -444,9 +443,9 @@ public sealed class CompactUsageTests
     [Fact]
     public async Task AMismatch_AlertsInTheLedgersWords_AndTagsTheCheckMismatched()
     {
-        Ledger(read => read == 2 ? 99 : 100);
+        this.Ledger(read => read == 2 ? 99 : 100);
 
-        (await RunInASpan()).ShouldFail();
+        (await this.RunInASpan()).ShouldFail();
 
         this._env.Alerts.Sent.Single()
             .Message.ShouldBe(

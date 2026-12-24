@@ -76,8 +76,8 @@ public sealed record SetLevelSettingRequest
 {
     private SetLevelSettingRequest(ModeratorCall call, LevelSettingChange change)
     {
-        Call = call;
-        Change = change;
+        this.Call = call;
+        this.Change = change;
     }
 
     public ModeratorCall Call { get; }

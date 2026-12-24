@@ -25,13 +25,13 @@ internal sealed class LogRetention(GrimoireEnv env)
 {
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         from now in Clock<GrimoireRuntime>.UtcNow
-        from _ in Items.Item(
+        from _ in this.Items.Item(
             "saved messages",
             PurgeSavedMessages<GrimoireRuntime>.Run(now - MessageRetention, MessageBatch)
         )
         from __ in Effect.When(
             IntervalSchedule.IsDue(this._lastTrim.Value, now, TrimEvery),
-            TrimHistory(now)
+            this.TrimHistory(now)
         )
         select unit;
 
@@ -48,10 +48,10 @@ internal sealed class LogRetention(GrimoireEnv env)
 
     /// <summary>The trim as its own item; the time is kept only when it succeeds.</summary>
     private Eff<GrimoireRuntime, Unit> TrimHistory(DateTimeOffset now) =>
-        Items.Item(
+        this.Items.Item(
             "user history",
             from _ in TrimUserHistory<GrimoireRuntime>.Run(HistoryKept)
-            from __ in Trimmed(now)
+            from __ in this.Trimmed(now)
             select unit
         );
 

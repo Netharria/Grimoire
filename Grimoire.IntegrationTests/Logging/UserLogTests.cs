@@ -32,7 +32,7 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
+    private GuildId GuildId => new(this.Guild.Id);
 
     public async ValueTask InitializeAsync()
     {
@@ -48,13 +48,13 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     private async Task PointUserLogsAtModLogAsync()
     {
         foreach (var logType in _userLogTypes)
-            await this._bot.SetLogChannelAsync(logType, Guild.ModLog);
+            await this._bot.SetLogChannelAsync(logType, this.Guild.ModLog);
     }
 
     [Fact]
     public async Task View_OnAFreshGuild_ShowsNoLogChannels()
     {
-        var reply = await UserAsync(SlashOption.Subcommand("view"));
+        var reply = await this.UserAsync(SlashOption.Subcommand("view"));
 
         reply.IsEphemeral.ShouldBeTrue();
         reply.Description.ShouldBe(
@@ -75,15 +75,17 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         GuildLogType logType
     )
     {
-        (await SetAsync(setting, ChannelOption.SelectChannel, Guild.General)).Description.ShouldBe(
-            $"Updated {UserLogs.Of(setting).Name} to {Guild.General.Mention}"
+        (
+            await this.SetAsync(setting, ChannelOption.SelectChannel, this.Guild.General)
+        ).Description.ShouldBe(
+            $"Updated {UserLogs.Of(setting).Name} to {this.Guild.General.Mention}"
         );
-        (await LogChannelAsync(logType)).ShouldBe(Guild.General.Id);
+        (await this.LogChannelAsync(logType)).ShouldBe(this.Guild.General.Id);
 
-        (await SetAsync(setting, ChannelOption.Off)).Description.ShouldBe(
+        (await this.SetAsync(setting, ChannelOption.Off)).Description.ShouldBe(
             $"Disabled {UserLogs.Of(setting).Name}."
         );
-        (await LogChannelAsync(logType)).ShouldBeNull();
+        (await this.LogChannelAsync(logType)).ShouldBeNull();
     }
 
     [Fact]
@@ -94,11 +96,11 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         (
             await this._bot.RunSlashCommandAndWaitAsync(
                 "log",
-                Guild.Moderator,
+                this.Guild.Moderator,
                 SlashOption.Group("user", SlashOption.Subcommand("view"))
             )
         ).Description.ShouldBe("You do not have the required permissions to use this command.");
-        (await UserAsync(SlashOption.Subcommand("view")))
+        (await this.UserAsync(SlashOption.Subcommand("view")))
             .Description.ShouldNotBeNull()
             .ShouldStartWith("**Module Enabled:** False\n");
     }
@@ -106,14 +108,14 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task Join_IsLogged_WithTheInviteUnknown()
     {
-        await PointUserLogsAtModLogAsync();
-        this._bot.MemberLeaves(Guild.User1);
+        await this.PointUserLogsAtModLogAsync();
+        this._bot.MemberLeaves(this.Guild.User1);
         await this._bot.SettleAsync();
 
-        this._bot.MemberJoins(Guild.User1);
+        this._bot.MemberJoins(this.Guild.User1);
 
-        var embed = await WaitForLogAsync("User Joined");
-        Field(embed, "Name").ShouldBe(Guild.User1.Mention);
+        var embed = await this.WaitForLogAsync("User Joined");
+        Field(embed, "Name").ShouldBe(this.Guild.User1.Mention);
         Field(embed, "Invite Used").ShouldBe("Unknown Invite");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -121,29 +123,29 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task Leave_IsLogged_WithTheMembersRoles()
     {
-        await PointUserLogsAtModLogAsync();
+        await this.PointUserLogsAtModLogAsync();
 
-        this._bot.MemberLeaves(Guild.Moderator);
+        this._bot.MemberLeaves(this.Guild.Moderator);
 
-        var embed = await WaitForLogAsync("User Left");
-        Field(embed, "Name").ShouldBe(Guild.Moderator.Mention);
-        Field(embed, "Roles[1]").ShouldBe($"<@&{Guild.ModeratorRoleId}>");
+        var embed = await this.WaitForLogAsync("User Left");
+        Field(embed, "Name").ShouldBe(this.Guild.Moderator.Mention);
+        Field(embed, "Roles[1]").ShouldBe($"<@&{this.Guild.ModeratorRoleId}>");
     }
 
     /// <summary>A change from one nickname to another is recorded and logged.</summary>
     [Fact]
     public async Task NicknameChange_IsRecorded_AndLogged()
     {
-        await SetNicknameAsync(Guild.User1, "first");
-        await PointUserLogsAtModLogAsync();
+        await this.SetNicknameAsync(this.Guild.User1, "first");
+        await this.PointUserLogsAtModLogAsync();
 
-        this._bot.UpdateProfile(Guild.User1, "second");
+        this._bot.UpdateProfile(this.Guild.User1, "second");
 
-        var embed = await WaitForLogAsync("Display Name Updated");
+        var embed = await this.WaitForLogAsync("Display Name Updated");
         Field(embed, "Before").ShouldBe("first");
         Field(embed, "After").ShouldBe("second");
-        (await database.Rows.DisplayNamesAsync(new UserId(Guild.User1.Id))).ShouldContain(row =>
-            row.DisplayName == "second"
+        (await database.Rows.DisplayNamesAsync(new UserId(this.Guild.User1.Id))).ShouldContain(
+            row => row.DisplayName == "second"
         );
     }
 
@@ -151,23 +153,23 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task FirstNickname_IsRecorded_AndLogged()
     {
-        await PointUserLogsAtModLogAsync();
+        await this.PointUserLogsAtModLogAsync();
 
-        this._bot.UpdateProfile(Guild.User1, "newnick");
+        this._bot.UpdateProfile(this.Guild.User1, "newnick");
 
-        Field(await WaitForLogAsync("Display Name Updated"), "After").ShouldBe("newnick");
+        Field(await this.WaitForLogAsync("Display Name Updated"), "After").ShouldBe("newnick");
     }
 
     [Fact]
     public async Task UsernameChange_IsRecorded_AndLogged()
     {
-        await PointUserLogsAtModLogAsync();
+        await this.PointUserLogsAtModLogAsync();
         await this._bot.SettleAsync();
         await database.AgeUsernamesAsync(TimeSpan.FromMinutes(1));
 
-        this._bot.UpdateProfile(Guild.User1, username: "renamed");
+        this._bot.UpdateProfile(this.Guild.User1, username: "renamed");
 
-        var embed = await WaitForLogAsync("Username Updated");
+        var embed = await this.WaitForLogAsync("Username Updated");
         Field(embed, "Before").ShouldBe("user1");
         Field(embed, "After").ShouldBe("renamed");
     }
@@ -175,9 +177,9 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task AvatarChange_IsRecorded_AndLoggedWithTheNewImage()
     {
-        await PointUserLogsAtModLogAsync();
+        await this.PointUserLogsAtModLogAsync();
 
-        this._bot.UpdateProfile(Guild.User1, avatarHash: "0123456789abcdef0123456789abcdef");
+        this._bot.UpdateProfile(this.Guild.User1, avatarHash: "0123456789abcdef0123456789abcdef");
 
         var post = await this._bot.Rest.WaitForRequestAsync(request =>
             this._bot.IsModLogPost(request)
@@ -196,11 +198,11 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     {
         const string hash = "0123456789abcdef0123456789abcdef";
 
-        this._bot.UpdateProfile(Guild.User1, avatarHash: hash);
+        this._bot.UpdateProfile(this.Guild.User1, avatarHash: hash);
 
         (
             await GrimoireTestBot.EventuallyAsync(
-                () => AvatarsOfAsync(Guild.User1),
+                () => this.AvatarsOfAsync(this.Guild.User1),
                 avatars => avatars.Any(avatar => avatar.Contains(hash, StringComparison.Ordinal))
             )
         ).ShouldNotBeEmpty();
@@ -214,14 +216,16 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task GuildAvatarChange_IsRecorded_AndLogged()
     {
-        await PointUserLogsAtModLogAsync();
+        await this.PointUserLogsAtModLogAsync();
         const string guildAvatar = "fedcba9876543210fedcba9876543210";
 
-        this._bot.UpdateProfile(Guild.User1, guildAvatarHash: guildAvatar);
+        this._bot.UpdateProfile(this.Guild.User1, guildAvatarHash: guildAvatar);
 
-        await WaitForLogAsync("Avatar Updated");
-        (await AvatarsOfAsync(Guild.User1))[^1]
-            .ShouldContain($"guilds/{Guild.Id}/users/{Guild.User1.Id}/avatars/{guildAvatar}");
+        await this.WaitForLogAsync("Avatar Updated");
+        (await this.AvatarsOfAsync(this.Guild.User1))[^1]
+            .ShouldContain(
+                $"guilds/{this.Guild.Id}/users/{this.Guild.User1.Id}/avatars/{guildAvatar}"
+            );
     }
 
     /// <summary>
@@ -231,49 +235,49 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task AnUpdateRightAfterAFirstJoin_IsNotLoggedAsAChange()
     {
-        await PointUserLogsAtModLogAsync();
-        this._bot.MemberLeaves(Guild.User1);
-        await ForgetHistoryAsync(Guild.User1);
+        await this.PointUserLogsAtModLogAsync();
+        this._bot.MemberLeaves(this.Guild.User1);
+        await this.ForgetHistoryAsync(this.Guild.User1);
 
-        this._bot.MemberJoins(Guild.User1);
-        await WaitForLogAsync("User Joined");
-        this._bot.SetRolesByHand(Guild.User1, Guild.KickerRoleId);
+        this._bot.MemberJoins(this.Guild.User1);
+        await this.WaitForLogAsync("User Joined");
+        this._bot.SetRolesByHand(this.Guild.User1, this.Guild.KickerRoleId);
 
-        (await this._bot.SentAfterSettlingAsync(IsLog("Username Updated"))).ShouldBeFalse();
-        (await database.Rows.UsernamesAsync(new UserId(Guild.User1.Id))).Count.ShouldBe(1);
+        (await this._bot.SentAfterSettlingAsync(this.IsLog("Username Updated"))).ShouldBeFalse();
+        (await database.Rows.UsernamesAsync(new UserId(this.Guild.User1.Id))).Count.ShouldBe(1);
     }
 
     /// <summary>A first join stores the avatar without an avatar log.</summary>
     [Fact]
     public async Task AFirstJoin_StoresTheAvatar_WithoutAnAvatarLog()
     {
-        await PointUserLogsAtModLogAsync();
-        this._bot.MemberLeaves(Guild.User1);
+        await this.PointUserLogsAtModLogAsync();
+        this._bot.MemberLeaves(this.Guild.User1);
         await this._bot.SettleAsync();
-        await ForgetHistoryAsync(Guild.User1);
+        await this.ForgetHistoryAsync(this.Guild.User1);
 
-        this._bot.MemberJoins(Guild.User1);
+        this._bot.MemberJoins(this.Guild.User1);
 
-        await WaitForLogAsync("User Joined");
-        (await this._bot.SentAfterSettlingAsync(IsLog("Avatar Updated"))).ShouldBeFalse();
-        (await AvatarsOfAsync(Guild.User1)).ShouldHaveSingleItem();
+        await this.WaitForLogAsync("User Joined");
+        (await this._bot.SentAfterSettlingAsync(this.IsLog("Avatar Updated"))).ShouldBeFalse();
+        (await this.AvatarsOfAsync(this.Guild.User1)).ShouldHaveSingleItem();
     }
 
     /// <summary>Roles past a field's 1,024 characters (about 45) are split across fields, and the leave is still logged.</summary>
     [Fact]
     public async Task Leave_OfAMemberWithManyRoles_IsStillLogged()
     {
-        await PointUserLogsAtModLogAsync();
+        await this.PointUserLogsAtModLogAsync();
         var roleIds = Enumerable
             .Range(0, 60)
             .Select(i => this._bot.Rest.CreateRole($"role {i}"))
             .ToArray();
-        this._bot.SetRolesByHand(Guild.User1, roleIds);
+        this._bot.SetRolesByHand(this.Guild.User1, roleIds);
         await this._bot.SettleAsync();
 
-        this._bot.MemberLeaves(Guild.User1);
+        this._bot.MemberLeaves(this.Guild.User1);
 
-        var embed = await WaitForLogAsync("User Left");
+        var embed = await this.WaitForLogAsync("User Left");
         var fields = embed["fields"]!
             .AsArray()
             .Select(field =>
@@ -298,24 +302,24 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
     [Fact]
     public async Task RoleChange_IsNotLoggedAsAnAvatarChange()
     {
-        await PointUserLogsAtModLogAsync();
+        await this.PointUserLogsAtModLogAsync();
 
-        this._bot.SetRolesByHand(Guild.User1, Guild.KickerRoleId);
+        this._bot.SetRolesByHand(this.Guild.User1, this.Guild.KickerRoleId);
 
-        (await this._bot.SentAfterSettlingAsync(IsLog("Avatar Updated"))).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsLog("Avatar Updated"))).ShouldBeFalse();
     }
 
     [Fact]
     public async Task WithTheUserLogOff_NothingIsLogged()
     {
-        await PointUserLogsAtModLogAsync();
+        await this.PointUserLogsAtModLogAsync();
         await this._bot.SetModuleAsync(Module.UserLog, false);
 
-        this._bot.MemberLeaves(Guild.User1);
-        this._bot.UpdateProfile(Guild.Moderator, username: "renamed");
+        this._bot.MemberLeaves(this.Guild.User1);
+        this._bot.UpdateProfile(this.Guild.Moderator, username: "renamed");
 
-        (await this._bot.SentAfterSettlingAsync(IsLog("User "))).ShouldBeFalse();
-        (await this._bot.SentAfterSettlingAsync(IsLog("Username"))).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsLog("User "))).ShouldBeFalse();
+        (await this._bot.SentAfterSettlingAsync(this.IsLog("Username"))).ShouldBeFalse();
     }
 
     private Task<FakeReply> UserAsync(SlashOption subcommand) =>
@@ -336,7 +340,7 @@ public sealed class UserLogTests(GrimoireCoreFactory database) : IAsyncLifetime
         this._bot.UpdateProfile(user, nickname);
         await GrimoireTestBot.EventuallyAsync(
             async () =>
-                (await database.Rows.DisplayNamesAsync(new UserId(user.Id), GuildId))
+                (await database.Rows.DisplayNamesAsync(new UserId(user.Id), this.GuildId))
                     .AsEnumerable()
                     .LastOrDefault()
                     ?.DisplayName,

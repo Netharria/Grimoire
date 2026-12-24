@@ -29,16 +29,16 @@ public sealed class PurgeMessagesTests
     private const string Single = "discord Discord.DeleteMessage";
     private const string Expect = "deletions Expect";
 
-    private static readonly ChannelId Channel = new(20);
-    private static readonly UserId Author1 = new(100);
-    private static readonly UserId Author2 = new(200);
+    private static readonly ChannelId _channel = new(20);
+    private static readonly UserId _author1 = new(100);
+    private static readonly UserId _author2 = new(200);
 
     private readonly TestEnv _env = new();
 
     public PurgeMessagesTests()
     {
         this._env.Discord.Has(
-            new ChannelSnapshot(Channel, Guild, "general", DiscordChannelType.Text, None)
+            new ChannelSnapshot(_channel, Guild, "general", DiscordChannelType.Text, None)
         );
     }
 
@@ -50,9 +50,9 @@ public sealed class PurgeMessagesTests
             this._env.Discord.Has(
                 new MessageSnapshot(
                     new MessageId(id),
-                    Channel,
+                    _channel,
                     Guild,
-                    author?.Invoke((int)id) ?? Author1,
+                    author?.Invoke((int)id) ?? _author1,
                     "text",
                     At.AddMinutes(-1000 + (int)id),
                     None,
@@ -74,7 +74,7 @@ public sealed class PurgeMessagesTests
                         Slash("Purge All"),
                         new PurgeInput(
                             Call(),
-                            Channel,
+                            _channel,
                             target ?? new PurgeTarget.Everyone(),
                             count,
                             commandMessage
@@ -86,7 +86,7 @@ public sealed class PurgeMessagesTests
 
     private Seq<ulong> Remaining() =>
         this
-            ._env.Discord.GetMessages(Channel, None, 100)
+            ._env.Discord.GetMessages(_channel, None, 100)
             .Run()
             .Map(message => message.Id.Value)
             .Rev();
@@ -94,28 +94,28 @@ public sealed class PurgeMessagesTests
     [Fact]
     public async Task ThePagesAreRead_BeforeAnyDelete_AndEachBatchIsAnnouncedFirst()
     {
-        Seed(250);
+        this.Seed(250);
 
-        var reply = await Purge(250).ShouldSucceed();
+        var reply = await this.Purge(250).ShouldSucceed();
 
         var entries = this._env.Journal.Entries.Filter(entry => entry is Read or Bulk or Expect);
         entries.ShouldBe([Read, Read, Read, Expect, Bulk, Expect, Bulk, Expect, Bulk]);
         reply.Embed.Description.ShouldBe("Purged 250 messages.");
         reply.Embed.Color.ShouldBe(GrimoireColor.Green);
-        Remaining().ShouldBeEmpty();
+        this.Remaining().ShouldBeEmpty();
     }
 
     [Fact]
     public async Task TheNewestGo_InOneBulk_WithTheReason_AndAreAnnouncedForTheModerator()
     {
-        Seed(10);
+        this.Seed(10);
 
-        var reply = await Purge(5).ShouldSucceed();
+        var reply = await this.Purge(5).ShouldSucceed();
 
         var bulk = this._env.Discord.BulkDeletes.ShouldHaveSingleItem();
         bulk.Messages.Map(id => id.Value).ShouldBe([10UL, 9, 8, 7, 6]);
         bulk.Reason.ShouldBe("/Purge by mod");
-        Remaining().ShouldBe([1UL, 2, 3, 4, 5]);
+        this.Remaining().ShouldBe([1UL, 2, 3, 4, 5]);
         this._env.BotDeletions.Take(new MessageId(10))
             .Run()
             .ShouldBe(Some<BotDeletion>(new BotDeletion.Purged(Moderator)));
@@ -127,30 +127,30 @@ public sealed class PurgeMessagesTests
     [Fact]
     public async Task One_UsesTheSingleDelete()
     {
-        Seed(3);
+        this.Seed(3);
 
-        (await Purge(1).ShouldSucceed()).Embed.Description.ShouldBe("Purged 1 message.");
+        (await this.Purge(1).ShouldSucceed()).Embed.Description.ShouldBe("Purged 1 message.");
 
         this._env.Journal.Entries.ShouldContain(Single);
         this._env.Discord.BulkDeletes.ShouldBeEmpty();
-        this._env.Discord.Deleted.ShouldBe([(Channel, new MessageId(3))]);
+        this._env.Discord.Deleted.ShouldBe([(_channel, new MessageId(3))]);
     }
 
     [Fact]
     public async Task AHundredAndOne_IsABulk_ThenASingle()
     {
-        Seed(101);
+        this.Seed(101);
 
-        await Purge(101).ShouldSucceed();
+        await this.Purge(101).ShouldSucceed();
 
         this._env.Discord.BulkDeletes.ShouldHaveSingleItem().Messages.Count.ShouldBe(100);
-        this._env.Discord.Deleted.ShouldBe([(Channel, new MessageId(1))]);
+        this._env.Discord.Deleted.ShouldBe([(_channel, new MessageId(1))]);
     }
 
     [Fact]
     public async Task Nothing_IsYellow_NotLogged_AndDeletesNothing()
     {
-        var reply = await Purge(10).ShouldSucceed();
+        var reply = await this.Purge(10).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe(PurgeMessages.NothingToPurge);
         reply.Embed.Color.ShouldBe(GrimoireColor.Yellow);
@@ -165,9 +165,9 @@ public sealed class PurgeMessagesTests
         this._env.Discord.Has(
             new MessageSnapshot(
                 new MessageId(1),
-                Channel,
+                _channel,
                 Guild,
-                Author1,
+                _author1,
                 "old",
                 At.AddDays(-20),
                 None,
@@ -177,9 +177,9 @@ public sealed class PurgeMessagesTests
         this._env.Discord.Has(
             new MessageSnapshot(
                 new MessageId(2),
-                Channel,
+                _channel,
                 Guild,
-                Author1,
+                _author1,
                 "new",
                 At.AddMinutes(-1),
                 None,
@@ -189,9 +189,9 @@ public sealed class PurgeMessagesTests
         this._env.Discord.Has(
             new MessageSnapshot(
                 new MessageId(3),
-                Channel,
+                _channel,
                 Guild,
-                Author1,
+                _author1,
                 "new",
                 At.AddMinutes(-1),
                 None,
@@ -199,18 +199,18 @@ public sealed class PurgeMessagesTests
             )
         );
 
-        var reply = await Purge(10).ShouldSucceed();
+        var reply = await this.Purge(10).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe($"Purged 2 messages.\n{PurgeMessages.OlderMessagesStay}");
-        Remaining().ShouldBe([1UL]);
+        this.Remaining().ShouldBe([1UL]);
     }
 
     [Fact]
     public async Task AUser_LosesOnlyTheirNewest_AndTheLogNamesThem()
     {
-        Seed(10, id => id % 2 == 0 ? Author1 : Author2);
+        this.Seed(10, id => id % 2 == 0 ? _author1 : _author2);
 
-        var reply = await Purge(3, new PurgeTarget.Author(User(Author1))).ShouldSucceed();
+        var reply = await this.Purge(3, new PurgeTarget.Author(User(_author1))).ShouldSucceed();
 
         this._env.Discord.BulkDeletes.ShouldHaveSingleItem()
             .Messages.Map(id => id.Value)
@@ -225,14 +225,14 @@ public sealed class PurgeMessagesTests
     [Fact]
     public async Task AnOutageWhileReading_DeletesNothing()
     {
-        Seed(150);
+        this.Seed(150);
         this._env.Discord.FailsAfter(
             "Discord.GetMessages",
             1,
             FakeDiscord.Outage("Discord.GetMessages")
         );
 
-        (await Purge(150)).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await this.Purge(150)).ShouldFail().ShouldBeOfType<Unavailable>();
 
         this._env.Journal.Entries.ShouldNotContain(Bulk);
         this._env.Discord.BulkDeletes.ShouldBeEmpty();
@@ -241,13 +241,13 @@ public sealed class PurgeMessagesTests
     [Fact]
     public async Task TheFirstBatchRefused_FailsTheCommand()
     {
-        Seed(5);
+        this.Seed(5);
         this._env.Discord.Fails(
             "Discord.BulkDelete",
             FakeDiscord.MissingPermission(Guild, "Manage Messages")
         );
 
-        (await Purge(5)).ShouldFail().ShouldBeOfType<Forbidden>();
+        (await this.Purge(5)).ShouldFail().ShouldBeOfType<Forbidden>();
 
         this._env.Journal.Entries.Count(entry => entry == Bulk).ShouldBe(1);
     }
@@ -255,14 +255,14 @@ public sealed class PurgeMessagesTests
     [Fact]
     public async Task ALaterBatchFailing_StopsThere_ReplyingAndLoggingWhatWent()
     {
-        Seed(250);
+        this.Seed(250);
         this._env.Discord.FailsAfter(
             "Discord.BulkDelete",
             1,
             FakeDiscord.Outage("Discord.BulkDelete")
         );
 
-        var reply = await Purge(250).ShouldSucceed();
+        var reply = await this.Purge(250).ShouldSucceed();
 
         reply.Embed.Color.ShouldBe(GrimoireColor.Yellow);
         reply.Embed.Description.ShouldBe(
@@ -285,10 +285,10 @@ public sealed class PurgeMessagesTests
     [Fact]
     public async Task ABulkDelete_IsNeverRetried()
     {
-        Seed(5);
+        this.Seed(5);
         this._env.Discord.Fails("Discord.BulkDelete", FakeDiscord.Outage("Discord.BulkDelete"));
 
-        await Purge(5);
+        await this.Purge(5);
 
         this._env.Journal.Entries.Count(entry => entry == Bulk).ShouldBe(1);
     }
@@ -296,9 +296,9 @@ public sealed class PurgeMessagesTests
     [Fact]
     public async Task Text_StartsBeforeTheCommandsMessage_AndDeletesIt_Uncounted()
     {
-        Seed(10);
+        this.Seed(10);
 
-        var reply = await Purge(3, commandMessage: new MessageId(10)).ShouldSucceed();
+        var reply = await this.Purge(3, commandMessage: new MessageId(10)).ShouldSucceed();
 
         this._env.Discord.BulkDeletes.ShouldHaveSingleItem()
             .Messages.Map(id => id.Value)
@@ -309,33 +309,33 @@ public sealed class PurgeMessagesTests
     [Fact]
     public async Task Text_WithNothingFound_StillDeletesTheCommandsMessage()
     {
-        Seed(1);
+        this.Seed(1);
 
-        var reply = await Purge(3, new PurgeTarget.Author(User(Author2)), new MessageId(1))
+        var reply = await this.Purge(3, new PurgeTarget.Author(User(_author2)), new MessageId(1))
             .ShouldSucceed();
 
-        this._env.Discord.Deleted.ShouldBe([(Channel, new MessageId(1))]);
+        this._env.Discord.Deleted.ShouldBe([(_channel, new MessageId(1))]);
         reply.Embed.Description.ShouldBe(PurgeMessages.NothingToPurge);
     }
 
     [Fact]
     public async Task Progress_ShowsOnlyWithTwoOrMoreBatches()
     {
-        Seed(5);
-        await Purge(5).ShouldSucceed();
+        this.Seed(5);
+        await this.Purge(5).ShouldSucceed();
         this._env.Command.ProgressEdits.ShouldBeEmpty();
 
         var many = new TestEnv();
         many.Discord.Has(
-            new ChannelSnapshot(Channel, Guild, "general", DiscordChannelType.Text, None)
+            new ChannelSnapshot(_channel, Guild, "general", DiscordChannelType.Text, None)
         );
         for (var id = 1UL; id <= 150; id++)
             many.Discord.Has(
                 new MessageSnapshot(
                     new MessageId(id),
-                    Channel,
+                    _channel,
                     Guild,
-                    Author1,
+                    _author1,
                     "text",
                     At.AddMinutes(-1),
                     None,
@@ -347,7 +347,7 @@ public sealed class PurgeMessagesTests
                     PurgeRequest
                         .Validate(
                             Slash("Purge All"),
-                            new PurgeInput(Call(), Channel, new PurgeTarget.Everyone(), 150, None)
+                            new PurgeInput(Call(), _channel, new PurgeTarget.Everyone(), 150, None)
                         )
                         .ShouldSucceed()
                 )
@@ -361,7 +361,7 @@ public sealed class PurgeMessagesTests
     [Fact]
     public async Task TheRootSpan_IsTagged()
     {
-        Seed(3);
+        this.Seed(3);
 
         await this
             ._env.Run(
@@ -373,7 +373,7 @@ public sealed class PurgeMessagesTests
                                 Slash("Purge All"),
                                 new PurgeInput(
                                     Call(),
-                                    Channel,
+                                    _channel,
                                     new PurgeTarget.Everyone(),
                                     10,
                                     None
@@ -386,9 +386,9 @@ public sealed class PurgeMessagesTests
             .ShouldSucceed();
 
         (
-            Tag(ModerationTelemetry.PurgeScanned),
-            Tag(ModerationTelemetry.PurgeDeleted),
-            Tag(ModerationTelemetry.PurgeStopTag)
+            this.Tag(ModerationTelemetry.PurgeScanned),
+            this.Tag(ModerationTelemetry.PurgeDeleted),
+            this.Tag(ModerationTelemetry.PurgeStopTag)
         ).ShouldBe((Some<object>(3), Some<object>(3), Some<object>("end")));
     }
 
@@ -400,7 +400,7 @@ public sealed class PurgeMessagesTests
         PurgeRequest
             .Validate(
                 Slash("Purge All"),
-                new PurgeInput(Call(), Channel, new PurgeTarget.Everyone(), 0, None)
+                new PurgeInput(Call(), _channel, new PurgeTarget.Everyone(), 0, None)
             )
             .ShouldFail()
             .ShouldBeOfType<Invalid>()

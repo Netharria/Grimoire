@@ -89,7 +89,7 @@ public sealed partial class LiveAttachmentIO : IAttachmentIO
                 await Task.WhenAll(
                     urls.Filter(url => !string.IsNullOrWhiteSpace(url))
                         .Map(AttachmentRef.Parse)
-                        .Map(file => Fetch(file, env.Token))
+                        .Map(file => this.Fetch(file, env.Token))
                 )
             )
         );
@@ -99,7 +99,7 @@ public sealed partial class LiveAttachmentIO : IAttachmentIO
             Path.GetExtension(file.Name),
             StringComparer.OrdinalIgnoreCase
         )
-            ? DownloadImage(file, token)
+            ? this.DownloadImage(file, token)
             : Task.FromResult(new AttachmentDownload.NotAnImage(file.Name).As());
 
     /// <summary>

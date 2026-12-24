@@ -59,7 +59,7 @@ public sealed class DatabaseTestEnv : IAsyncDisposable
                 Options = "-c default_transaction_read_only=on",
             }.ConnectionString
         );
-        Database = new ReadOnlyCheckedDatabase(
+        this.Database = new ReadOnlyCheckedDatabase(
             new NpgsqlDatabaseIO(this._readOnly),
             new NpgsqlDatabaseIO(this._readWrite)
         );
@@ -79,19 +79,19 @@ public sealed class DatabaseTestEnv : IAsyncDisposable
     )
     {
         using var linked = LinkedEnvIO.To(token);
-        return await effect.RunAsync(new DatabaseRuntime(Database), linked.Env);
+        return await effect.RunAsync(new DatabaseRuntime(this.Database), linked.Env);
     }
 
     /// <summary>Every row <paramref name="sql" /> returns; fails the test if the statement fails.</summary>
     public async Task<Seq<A>> Query<A>(Sql sql) =>
         (
-            await Run(Db<DatabaseRuntime>.Query<A>(sql), TestContext.Current.CancellationToken)
+            await this.Run(Db<DatabaseRuntime>.Query<A>(sql), TestContext.Current.CancellationToken)
         ).ShouldSucceed();
 
     /// <summary>The one row <paramref name="sql" /> returns; fails the test if there isn't exactly one.</summary>
     public async Task<A> Single<A>(Sql sql) =>
         (
-            await Run(
+            await this.Run(
                 Db<DatabaseRuntime>.QuerySingle<A>(sql),
                 TestContext.Current.CancellationToken
             )
@@ -100,7 +100,7 @@ public sealed class DatabaseTestEnv : IAsyncDisposable
     /// <summary>The row <paramref name="sql" /> returns, if any; fails the test if the statement fails.</summary>
     public async Task<Option<A>> Optional<A>(Sql sql) =>
         (
-            await Run(
+            await this.Run(
                 Db<DatabaseRuntime>.QueryOptional<A>(sql),
                 TestContext.Current.CancellationToken
             )
@@ -109,13 +109,13 @@ public sealed class DatabaseTestEnv : IAsyncDisposable
     /// <summary>Runs a write and returns the rows it affected; fails the test if the statement fails.</summary>
     public async Task<int> Execute(Sql sql) =>
         (
-            await Run(Db<DatabaseRuntime>.Execute(sql), TestContext.Current.CancellationToken)
+            await this.Run(Db<DatabaseRuntime>.Execute(sql), TestContext.Current.CancellationToken)
         ).ShouldSucceed();
 
     /// <summary>Runs a write that returns a row; fails the test if the statement fails.</summary>
     public async Task<A> WriteReturning<A>(Sql sql) =>
         (
-            await Run(
+            await this.Run(
                 Db<DatabaseRuntime>.WriteReturning<A>(sql),
                 TestContext.Current.CancellationToken
             )
@@ -123,23 +123,23 @@ public sealed class DatabaseTestEnv : IAsyncDisposable
 
     /// <summary>Runs <paramref name="effect" /> against the test database; fails the test if it fails.</summary>
     public async Task<A> Succeed<A>(Eff<DatabaseRuntime, A> effect) =>
-        (await Run(effect, TestContext.Current.CancellationToken)).ShouldSucceed();
+        (await this.Run(effect, TestContext.Current.CancellationToken)).ShouldSucceed();
 
     private sealed class ReadOnlyCheckedDatabase(IDatabaseIO readOnly, IDatabaseIO readWrite)
         : IDatabaseIO
     {
         public Schedule ReadRetry => readWrite.ReadRetry;
 
-        public IO<Seq<A>> Query<A>(Sql sql) => For(sql).Query<A>(sql);
+        public IO<Seq<A>> Query<A>(Sql sql) => this.For(sql).Query<A>(sql);
 
-        public IO<Option<A>> QueryOptional<A>(Sql sql) => For(sql).QueryOptional<A>(sql);
+        public IO<Option<A>> QueryOptional<A>(Sql sql) => this.For(sql).QueryOptional<A>(sql);
 
-        public IO<A> QuerySingle<A>(Sql sql) => For(sql).QuerySingle<A>(sql);
+        public IO<A> QuerySingle<A>(Sql sql) => this.For(sql).QuerySingle<A>(sql);
 
-        public IO<int> Execute(Sql sql) => For(sql).Execute(sql);
+        public IO<int> Execute(Sql sql) => this.For(sql).Execute(sql);
 
         public IO<S> Fold<A, S>(Sql sql, S seed, Func<S, A, S> step) =>
-            For(sql).Fold(sql, seed, step);
+            this.For(sql).Fold(sql, seed, step);
 
         public IO<A> Transaction<A>(
             Func<IDatabaseSession, IO<A>> body,

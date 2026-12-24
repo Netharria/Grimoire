@@ -34,7 +34,7 @@ public sealed record Alert
     /// </summary>
     public Option<string> TraceId { get; init; }
 
-    public AlertKey Key => AlertKey.Of(Type, Discriminator, Exception);
+    public AlertKey Key => AlertKey.Of(this.Type, this.Discriminator, this.Exception);
 }
 
 /// <summary>
@@ -45,7 +45,7 @@ public readonly record struct AlertKey
 {
     private AlertKey(string value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public string Value { get; }
@@ -68,7 +68,7 @@ public readonly record struct AlertKey
 
     internal static AlertKey FromDatabase(string value) => new(value);
 
-    public override string ToString() => Value;
+    public override string ToString() => this.Value;
 
     private static Option<string> TopFrame(Exception exception) =>
         Optional(exception.StackTrace)
@@ -119,7 +119,7 @@ public readonly record struct ExceptionTypeName
 
     private ExceptionTypeName(string value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public string Value { get; }
@@ -129,7 +129,7 @@ public readonly record struct ExceptionTypeName
 
     public const int MaxLength = 300;
 
-    public override string ToString() => Value;
+    public override string ToString() => this.Value;
 }
 
 /// <summary>How many times a warning happened: at least 1.</summary>
@@ -137,7 +137,7 @@ public readonly record struct OccurrenceCount
 {
     private OccurrenceCount(int value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public int Value { get; }
@@ -160,5 +160,5 @@ public readonly record struct OccurrenceCount
             ? new OccurrenceCount(value)
             : throw new InvariantViolationException($"A stored warning has a count of {value}.");
 
-    public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
+    public override string ToString() => this.Value.ToString(CultureInfo.InvariantCulture);
 }

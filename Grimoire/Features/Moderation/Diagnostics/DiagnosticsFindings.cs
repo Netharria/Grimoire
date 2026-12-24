@@ -28,19 +28,19 @@ public sealed record DiagnosticsResult(
     /// <summary>Nothing checked: Moderation is off.</summary>
     public static DiagnosticsResult Empty { get; } = new([], [], [], [], [], []);
 
-    public bool HasFindings => !Setup.IsEmpty || !Channels.IsEmpty;
+    public bool HasFindings => !this.Setup.IsEmpty || !this.Channels.IsEmpty;
 
     /// <summary>Every problem: the setup problems and the channel findings.</summary>
-    public int Problems => Setup.Count + Channels.Count;
+    public int Problems => this.Setup.Count + this.Channels.Count;
 
     /// <summary>The channel findings <c>/Diagnostics Fix</c> can resolve.</summary>
-    public int Automatic => Channels.Count(finding => finding.Remedy is Remedy.Automatic);
+    public int Automatic => this.Channels.Count(finding => finding.Remedy is Remedy.Automatic);
 
     /// <summary>The distinct channels where <paramref name="affects" /> may not work.</summary>
     [Pure]
     public int ChannelsAffected(Affects affects) =>
-        Channels
-            .Filter(finding => finding.Affects == affects)
+        this
+            .Channels.Filter(finding => finding.Affects == affects)
             .Map(finding => finding.Channel.Id)
             .Distinct()
             .Count;
@@ -100,9 +100,9 @@ public closed record ChannelFinding
 {
     private ChannelFinding(ChannelSnapshot channel, Affects affects, Remedy remedy)
     {
-        Channel = channel;
-        Affects = affects;
-        Remedy = remedy;
+        this.Channel = channel;
+        this.Affects = affects;
+        this.Remedy = remedy;
     }
 
     public ChannelSnapshot Channel { get; }

@@ -50,7 +50,7 @@ public sealed class LevelSettingsTests
     {
         this._env.Settings.Has(Guild, new ModuleStates { Leveling = true });
 
-        var reply = await View().ShouldSucceed();
+        var reply = await this.View().ShouldSucceed();
 
         reply.Embed.Author!.Name.ShouldBe(LevelSettingsEmbeds.SettingsTitle);
         reply.Embed.Description.ShouldBe(
@@ -70,7 +70,7 @@ public sealed class LevelSettingsTests
             new LevelingConfig { LogChannel = _levelUp, RewardLogChannel = _gone }
         );
 
-        var reply = await View().ShouldSucceed();
+        var reply = await this.View().ShouldSucceed();
 
         reply.Embed.Description!.ShouldContain($"**Level-up log:** <#{_levelUp}>");
         reply.Embed.Description!.ShouldContain($"**Reward log:** deleted channel (`{_gone}`)");
@@ -84,7 +84,7 @@ public sealed class LevelSettingsTests
             new LevelingConfig { XpGainAmount = XpGainAmount.Create(9).ShouldSucceed() }
         );
 
-        var reply = await View().ShouldSucceed();
+        var reply = await this.View().ShouldSucceed();
 
         reply.Embed.Description!.ShouldStartWith(
             "**Module Enabled:** False\n**XP per message:** 9"
@@ -97,13 +97,13 @@ public sealed class LevelSettingsTests
         this._env.Settings.Has(Guild, new LevelingConfig { LogChannel = _levelUp });
         this._env.Discord.Fails("Discord.GetChannel", FakeDiscord.Outage());
 
-        (await View()).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await this.View()).ShouldFail().ShouldBeOfType<Unavailable>();
     }
 
     [Fact]
     public async Task Set_ANewValue_SaysSo_AndLogsWhoSetIt()
     {
-        var reply = await Set(LevelSettingsOptions.TextTime, 10).ShouldSucceed();
+        var reply = await this.Set(LevelSettingsOptions.TextTime, 10).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe("The XP cooldown is now 10 minutes.");
         reply
@@ -123,7 +123,7 @@ public sealed class LevelSettingsTests
         LevelSettingsOptions setting,
         int value,
         string expected
-    ) => (await Set(setting, value).ShouldSucceed()).Embed.Description.ShouldBe(expected);
+    ) => (await this.Set(setting, value).ShouldSucceed()).Embed.Description.ShouldBe(expected);
 
     [Fact]
     public async Task Set_TheValueItAlreadyHas_SaysSo_AndIsNotLogged()
@@ -133,7 +133,7 @@ public sealed class LevelSettingsTests
             new LevelingConfig { XpGainAmount = XpGainAmount.Create(5).ShouldSucceed() }
         );
 
-        var reply = await Set(LevelSettingsOptions.Amount, 5).ShouldSucceed();
+        var reply = await this.Set(LevelSettingsOptions.Amount, 5).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe("XP per message is already 5.");
         reply.Embed.Color.ShouldBe(GrimoireColor.Yellow);

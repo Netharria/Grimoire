@@ -32,7 +32,7 @@ public sealed class FakeInteractionIO(Journal journal) : IInteractionIO
                 this._answers.Swap(answers => answers.Add(answer));
                 return unit;
             })
-            .Bind(_ => AnswerFails.Match(IO.fail<Unit>, () => IO.pure(unit)));
+            .Bind(_ => this.AnswerFails.Match(IO.fail<Unit>, () => IO.pure(unit)));
 
     public IO<Unit> Refuse(DiscordEmbed embed) =>
         IO.lift(() =>
@@ -41,5 +41,5 @@ public sealed class FakeInteractionIO(Journal journal) : IInteractionIO
                 this._refusals.Swap(refusals => refusals.Add(embed));
                 return unit;
             })
-            .Bind(_ => RefuseFails.Match(IO.fail<Unit>, () => IO.pure(unit)));
+            .Bind(_ => this.RefuseFails.Match(IO.fail<Unit>, () => IO.pure(unit)));
 }

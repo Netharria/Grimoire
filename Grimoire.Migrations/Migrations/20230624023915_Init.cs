@@ -25,10 +25,7 @@ namespace Grimoire.Migrations
                     Id = table.Column<decimal>(type: "numeric(20,0)", nullable: false),
                     ModChannelLog = table.Column<decimal>(type: "numeric(20,0)", nullable: true),
                 },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_Guilds", x => x.Id);
-                }
+                constraints: table => table.PrimaryKey("PK_Guilds", x => x.Id)
             );
 
             migrationBuilder.CreateTable(
@@ -37,10 +34,7 @@ namespace Grimoire.Migrations
                 {
                     Id = table.Column<decimal>(type: "numeric(20,0)", nullable: false),
                 },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_Users", x => x.Id);
-                }
+                constraints: table => table.PrimaryKey("PK_Users", x => x.Id)
             );
 
             migrationBuilder.CreateTable(

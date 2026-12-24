@@ -126,7 +126,7 @@ public static class SettingsSql
     /// <summary>A row of <see cref="LatestDocument" />.</summary>
     public sealed record DocumentRow<T>(int Version, Jsonb<T> Value)
     {
-        public StoredDocument<T> ToStored() => new(Version, Value.Value);
+        public StoredDocument<T> ToStored() => new(this.Version, this.Value.Value);
     }
 
     /// <summary>A row of <see cref="History" />.</summary>
@@ -139,6 +139,10 @@ public static class SettingsSql
     )
     {
         public SettingsVersion<T> ToVersion() =>
-            new(Version, Value.Value, Provenance.FromDatabase(SetBy.Value, SetAt));
+            new(
+                this.Version,
+                this.Value.Value,
+                Provenance.FromDatabase(this.SetBy.Value, this.SetAt)
+            );
     }
 }

@@ -28,8 +28,8 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
-    private ChannelId General => new(Guild.General.Id);
+    private GuildId GuildId => new(this.Guild.Id);
+    private ChannelId General => new(this.Guild.General.Id);
 
     public async ValueTask InitializeAsync()
     {
@@ -54,8 +54,8 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
     private MessageId SeedMessage() =>
         new(
             this._bot.Rest.SeedHistory(
-                Guild.General,
-                (Guild.User1, DateTimeOffset.UtcNow.AddMinutes(-1))
+                this.Guild.General,
+                (this.Guild.User1, DateTimeOffset.UtcNow.AddMinutes(-1))
             )[0]
         );
 
@@ -63,11 +63,13 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
     public async Task AMember_IsCopiedIntoASnapshot()
     {
         var member = (
-            await Run(Discord<GrimoireRuntime>.GetMember(GuildId, new UserId(Guild.User1.Id)))
+            await this.Run(
+                Discord<GrimoireRuntime>.GetMember(this.GuildId, new UserId(this.Guild.User1.Id))
+            )
         ).ShouldSucceed();
 
-        member.Guild.ShouldBe(GuildId);
-        member.User.Id.ShouldBe(new UserId(Guild.User1.Id));
+        member.Guild.ShouldBe(this.GuildId);
+        member.User.Id.ShouldBe(new UserId(this.Guild.User1.Id));
         member.User.Username.Value.ShouldBe("user1");
         member.DisplayName.ShouldBe("user1");
         member.AvatarUrl.ShouldNotBeNullOrEmpty();
@@ -76,8 +78,11 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task AnUnknownMember_IsNotFound() =>
         (
-            await Run(
-                Discord<GrimoireRuntime>.GetMember(GuildId, new UserId(1_100_000_000_000_000_999))
+            await this.Run(
+                Discord<GrimoireRuntime>.GetMember(
+                    this.GuildId,
+                    new UserId(1_100_000_000_000_000_999)
+                )
             )
         )
             .ShouldFail()
@@ -87,10 +92,10 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task AGuildTheBotIsntIn_IsNotFound_WithNoRefusal() =>
         (
-            await Run(
+            await this.Run(
                 Discord<GrimoireRuntime>.GetMember(
                     new GuildId(1_100_000_000_000_009_999),
-                    new UserId(Guild.User1.Id)
+                    new UserId(this.Guild.User1.Id)
                 )
             )
         )
@@ -101,12 +106,14 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task AGuildsInvites_AreCopiedIntoSnapshots()
     {
-        Guild.Invites.AddRange([
-            new FakeInvite("once", Guild.Admin, 0, 1),
+        this.Guild.Invites.AddRange([
+            new FakeInvite("once", this.Guild.Admin, 0, 1),
             new FakeInvite("open", null, 4),
         ]);
 
-        var listing = (await Run(Discord<GrimoireRuntime>.GetInvites(GuildId))).ShouldSucceed();
+        var listing = (
+            await this.Run(Discord<GrimoireRuntime>.GetInvites(this.GuildId))
+        ).ShouldSucceed();
 
         listing
             .Invites.Map(invite =>
@@ -142,98 +149,116 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task InvitesWithoutManageServer_AreForbidden_WithoutARequest()
     {
-        Guild.BotPermissions = FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission;
+        this.Guild.BotPermissions =
+            FakeGuild.ViewChannelPermission | FakeGuild.SendMessagesPermission;
         this._bot.Gateway.Dispatch(
             "GUILD_ROLE_UPDATE",
             new JsonObject
             {
-                ["guild_id"] = FakeUser.Snowflake(Guild.Id),
-                ["role"] = Guild.RoleJsonOf(Guild.BotRoleId),
+                ["guild_id"] = FakeUser.Snowflake(this.Guild.Id),
+                ["role"] = this.Guild.RoleJsonOf(this.Guild.BotRoleId),
             }
         );
         await this._bot.SettleAsync();
-        var before = Requests(HttpMethod.Get, $"guilds/{Guild.Id}/invites");
+        var before = this.Requests(HttpMethod.Get, $"guilds/{this.Guild.Id}/invites");
 
-        (await Run(Discord<GrimoireRuntime>.GetInvites(GuildId)))
+        (await this.Run(Discord<GrimoireRuntime>.GetInvites(this.GuildId)))
             .ShouldFail()
             .ShouldBeOfType<Forbidden>()
             .Refusal.Map(refusal => refusal.Permission)
             .ShouldBe(Some("Manage Server"));
-        Requests(HttpMethod.Get, $"guilds/{Guild.Id}/invites").ShouldBe(before);
+        this.Requests(HttpMethod.Get, $"guilds/{this.Guild.Id}/invites").ShouldBe(before);
     }
 
     [Fact]
     public async Task InvitesOfAGuildTheBotIsntIn_AreNotFound() =>
-        (await Run(Discord<GrimoireRuntime>.GetInvites(new GuildId(1_100_000_000_000_009_999))))
+        (
+            await this.Run(
+                Discord<GrimoireRuntime>.GetInvites(new GuildId(1_100_000_000_000_009_999))
+            )
+        )
             .ShouldFail()
             .ShouldBeOfType<NotFound>();
 
     [Fact]
     public async Task AChannel_IsCopiedIntoASnapshot()
     {
-        var channel = (await Run(Discord<GrimoireRuntime>.GetChannel(General))).ShouldSucceed();
+        var channel = (
+            await this.Run(Discord<GrimoireRuntime>.GetChannel(this.General))
+        ).ShouldSucceed();
 
-        (channel.Id, channel.Guild, channel.Name).ShouldBe((General, Some(GuildId), "general"));
+        (channel.Id, channel.Guild, channel.Name).ShouldBe(
+            (this.General, Some(this.GuildId), "general")
+        );
     }
 
     [Fact]
     public async Task AMessage_IsCopiedIntoASnapshot()
     {
-        var id = SeedMessage();
+        var id = this.SeedMessage();
 
-        var message = (await Run(Discord<GrimoireRuntime>.GetMessage(General, id))).ShouldSucceed();
+        var message = (
+            await this.Run(Discord<GrimoireRuntime>.GetMessage(this.General, id))
+        ).ShouldSucceed();
 
         (message.Id, message.Channel, message.Author, message.Content).ShouldBe(
-            (id, General, new UserId(Guild.User1.Id), "seeded")
+            (id, this.General, new UserId(this.Guild.User1.Id), "seeded")
         );
     }
 
     [Fact]
     public async Task ALookupThatGetsAServerError_IsRetried_AndSucceeds()
     {
-        var id = SeedMessage();
-        var path = $"channels/{Guild.General.Id}/messages/{id.Value}";
+        var id = this.SeedMessage();
+        var path = $"channels/{this.Guild.General.Id}/messages/{id.Value}";
         this._bot.Rest.FailOnce(
             HttpMethod.Get,
             path,
             FakeDiscordRest.Error(HttpStatusCode.InternalServerError, 0, "Internal Server Error")
         );
 
-        (await Run(Discord<GrimoireRuntime>.GetMessage(General, id))).ShouldSucceed();
+        (await this.Run(Discord<GrimoireRuntime>.GetMessage(this.General, id))).ShouldSucceed();
 
-        Requests(HttpMethod.Get, path).ShouldBe(2);
+        this.Requests(HttpMethod.Get, path).ShouldBe(2);
     }
 
     [Fact]
     public async Task ALookupRefusedForAPermission_IsForbidden_WithTheRefusal()
     {
-        var id = SeedMessage();
+        var id = this.SeedMessage();
         this._bot.Rest.FailOnce(
             HttpMethod.Get,
-            $"channels/{Guild.General.Id}/messages/{id.Value}",
+            $"channels/{this.Guild.General.Id}/messages/{id.Value}",
             FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions")
         );
 
-        var error = (await Run(Discord<GrimoireRuntime>.GetMessage(General, id)))
+        var error = (await this.Run(Discord<GrimoireRuntime>.GetMessage(this.General, id)))
             .ShouldFail()
             .ShouldBeOfType<Forbidden>();
 
         error.Refusal.ShouldBe(
-            new BotRefusal(GuildId, General, "Read Message History", "look up that message")
+            new BotRefusal(
+                this.GuildId,
+                this.General,
+                "Read Message History",
+                "look up that message"
+            )
         );
     }
 
     [Fact]
     public async Task Unauthorized_IsADefect()
     {
-        var id = SeedMessage();
+        var id = this.SeedMessage();
         this._bot.Rest.FailOnce(
             HttpMethod.Get,
-            $"channels/{Guild.General.Id}/messages/{id.Value}",
+            $"channels/{this.Guild.General.Id}/messages/{id.Value}",
             FakeDiscordRest.Error(HttpStatusCode.Unauthorized, 0, "401: Unauthorized")
         );
 
-        var error = (await Run(Discord<GrimoireRuntime>.GetMessage(General, id))).ShouldFail();
+        var error = (
+            await this.Run(Discord<GrimoireRuntime>.GetMessage(this.General, id))
+        ).ShouldFail();
 
         error.ShouldNotBeAssignableTo<Expected>();
         error.Message.ShouldContain("401", customMessage: error.ToString());
@@ -243,22 +268,22 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
     public async Task ASentMessage_ReturnsItsId()
     {
         var id = (
-            await Run(
+            await this.Run(
                 Discord<GrimoireRuntime>.SendMessage(
-                    General,
+                    this.General,
                     new DiscordMessageBuilder().WithContent("hello")
                 )
             )
         ).ShouldSucceed();
 
-        this._bot.Rest.PostsIn(Guild.General)
+        this._bot.Rest.PostsIn(this.Guild.General)
             .ShouldContain(post => post["id"]!.ToString() == id.Value.ToString());
     }
 
     [Fact]
     public async Task ASendThatGetsABadGateway_IsUnavailable_AndPostedOnce()
     {
-        var path = $"channels/{Guild.General.Id}/messages";
+        var path = $"channels/{this.Guild.General.Id}/messages";
         this._bot.Rest.FailOnce(
             HttpMethod.Post,
             path,
@@ -266,9 +291,9 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
         );
 
         (
-            await Run(
+            await this.Run(
                 Discord<GrimoireRuntime>.SendMessage(
-                    General,
+                    this.General,
                     new DiscordMessageBuilder().WithContent("once")
                 )
             )
@@ -276,7 +301,7 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
             .ShouldFail()
             .ShouldBeOfType<Unavailable>();
 
-        Requests(HttpMethod.Post, path).ShouldBe(1);
+        this.Requests(HttpMethod.Post, path).ShouldBe(1);
     }
 
     [Fact]
@@ -284,14 +309,14 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
     {
         this._bot.Rest.FailOnce(
             HttpMethod.Post,
-            $"channels/{Guild.General.Id}/messages",
+            $"channels/{this.Guild.General.Id}/messages",
             FakeDiscordRest.Error(HttpStatusCode.Forbidden, 50013, "Missing Permissions")
         );
 
         var error = (
-            await Run(
+            await this.Run(
                 Discord<GrimoireRuntime>.SendMessage(
-                    General,
+                    this.General,
                     new DiscordMessageBuilder().WithContent("x")
                 )
             )
@@ -300,9 +325,9 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
             .ShouldBeOfType<Forbidden>();
 
         error.Message.ShouldBe(
-            $"I don't have permission to send a message in <#{Guild.General.Id}>. I need **Send Messages**."
+            $"I don't have permission to send a message in <#{this.Guild.General.Id}>. I need **Send Messages**."
         );
-        error.Refusal.Case.ShouldBeOfType<BotRefusal>().Channel.ShouldBe(Some(General));
+        error.Refusal.Case.ShouldBeOfType<BotRefusal>().Channel.ShouldBe(Some(this.General));
     }
 
     [Fact]
@@ -310,7 +335,7 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
     {
         this._bot.Rest.FailOnce(
             HttpMethod.Post,
-            $"channels/{Guild.User1.Id + 1_000}/messages",
+            $"channels/{this.Guild.User1.Id + 1_000}/messages",
             FakeDiscordRest.Error(
                 HttpStatusCode.Forbidden,
                 50007,
@@ -319,9 +344,9 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
         );
 
         var error = (
-            await Run(
+            await this.Run(
                 Discord<GrimoireRuntime>.SendDirectMessage(
-                    new UserId(Guild.User1.Id),
+                    new UserId(this.Guild.User1.Id),
                     new DiscordMessageBuilder().WithContent("hi")
                 )
             )
@@ -336,19 +361,21 @@ public sealed class LiveDiscordTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task DeletingAMessage_RemovesIt()
     {
-        var id = SeedMessage();
+        var id = this.SeedMessage();
 
-        (await Run(Discord<GrimoireRuntime>.DeleteMessage(General, id, "test"))).ShouldSucceed();
+        (
+            await this.Run(Discord<GrimoireRuntime>.DeleteMessage(this.General, id, "test"))
+        ).ShouldSucceed();
 
-        this._bot.Rest.HistoryIds(Guild.General).ShouldNotContain(id.Value);
+        this._bot.Rest.HistoryIds(this.Guild.General).ShouldNotContain(id.Value);
     }
 
     [Fact]
     public async Task DeletingAMessageThatsAlreadyGone_Succeeds() =>
         (
-            await Run(
+            await this.Run(
                 Discord<GrimoireRuntime>.DeleteMessage(
-                    General,
+                    this.General,
                     new MessageId(1_100_000_000_000_777_777),
                     "test"
                 )

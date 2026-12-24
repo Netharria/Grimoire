@@ -27,10 +27,10 @@ public sealed class SettingsTestsFactory : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        ConnectionString = await TestPostgres.CreateDatabaseAsync();
-        Rows = new DatabaseTestEnv(ConnectionString);
+        this.ConnectionString = await TestPostgres.CreateDatabaseAsync();
+        this.Rows = new DatabaseTestEnv(this.ConnectionString);
 
-        this._dbConnection = new NpgsqlConnection(ConnectionString);
+        this._dbConnection = new NpgsqlConnection(this.ConnectionString);
         await this._dbConnection.OpenAsync();
 
         this._respawner = await Respawner.CreateAsync(
@@ -41,7 +41,7 @@ public sealed class SettingsTestsFactory : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
-        await Rows.DisposeAsync();
+        await this.Rows.DisposeAsync();
         await this._dbConnection.DisposeAsync();
     }
 

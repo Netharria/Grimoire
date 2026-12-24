@@ -31,12 +31,12 @@ public sealed class StartupMigrationTests(GrimoireCoreFactory database) : IAsync
         }.ToString();
 
     public async ValueTask InitializeAsync() =>
-        await ExecuteOnServerAsync($"CREATE DATABASE {this._name}");
+        await this.ExecuteOnServerAsync($"CREATE DATABASE {this._name}");
 
     public async ValueTask DisposeAsync()
     {
         NpgsqlConnection.ClearAllPools();
-        await ExecuteOnServerAsync($"DROP DATABASE IF EXISTS {this._name} WITH (FORCE)");
+        await this.ExecuteOnServerAsync($"DROP DATABASE IF EXISTS {this._name} WITH (FORCE)");
     }
 
     [Fact]
@@ -44,10 +44,10 @@ public sealed class StartupMigrationTests(GrimoireCoreFactory database) : IAsync
     {
         await using var bot = await GrimoireTestBot.StartAsync(
             database,
-            connectionString: ConnectionString
+            connectionString: this.ConnectionString
         );
 
-        await using var chain = MigrationChain.Context(ConnectionString);
+        await using var chain = MigrationChain.Context(this.ConnectionString);
         (
             await chain.Database.GetPendingMigrationsAsync(TestContext.Current.CancellationToken)
         ).ShouldBeEmpty();
@@ -72,7 +72,7 @@ public sealed class StartupMigrationTests(GrimoireCoreFactory database) : IAsync
     [Fact]
     public async Task OnADatabaseOneMigrationBehind_TheLastMigrationIsApplied()
     {
-        await using (var chain = MigrationChain.Context(ConnectionString))
+        await using (var chain = MigrationChain.Context(this.ConnectionString))
             await chain
                 .GetService<IMigrator>()
                 .MigrateAsync(
@@ -82,10 +82,10 @@ public sealed class StartupMigrationTests(GrimoireCoreFactory database) : IAsync
 
         await using var bot = await GrimoireTestBot.StartAsync(
             database,
-            connectionString: ConnectionString
+            connectionString: this.ConnectionString
         );
 
-        await using var after = MigrationChain.Context(ConnectionString);
+        await using var after = MigrationChain.Context(this.ConnectionString);
         (
             await after.Database.GetPendingMigrationsAsync(TestContext.Current.CancellationToken)
         ).ShouldBeEmpty();
@@ -102,7 +102,7 @@ public sealed class StartupMigrationTests(GrimoireCoreFactory database) : IAsync
     [Fact]
     public void SettingsInitial_RunsStraightAfterModelRedesign()
     {
-        using var chain = MigrationChain.Context(ConnectionString);
+        using var chain = MigrationChain.Context(this.ConnectionString);
         var migrations = chain.Database.GetMigrations().ToList();
 
         var initial = migrations.FindIndex(name =>
@@ -122,13 +122,13 @@ public sealed class StartupMigrationTests(GrimoireCoreFactory database) : IAsync
         await using (
             var first = await GrimoireTestBot.StartAsync(
                 database,
-                connectionString: ConnectionString
+                connectionString: this.ConnectionString
             )
         ) { }
 
         await using var bot = await GrimoireTestBot.StartAsync(
             database,
-            connectionString: ConnectionString
+            connectionString: this.ConnectionString
         );
 
         bot.Logs.Events.ShouldNotContain(e =>

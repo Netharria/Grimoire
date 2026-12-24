@@ -69,31 +69,31 @@ public sealed class AwardXpTests
     [Fact]
     public async Task WithinALevel_PostsNothing_AndGrantsNothing()
     {
-        TotalBefore(0);
+        this.TotalBefore(0);
 
-        var reply = await Run(1).ShouldSucceed();
+        var reply = await this.Run(1).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe($"<@{Earner}> has been awarded 1 xp.");
         this._env.GuildLog.Sent.ShouldBeEmpty();
         this._env.Discord.RoleChanges.ShouldBeEmpty();
-        Adjusted.ShouldBe([$"{Some<object>("award")} {Some<object>(false)}"]);
+        this.Adjusted.ShouldBe([$"{Some<object>("award")} {Some<object>(false)}"]);
     }
 
     [Fact]
     public async Task ReachingALevel_PostsTheLevelUp_GrantsTheReward_AndSaysTheLevel()
     {
         this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 2)));
-        TotalBefore(0);
+        this.TotalBefore(0);
 
-        var reply = await Run(100).ShouldSucceed();
+        var reply = await this.Run(100).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe($"<@{Earner}> has been awarded 100 xp.\nNow level 5.");
         reply
             .Log.Map(log => log.Message.Embeds.Single().Description ?? "")
             .ShouldBe(Some($"<@{Earner}> has been awarded 100 xp by <@{Moderator}>."));
-        Posts(GuildLogType.Leveling).ShouldBe([$"<@{Earner}> has leveled to level 5."]);
+        this.Posts(GuildLogType.Leveling).ShouldBe([$"<@{Earner}> has leveled to level 5."]);
         this._env.Discord.RoleChanges.Single().Role.ShouldBe(Bronze);
-        Adjusted.ShouldBe([$"{Some<object>("award")} {Some<object>(true)}"]);
+        this.Adjusted.ShouldBe([$"{Some<object>("award")} {Some<object>(true)}"]);
     }
 
     /// <summary>A reward already due before the award is given too: the award gives what the new total is due.</summary>
@@ -101,12 +101,12 @@ public sealed class AwardXpTests
     public async Task ARewardDueBeforeTheAward_IsGiven_EvenWithoutALevelUp()
     {
         this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 2)));
-        TotalBefore(30);
+        this.TotalBefore(30);
 
-        await Run(1).ShouldSucceed();
+        await this.Run(1).ShouldSucceed();
 
         this._env.Discord.RoleChanges.Single().Role.ShouldBe(Bronze);
-        Posts(GuildLogType.Leveling).ShouldBeEmpty();
+        this.Posts(GuildLogType.Leveling).ShouldBeEmpty();
     }
 
     [Fact]
@@ -114,9 +114,9 @@ public sealed class AwardXpTests
     {
         this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 2), Reward(Above, 3)));
         this._env.Discord.Fails("Discord.GrantRole", Error.New("400 Bad Request"), 1);
-        TotalBefore(0);
+        this.TotalBefore(0);
 
-        var reply = await Run(100).ShouldSucceed();
+        var reply = await this.Run(100).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe(
             $"<@{Earner}> has been awarded 100 xp.\nNow level 5.\nI couldn't give the reward roles <@&{Bronze}> <@&{Above}>."
@@ -127,23 +127,23 @@ public sealed class AwardXpTests
     public async Task UncheckableRewards_AreSaid_AndTheAwardStillSucceeds()
     {
         this._env.Settings.Fails<LevelRewards>(new Unavailable("down"));
-        TotalBefore(0);
+        this.TotalBefore(0);
 
-        var reply = await Run(100).ShouldSucceed();
+        var reply = await this.Run(100).ShouldSucceed();
 
         reply.Embed.Description!.ShouldEndWith(
             "Their rewards couldn't be checked; they'll get any that are due with their next earned XP."
         );
-        Posts(GuildLogType.Leveling).ShouldHaveSingleItem();
+        this.Posts(GuildLogType.Leveling).ShouldHaveSingleItem();
     }
 
     [Fact]
     public async Task AFailedLevelUpPost_DoesNotFailTheAward()
     {
         this._env.GuildLog.Fails = Error.New("log down");
-        TotalBefore(0);
+        this.TotalBefore(0);
 
-        (await Run(100).ShouldSucceed()).Embed.Description.ShouldStartWith(
+        (await this.Run(100).ShouldSucceed()).Embed.Description.ShouldStartWith(
             $"<@{Earner}> has been awarded 100 xp."
         );
     }
@@ -152,15 +152,15 @@ public sealed class AwardXpTests
     public async Task ACollision_IsRefused_AndNothingElseHappens()
     {
         this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 2)));
-        TotalBefore(0, false);
+        this.TotalBefore(0, false);
 
-        (await Run(100))
+        (await this.Run(100))
             .ShouldFail()
             .ShouldBeOfType<Invalid>()
             .Message.ShouldBe(AwardXp<GrimoireRuntime>.Collided);
         this._env.GuildLog.Sent.ShouldBeEmpty();
         this._env.Discord.RoleChanges.ShouldBeEmpty();
-        Adjusted.ShouldBeEmpty();
+        this.Adjusted.ShouldBeEmpty();
     }
 
     [Fact]
@@ -168,9 +168,9 @@ public sealed class AwardXpTests
     {
         this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 2)));
         this._env.Discord.Fails("Discord.GrantRole", Error.New("400 Bad Request"), 1);
-        TotalBefore(0);
+        this.TotalBefore(0);
 
-        var reply = await Run(100).ShouldSucceed();
+        var reply = await this.Run(100).ShouldSucceed();
 
         reply.Embed.Description!.ShouldEndWith($"I couldn't give the reward role <@&{Bronze}>.");
         this._env.Log.Entries.ShouldContain(entry =>
@@ -182,9 +182,9 @@ public sealed class AwardXpTests
     public async Task UncheckableRewards_AreLogged()
     {
         this._env.Settings.Fails<LevelRewards>(new Unavailable("down"));
-        TotalBefore(0);
+        this.TotalBefore(0);
 
-        await Run(1).ShouldSucceed();
+        await this.Run(1).ShouldSucceed();
 
         this._env.Log.Entries.ShouldContain(entry =>
             entry.Template == "Could not check the rewards of an award: {Failure}"
@@ -195,9 +195,9 @@ public sealed class AwardXpTests
     public async Task AFailedLevelUpPost_IsLogged()
     {
         this._env.GuildLog.Fails = Error.New("log down");
-        TotalBefore(0);
+        this.TotalBefore(0);
 
-        await Run(100).ShouldSucceed();
+        await this.Run(100).ShouldSucceed();
 
         this._env.Log.Entries.ShouldContain(entry =>
             entry.Template == "Could not post the level-up of an award: {Failure}"
@@ -209,7 +209,7 @@ public sealed class AwardXpTests
     {
         this._env.Settings.Fails<LevelingConfig>(new Unavailable("down"));
 
-        (await Run(100)).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await this.Run(100)).ShouldFail().ShouldBeOfType<Unavailable>();
         this._env.Database.Calls.ShouldBeEmpty();
     }
 }

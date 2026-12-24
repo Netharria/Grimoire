@@ -49,8 +49,8 @@ public sealed record UnbanRequest
 {
     private UnbanRequest(ModeratorCall call, UserSnapshot target)
     {
-        Call = call;
-        Target = target;
+        this.Call = call;
+        this.Target = target;
     }
 
     public ModeratorCall Call { get; }

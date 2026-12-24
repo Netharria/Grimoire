@@ -74,9 +74,9 @@ public sealed record AddRewardRequest
 {
     private AddRewardRequest(ModeratorCall call, RoleSnapshot role, RewardEntry reward)
     {
-        Call = call;
-        Role = role;
-        Reward = reward;
+        this.Call = call;
+        this.Role = role;
+        this.Reward = reward;
     }
 
     public ModeratorCall Call { get; }

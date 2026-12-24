@@ -17,8 +17,8 @@ public sealed record LevelingSettingEntry(
 )
 {
     /// <summary>The guild's level curve.</summary>
-    public LevelCurve Curve => new(Base, Modifier);
+    public LevelCurve Curve => new(this.Base, this.Modifier);
 
     /// <summary>The XP a message earns. A stored amount under 1 can't be earned and fails.</summary>
-    public Fin<PositiveXpAmount> Gain => PositiveXpAmount.Create(Amount.Value).ToFin();
+    public Fin<PositiveXpAmount> Gain => PositiveXpAmount.Create(this.Amount.Value).ToFin();
 }

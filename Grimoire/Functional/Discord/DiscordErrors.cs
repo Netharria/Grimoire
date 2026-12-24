@@ -365,9 +365,9 @@ public sealed class DiscordCallException : Exception
     )
         : base(message, inner)
     {
-        IsTransient = isTransient;
-        Status = status;
-        Code = code;
+        this.IsTransient = isTransient;
+        this.Status = status;
+        this.Code = code;
     }
 
     /// <summary>A 5xx or no answer at all: worth retrying for a read or an idempotent call.</summary>

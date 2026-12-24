@@ -94,11 +94,11 @@ public static class SyncProfiles<RT>
         )
         select unit;
 
-    private static readonly UserLogSql.RecordedCounts Nothing = new(0, 0, 0);
+    private static readonly UserLogSql.RecordedCounts _nothing = new(0, 0, 0);
 
     /// <summary>What every guild wrote, added up, each guild synced one after another.</summary>
     private static Eff<RT, UserLogSql.RecordedCounts> SyncEach(Seq<GuildMembers> guilds) =>
-        guilds.Fold(Eff<RT, UserLogSql.RecordedCounts>.Pure(Nothing), (total, guild) =>
+        guilds.Fold(Eff<RT, UserLogSql.RecordedCounts>.Pure(_nothing), (total, guild) =>
             total.Bind(sum =>
                 Attempted(guild)
                     .Map(one => new UserLogSql.RecordedCounts(
@@ -131,7 +131,7 @@ public static class SyncProfiles<RT>
                         guild.Guild.Value,
                         error.Message
                     )
-                    .Map(_ => Nothing)
+                    .Map(_ => _nothing)
         );
 
     /// <summary>
@@ -181,7 +181,7 @@ public static class SyncProfiles<RT>
         DateTimeOffset at
     ) =>
         writes.IsEmpty
-            ? Eff<RT, UserLogSql.RecordedCounts>.Pure(Nothing)
+            ? Eff<RT, UserLogSql.RecordedCounts>.Pure(_nothing)
             : Db<RT>.WriteReturning<UserLogSql.RecordedCounts>(
                 UserLogSql.RecordMany(guild, writes, at)
             );

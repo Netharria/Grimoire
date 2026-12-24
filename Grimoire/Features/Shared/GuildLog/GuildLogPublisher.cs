@@ -30,14 +30,14 @@ public sealed partial class GuildLogPublisher(
     ILogger<GuildLogPublisher> logger
 ) : BackgroundService
 {
-    protected override async Task ExecuteAsync(CancellationToken cancellationToken)
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await foreach (var (message, origin) in queue.Reader.ReadAllAsync(cancellationToken))
+        await foreach (var (message, origin) in queue.Reader.ReadAllAsync(stoppingToken))
             try
             {
-                await TracedAsync(message, origin, cancellationToken);
+                await this.TracedAsync(message, origin, stoppingToken);
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 break;
             }

@@ -15,9 +15,9 @@ public sealed record SettingsTable(string Name)
     public static readonly SettingsTable ChannelLocks = new("ChannelLocks");
     public static readonly SettingsTable ThreadLocks = new("ThreadLocks");
 
-    public string Schema => "Settings";
+    public const string Schema = "Settings";
 
-    public string Qualified => $"\"{Schema}\".\"{Name}\"";
+    public string Qualified => $"\"{Schema}\".\"{this.Name}\"";
 
-    public override string ToString() => Qualified;
+    public override string ToString() => this.Qualified;
 }

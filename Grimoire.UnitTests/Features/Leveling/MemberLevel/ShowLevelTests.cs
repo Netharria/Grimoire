@@ -74,7 +74,7 @@ public sealed class ShowLevelTests
     {
         this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 9)));
 
-        var embed = await EmbedAsync(100);
+        var embed = await this.EmbedAsync(100);
 
         Field(embed, "XP").ShouldBe("100");
         Field(embed, "Level").ShouldBe("5");
@@ -103,7 +103,7 @@ public sealed class ShowLevelTests
     {
         var gone = User(new UserId(77)) with { Username = Username.FromDiscord("gone") };
 
-        var embed = await EmbedAsync(0, gone);
+        var embed = await this.EmbedAsync(0, gone);
 
         embed.Title.ShouldBe("Level and EXP for gone");
         embed.Color.ShouldBe(DiscordColor.Blurple);
@@ -115,7 +115,7 @@ public sealed class ShowLevelTests
     {
         this._env.Settings.Fails<LevelRewards>(new Unavailable("down"));
 
-        Field(await EmbedAsync(10), "Next Reward").ShouldBe("Unavailable");
+        Field(await this.EmbedAsync(10), "Next Reward").ShouldBe("Unavailable");
     }
 
     [Fact]
@@ -158,7 +158,7 @@ public sealed class ShowLevelTests
         var gold = new DiscordColor(0xF1C40F);
         this._env.Discord.Has(TheEarner with { Colour = gold, Nickname = Some("Goldie") });
 
-        var embed = await EmbedAsync(20);
+        var embed = await this.EmbedAsync(20);
 
         embed.Color.ShouldBe(gold);
         embed.Title.ShouldBe("Level and EXP for Goldie");
@@ -167,12 +167,12 @@ public sealed class ShowLevelTests
 
     [Fact]
     public async Task AMemberWithTheDefaultColour_IsShownInBlurple() =>
-        (await EmbedAsync(20)).Color.ShouldBe(DiscordColor.Blurple);
+        (await this.EmbedAsync(20)).Color.ShouldBe(DiscordColor.Blurple);
 
     [Fact]
     public async Task TheFields_AreInline_WithTheProgressIntoTheLevel()
     {
-        var embed = await EmbedAsync(20);
+        var embed = await this.EmbedAsync(20);
 
         embed
             .Fields!.Select(field => (field.Name, field.Inline))

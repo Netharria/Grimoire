@@ -294,7 +294,13 @@ public sealed class ShowLeaderboardTests
         );
         embed.Footer!.Text.ShouldBe("Total Users 5 · Ranks updated");
         embed.Timestamp.ShouldBe(At);
-        NameKinds.ShouldBe(["display_and_username", "username", "mention", "display", "deleted"]);
+        this.NameKinds.ShouldBe([
+            "display_and_username",
+            "username",
+            "mention",
+            "display",
+            "deleted",
+        ]);
     }
 
     [Fact]

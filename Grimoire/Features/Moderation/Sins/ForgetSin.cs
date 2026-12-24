@@ -46,8 +46,8 @@ public sealed record ForgetRequest
 {
     private ForgetRequest(ModeratorCall call, SinId sin)
     {
-        Call = call;
-        Sin = sin;
+        this.Call = call;
+        this.Sin = sin;
     }
 
     public ModeratorCall Call { get; }

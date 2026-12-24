@@ -1035,7 +1035,7 @@ public sealed class BotDeletionsTests
     {
         public DateTimeOffset Now { get; set; } = start;
 
-        public override DateTimeOffset GetUtcNow() => Now;
+        public override DateTimeOffset GetUtcNow() => this.Now;
     }
 }
 

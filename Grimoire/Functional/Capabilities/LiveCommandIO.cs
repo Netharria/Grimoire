@@ -34,7 +34,7 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
     public IO<Option<long>> LastProgress => IO.lift(() => this._lastProgress.Value);
 
     public IO<Unit> Defer(Delivery delivery) =>
-        Call("Discord.Defer", "answer this command", async () =>
+        this.Call("Discord.Defer", "answer this command", async () =>
         {
             this._deferred.Swap(_ => Some(delivery));
             switch (ctx, delivery)
@@ -43,7 +43,7 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
                     await slash.DeferResponseAsync(delivery is Delivery.Ephemeral);
                     break;
                 case (_, Delivery.DirectMessage):
-                    await DirectMessageChannelAsync();
+                    await this.DirectMessageChannelAsync();
                     break;
                 default:
                     await ctx.DeferResponseAsync();
@@ -57,7 +57,7 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
     /// </summary>
     private IO<Unit> Call(string name, string action, Func<Task> call) =>
         LiveDiscordIO
-            .Attempt(Operation(name, action), async _ =>
+            .Attempt(this.Operation(name, action), async _ =>
             {
                 await call();
                 return unit;
@@ -83,19 +83,19 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
         Option<ReplyFile> file
     ) =>
         delivery is Delivery.DirectMessage
-            ? Call("Discord.Reply", "reply to this command", async () =>
+            ? this.Call("Discord.Reply", "reply to this command", async () =>
             {
-                var channel = await DirectMessageChannelAsync();
+                var channel = await this.DirectMessageChannelAsync();
                 await channel.SendMessageAsync(Message(embed, file));
                 foreach (var page in followUps)
                     await channel.SendMessageAsync(page);
             })
-            : FirstResponse(
+            : this.FirstResponse(
                     "Discord.Reply",
                     () => Message(embed, file),
                     delivery is Delivery.Ephemeral
                 )
-                .Bind(_ => FollowUps(followUps, delivery is Delivery.Ephemeral));
+                .Bind(_ => this.FollowUps(followUps, delivery is Delivery.Ephemeral));
 
     /// <summary>The embed, with the file as UTF-8 text if there is one.</summary>
     private static DiscordMessageBuilder Message(DiscordEmbed embed, Option<ReplyFile> file) =>
@@ -125,18 +125,18 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
                     SlashCommandContext
                     {
                         Interaction.ResponseState: DiscordInteractionResponseState.Unacknowledged
-                    } slash => Call(name, "reply to this command", async () =>
+                    } slash => this.Call(name, "reply to this command", async () =>
                         await slash.RespondAsync(
                             new DiscordInteractionResponseBuilder(message()).AsEphemeral(ephemeral)
                         )
                     ),
-                    TextCommandContext { Response: null } => Call(
+                    TextCommandContext { Response: null } => this.Call(
                         name,
                         "reply to this command",
                         async () => await ctx.RespondAsync(message())
                     ),
                     _ => Retried(
-                        Call(name, "reply to this command", async () =>
+                        this.Call(name, "reply to this command", async () =>
                             await ctx.EditResponseAsync(message())
                         )
                     ),
@@ -153,7 +153,9 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
 
     /// <summary>Each page as a follow-up, in order. Never retried.</summary>
     private IO<Unit> FollowUps(Seq<DiscordEmbed> pages, bool ephemeral) =>
-        pages.IsEmpty ? IO.pure(unit) : Call("Discord.Reply", "reply to this command", async () =>
+        pages.IsEmpty
+            ? IO.pure(unit)
+            : this.Call("Discord.Reply", "reply to this command", async () =>
             {
                 foreach (var page in pages)
                     _ = ctx is SlashCommandContext slash
@@ -163,10 +165,14 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
 
     public IO<Unit> ReplyMessage(Delivery delivery, ReplyMessage message) =>
         delivery is Delivery.DirectMessage
-            ? Call("Discord.Reply", "reply to this command", async () =>
-                await (await DirectMessageChannelAsync()).SendMessageAsync(message.ToBuilder())
+            ? this.Call("Discord.Reply", "reply to this command", async () =>
+                await (await this.DirectMessageChannelAsync()).SendMessageAsync(message.ToBuilder())
             )
-            : FirstResponse("Discord.Reply", message.ToBuilder, delivery is Delivery.Ephemeral);
+            : this.FirstResponse(
+                "Discord.Reply",
+                message.ToBuilder,
+                delivery is Delivery.Ephemeral
+            );
 
     /// <summary>
     ///     On a slash command already deferred, deletes the deferred response, retried, and sends the refusal as an
@@ -176,11 +182,11 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
         IO.lift(() =>
                 (ctx, delivery) switch
                 {
-                    (not SlashCommandContext, Delivery.DirectMessage) => Call(
+                    (not SlashCommandContext, Delivery.DirectMessage) => this.Call(
                         "Discord.Refuse",
                         "reply to this command",
                         async () =>
-                            await (await DirectMessageChannelAsync()).SendMessageAsync(embed)
+                            await (await this.DirectMessageChannelAsync()).SendMessageAsync(embed)
                     ),
                     (
                         SlashCommandContext
@@ -188,8 +194,8 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
                             Interaction.ResponseState: not DiscordInteractionResponseState.Unacknowledged
                         } slash,
                         _
-                    ) => RefuseDeferred(slash, embed),
-                    _ => FirstResponse(
+                    ) => this.RefuseDeferred(slash, embed),
+                    _ => this.FirstResponse(
                         "Discord.Refuse",
                         () => new DiscordMessageBuilder().AddEmbed(embed),
                         true
@@ -201,14 +207,14 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
     /// <summary>The deferred response deleted, a gone one counting as deleted, then the refusal as an ephemeral follow-up.</summary>
     private IO<Unit> RefuseDeferred(SlashCommandContext slash, DiscordEmbed embed) =>
         Retried(
-                Call("Discord.DeleteResponse", "replace this command's response", async () =>
+                this.Call("Discord.DeleteResponse", "replace this command's response", async () =>
                     await slash.DeleteResponseAsync()
                 )
             )
             .Catch(error => error is NotFound, _ => IO.pure(unit))
             .As()
             .Bind(_ =>
-                Call("Discord.Refuse", "reply to this command", async () =>
+                this.Call("Discord.Refuse", "reply to this command", async () =>
                     await slash.FollowupAsync(embed, true)
                 )
             );
@@ -219,8 +225,10 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
                 this._deferred.Value.Filter(delivery => delivery is not Delivery.DirectMessage)
                     .Match(
                         _ =>
-                            Call("Discord.Progress", "show this command's progress", async () =>
-                                await ctx.EditResponseAsync(embed)
+                            this.Call(
+                                "Discord.Progress",
+                                "show this command's progress",
+                                async () => await ctx.EditResponseAsync(embed)
                             ),
                         () => IO.pure(unit)
                     )
@@ -241,13 +249,14 @@ internal sealed class LiveCommandIO(CommandContext ctx) : ICommandIO
     }
 
     public IO<Unit> React(string emoji) =>
-        Call("Discord.React", "react to your message", async () =>
+        this.Call("Discord.React", "react to your message", async () =>
         {
             if (ctx is TextCommandContext text)
                 await text.Message.CreateReactionAsync(DiscordEmoji.FromUnicode(emoji));
         });
 
-    public IO<Unit> Open(Opening opening) => Call("Discord.Open", "answer this command", async () =>
+    public IO<Unit> Open(Opening opening) =>
+        this.Call("Discord.Open", "answer this command", async () =>
         {
             if (ctx is not SlashCommandContext slash)
                 throw new InvariantViolationException(

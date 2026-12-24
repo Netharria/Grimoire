@@ -54,7 +54,7 @@ public sealed class DiscordEffectTests
             .ShouldSucceed()
             .ShouldBe(Member);
 
-        Calls("Discord.GetMember").ShouldBe(3);
+        this.Calls("Discord.GetMember").ShouldBe(3);
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public sealed class DiscordEffectTests
             .ShouldFail()
             .ShouldBeOfType<Unavailable>();
 
-        Calls("Discord.GetMember").ShouldBe(4);
+        this.Calls("Discord.GetMember").ShouldBe(4);
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public sealed class DiscordEffectTests
             .ShouldBeOfType<NotFound>()
             .Message.ShouldBe("That member no longer exists.");
 
-        Calls("Discord.GetMember").ShouldBe(1);
+        this.Calls("Discord.GetMember").ShouldBe(1);
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public sealed class DiscordEffectTests
             .ShouldFail()
             .ShouldBeOfType<Forbidden>();
 
-        Calls("Discord.GetMember").ShouldBe(1);
+        this.Calls("Discord.GetMember").ShouldBe(1);
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public sealed class DiscordEffectTests
 
         await this._env.Run(Discord<GrimoireRuntime>.GetMember(_guild, _user));
 
-        Calls("Discord.GetMember").ShouldBe(1);
+        this.Calls("Discord.GetMember").ShouldBe(1);
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public sealed class DiscordEffectTests
             .ShouldFail()
             .ShouldBeOfType<Unavailable>();
 
-        Calls("Discord.SendMessage").ShouldBe(1);
+        this.Calls("Discord.SendMessage").ShouldBe(1);
         this._env.Discord.Sent.ShouldBeEmpty();
     }
 
@@ -129,7 +129,7 @@ public sealed class DiscordEffectTests
             Discord<GrimoireRuntime>.SendDirectMessage(_user, new DiscordMessageBuilder())
         );
 
-        Calls("Discord.SendDirectMessage").ShouldBe(1);
+        this.Calls("Discord.SendDirectMessage").ShouldBe(1);
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public sealed class DiscordEffectTests
             )
         ).ShouldSucceed();
 
-        Calls("Discord.DeleteMessage").ShouldBe(2);
+        this.Calls("Discord.DeleteMessage").ShouldBe(2);
         this._env.Discord.Deleted.ShouldBe([(_channel, new MessageId(40))]);
     }
 

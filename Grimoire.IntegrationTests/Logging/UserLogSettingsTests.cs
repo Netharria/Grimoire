@@ -20,13 +20,13 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
+    private GuildId GuildId => new(this.Guild.Id);
 
     public async ValueTask InitializeAsync()
     {
         await database.ResetDatabase();
         this._bot = await GrimoireTestBot.StartAsync(database);
-        await ConfigureAsync();
+        await this.ConfigureAsync();
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -47,7 +47,7 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
                 | FakeGuild.SendMessagesPermission
                 | FakeGuild.EmbedLinksPermission
         );
-        await ConfigureAsync();
+        await this.ConfigureAsync();
     }
 
     /// <summary>Current Channel uses the channel the command ran in.</summary>
@@ -55,9 +55,9 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
     public async Task Set_CurrentChannel_UsesTheChannelTheCommandRanIn()
     {
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
-            Guild.Announcements,
+            this.Guild.Announcements,
             "log",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Group(
                 "user",
                 SlashOption.Subcommand(
@@ -68,8 +68,8 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
             )
         );
 
-        reply.Description.ShouldBe($"Updated the join log to {Guild.Announcements.Mention}");
-        (await LogChannelAsync(GuildLogType.UserJoined)).ShouldBe(Guild.Announcements.Id);
+        reply.Description.ShouldBe($"Updated the join log to {this.Guild.Announcements.Mention}");
+        (await this.LogChannelAsync(GuildLogType.UserJoined)).ShouldBe(this.Guild.Announcements.Id);
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -78,44 +78,56 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
     [Fact]
     public async Task Set_SelectChannelWithoutAChannel_IsRejected()
     {
-        var reply = await SetAsync(UserLogSetting.LeaveLog, ChannelOption.SelectChannel);
+        var reply = await this.SetAsync(UserLogSetting.LeaveLog, ChannelOption.SelectChannel);
 
         reply.IsEphemeral.ShouldBeTrue();
         reply.Description.ShouldBe("Select a channel when using the Select Channel option.");
-        (await LogChannelAsync(GuildLogType.UserLeft)).ShouldBeNull();
+        (await this.LogChannelAsync(GuildLogType.UserLeft)).ShouldBeNull();
     }
 
     /// <summary>A channel the bot can't send in is refused.</summary>
     [Fact]
     public async Task Set_WhereTheBotCannotSend_IsRefused()
     {
-        await RestartWithoutAttachFilesAsync();
+        await this.RestartWithoutAttachFilesAsync();
 
         (
-            await SetAsync(UserLogSetting.UsernameLog, ChannelOption.SelectChannel, Guild.Private)
+            await this.SetAsync(
+                UserLogSetting.UsernameLog,
+                ChannelOption.SelectChannel,
+                this.Guild.Private
+            )
         ).Description.ShouldBe(
-            $"{Guild.Bot.Mention} doesn't have permission to send messages in that channel."
+            $"{this.Guild.Bot.Mention} doesn't have permission to send messages in that channel."
         );
-        (await LogChannelAsync(GuildLogType.UsernameUpdated)).ShouldBeNull();
+        (await this.LogChannelAsync(GuildLogType.UsernameUpdated)).ShouldBeNull();
     }
 
     /// <summary>The avatar log needs Attach Files; the nickname log doesn't.</summary>
     [Fact]
     public async Task Set_WithoutAttachFiles_IsRefusedForTheAvatarLog_ButNotTheNicknameLog()
     {
-        await RestartWithoutAttachFilesAsync();
+        await this.RestartWithoutAttachFilesAsync();
 
         (
-            await SetAsync(UserLogSetting.AvatarLog, ChannelOption.SelectChannel, Guild.General)
+            await this.SetAsync(
+                UserLogSetting.AvatarLog,
+                ChannelOption.SelectChannel,
+                this.Guild.General
+            )
         ).Description.ShouldBe(
-            $"{Guild.Bot.Mention} also needs **Attach Files** in that channel to post these logs."
+            $"{this.Guild.Bot.Mention} also needs **Attach Files** in that channel to post these logs."
         );
         (
-            await SetAsync(UserLogSetting.NicknameLog, ChannelOption.SelectChannel, Guild.General)
-        ).Description.ShouldBe($"Updated the nickname log to {Guild.General.Mention}");
+            await this.SetAsync(
+                UserLogSetting.NicknameLog,
+                ChannelOption.SelectChannel,
+                this.Guild.General
+            )
+        ).Description.ShouldBe($"Updated the nickname log to {this.Guild.General.Mention}");
 
-        (await LogChannelAsync(GuildLogType.AvatarUpdated)).ShouldBeNull();
-        (await LogChannelAsync(GuildLogType.NicknameUpdated)).ShouldBe(Guild.General.Id);
+        (await this.LogChannelAsync(GuildLogType.AvatarUpdated)).ShouldBeNull();
+        (await this.LogChannelAsync(GuildLogType.NicknameUpdated)).ShouldBe(this.Guild.General.Id);
     }
 
     /// <summary>A category can't hold messages.</summary>
@@ -123,22 +135,30 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
     public async Task Set_ToACategory_IsRefused()
     {
         (
-            await SetAsync(UserLogSetting.JoinLog, ChannelOption.SelectChannel, Guild.Category)
+            await this.SetAsync(
+                UserLogSetting.JoinLog,
+                ChannelOption.SelectChannel,
+                this.Guild.Category
+            )
         ).Description.ShouldBe(
-            $"{Guild.Category.Mention} can't hold messages. Pick a text channel."
+            $"{this.Guild.Category.Mention} can't hold messages. Pick a text channel."
         );
-        (await LogChannelAsync(GuildLogType.UserJoined)).ShouldBeNull();
+        (await this.LogChannelAsync(GuildLogType.UserJoined)).ShouldBeNull();
     }
 
     /// <summary>View shows a log channel deleted while the module was off as a deleted channel, with its id.</summary>
     [Fact]
     public async Task View_WithADeletedChannel_SaysSo()
     {
-        await SetAsync(UserLogSetting.JoinLog, ChannelOption.SelectChannel, Guild.Announcements);
-        await this._bot.DeleteChannelWhileOffAsync(Guild.Announcements, Module.UserLog);
+        await this.SetAsync(
+            UserLogSetting.JoinLog,
+            ChannelOption.SelectChannel,
+            this.Guild.Announcements
+        );
+        await this._bot.DeleteChannelWhileOffAsync(this.Guild.Announcements, Module.UserLog);
 
-        (await UserAsync(SlashOption.Subcommand("view"))).Description.ShouldBe(
-            $"**Module Enabled:** True\n**Join log:** deleted channel (`{Guild.Announcements.Id}`)\n**Leave log:** Off\n"
+        (await this.UserAsync(SlashOption.Subcommand("view"))).Description.ShouldBe(
+            $"**Module Enabled:** True\n**Join log:** deleted channel (`{this.Guild.Announcements.Id}`)\n**Leave log:** Off\n"
                 + "**Username log:** Off\n**Nickname log:** Off\n**Avatar log:** Off"
         );
     }
@@ -154,14 +174,14 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "log",
-            missing == "module" ? Guild.Admin : Guild.Moderator,
+            missing == "module" ? this.Guild.Admin : this.Guild.Moderator,
             SlashOption.Group(
                 "user",
                 SlashOption.Subcommand(
                     "set",
                     SlashOption.Enum("setting", UserLogSetting.JoinLog),
                     SlashOption.Enum("option", ChannelOption.SelectChannel),
-                    SlashOption.Channel("value", Guild.General)
+                    SlashOption.Channel("value", this.Guild.General)
                 )
             )
         );
@@ -171,15 +191,19 @@ public sealed class UserLogSettingsTests(GrimoireCoreFactory database) : IAsyncL
                 ? "This module is disabled in this server."
                 : "You do not have the required permissions to use this command."
         );
-        (await LogChannelAsync(GuildLogType.UserJoined)).ShouldBeNull();
+        (await this.LogChannelAsync(GuildLogType.UserJoined)).ShouldBeNull();
     }
 
     /// <summary>The reply names the setting as the member chose it, not by its code name.</summary>
     [Fact]
     public async Task Set_Reply_UsesTheSettingsDisplayName() =>
         (
-            await SetAsync(UserLogSetting.JoinLog, ChannelOption.SelectChannel, Guild.General)
-        ).Description.ShouldBe($"Updated the join log to {Guild.General.Mention}");
+            await this.SetAsync(
+                UserLogSetting.JoinLog,
+                ChannelOption.SelectChannel,
+                this.Guild.General
+            )
+        ).Description.ShouldBe($"Updated the join log to {this.Guild.General.Mention}");
 
     private Task<FakeReply> UserAsync(SlashOption subcommand) =>
         this._bot.LogCommandAsync("user", subcommand);

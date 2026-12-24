@@ -65,9 +65,9 @@ public sealed record BanRequest
 {
     private BanRequest(ModeratorCall call, UserSnapshot target, Option<ModerationReason> reason)
     {
-        Call = call;
-        Target = target;
-        Reason = reason;
+        this.Call = call;
+        this.Target = target;
+        this.Reason = reason;
     }
 
     /// <summary>The call's time is the sin's, through the claim, and the reply's.</summary>

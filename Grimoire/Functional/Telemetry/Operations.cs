@@ -26,28 +26,28 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
 
     /// <summary>"command warn", "db Warn.InsertSin". Bounded: never an id or free text.</summary>
     public string SpanName =>
-        Kind switch
+        this.Kind switch
         {
-            OperationKind.Command => $"command {Name}",
-            OperationKind.Interaction => $"interaction {Name}",
-            OperationKind.Event => $"event {Name}",
-            OperationKind.WorkerTick => $"worker {Name}",
+            OperationKind.Command => $"command {this.Name}",
+            OperationKind.Interaction => $"interaction {this.Name}",
+            OperationKind.Event => $"event {this.Name}",
+            OperationKind.WorkerTick => $"worker {this.Name}",
             OperationKind.WorkerItem => "worker.item",
             OperationKind.GuildLogPost => "guildlog post",
             OperationKind.AlertPost => "alert post",
             OperationKind.GuildIssue => "guild issue",
-            OperationKind.Database => $"db {Name}",
-            OperationKind.Discord => $"discord {Name}",
-            OperationKind.PluralKit => $"pluralkit {Name}",
-            OperationKind.Settings => $"settings {Name}",
-            _ => Name,
+            OperationKind.Database => $"db {this.Name}",
+            OperationKind.Discord => $"discord {this.Name}",
+            OperationKind.PluralKit => $"pluralkit {this.Name}",
+            OperationKind.Settings => $"settings {this.Name}",
+            _ => this.Name,
         };
 
     /// <summary>The tags the span starts with: the operation's own, plus <c>grimoire.root</c> on a boundary's.</summary>
-    public Tags StartTags => IsRoot ? Tags.Add(TelemetryNames.Root, true) : Tags;
+    public Tags StartTags => this.IsRoot ? this.Tags.Add(TelemetryNames.Root, true) : this.Tags;
 
     public ActivityKind ActivityKind =>
-        Kind switch
+        this.Kind switch
         {
             OperationKind.Command or OperationKind.Interaction => ActivityKind.Server,
             OperationKind.Event
@@ -60,7 +60,7 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
 
     /// <summary>The dependency a call goes to, for <c>grimoire.call.duration</c>. None for boundaries and items.</summary>
     public Option<string> Dependency =>
-        Kind switch
+        this.Kind switch
         {
             OperationKind.Database => "db",
             OperationKind.Discord => "discord",
@@ -71,7 +71,7 @@ public sealed record Operation(OperationKind Kind, string Name, Tags Tags)
 
     /// <summary>A boundary's span: it starts a trace, and the sampler keeps it without a parent.</summary>
     public bool IsRoot =>
-        Kind
+        this.Kind
             is OperationKind.Command
                 or OperationKind.Interaction
                 or OperationKind.Event
@@ -226,14 +226,14 @@ public sealed record Tags(Seq<(string Name, object Value)> Items)
         return new Tags(toSeq(count == kept.Length ? kept : kept[..count]));
     }
 
-    public Tags Add(Tags more) => new(Items + more.Items);
+    public Tags Add(Tags more) => new(this.Items + more.Items);
 
     public Tags Add(string name, object? value) =>
-        value is null ? this : new Tags(Items.Add((name, value)));
+        value is null ? this : new Tags(this.Items.Add((name, value)));
 
     /// <summary>The value of a tag, for tests and the sampler.</summary>
     public Option<object> Find(string name) =>
-        Items.Find(tag => tag.Name == name).Map(tag => tag.Value);
+        this.Items.Find(tag => tag.Name == name).Map(tag => tag.Value);
 }
 
 /// <summary>

@@ -46,7 +46,7 @@ public sealed record ListEditorSet<TDoc>(
 
     /// <summary>The launcher's button: opens the editor on its first page.</summary>
     [Pure]
-    public InteractionId Open => SettingsEditorIds.Of(Feature, SettingsEditorIds.Open, 0);
+    public InteractionId Open => SettingsEditorIds.Of(this.Feature, SettingsEditorIds.Open, 0);
 }
 
 /// <summary>A member or a role on a list.</summary>

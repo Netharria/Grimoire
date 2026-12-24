@@ -57,8 +57,8 @@ public readonly record struct ChannelPick(ChannelOption Option, Option<ChannelId
 {
     /// <summary>The option's name, and <c>channel</c>: the named channel's id when text gave one.</summary>
     public Seq<OptionTag> SpanTags =>
-        Seq(OptionTag.Of(Option.ToString()))
-        + Named.Map(id => new OptionTag("channel", CommandOptions.Id(id.Value))).ToSeq();
+        Seq(OptionTag.Of(this.Option.ToString()))
+        + this.Named.Map(id => new OptionTag("channel", CommandOptions.Id(id.Value))).ToSeq();
 
     /// <summary>A text word as a pick; None when it is no option, no channel shape and not <c>off</c> or <c>here</c>.</summary>
     [Pure]

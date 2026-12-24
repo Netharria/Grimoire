@@ -108,11 +108,11 @@ public sealed record PurgeRequest
         Option<MessageId> commandMessage
     )
     {
-        Call = call;
-        Channel = channel;
-        Target = target;
-        Count = count;
-        CommandMessage = commandMessage;
+        this.Call = call;
+        this.Channel = channel;
+        this.Target = target;
+        this.Count = count;
+        this.CommandMessage = commandMessage;
     }
 
     public ModeratorCall Call { get; }

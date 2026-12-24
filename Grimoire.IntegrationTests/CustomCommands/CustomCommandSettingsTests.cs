@@ -22,7 +22,7 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
+    private GuildId GuildId => new(this.Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
@@ -37,22 +37,22 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
 
     [Fact]
     public async Task History_OfAnUnknownCommand_SaysSo() =>
-        (await CommandsAsync("history", SlashOption.String("name", "nope"))).Description.ShouldBe(
-            "No command named `nope` exists."
-        );
+        (
+            await this.CommandsAsync("history", SlashOption.String("name", "nope"))
+        ).Description.ShouldBe("No command named `nope` exists.");
 
     [Fact]
     public async Task Forget_DeletesEveryVersionAndItsUsage()
     {
-        await LearnAsync("hello", "first");
-        await LearnAsync("hello", "second");
-        await SeedUsageAsync("hello", (Guild.User1, 0));
+        await this.LearnAsync("hello", "first");
+        await this.LearnAsync("hello", "second");
+        await this.SeedUsageAsync("hello", (this.Guild.User1, 0));
 
-        (await CommandsAsync("forget", SlashOption.String("name", "hello"))).Description.ShouldBe(
-            "Removed command hello"
-        );
+        (
+            await this.CommandsAsync("forget", SlashOption.String("name", "hello"))
+        ).Description.ShouldBe("Removed command hello");
 
-        (await VersionsAsync("hello")).ShouldBeEmpty();
+        (await this.VersionsAsync("hello")).ShouldBeEmpty();
         (
             await database.Rows.CountAsync(CustomCommandRows.CommandTable.CustomCommandUsages)
         ).ShouldBe(0);
@@ -60,48 +60,48 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
 
     [Fact]
     public async Task Forget_AnUnknownCommand_SaysItWasAlreadyForgotten() =>
-        (await CommandsAsync("forget", SlashOption.String("name", "nope"))).Description.ShouldBe(
-            "Command `nope` was already forgotten."
-        );
+        (
+            await this.CommandsAsync("forget", SlashOption.String("name", "nope"))
+        ).Description.ShouldBe("Command `nope` was already forgotten.");
 
     [Fact]
     public async Task Forget_IsLoggedWithTheBotsMention()
     {
-        await LearnAsync("hello", "first");
+        await this.LearnAsync("hello", "first");
 
-        await CommandsAsync("forget", SlashOption.String("name", "hello"));
+        await this.CommandsAsync("forget", SlashOption.String("name", "hello"));
 
         await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]?.GetValue<string>()
-            == $"{Guild.Admin.Mention} asked {Guild.Bot.Mention} to forget command `hello`."
+            == $"{this.Guild.Admin.Mention} asked {this.Guild.Bot.Mention} to forget command `hello`."
         );
     }
 
     [Fact]
     public async Task Stats_CountsUsesByPeriod_ListsTopUsers_AndRanksTheCommand()
     {
-        await LearnAsync("hello", "hi");
-        await LearnAsync("popular", "hey");
-        await SeedUsageAsync(
+        await this.LearnAsync("hello", "hi");
+        await this.LearnAsync("popular", "hey");
+        await this.SeedUsageAsync(
             "hello",
-            (Guild.User1, 0),
-            (Guild.User1, 1),
-            (Guild.User1, 40),
-            (Guild.Moderator, 400)
+            (this.Guild.User1, 0),
+            (this.Guild.User1, 1),
+            (this.Guild.User1, 40),
+            (this.Guild.Moderator, 400)
         );
-        await SeedUsageAsync(
+        await this.SeedUsageAsync(
             "popular",
-            (Guild.User1, 0),
-            (Guild.User1, 0),
-            (Guild.User1, 0),
-            (Guild.User1, 0),
-            (Guild.User1, 0)
+            (this.Guild.User1, 0),
+            (this.Guild.User1, 0),
+            (this.Guild.User1, 0),
+            (this.Guild.User1, 0),
+            (this.Guild.User1, 0)
         );
 
         var embed = (
             await this._bot.RunSlashCommandAndWaitAsync(
                 "commands",
-                Guild.User1,
+                this.Guild.User1,
                 SlashOption.Subcommand("stats", SlashOption.String("name", "hello"))
             )
         ).Embed!;
@@ -120,9 +120,9 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
     [Fact]
     public async Task Stats_ForAnUnusedCommand_ShowsZeros()
     {
-        await LearnAsync("hello", "hi");
+        await this.LearnAsync("hello", "hi");
 
-        var embed = (await CommandsAsync("stats", SlashOption.String("name", "hello"))).Embed!;
+        var embed = (await this.CommandsAsync("stats", SlashOption.String("name", "hello"))).Embed!;
 
         Field(embed, "Total Uses").ShouldBe("0");
         Field(embed, "Last Used").ShouldBe("Never");
@@ -133,31 +133,36 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
     [Fact]
     public async Task Leaderboard_RanksCommands_OrUsersOfOneCommand()
     {
-        await LearnAsync("a", "a");
-        await LearnAsync("b", "b");
-        await SeedUsageAsync("a", (Guild.User1, 0), (Guild.User1, 0), (Guild.Moderator, 0));
-        await SeedUsageAsync("b", (Guild.User1, 0));
+        await this.LearnAsync("a", "a");
+        await this.LearnAsync("b", "b");
+        await this.SeedUsageAsync(
+            "a",
+            (this.Guild.User1, 0),
+            (this.Guild.User1, 0),
+            (this.Guild.Moderator, 0)
+        );
+        await this.SeedUsageAsync("b", (this.Guild.User1, 0));
 
-        var overall = await CommandsAsync("leaderboard");
+        var overall = await this.CommandsAsync("leaderboard");
         overall.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Command Leaderboard");
         overall.Description.ShouldBe("**1.** `!a` — 3 uses\n**2.** `!b` — 1 uses");
         overall.Embed!["footer"]!["text"]!.GetValue<string>().ShouldBe("2 commands, 4 uses");
 
-        var forA = await CommandsAsync("leaderboard", SlashOption.String("name", "a"));
+        var forA = await this.CommandsAsync("leaderboard", SlashOption.String("name", "a"));
         forA.Description.ShouldBe("**1.** user1 — 2 uses\n**2.** mod — 1 uses");
         forA.Embed!["footer"]!["text"]!
             .GetValue<string>()
             .ShouldBe("3 total uses · #1 of 2 commands");
-        (await CommandsAsync("leaderboard", SlashOption.String("name", "b"))).Embed!["footer"]![
-            "text"
-        ]!
+        (await this.CommandsAsync("leaderboard", SlashOption.String("name", "b"))).Embed![
+            "footer"
+        ]!["text"]!
             .GetValue<string>()
             .ShouldBe("1 total uses · #2 of 2 commands");
     }
 
     [Fact]
     public async Task Leaderboard_WithNoUsage_SaysSo() =>
-        (await CommandsAsync("leaderboard")).Description.ShouldBe(
+        (await this.CommandsAsync("leaderboard")).Description.ShouldBe(
             "No commands have been used yet."
         );
 
@@ -172,7 +177,7 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         (
             await this._bot.RunSlashCommandAndWaitAsync(
                 "commands",
-                missing == "module" ? Guild.Admin : Guild.Moderator,
+                missing == "module" ? this.Guild.Admin : this.Guild.Moderator,
                 SlashOption.Subcommand("learn", SlashOption.String("name", "hello"))
             )
         ).Description.ShouldBe(
@@ -180,7 +185,7 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
                 ? "This module is disabled in this server."
                 : "You do not have the required permissions to use this command."
         );
-        (await VersionsAsync("hello")).ShouldBeEmpty();
+        (await this.VersionsAsync("hello")).ShouldBeEmpty();
     }
 
     /// <summary>Learn says what's wrong with a name, before opening anything.</summary>
@@ -189,7 +194,7 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
     {
         var interaction = this._bot.RunSlashCommand(
             "commands",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand("learn", SlashOption.String("name", "two words"))
         );
 
@@ -241,7 +246,7 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
     {
         await this._bot.ConfigureModerationAsync();
 
-        await CommandsAsync("forget", SlashOption.String("name", "nope"));
+        await this.CommandsAsync("forget", SlashOption.String("name", "nope"));
 
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }
@@ -249,15 +254,15 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
     /// <summary>Stats for a name that was never created say so, as History does.</summary>
     [Fact]
     public async Task Stats_ForAnUnknownCommand_SaysSo() =>
-        (await CommandsAsync("stats", SlashOption.String("name", "nope"))).Description.ShouldBe(
-            "No command named `nope` exists."
-        );
+        (
+            await this.CommandsAsync("stats", SlashOption.String("name", "nope"))
+        ).Description.ShouldBe("No command named `nope` exists.");
 
     /// <summary>The leaderboard of a name that was never created says it doesn't exist, not "not used yet".</summary>
     [Fact]
     public async Task Leaderboard_ForAnUnknownCommand_SaysItDoesNotExist() =>
         (
-            await CommandsAsync("leaderboard", SlashOption.String("name", "nope"))
+            await this.CommandsAsync("leaderboard", SlashOption.String("name", "nope"))
         ).Description.ShouldBe("No command named `nope` exists.");
 
     /// <summary>The footers count everything, not only the fifteen rows shown.</summary>
@@ -268,17 +273,17 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
             .Range(0, 20)
             .Select(i => new FakeUser(1_100_000_000_000_011_000 + (ulong)i, $"u{i}"))
             .ToArray();
-        await LearnAsync("hello", "hi");
-        await SeedUsageAsync("hello", [.. users.Select(user => (user, 1))]);
+        await this.LearnAsync("hello", "hi");
+        await this.SeedUsageAsync("hello", [.. users.Select(user => (user, 1))]);
         foreach (var i in Enumerable.Range(0, 20))
-            await SeedUsageAsync($"cmd{i}", (Guild.User1, 1));
+            await this.SeedUsageAsync($"cmd{i}", (this.Guild.User1, 1));
 
-        (await CommandsAsync("leaderboard")).Embed!["footer"]!["text"]!
+        (await this.CommandsAsync("leaderboard")).Embed!["footer"]!["text"]!
             .GetValue<string>()
             .ShouldBe("21 commands, 40 uses");
-        (await CommandsAsync("leaderboard", SlashOption.String("name", "hello"))).Embed!["footer"]![
-            "text"
-        ]!
+        (await this.CommandsAsync("leaderboard", SlashOption.String("name", "hello"))).Embed![
+            "footer"
+        ]!["text"]!
             .GetValue<string>()
             .ShouldBe("20 total uses · #1 of 21 commands");
     }
@@ -287,11 +292,11 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
     [Fact]
     public async Task Forget_ARestrictedCommand_RemovesItsRoles()
     {
-        await LearnAsync("secret", "shh", [Guild.KickerRoleId]);
+        await this.LearnAsync("secret", "shh", [this.Guild.KickerRoleId]);
 
-        (await CommandsAsync("forget", SlashOption.String("name", "secret"))).Description.ShouldBe(
-            "Removed command secret"
-        );
+        (
+            await this.CommandsAsync("forget", SlashOption.String("name", "secret"))
+        ).Description.ShouldBe("Removed command secret");
 
         (await database.Rows.CountAsync(CustomCommandRows.CommandTable.CustomCommands)).ShouldBe(0);
         (
@@ -304,15 +309,15 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
     [Fact]
     public async Task Forget_ThenTheTextTrigger_PostsNothing()
     {
-        await LearnAsync("hello", "Hello there!");
-        await CommandsAsync("forget", SlashOption.String("name", "hello"));
+        await this.LearnAsync("hello", "Hello there!");
+        await this.CommandsAsync("forget", SlashOption.String("name", "hello"));
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "!hello");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!hello");
 
         (
             await this._bot.SentAfterSettlingAsync(request =>
                 request.Method == HttpMethod.Post
-                && request.Path == $"channels/{Guild.General.Id}/messages"
+                && request.Path == $"channels/{this.Guild.General.Id}/messages"
             )
         ).ShouldBeFalse();
     }
@@ -321,7 +326,7 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
     [Fact]
     public async Task Forget_ANameWithASpace_IsAParseError() =>
         (
-            await CommandsAsync("forget", SlashOption.String("name", "two words"))
+            await this.CommandsAsync("forget", SlashOption.String("name", "two words"))
         ).Description.ShouldBe("Failed to parse name.");
 
     /// <summary>Forget, Learn and History need Manage Guild, which <c>mod</c> lacks.</summary>
@@ -331,16 +336,16 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
     [InlineData("history")]
     public async Task ManagingSubcommands_NeedManageGuild(string subcommand)
     {
-        await LearnAsync("hello", "hi");
+        await this.LearnAsync("hello", "hi");
 
         (
             await this._bot.RunSlashCommandAndWaitAsync(
                 "commands",
-                Guild.Moderator,
+                this.Guild.Moderator,
                 SlashOption.Subcommand(subcommand, OptionsFor(subcommand))
             )
         ).Description.ShouldBe("You do not have the required permissions to use this command.");
-        (await VersionsAsync("hello")).Count.ShouldBe(1);
+        (await this.VersionsAsync("hello")).Count.ShouldBe(1);
     }
 
     /// <summary>Every subcommand needs the Commands module.</summary>
@@ -352,24 +357,24 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
     [InlineData("leaderboard")]
     public async Task EverySubcommand_NeedsTheModule(string subcommand)
     {
-        await LearnAsync("hello", "hi");
+        await this.LearnAsync("hello", "hi");
         await this._bot.SetModuleAsync(Module.Commands, false);
 
-        (await CommandsAsync(subcommand, OptionsFor(subcommand))).Description.ShouldBe(
+        (await this.CommandsAsync(subcommand, OptionsFor(subcommand))).Description.ShouldBe(
             "This module is disabled in this server."
         );
-        (await VersionsAsync("hello")).Count.ShouldBe(1);
+        (await this.VersionsAsync("hello")).Count.ShouldBe(1);
     }
 
     /// <summary>A member who can't run a restricted command doesn't see its stats.</summary>
     [Fact]
     public async Task Stats_OfARestrictedCommand_AreHiddenFromMembersWhoCannotRunIt()
     {
-        await LearnAsync("secret", "shh", [Guild.ModeratorRoleId]);
+        await this.LearnAsync("secret", "shh", [this.Guild.ModeratorRoleId]);
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "commands",
-            Guild.User1,
+            this.Guild.User1,
             SlashOption.Subcommand("stats", SlashOption.String("name", "secret"))
         );
 
@@ -384,19 +389,19 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
     [Fact]
     public async Task Leaderboard_OfARestrictedCommand_IsHiddenFromMembersWhoCannotRunIt()
     {
-        await LearnAsync("secret", "shh", [Guild.ModeratorRoleId]);
-        await LearnAsync("hello", "hi");
+        await this.LearnAsync("secret", "shh", [this.Guild.ModeratorRoleId]);
+        await this.LearnAsync("hello", "hi");
         foreach (var name in (string[])["secret", "hello"])
             await database.Rows.RecordUseAsync(
-                GuildId,
+                this.GuildId,
                 name,
-                Guild.Moderator.Id,
+                this.Guild.Moderator.Id,
                 DateTimeOffset.UtcNow
             );
 
         var overall = await this._bot.RunSlashCommandAndWaitAsync(
             "commands",
-            Guild.User1,
+            this.Guild.User1,
             SlashOption.Subcommand("leaderboard")
         );
         overall.Description.ShouldBe("**1.** `!hello` — 1 uses");
@@ -404,25 +409,25 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         (
             await this._bot.RunSlashCommandAndWaitAsync(
                 "commands",
-                Guild.User1,
+                this.Guild.User1,
                 SlashOption.Subcommand("leaderboard", SlashOption.String("name", "secret"))
             )
         ).Description.ShouldBe("No command named `secret` exists.");
-        (await CommandsAsync("leaderboard"))
+        (await this.CommandsAsync("leaderboard"))
             .Description.ShouldNotBeNull()
             .ShouldContain("`!secret`");
         (
             await this._bot.RunSlashCommandAndWaitAsync(
                 "commands",
-                Guild.User1,
+                this.Guild.User1,
                 SlashOption.Subcommand("leaderboard", SlashOption.String("name", "hello"))
             )
         ).Embed!["footer"]!["text"]!
             .GetValue<string>()
             .ShouldBe("1 total uses · #1 of 1 commands");
-        (await CommandsAsync("leaderboard", SlashOption.String("name", "hello"))).Embed!["footer"]![
-            "text"
-        ]!
+        (await this.CommandsAsync("leaderboard", SlashOption.String("name", "hello"))).Embed![
+            "footer"
+        ]!["text"]!
             .GetValue<string>()
             .ShouldBe("1 total uses · #1 of 2 commands");
     }
@@ -431,17 +436,17 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
     [Fact]
     public async Task Leaderboard_OfAnUnusedCommand_SaysSo()
     {
-        await LearnAsync("hello", "hi");
+        await this.LearnAsync("hello", "hi");
 
         (
-            await CommandsAsync("leaderboard", SlashOption.String("name", "hello"))
+            await this.CommandsAsync("leaderboard", SlashOption.String("name", "hello"))
         ).Description.ShouldBe("Command `!hello` has not been used yet.");
     }
 
     private Task<FakeReply> CommandsAsync(string subcommand, params SlashOption[] options) =>
         this._bot.RunSlashCommandAndWaitAsync(
             "commands",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand(subcommand, options)
         );
 
@@ -449,14 +454,14 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
         this._bot.LearnCommandAsync(name, content, allow: allow);
 
     private Task<Seq<LearnedCommand>> VersionsAsync(string name) =>
-        database.Rows.VersionsAsync(GuildId, name);
+        database.Rows.VersionsAsync(this.GuildId, name);
 
     private async Task SeedUsageAsync(string name, params (FakeUser User, int DaysAgo)[] uses)
     {
         var now = DateTimeOffset.UtcNow;
         foreach (var (use, index) in uses.Select((use, index) => (use, index)))
             await database.Rows.RecordUseAsync(
-                GuildId,
+                this.GuildId,
                 name,
                 use.User.Id,
                 now.AddDays(-use.DaysAgo).AddSeconds(-1).AddMilliseconds(-index)
@@ -468,7 +473,7 @@ public sealed class CustomCommandSettingsTests(GrimoireCoreFactory database) : I
             "value"
         ]!.GetValue<string>();
 
-    private SlashOption[] OptionsFor(string subcommand) =>
+    private static SlashOption[] OptionsFor(string subcommand) =>
         subcommand switch
         {
             "leaderboard" => [],

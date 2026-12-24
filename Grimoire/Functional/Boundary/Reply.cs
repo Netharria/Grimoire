@@ -69,7 +69,7 @@ public sealed record Reply(
     public Reply Logged(GuildId guild, GuildLogType type, DateTimeOffset at) =>
         this with
         {
-            Log = GuildLogMessage.Embed(guild, type, at, Embed),
+            Log = GuildLogMessage.Embed(guild, type, at, this.Embed),
         };
 
     /// <summary>Posts a log that differs from the reply.</summary>
@@ -94,14 +94,14 @@ public sealed record ReplyMessage(
     [Pure]
     public DiscordMessageBuilder ToBuilder()
     {
-        var builder = Embed
-            .Match(
-                embed => new DiscordMessageBuilder().WithContent(Content).AddEmbed(embed),
-                () => new DiscordMessageBuilder().WithContent(Content)
+        var builder = this
+            .Embed.Match(
+                embed => new DiscordMessageBuilder().WithContent(this.Content).AddEmbed(embed),
+                () => new DiscordMessageBuilder().WithContent(this.Content)
             )
-            .AddMentions(Mentions);
-        return Buttons.IsEmpty
+            .AddMentions(this.Mentions);
+        return this.Buttons.IsEmpty
             ? builder
-            : builder.AddActionRowComponent(new DiscordActionRowComponent(Buttons));
+            : builder.AddActionRowComponent(new DiscordActionRowComponent(this.Buttons));
     }
 }

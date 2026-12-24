@@ -99,10 +99,10 @@ public sealed record LockRequest
         Option<ModerationReason> reason
     )
     {
-        Call = call;
-        Target = target;
-        Duration = duration;
-        Reason = reason;
+        this.Call = call;
+        this.Target = target;
+        this.Duration = duration;
+        this.Reason = reason;
     }
 
     /// <summary>The call's time, to the microsecond, is the lock's key, the reply's and the log's.</summary>
@@ -116,7 +116,7 @@ public sealed record LockRequest
 
     /// <summary>The audit log's reason for the overwrite: who asked, and why.</summary>
     public string AuditReason =>
-        LockChecks.AuditReason("Locked", Call.Acting.ModeratorName, Reason);
+        LockChecks.AuditReason("Locked", this.Call.Acting.ModeratorName, this.Reason);
 
     /// <summary>Pure and applicative: the call, the duration, the target's kind, the reason.</summary>
     public static Validation<Error, LockRequest> Validate(Invocation invocation, LockInput input) =>

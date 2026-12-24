@@ -104,7 +104,7 @@ internal static class Observed
 
         public Unit Failed(Error error)
         {
-            Last = error;
+            this.Last = error;
             return unit;
         }
     }

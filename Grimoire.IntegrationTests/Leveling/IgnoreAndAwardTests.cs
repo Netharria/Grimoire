@@ -24,7 +24,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
+    private GuildId GuildId => new(this.Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
@@ -41,77 +41,77 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
     [Fact]
     public async Task IgnoreAdd_StopsXp_AndIsLogged()
     {
-        var editor = await AddAsync([Guild.User1], Guild.KickerRoleId);
+        var editor = await this.AddAsync([this.Guild.User1], this.Guild.KickerRoleId);
 
         GrimoireTestBot
             .TextOf(editor)
-            .ShouldContain($"Added <@&{Guild.KickerRoleId}>, {Guild.User1.Mention}.");
+            .ShouldContain($"Added <@&{this.Guild.KickerRoleId}>, {this.Guild.User1.Mention}.");
         await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]?.GetValue<string>()
-            == $"{Guild.Admin.Mention} added <@&{Guild.KickerRoleId}>, {Guild.User1.Mention} to the XP ignore list."
+            == $"{this.Guild.Admin.Mention} added <@&{this.Guild.KickerRoleId}>, {this.Guild.User1.Mention} to the XP ignore list."
         );
         var ignored = await this._bot.IgnoredAsync();
         ignored
             .OfType<XpTarget.Member>()
             .ShouldHaveSingleItem()
-            .Id.ShouldBe(new UserId(Guild.User1.Id));
+            .Id.ShouldBe(new UserId(this.Guild.User1.Id));
         ignored
             .OfType<XpTarget.Role>()
             .ShouldHaveSingleItem()
-            .Id.ShouldBe(new RoleId(Guild.KickerRoleId));
-        this._bot.SendMessage(Guild.User1, Guild.General, "hello");
+            .Id.ShouldBe(new RoleId(this.Guild.KickerRoleId));
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
         await this._bot.SettleAsync();
-        (await XpOfAsync(Guild.User1)).ShouldBe(0);
+        (await this.XpOfAsync(this.Guild.User1)).ShouldBe(0);
     }
 
     /// <summary>Removing a member lets their XP through again, and the editor says what was removed.</summary>
     [Fact]
     public async Task IgnoreRemove_LetsXpThroughAgain()
     {
-        var editor = await AddAsync([Guild.User1]);
+        var editor = await this.AddAsync([this.Guild.User1]);
 
         editor = await this._bot.AnswerOfAsync(
             this._bot.ChooseMentionables(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "xpm", "remove"),
-                [Guild.User1]
+                [this.Guild.User1]
             )
         );
 
-        GrimoireTestBot.TextOf(editor).ShouldContain($"Removed {Guild.User1.Mention}.");
+        GrimoireTestBot.TextOf(editor).ShouldContain($"Removed {this.Guild.User1.Mention}.");
         (await this._bot.IgnoredAsync()).ShouldBeEmpty();
-        this._bot.SendMessage(Guild.User1, Guild.General, "hello");
-        (await XpOfAsync(Guild.User1, 1)).ShouldBeGreaterThan(0);
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
+        (await this.XpOfAsync(this.Guild.User1, 1)).ShouldBeGreaterThan(0);
     }
 
     /// <summary>With a mix, only the real changes are saved and logged, and the rest are named.</summary>
     [Fact]
     public async Task IgnoreAdd_WithSomeAlreadyIgnored_ReportsBoth()
     {
-        var editor = await AddAsync([Guild.User1]);
+        var editor = await this.AddAsync([this.Guild.User1]);
 
         editor = await this._bot.AnswerOfAsync(
             this._bot.ChooseMentionables(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "xpm", "add"),
-                [Guild.User1],
-                Guild.KickerRoleId
+                [this.Guild.User1],
+                this.Guild.KickerRoleId
             )
         );
 
         GrimoireTestBot
             .TextOf(editor)
             .ShouldContain(
-                $"Added <@&{Guild.KickerRoleId}>.\n{Guild.User1.Mention} was already on the list."
+                $"Added <@&{this.Guild.KickerRoleId}>.\n{this.Guild.User1.Mention} was already on the list."
             );
         await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]?.GetValue<string>()
-            == $"{Guild.Admin.Mention} added <@&{Guild.KickerRoleId}> to the XP ignore list."
+            == $"{this.Guild.Admin.Mention} added <@&{this.Guild.KickerRoleId}> to the XP ignore list."
         );
         (
-            await SettingsRows.LatestParsed<XpExclusions>(database.Rows, GuildId)
+            await SettingsRows.LatestParsed<XpExclusions>(database.Rows, this.GuildId)
         ).Targets.Count.ShouldBe(2);
     }
 
@@ -119,14 +119,14 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
     [Fact]
     public async Task IgnoreAdd_OfAnIgnoredItem_SavesNothing_AndLogsOnce()
     {
-        var editor = await AddAsync([Guild.User1]);
+        var editor = await this.AddAsync([this.Guild.User1]);
 
         await this._bot.AnswerOfAsync(
             this._bot.ChooseMentionables(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "xpm", "add"),
-                [Guild.User1]
+                [this.Guild.User1]
             )
         );
 
@@ -140,7 +140,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
 
     [Fact]
     public async Task IgnoreView_WithNothingIgnored_SaysSo() =>
-        (await ViewAsync()).Description.ShouldBe(
+        (await this.ViewAsync()).Description.ShouldBe(
             "This server has no XP channel rules, and ignores no roles or users."
         );
 
@@ -148,21 +148,21 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
     public async Task IgnoreView_ListsChannelRulesRolesAndUsers()
     {
         await this._bot.IgnoreXpAsync(
-            new XpTarget.Channel(new ChannelId(Guild.General.Id)),
-            new XpTarget.Role(new RoleId(Guild.KickerRoleId)),
-            new XpTarget.Member(new UserId(Guild.User1.Id))
+            new XpTarget.Channel(new ChannelId(this.Guild.General.Id)),
+            new XpTarget.Role(new RoleId(this.Guild.KickerRoleId)),
+            new XpTarget.Member(new UserId(this.Guild.User1.Id))
         );
 
-        var reply = await ViewAsync();
+        var reply = await this.ViewAsync();
 
         reply.Embed!["author"]!["name"]!
             .GetValue<string>()
             .ShouldBe("XP channel rules, ignored roles and users");
         reply
             .Description.ShouldNotBeNull()
-            .ShouldContain($"**Channels**\n{Guild.General.Mention} · ✖ Never earn");
-        reply.Description.ShouldContain($"**Roles**\n<@&{Guild.KickerRoleId}>");
-        reply.Description.ShouldContain($"**Users**\n<@{Guild.User1.Id}>");
+            .ShouldContain($"**Channels**\n{this.Guild.General.Mention} · ✖ Never earn");
+        reply.Description.ShouldContain($"**Roles**\n<@&{this.Guild.KickerRoleId}>");
+        reply.Description.ShouldContain($"**Users**\n<@{this.Guild.User1.Id}>");
     }
 
     /// <summary>One item per line: the paginator splits a long list across pages.</summary>
@@ -177,7 +177,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
                 )
         );
 
-        var reply = await ViewAsync();
+        var reply = await this.ViewAsync();
 
         reply.Description.ShouldNotBeNull().Length.ShouldBeLessThanOrEqualTo(4096);
         reply.Description.ShouldContain("**Users**\n<@1100000000000100");
@@ -189,26 +189,26 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
     public async Task Ignore_AChannel_CanBeAddedAndRemoved()
     {
         var editor = await this._bot.OpenEditorAsync(
-            Guild.Admin,
+            this.Guild.Admin,
             "ignore",
             SlashOption.Subcommand("edit")
         );
         editor = await this._bot.AnswerOfAsync(
             this._bot.ChooseChannels(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "xpch", "never"),
-                Guild.General
+                this.Guild.General
             )
         );
         (await this._bot.IgnoredAsync()).ShouldHaveSingleItem().ShouldBeOfType<XpTarget.Channel>();
 
         await this._bot.AnswerOfAsync(
             this._bot.ChooseChannels(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "xpch", "clear"),
-                Guild.General
+                this.Guild.General
             )
         );
 
@@ -221,7 +221,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         (
             await this._bot.RunSlashCommandAndWaitAsync(
                 "ignore",
-                Guild.Moderator,
+                this.Guild.Moderator,
                 SlashOption.Subcommand("edit")
             )
         ).Description.ShouldBe("You do not have the required permissions to use this command.");
@@ -231,19 +231,19 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
     {
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "award",
-            Guild.Moderator,
-            SlashOption.User("user", Guild.User1),
+            this.Guild.Moderator,
+            SlashOption.User("user", this.Guild.User1),
             SlashOption.Integer("xp", 50)
         );
 
-        reply.Description.ShouldStartWith($"{Guild.User1.Mention} has been awarded 50 xp.");
-        (await XpOfAsync(Guild.User1)).ShouldBe(50);
-        (await database.Rows.EntriesAsync(GuildId, type: XpSql.Types.Awarded))
+        reply.Description.ShouldStartWith($"{this.Guild.User1.Mention} has been awarded 50 xp.");
+        (await this.XpOfAsync(this.Guild.User1)).ShouldBe(50);
+        (await database.Rows.EntriesAsync(this.GuildId, type: XpSql.Types.Awarded))
             .ShouldHaveSingleItem()
-            .Awarder.ShouldBe(new ModeratorId(Guild.Moderator.Id));
+            .Awarder.ShouldBe(new ModeratorId(this.Guild.Moderator.Id));
         await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]?.GetValue<string>()
-            == $"{Guild.User1.Mention} has been awarded 50 xp by {Guild.Moderator.Mention}."
+            == $"{this.Guild.User1.Mention} has been awarded 50 xp by {this.Guild.Moderator.Mention}."
         );
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -259,36 +259,36 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         int left
     )
     {
-        await SeedXpAsync(Guild.User1, 50);
+        await this.SeedXpAsync(this.Guild.User1, 50);
 
-        var reply = await ReclaimAsync(option, amount);
+        var reply = await this.ReclaimAsync(option, amount);
 
-        reply.Description.ShouldBe($"{taken} xp has been taken from {Guild.User1.Mention}.");
-        (await XpOfAsync(Guild.User1)).ShouldBe(left);
-        (await database.Rows.EntriesAsync(GuildId, type: XpSql.Types.Reclaimed))
+        reply.Description.ShouldBe($"{taken} xp has been taken from {this.Guild.User1.Mention}.");
+        (await this.XpOfAsync(this.Guild.User1)).ShouldBe(left);
+        (await database.Rows.EntriesAsync(this.GuildId, type: XpSql.Types.Reclaimed))
             .ShouldHaveSingleItem()
-            .Awarder.ShouldBe(new ModeratorId(Guild.Moderator.Id));
+            .Awarder.ShouldBe(new ModeratorId(this.Guild.Moderator.Id));
         await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]?.GetValue<string>()
-            == $"{taken} xp has been taken from {Guild.User1.Mention} by {Guild.Moderator.Mention}."
+            == $"{taken} xp has been taken from {this.Guild.User1.Mention} by {this.Guild.Moderator.Mention}."
         );
     }
 
     [Fact]
     public async Task Reclaim_FromAMemberWithNoXp_SaysSo() =>
-        (await ReclaimAsync(XpOption.All, 0)).Description.ShouldBe(
-            $"{Guild.User1.Mention} has no xp to take."
+        (await this.ReclaimAsync(XpOption.All, 0)).Description.ShouldBe(
+            $"{this.Guild.User1.Mention} has no xp to take."
         );
 
     [Fact]
     public async Task Reclaim_AnAmountOfZero_IsRejected()
     {
-        await SeedXpAsync(Guild.User1, 50);
+        await this.SeedXpAsync(this.Guild.User1, 50);
 
-        (await ReclaimAsync(XpOption.Amount, 0)).Description.ShouldBe(
+        (await this.ReclaimAsync(XpOption.Amount, 0)).Description.ShouldBe(
             "Specify an amount greater than 0"
         );
-        (await XpOfAsync(Guild.User1)).ShouldBe(50);
+        (await this.XpOfAsync(this.Guild.User1)).ShouldBe(50);
     }
 
     [Theory]
@@ -298,12 +298,12 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         (
             await this._bot.RunSlashCommandAndWaitAsync(
                 command,
-                Guild.User1,
+                this.Guild.User1,
                 command == "award"
-                    ? [SlashOption.User("user", Guild.Moderator), SlashOption.Integer("xp", 5)]
+                    ? [SlashOption.User("user", this.Guild.Moderator), SlashOption.Integer("xp", 5)]
                     :
                     [
-                        SlashOption.User("user", Guild.Moderator),
+                        SlashOption.User("user", this.Guild.Moderator),
                         SlashOption.Enum("option", XpOption.All),
                     ]
             )
@@ -312,7 +312,7 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
     private Task<FakeReply> ViewAsync() =>
         this._bot.RunSlashCommandAndWaitAsync(
             "ignore",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand("view")
         );
 
@@ -320,20 +320,20 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
     private async Task<JsonObject> AddAsync(FakeUser[] users, params ulong[] roles)
     {
         var editor = await this._bot.OpenEditorAsync(
-            Guild.Admin,
+            this.Guild.Admin,
             "ignore",
             SlashOption.Subcommand("edit")
         );
         editor = await this._bot.AnswerOfAsync(
             this._bot.ClickButton(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "xpm", "page")
             )
         );
         return await this._bot.AnswerOfAsync(
             this._bot.ChooseMentionables(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "xpm", "add"),
                 users,
@@ -345,9 +345,9 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
     private Task<FakeReply> ReclaimAsync(XpOption option, int amount) =>
         this._bot.RunSlashCommandAndWaitAsync(
             "reclaim",
-            Guild.Moderator,
+            this.Guild.Moderator,
             [
-                SlashOption.User("user", Guild.User1),
+                SlashOption.User("user", this.Guild.User1),
                 SlashOption.Enum("option", option),
                 .. amount == 0
                     ? Array.Empty<SlashOption>()
@@ -356,12 +356,12 @@ public sealed class IgnoreAndAwardTests(GrimoireCoreFactory database) : IAsyncLi
         );
 
     private async Task SeedXpAsync(FakeUser user, int xp) =>
-        await database.Rows.EarnAsync(GuildId, new UserId(user.Id), xp);
+        await database.Rows.EarnAsync(this.GuildId, new UserId(user.Id), xp);
 
     private async Task<long> XpOfAsync(FakeUser user, int expectAtLeast = 0)
     {
         var entries = await GrimoireTestBot.EventuallyAsync(
-            () => database.Rows.EntriesAsync(GuildId, new UserId(user.Id)),
+            () => database.Rows.EntriesAsync(this.GuildId, new UserId(user.Id)),
             found => found.Count >= expectAtLeast
         );
         return entries.Sum(entry => entry.Xp);

@@ -72,8 +72,8 @@ public sealed record AutoPardonRequest
 {
     private AutoPardonRequest(ModeratorCall call, AutoPardonChange change)
     {
-        Call = call;
-        Change = change;
+        this.Call = call;
+        this.Change = change;
     }
 
     public ModeratorCall Call { get; }

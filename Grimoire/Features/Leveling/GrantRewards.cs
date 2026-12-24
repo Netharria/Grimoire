@@ -227,7 +227,7 @@ public closed record RewardStep
 {
     private RewardStep(RewardEntry reward)
     {
-        Reward = reward;
+        this.Reward = reward;
     }
 
     public RewardEntry Reward { get; }

@@ -19,7 +19,9 @@ using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Mute;
 
+#pragma warning disable IDE0065
 using Mute = Grimoire.Domain.Mute;
+#pragma warning restore IDE0065
 
 /// <summary>The mute tests' guild: ModerationFixture's, with the mute role at 40 and Moderation on.</summary>
 internal static class MuteFixture

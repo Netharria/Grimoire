@@ -30,14 +30,14 @@ public sealed class InGroupsTests
 
     [Fact]
     public async Task Results_AreInTheItemsOrder() =>
-        (await this._env.Run(Effect.InGroups(toSeq(Enumerable.Range(1, 7)), 3, Track)))
+        (await this._env.Run(Effect.InGroups(toSeq(Enumerable.Range(1, 7)), 3, this.Track)))
             .ShouldSucceed()
             .ShouldBe([10, 20, 30, 40, 50, 60, 70]);
 
     [Fact]
     public async Task AtMostTheWidth_RunAtOnce_AndMoreThanOne()
     {
-        await this._env.Run(Effect.InGroups(toSeq(Enumerable.Range(1, 8)), 4, Track));
+        await this._env.Run(Effect.InGroups(toSeq(Enumerable.Range(1, 8)), 4, this.Track));
 
         this._most.ShouldBeInRange(2, 4);
     }

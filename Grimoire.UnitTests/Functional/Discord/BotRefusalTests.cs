@@ -59,7 +59,7 @@ public sealed class BotRefusalTests
     [Fact]
     public async Task ACommandRefusedByDiscord_IsRefused_AndTheGuildIsTold()
     {
-        (await RunCommand(Refused)).ShouldSucceed().ShouldBe(CommandOutcome.Forbidden);
+        (await this.RunCommand(Refused)).ShouldSucceed().ShouldBe(CommandOutcome.Forbidden);
 
         this._env.Command.Calls.OfType<CommandCall.Refused>().ShouldHaveSingleItem();
         var issue = this._env.GuildIssues.Reported.ShouldHaveSingleItem();
@@ -70,7 +70,7 @@ public sealed class BotRefusalTests
     [Fact]
     public async Task ACommandRefusedByOurOwnRules_TellsTheGuildNothing()
     {
-        await RunCommand(new Forbidden("Only moderators can do that."));
+        await this.RunCommand(new Forbidden("Only moderators can do that."));
 
         this._env.GuildIssues.Reported.ShouldBeEmpty();
     }
@@ -78,7 +78,7 @@ public sealed class BotRefusalTests
     [Fact]
     public async Task TheSameRefusalTwiceInOneError_IsReportedOnce()
     {
-        await RunCommand(Error.Many(Refused, Refused));
+        await this.RunCommand(Error.Many(Refused, Refused));
 
         this._env.GuildIssues.Reported.ShouldHaveSingleItem();
     }
@@ -86,7 +86,7 @@ public sealed class BotRefusalTests
     [Fact]
     public async Task ARefusalInsideAnOutage_IsStillReported()
     {
-        (await RunCommand(Error.Many(Refused, FakeDiscord.Outage())))
+        (await this.RunCommand(Error.Many(Refused, FakeDiscord.Outage())))
             .ShouldSucceed()
             .ShouldBe(CommandOutcome.Unavailable);
 
@@ -98,7 +98,7 @@ public sealed class BotRefusalTests
     {
         this._env.GuildIssues.Fails = FakeDiscord.Outage();
 
-        (await RunCommand(Refused)).ShouldSucceed().ShouldBe(CommandOutcome.Forbidden);
+        (await this.RunCommand(Refused)).ShouldSucceed().ShouldBe(CommandOutcome.Forbidden);
 
         this._env.Log.Entries.ShouldContain(entry => entry.Template.StartsWith("Could not report"));
     }
@@ -106,7 +106,7 @@ public sealed class BotRefusalTests
     [Fact]
     public async Task AnEventRefusedByDiscord_TellsTheGuild()
     {
-        (await RunEvent(Refused)).ShouldSucceed().ShouldBe(CommandOutcome.Forbidden);
+        (await this.RunEvent(Refused)).ShouldSucceed().ShouldBe(CommandOutcome.Forbidden);
 
         this._env.GuildIssues.Reported.ShouldHaveSingleItem().GuildId.ShouldBe(_guild);
         this._env.Alerts.Sent.ShouldHaveSingleItem().Type.ShouldBe(AlertType.EventHandlerFailure);
@@ -115,7 +115,7 @@ public sealed class BotRefusalTests
     [Fact]
     public async Task AnEventThatFailsWithoutARefusal_TellsTheGuildNothing()
     {
-        await RunEvent(new NotFound("gone"));
+        await this.RunEvent(new NotFound("gone"));
 
         this._env.GuildIssues.Reported.ShouldBeEmpty();
     }

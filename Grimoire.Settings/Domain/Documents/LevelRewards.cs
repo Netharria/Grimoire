@@ -19,7 +19,11 @@ public sealed record LevelRewards : IModuleDocument<LevelRewards>
     /// <summary>Each reward with its role, in role id order.</summary>
     [JsonIgnore]
     public IEnumerable<RewardEntry> Entries =>
-        Roles.Pairs.Select(pair => new RewardEntry(pair.Key, pair.Value.Level, pair.Value.Message));
+        this.Roles.Pairs.Select(pair => new RewardEntry(
+            pair.Key,
+            pair.Value.Level,
+            pair.Value.Message
+        ));
 
     public static SettingsDocument Kind => SettingsDocument.Rewards;
     public static LevelRewards Empty { get; } = new();
@@ -29,8 +33,8 @@ public sealed record LevelRewards : IModuleDocument<LevelRewards>
     public (LevelRewards Document, RewardChange Change) Set(RewardEntry entry)
     {
         var reward = new Reward(entry.RewardLevel, entry.RewardMessage);
-        var change = Roles
-            .Find(entry.RoleId)
+        var change = this
+            .Roles.Find(entry.RoleId)
             .Match(
                 None: () => new RewardChange.Added().As(),
                 Some: current =>
@@ -38,14 +42,14 @@ public sealed record LevelRewards : IModuleDocument<LevelRewards>
                     : current.Level != reward.Level ? new RewardChange.Moved(current.Level).As()
                     : new RewardChange.MessageChanged().As()
             );
-        return (this with { Roles = Roles.AddOrUpdate(entry.RoleId, reward) }, change);
+        return (this with { Roles = this.Roles.AddOrUpdate(entry.RoleId, reward) }, change);
     }
 
     /// <summary>Removes the rewards of these roles. Returns only the roles that had one.</summary>
     public (LevelRewards Document, Set<RoleId> Removed) Remove(IEnumerable<RoleId> roles)
     {
-        var removed = toSet(roles.Where(Roles.ContainsKey));
-        return (this with { Roles = Roles.RemoveRange(removed) }, removed);
+        var removed = toSet(roles.Where(this.Roles.ContainsKey));
+        return (this with { Roles = this.Roles.RemoveRange(removed) }, removed);
     }
 }
 

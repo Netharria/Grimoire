@@ -92,7 +92,7 @@ public readonly record struct DraftToken(string Value)
     public const int Length = 8;
     private const string Characters = "0123456789abcdefghijklmnopqrstuvwxyz";
 
-    public override string ToString() => Value;
+    public override string ToString() => this.Value;
 }
 
 /// <summary>The open sessions, one per moderator per server. Pure.</summary>
@@ -157,18 +157,18 @@ public closed record EditorSession
 
     public sealed record Editing(CommandDraft Draft) : EditorSession
     {
-        public override DraftToken Token => Draft.Token;
-        public override GuildId Guild => Draft.Guild;
-        public override UserId Editor => Draft.Editor;
-        public override DateTimeOffset TouchedAt => Draft.TouchedAt;
+        public override DraftToken Token => this.Draft.Token;
+        public override GuildId Guild => this.Draft.Guild;
+        public override UserId Editor => this.Draft.Editor;
+        public override DateTimeOffset TouchedAt => this.Draft.TouchedAt;
     }
 
     public sealed record Browsing(VersionPick Pick) : EditorSession
     {
-        public override DraftToken Token => Pick.Token;
-        public override GuildId Guild => Pick.Guild;
-        public override UserId Editor => Pick.Editor;
-        public override DateTimeOffset TouchedAt => Pick.TouchedAt;
+        public override DraftToken Token => this.Pick.Token;
+        public override GuildId Guild => this.Pick.Guild;
+        public override UserId Editor => this.Pick.Editor;
+        public override DateTimeOffset TouchedAt => this.Pick.TouchedAt;
     }
 
     /// <summary>This case as a <see cref="EditorSession" />.</summary>

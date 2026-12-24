@@ -22,12 +22,12 @@ public closed record SinStanding
             pardon => new Pardoned(pardon.By, pardon.At, pardon.Reason).As(),
             () =>
                 window.Covers(sin.At, now)
-                    ? ActiveStanding
+                    ? _activeStanding
                     : new Lapsed(window.LapsesAt(sin.At)).As()
         );
 
     /// <summary>The one <see cref="Active" /> standing.</summary>
-    private static readonly SinStanding ActiveStanding = new Active();
+    private static readonly SinStanding _activeStanding = new Active();
 
     /// <summary>Counts: inside the window and not pardoned.</summary>
     public sealed record Active : SinStanding;
@@ -61,7 +61,7 @@ public readonly record struct AutoPardonWindow
 
     private AutoPardonWindow(TimeSpan length)
     {
-        Length = length;
+        this.Length = length;
     }
 
     /// <summary>30 years: in practice, sins never lapse unless a guild sets a window.</summary>
@@ -76,11 +76,11 @@ public readonly record struct AutoPardonWindow
 
     /// <summary>Inside the window at <paramref name="now" />: it lapses only once its time plus the window has come.</summary>
     [Pure]
-    public bool Covers(DateTimeOffset at, DateTimeOffset now) => LapsesAt(at) > now;
+    public bool Covers(DateTimeOffset at, DateTimeOffset now) => this.LapsesAt(at) > now;
 
     /// <summary>When a sin committed at <paramref name="at" /> stops counting.</summary>
     [Pure]
-    public DateTimeOffset LapsesAt(DateTimeOffset at) => at + Length;
+    public DateTimeOffset LapsesAt(DateTimeOffset at) => at + this.Length;
 }
 
 /// <summary>How many sins of each type. The callers choose which sins; this only counts.</summary>
@@ -93,10 +93,10 @@ public sealed record SinCounts(int Warns, int Mutes, int Bans, int Kicks)
     public int this[SinType type] =>
         type switch
         {
-            SinType.Warn => Warns,
-            SinType.Mute => Mutes,
-            SinType.Ban => Bans,
-            SinType.Kick => Kicks,
+            SinType.Warn => this.Warns,
+            SinType.Mute => this.Mutes,
+            SinType.Ban => this.Bans,
+            SinType.Kick => this.Kicks,
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
         };
 
@@ -113,10 +113,10 @@ public sealed record SinCounts(int Warns, int Mutes, int Bans, int Kicks)
     private SinCounts Add(SinType type, int count) =>
         type switch
         {
-            SinType.Warn => this with { Warns = Warns + count },
-            SinType.Mute => this with { Mutes = Mutes + count },
-            SinType.Ban => this with { Bans = Bans + count },
-            SinType.Kick => this with { Kicks = Kicks + count },
+            SinType.Warn => this with { Warns = this.Warns + count },
+            SinType.Mute => this with { Mutes = this.Mutes + count },
+            SinType.Ban => this with { Bans = this.Bans + count },
+            SinType.Kick => this with { Kicks = this.Kicks + count },
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
         };
 }

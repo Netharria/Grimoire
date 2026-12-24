@@ -80,7 +80,7 @@ public sealed class CommandBoundaryReadTests
     [Fact]
     public async Task TheReadsValue_GoesToValidation_BeforeTheDefer()
     {
-        (await Run(Reads("acting"))).ShouldSucceed().ShouldBe(CommandOutcome.Success);
+        (await this.Run(this.Reads("acting"))).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
         this._validatedWith.ShouldBe(Some("acting"));
         this._acted.ShouldBeTrue();
@@ -92,7 +92,7 @@ public sealed class CommandBoundaryReadTests
     {
         this._env.Settings.Has(_guild, new ModuleStates { Moderation = true });
 
-        await Run(Reads("acting"), Module.Moderation);
+        await this.Run(this.Reads("acting"), Module.Moderation);
 
         this._env.Journal.Entries.ShouldBe([
             "index Enforces",
@@ -106,7 +106,7 @@ public sealed class CommandBoundaryReadTests
     [Fact]
     public async Task AModuleThatIsOff_ReadsNothing()
     {
-        (await Run(Reads("acting"), Module.Moderation))
+        (await this.Run(this.Reads("acting"), Module.Moderation))
             .ShouldSucceed()
             .ShouldBe(CommandOutcome.Forbidden);
 
@@ -124,7 +124,7 @@ public sealed class CommandBoundaryReadTests
                     Kind = InvocationKind.Text,
                 },
                 Eff<CommandRuntime, Privacy>.Pure(Privacy.Private),
-                _ => Reads("acting"),
+                _ => this.Reads("acting"),
                 (_, _) => Success<Error, int>(1),
                 _ => Eff<CommandRuntime, Reply>.Pure(_done)
             )
@@ -136,7 +136,7 @@ public sealed class CommandBoundaryReadTests
     [Fact]
     public async Task AnOutage_IsTheGenericReplyAfterAnUrgentAlert_WithoutValidationOrADefer()
     {
-        var outcome = await Run(Reads(new Unavailable("Discord could not be reached.")));
+        var outcome = await this.Run(this.Reads(new Unavailable("Discord could not be reached.")));
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Unavailable);
         var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
@@ -158,7 +158,7 @@ public sealed class CommandBoundaryReadTests
     [Fact]
     public async Task NotFound_IsARefusal_EphemeralOnSlash()
     {
-        var outcome = await Run(Reads(new NotFound("You're no longer in this server.")));
+        var outcome = await this.Run(this.Reads(new NotFound("You're no longer in this server.")));
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.NotFound);
         var refused = this._env.Command.Calls.ShouldHaveSingleItem().ShouldBeOfType<Refused>();
@@ -170,8 +170,8 @@ public sealed class CommandBoundaryReadTests
     [Fact]
     public async Task NotFound_IsAPublicRefusal_OnText()
     {
-        await Run(
-            Reads(new NotFound("You're no longer in this server.")),
+        await this.Run(
+            this.Reads(new NotFound("You're no longer in this server.")),
             invocation: Slash with
             {
                 Kind = InvocationKind.Text,
@@ -186,10 +186,12 @@ public sealed class CommandBoundaryReadTests
     [Fact]
     public async Task AThrowingRead_IsADefect()
     {
-        var outcome = await Run(
+        var outcome = await this.Run(
             Eff<CommandRuntime, Unit>
                 .Pure(unit)
+#pragma warning disable CA2201
                 .Map(string (_) => throw new NullReferenceException("no member"))
+#pragma warning restore CA2201
         );
 
         outcome.ShouldSucceed().ShouldBe(CommandOutcome.Defect);

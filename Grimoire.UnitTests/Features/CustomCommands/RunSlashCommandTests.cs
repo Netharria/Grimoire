@@ -46,7 +46,7 @@ public sealed class RunSlashCommandTests
     {
         this._env.CommandCatalog.Has(Guild, CustomCommandFixture.Plain("hello", "Hello %Message"));
 
-        var reply = (await Run("hello", "there")).ShouldSucceed();
+        var reply = (await this.Run("hello", "there")).ShouldSucceed();
 
         reply.Body.Map(body => body.Content).ShouldBe(Some("Hello there"));
         this._env.Journal.Entries.ShouldContain(Use);
@@ -54,7 +54,7 @@ public sealed class RunSlashCommandTests
 
     [Fact]
     public async Task AnUnknownCommand_IsNotFound() =>
-        (await Run("nothing"))
+        (await this.Run("nothing"))
             .ShouldFail()
             .ShouldBeOfType<NotFound>()
             .Message.ShouldBe("No command named `nothing` that you can use.");
@@ -67,7 +67,7 @@ public sealed class RunSlashCommandTests
             CustomCommandFixture.Plain("secret", "shh", new CommandAccess([], [_blocked]))
         );
 
-        (await Run("secret", "", _blocked))
+        (await this.Run("secret", "", _blocked))
             .ShouldFail()
             .ShouldBeOfType<NotFound>()
             .Message.ShouldBe("No command named `secret` that you can use.");
@@ -79,7 +79,7 @@ public sealed class RunSlashCommandTests
     {
         this._env.CommandCatalog.Has(Guild, CustomCommandFixture.Plain("x", "%Mention %Message"));
 
-        (await Run("x"))
+        (await this.Run("x"))
             .ShouldFail()
             .ShouldBeOfType<Invalid>()
             .Message.ShouldBe("This command needs a mention or a message.");
@@ -91,6 +91,6 @@ public sealed class RunSlashCommandTests
         this._env.CommandCatalog.Has(Guild, CustomCommandFixture.Plain("hello", "Hello"));
         this._env.Database.Fails(CustomCommandSql.RecordUseName, new Unavailable("down"));
 
-        (await Run("hello")).ShouldSucceed().Body.IsSome.ShouldBeTrue();
+        (await this.Run("hello")).ShouldSucceed().Body.IsSome.ShouldBeTrue();
     }
 }

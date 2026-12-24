@@ -25,7 +25,7 @@ public sealed partial class EventRunner(
         Option<GuildId> guild,
         Func<Eff<GrimoireRuntime, Unit>> effect
     ) =>
-        Execute(
+        this.Execute(
             handler,
             EventBoundary<GrimoireRuntime>.Run(
                 handler,
@@ -40,7 +40,7 @@ public sealed partial class EventRunner(
         Option<GuildId> guild,
         Func<Eff<GrimoireRuntime, Seq<StepFailure>>> steps
     ) =>
-        Execute(
+        this.Execute(
             handler,
             EventBoundary<GrimoireRuntime>.RunSteps(
                 handler,

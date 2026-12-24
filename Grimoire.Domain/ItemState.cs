@@ -15,13 +15,13 @@ namespace Grimoire.Domain;
 public closed record ItemState
 {
     public Fin<ItemState> Activate(DateTimeOffset at) =>
-        this is Pending ? new Active(at) : Refused("activated");
+        this is Pending ? new Active(at) : this.Refused("activated");
 
     private Fin<ItemState> Refused(string transition) =>
-        new Invalid($"An item that is {GetType().Name} can't be {transition}.");
+        new Invalid($"An item that is {this.GetType().Name} can't be {transition}.");
 
     public Fin<ItemState> Expire(DateTimeOffset at) =>
-        InForce ? new Expired(at) : Refused("expired");
+        this.InForce ? new Expired(at) : this.Refused("expired");
 
     /// <summary>In force: recorded, and either applied (Active) or waiting to be (Pending).</summary>
     public bool InForce => this is Pending or Active;
@@ -30,7 +30,7 @@ public closed record ItemState
         ModeratorId by,
         Option<ModerationReason> reason,
         DateTimeOffset at
-    ) => InForce ? new Removed(at, by, reason) : Refused("removed");
+    ) => this.InForce ? new Removed(at, by, reason) : this.Refused("removed");
 
     /// <summary>Recorded and not applied yet.</summary>
     public sealed record Pending : ItemState;

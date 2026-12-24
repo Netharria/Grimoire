@@ -445,6 +445,10 @@ A folder or type named like a namespace segment hides a type elsewhere, so some 
 `Level` namespace hides the `Level` type), `Cleanup` in `Shared/SettingsCleanup` (a `SettingsCleanup` class would
 resolve to the namespace), and `MentionText` (DSharpPlus has `DSharpPlus.Entities.Mentions`).
 
+In the `…Moderation.Mute` namespaces (`Features/Moderation/Mute`, its unit tests), `using Mute = Domain.Mute;` sits
+inside the namespace, wrapped in `#pragma warning disable IDE0065`: outside it, the enclosing `Mute` namespace wins over
+the alias and every `Mute` is a namespace (CS0118). Every other using goes outside.
+
 ### Layout exceptions
 
 - Static fields, initialized properties and constructors keep their place when a file is put in call-tree order:

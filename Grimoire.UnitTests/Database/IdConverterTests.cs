@@ -8,10 +8,9 @@
 using Grimoire.Migrations;
 using Grimoire.Migrations.Model;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using Sin = Grimoire.Migrations.Model.Sin;
 
 namespace Grimoire.UnitTests.Database;
-
-using Sin = Migrations.Model.Sin;
 
 /// <summary>
 ///     Ids are stored as bigint. Each converter is read from the model: the one EF uses for that kind of id.

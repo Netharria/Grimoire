@@ -19,13 +19,14 @@ public sealed record ChannelRuleTree(Seq<RuleLine> Lines)
 {
     /// <summary>The lines of <paramref name="page" />, clamped.</summary>
     [Pure]
-    public Seq<RuleLine> Page(int page) => Lines.Skip(Clamp(page) * PageSize).Take(PageSize);
+    public Seq<RuleLine> Page(int page) =>
+        this.Lines.Skip(this.Clamp(page) * PageSize).Take(PageSize);
 
     /// <summary>The page, between the first and the last.</summary>
     [Pure]
-    public int Clamp(int page) => Math.Clamp(page, 0, Pages - 1);
+    public int Clamp(int page) => Math.Clamp(page, 0, this.Pages - 1);
 
-    public int Pages => Math.Max(1, (Lines.Count + PageSize - 1) / PageSize);
+    public int Pages => Math.Max(1, (this.Lines.Count + PageSize - 1) / PageSize);
 
     public const int PageSize = 20;
 

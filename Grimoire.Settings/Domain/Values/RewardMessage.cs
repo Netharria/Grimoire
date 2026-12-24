@@ -11,7 +11,7 @@ public readonly record struct RewardMessage
 {
     private RewardMessage(string value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public string Value { get; }
@@ -29,5 +29,5 @@ public readonly record struct RewardMessage
         return Success<Error, RewardMessage>(new RewardMessage(trimmed));
     }
 
-    public override string ToString() => Value;
+    public override string ToString() => this.Value;
 }

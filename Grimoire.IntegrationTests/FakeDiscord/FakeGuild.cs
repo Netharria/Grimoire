@@ -13,20 +13,20 @@ namespace Grimoire.IntegrationTests.FakeDiscord;
 /// <summary>A user as Discord would describe it in gateway and REST payloads.</summary>
 public sealed record FakeUser(ulong Id, string Username, bool IsBot = false)
 {
-    public string Mention => $"<@{Id}>";
+    public string Mention => $"<@{this.Id}>";
 
     /// <summary>How DSharpPlus renders a <c>DiscordMember</c>'s mention, as opposed to a plain user's.</summary>
-    public string MemberMention => $"<@!{Id}>";
+    public string MemberMention => $"<@!{this.Id}>";
 
     public JsonObject ToJson() =>
         new()
         {
-            ["id"] = Snowflake(Id),
-            ["username"] = Username,
-            ["global_name"] = Username,
+            ["id"] = Snowflake(this.Id),
+            ["username"] = this.Username,
+            ["global_name"] = this.Username,
             ["discriminator"] = "0",
             ["avatar"] = null,
-            ["bot"] = IsBot,
+            ["bot"] = this.IsBot,
             ["public_flags"] = 0,
         };
 
@@ -54,8 +54,8 @@ public sealed record FakeChannel(
     public const int ForumType = 15;
     public const int MediaType = 16;
 
-    public string Mention => $"<#{Id}>";
-    public bool IsThread => Type is PublicThreadType or PrivateThreadType;
+    public string Mention => $"<#{this.Id}>";
+    public bool IsThread => this.Type is PublicThreadType or PrivateThreadType;
 }
 
 /// <summary>An invite to the guild. Uses is mutable: a member joining with it bumps the count, as on Discord.</summary>
@@ -155,7 +155,7 @@ public sealed class FakeGuild(ulong idOffset = 0)
     public string? VanityUrlCode { get; set; }
 
     /// <summary>Discord gives a bot's application the same id as its user.</summary>
-    public ulong ApplicationId => Bot.Id;
+    public ulong ApplicationId => this.Bot.Id;
 
     public FakeUser Bot { get; } = new(1_100_000_000_000_000_010, "Grimoire", true);
     public FakeUser Owner { get; } = new(1_100_000_000_000_000_020, "owner");
@@ -264,24 +264,24 @@ public sealed class FakeGuild(ulong idOffset = 0)
         [
             .. new[]
             {
-                General,
-                ModLog,
-                LevelLog,
-                Forum,
-                Private,
-                Category,
-                Voice,
-                Stage,
-                Announcements,
+                this.General,
+                this.ModLog,
+                this.LevelLog,
+                this.Forum,
+                this.Private,
+                this.Category,
+                this.Voice,
+                this.Stage,
+                this.Announcements,
             }
-                .Concat(HasMediaChannel ? [Media] : [])
+                .Concat(this.HasMediaChannel ? [this.Media] : [])
                 .Where(channel => !this._deletedChannels.Contains(channel.Id)),
         ];
 
     /// <summary>Active threads, sent in <c>GUILD_CREATE</c>'s <c>threads</c> array as Discord does.</summary>
     public IReadOnlyList<FakeChannel> Threads =>
         [
-            .. new[] { PublicThread, PrivateThread, ForumPost }.Where(thread =>
+            .. new[] { this.PublicThread, this.PrivateThread, this.ForumPost }.Where(thread =>
                 !this._deletedChannels.Contains(thread.Id)
             ),
         ];
@@ -290,13 +290,13 @@ public sealed class FakeGuild(ulong idOffset = 0)
         [
             .. new FakeMember[]
             {
-                new(Bot, [BotRoleId]),
-                new(Owner, []),
-                new(Moderator, [ModeratorRoleId]),
-                new(User1, []),
-                new(Admin, [AdminRoleId]),
-                new(Higher, [HigherRoleId]),
-                new(OtherBot, []),
+                new(this.Bot, [this.BotRoleId]),
+                new(this.Owner, []),
+                new(this.Moderator, [this.ModeratorRoleId]),
+                new(this.User1, []),
+                new(this.Admin, [this.AdminRoleId]),
+                new(this.Higher, [this.HigherRoleId]),
+                new(this.OtherBot, []),
             }
                 .Where(member => !this._departed.Contains(member.User.Id))
                 .Select(member =>
@@ -314,11 +314,15 @@ public sealed class FakeGuild(ulong idOffset = 0)
         {
             ["code"] = invite.Code,
             ["type"] = 0,
-            ["guild"] = new JsonObject { ["id"] = FakeUser.Snowflake(Id), ["name"] = "Test Guild" },
+            ["guild"] = new JsonObject
+            {
+                ["id"] = FakeUser.Snowflake(this.Id),
+                ["name"] = "Test Guild",
+            },
             ["channel"] = new JsonObject
             {
-                ["id"] = FakeUser.Snowflake(General.Id),
-                ["name"] = General.Name,
+                ["id"] = FakeUser.Snowflake(this.General.Id),
+                ["name"] = this.General.Name,
                 ["type"] = 0,
             },
             ["inviter"] = invite.Inviter?.ToJson(),
@@ -373,8 +377,8 @@ public sealed class FakeGuild(ulong idOffset = 0)
 
     /// <summary>Whether the bot can see a channel: Administrator, or no overwrite on its role denying View Channel.</summary>
     public bool BotCanView(ulong channelId) =>
-        BotHas(AdministratorPermission)
-        || ((OverwriteOf(channelId, BotRoleId)?.Deny ?? 0) & ViewChannelPermission) == 0;
+        this.BotHas(AdministratorPermission)
+        || ((this.OverwriteOf(channelId, this.BotRoleId)?.Deny ?? 0) & ViewChannelPermission) == 0;
 
     /// <summary>
     ///     Why Discord would refuse the bot's write of <paramref name="allow" /> and <paramref name="deny" /> on
@@ -386,41 +390,41 @@ public sealed class FakeGuild(ulong idOffset = 0)
     /// </summary>
     public int? OverwriteRefusal(ulong channelId, ulong targetId, ulong allow, ulong deny)
     {
-        if (BotHas(AdministratorPermission))
+        if (this.BotHas(AdministratorPermission))
             return null;
         var granted =
             (
                 (
-                    (OverwriteOf(channelId, Bot.Id)?.Allow ?? 0)
-                    | (OverwriteOf(channelId, BotRoleId)?.Allow ?? 0)
+                    (this.OverwriteOf(channelId, this.Bot.Id)?.Allow ?? 0)
+                    | (this.OverwriteOf(channelId, this.BotRoleId)?.Allow ?? 0)
                 ) & ManageRolesPermission
             ) != 0;
-        if (!(granted || BotHas(ManageRolesPermission)) || !BotCanView(channelId))
+        if (!(granted || this.BotHas(ManageRolesPermission)) || !this.BotCanView(channelId))
             return 50013;
-        var channel = Channels.FirstOrDefault(candidate => candidate.Id == channelId);
+        var channel = this.Channels.FirstOrDefault(candidate => candidate.Id == channelId);
         if (
             channel is { Type: FakeChannel.VoiceType or FakeChannel.StageType }
-            && (ChannelPermissionsOf(Bot, channel) & ConnectPermission) == 0
+            && (this.ChannelPermissionsOf(this.Bot, channel) & ConnectPermission) == 0
         )
             return 50001;
         if (granted)
             return null;
-        var before = OverwriteOf(channelId, targetId) ?? (0UL, 0UL);
+        var before = this.OverwriteOf(channelId, targetId) ?? (0UL, 0UL);
         if ((allow & ~before.Allow & ManageRolesPermission) != 0)
             return 50013;
         var category =
-            channel is not null && ParentIdOf(channel) is { } parent
-                ? OverwriteOf(parent, BotRoleId)?.Allow ?? 0
+            channel is not null && this.ParentIdOf(channel) is { } parent
+                ? this.OverwriteOf(parent, this.BotRoleId)?.Allow ?? 0
                 : 0;
         var changed = (allow ^ before.Allow) | (deny ^ before.Deny);
-        return (changed & ~(BotPermissions | category)) == 0 ? null : 50013;
+        return (changed & ~(this.BotPermissions | category)) == 0 ? null : 50013;
     }
 
     /// <summary>Whether the bot can post in a guild channel: Administrator, or no overwrite on its role denying View or Send.</summary>
     public bool BotCanSend(ulong channelId) =>
-        BotHas(AdministratorPermission)
+        this.BotHas(AdministratorPermission)
         || (
-            (OverwriteOf(channelId, BotRoleId)?.Deny ?? 0)
+            (this.OverwriteOf(channelId, this.BotRoleId)?.Deny ?? 0)
             & (ViewChannelPermission | SendMessagesPermission)
         ) == 0;
 
@@ -449,14 +453,15 @@ public sealed class FakeGuild(ulong idOffset = 0)
 
     /// <summary>Whether the bot can grant or revoke a role: it needs Manage Roles and a higher top role.</summary>
     public bool BotCanManageRole(ulong roleId) =>
-        BotHas(ManageRolesPermission) && PositionOf(roleId) < HierarchyOf(Bot.Id);
+        this.BotHas(ManageRolesPermission)
+        && this.PositionOf(roleId) < this.HierarchyOf(this.Bot.Id);
 
     /// <summary>Gives a member a role, as Discord does when the bot grants it.</summary>
     public void GrantRole(FakeUser user, ulong roleId) =>
-        SetRoles(user, [.. GetMember(user).RoleIds.Append(roleId).Distinct()]);
+        this.SetRoles(user, [.. this.GetMember(user).RoleIds.Append(roleId).Distinct()]);
 
     public void RevokeRole(FakeUser user, ulong roleId) =>
-        SetRoles(user, [.. GetMember(user).RoleIds.Where(id => id != roleId)]);
+        this.SetRoles(user, [.. this.GetMember(user).RoleIds.Where(id => id != roleId)]);
 
     public bool RemoveRole(ulong roleId)
     {
@@ -468,33 +473,33 @@ public sealed class FakeGuild(ulong idOffset = 0)
     {
         lock (this._addedRoles)
             return this._addedRoles.ContainsKey(roleId)
-                || FixedRoles().Any(role => role.Id == roleId);
+                || this.FixedRoles().Any(role => role.Id == roleId);
     }
 
     public JsonObject? RoleJsonOf(ulong roleId)
     {
         lock (this._addedRoles)
-            return FixedRoles()
+            return this.FixedRoles()
                 .Concat(
                     this._addedRoles.Select(role =>
                         (Id: role.Key, role.Value.Name, role.Value.Position, role.Value.Permissions)
                     )
                 )
                 .Where(role => role.Id == roleId)
-                .Select(role => RoleJson(role.Id, role.Name, role.Position, role.Permissions))
+                .Select(role => this.RoleJson(role.Id, role.Name, role.Position, role.Permissions))
                 .FirstOrDefault();
     }
 
     private IEnumerable<(ulong Id, string Name, int Position, ulong Permissions)> FixedRoles() =>
         [
-            (Id, "@everyone", 0, EveryonePermissions),
-            (BotRoleId, "Grimoire", BotRolePosition, BotPermissions),
-            (HigherRoleId, "Higher", HigherRolePosition, 0),
-            (BannerRoleId, "Banner", 1, BanMembersPermission),
-            (KickerRoleId, "Kicker", 1, KickMembersPermission),
-            (ModeratorRoleId, "Moderator", 1, ManageMessagesPermission),
-            (AdminRoleId, "Admin", 1, AdministratorPermission),
-            (ManagerRoleId, "Manager", 1, ManageGuildPermission),
+            (this.Id, "@everyone", 0, this.EveryonePermissions),
+            (this.BotRoleId, "Grimoire", BotRolePosition, this.BotPermissions),
+            (this.HigherRoleId, "Higher", HigherRolePosition, 0),
+            (this.BannerRoleId, "Banner", 1, BanMembersPermission),
+            (this.KickerRoleId, "Kicker", 1, KickMembersPermission),
+            (this.ModeratorRoleId, "Moderator", 1, ManageMessagesPermission),
+            (this.AdminRoleId, "Admin", 1, AdministratorPermission),
+            (this.ManagerRoleId, "Manager", 1, ManageGuildPermission),
         ];
 
     private IEnumerable<JsonNode> AllRoleJson()
@@ -502,7 +507,7 @@ public sealed class FakeGuild(ulong idOffset = 0)
         lock (this._addedRoles)
             return
             [
-                .. FixedRoles()
+                .. this.FixedRoles()
                     .Concat(
                         this._addedRoles.Select(role =>
                             (
@@ -514,7 +519,7 @@ public sealed class FakeGuild(ulong idOffset = 0)
                         )
                     )
                     .Select(role =>
-                        (JsonNode)RoleJson(role.Id, role.Name, role.Position, role.Permissions)
+                        (JsonNode)this.RoleJson(role.Id, role.Name, role.Position, role.Permissions)
                     ),
             ];
     }
@@ -537,15 +542,15 @@ public sealed class FakeGuild(ulong idOffset = 0)
         this._roleChanges[user.Id] = roleIds;
 
     public FakeMember GetMember(FakeUser user) =>
-        Members.Single(member => member.User.Id == user.Id);
+        this.Members.Single(member => member.User.Id == user.Id);
 
     /// <summary>Effective guild permissions as Discord reports them on an interaction's <c>member.permissions</c>.</summary>
     public ulong GuildPermissionsOf(FakeUser user) =>
-        user.Id == Owner.Id
+        user.Id == this.Owner.Id
             ? AdministratorPermission
-            : GetMember(user)
+            : this.GetMember(user)
                 .RoleIds.Aggregate(0UL, (permissions, roleId) =>
-                    permissions | RolePermissions(roleId)
+                    permissions | this.RolePermissions(roleId)
                 );
 
     /// <summary>
@@ -556,7 +561,7 @@ public sealed class FakeGuild(ulong idOffset = 0)
     /// </summary>
     public ulong ChannelPermissionsOf(FakeUser user, FakeChannel channel)
     {
-        var permissions = GuildPermissionsOf(user) | RolePermissions(Id);
+        var permissions = this.GuildPermissionsOf(user) | this.RolePermissions(this.Id);
         if ((permissions & AdministratorPermission) != 0)
             return AllPermissions;
 
@@ -568,11 +573,11 @@ public sealed class FakeGuild(ulong idOffset = 0)
                 this._overwrites.GetValueOrDefault(overwriteChannelId) ?? []
             );
 
-        if (overwrites.TryGetValue(Id, out var everyone))
+        if (overwrites.TryGetValue(this.Id, out var everyone))
             permissions = (permissions & ~everyone.Deny) | everyone.Allow;
 
-        var roleOverwrites = GetMember(user)
-            .RoleIds.Where(roleId => roleId != Id && overwrites.ContainsKey(roleId))
+        var roleOverwrites = this.GetMember(user)
+            .RoleIds.Where(roleId => roleId != this.Id && overwrites.ContainsKey(roleId))
             .Select(roleId => overwrites[roleId])
             .ToList();
         var roleDeny = roleOverwrites.Aggregate(0UL, (deny, overwrite) => deny | overwrite.Deny);
@@ -588,13 +593,13 @@ public sealed class FakeGuild(ulong idOffset = 0)
     }
 
     private ulong RolePermissions(ulong roleId) =>
-        roleId == BotRoleId ? BotPermissions
-        : roleId == AdminRoleId ? AdministratorPermission
-        : roleId == ModeratorRoleId ? ManageMessagesPermission
-        : roleId == ManagerRoleId ? ManageGuildPermission
-        : roleId == BannerRoleId ? BanMembersPermission
-        : roleId == KickerRoleId ? KickMembersPermission
-        : AddedRolePermissions(roleId);
+        roleId == this.BotRoleId ? this.BotPermissions
+        : roleId == this.AdminRoleId ? AdministratorPermission
+        : roleId == this.ModeratorRoleId ? ManageMessagesPermission
+        : roleId == this.ManagerRoleId ? ManageGuildPermission
+        : roleId == this.BannerRoleId ? BanMembersPermission
+        : roleId == this.KickerRoleId ? KickMembersPermission
+        : this.AddedRolePermissions(roleId);
 
     private ulong AddedRolePermissions(ulong roleId)
     {
@@ -607,16 +612,16 @@ public sealed class FakeGuild(ulong idOffset = 0)
     ///     position. Someone who isn't a member ranks lowest.
     /// </summary>
     public int HierarchyOf(ulong userId) =>
-        userId == Owner.Id ? int.MaxValue
-        : Members.FirstOrDefault(member => member.User.Id == userId) is { } member
-            ? member.RoleIds.Select(PositionOf).DefaultIfEmpty(0).Max()
+        userId == this.Owner.Id ? int.MaxValue
+        : this.Members.FirstOrDefault(member => member.User.Id == userId) is { } member
+            ? member.RoleIds.Select(this.PositionOf).DefaultIfEmpty(0).Max()
         : -1;
 
     private int PositionOf(ulong roleId)
     {
-        if (roleId == HigherRoleId)
+        if (roleId == this.HigherRoleId)
             return HigherRolePosition;
-        if (roleId == BotRoleId)
+        if (roleId == this.BotRoleId)
             return BotRolePosition;
         lock (this._addedRoles)
             return this._addedRoles.TryGetValue(roleId, out var role) ? role.Position : 1;
@@ -624,16 +629,16 @@ public sealed class FakeGuild(ulong idOffset = 0)
 
     /// <summary>Whether the bot holds every one of <paramref name="permissions" />, counting Administrator.</summary>
     public bool BotHas(ulong permissions) =>
-        (BotPermissions & AdministratorPermission) != 0
-        || (BotPermissions & permissions) == permissions;
+        (this.BotPermissions & AdministratorPermission) != 0
+        || (this.BotPermissions & permissions) == permissions;
 
     public JsonObject ReadyPayload() =>
         new()
         {
             ["v"] = 10,
-            ["user"] = Bot.ToJson(),
+            ["user"] = this.Bot.ToJson(),
             ["guilds"] = new JsonArray(
-                new JsonObject { ["id"] = FakeUser.Snowflake(Id), ["unavailable"] = true }
+                new JsonObject { ["id"] = FakeUser.Snowflake(this.Id), ["unavailable"] = true }
             ),
             ["private_channels"] = new JsonArray(),
             ["session_id"] = "fake-session",
@@ -641,7 +646,7 @@ public sealed class FakeGuild(ulong idOffset = 0)
             ["shard"] = new JsonArray(0, 1),
             ["application"] = new JsonObject
             {
-                ["id"] = FakeUser.Snowflake(ApplicationId),
+                ["id"] = FakeUser.Snowflake(this.ApplicationId),
                 ["flags"] = 0,
             },
         };
@@ -649,11 +654,11 @@ public sealed class FakeGuild(ulong idOffset = 0)
     public JsonObject GuildCreatePayload() =>
         new()
         {
-            ["id"] = FakeUser.Snowflake(Id),
-            ["name"] = Name,
+            ["id"] = FakeUser.Snowflake(this.Id),
+            ["name"] = this.Name,
             ["icon"] = null,
             ["splash"] = null,
-            ["owner_id"] = FakeUser.Snowflake(Owner.Id),
+            ["owner_id"] = FakeUser.Snowflake(this.Owner.Id),
             ["afk_timeout"] = 300,
             ["verification_level"] = 0,
             ["default_message_notifications"] = 0,
@@ -663,21 +668,25 @@ public sealed class FakeGuild(ulong idOffset = 0)
             ["nsfw_level"] = 0,
             ["system_channel_flags"] = 0,
             ["preferred_locale"] = "en-US",
-            ["features"] = VanityUrlCode is null ? new JsonArray() : new JsonArray("VANITY_URL"),
-            ["vanity_url_code"] = VanityUrlCode,
+            ["features"] = this.VanityUrlCode is null
+                ? new JsonArray()
+                : new JsonArray("VANITY_URL"),
+            ["vanity_url_code"] = this.VanityUrlCode,
             ["joined_at"] = "2024-01-01T00:00:00.000000+00:00",
             ["large"] = false,
             ["unavailable"] = false,
-            ["member_count"] = Members.Count,
-            ["roles"] = new JsonArray([.. AllRoleJson()]),
+            ["member_count"] = this.Members.Count,
+            ["roles"] = new JsonArray([.. this.AllRoleJson()]),
             ["channels"] = new JsonArray([
-                .. Channels.Select((channel, index) => (JsonNode)ChannelJson(channel, index)),
+                .. this.Channels.Select(
+                    (channel, index) => (JsonNode)this.ChannelJson(channel, index)
+                ),
             ]),
             ["members"] = new JsonArray([
-                .. Members.Select(member => (JsonNode)MemberJson(member)),
+                .. this.Members.Select(member => (JsonNode)MemberJson(member)),
             ]),
             ["threads"] = new JsonArray([
-                .. Threads.Select(thread => (JsonNode)ChannelJson(thread)),
+                .. this.Threads.Select(thread => (JsonNode)this.ChannelJson(thread)),
             ]),
             ["presences"] = new JsonArray(),
             ["voice_states"] = new JsonArray(),
@@ -693,11 +702,11 @@ public sealed class FakeGuild(ulong idOffset = 0)
         {
             ["id"] = FakeUser.Snowflake(channel.Id),
             ["type"] = channel.Type,
-            ["guild_id"] = FakeUser.Snowflake(Id),
+            ["guild_id"] = FakeUser.Snowflake(this.Id),
             ["name"] = channel.Name,
             ["position"] = position,
-            ["permission_overwrites"] = OverwritesJson(channel.Id),
-            ["parent_id"] = ParentIdOf(channel) is { } parentId
+            ["permission_overwrites"] = this.OverwritesJson(channel.Id),
+            ["parent_id"] = this.ParentIdOf(channel) is { } parentId
                 ? FakeUser.Snowflake(parentId)
                 : null,
             ["topic"] = null,
@@ -717,7 +726,7 @@ public sealed class FakeGuild(ulong idOffset = 0)
         if (channel.IsThread)
         {
             json.Remove("permission_overwrites");
-            json["owner_id"] = FakeUser.Snowflake(Moderator.Id);
+            json["owner_id"] = FakeUser.Snowflake(this.Moderator.Id);
             json["member_count"] = 2;
             json["message_count"] = 0;
             json["thread_metadata"] = new JsonObject
@@ -783,10 +792,10 @@ public sealed class FakeGuild(ulong idOffset = 0)
             name,
             position,
             permissions,
-            id == BotRoleId || this._managedRoles.Contains(id)
+            id == this.BotRoleId || this._managedRoles.Contains(id)
         );
-        if (id == BotRoleId)
-            json["tags"] = new JsonObject { ["bot_id"] = FakeUser.Snowflake(Bot.Id) };
+        if (id == this.BotRoleId)
+            json["tags"] = new JsonObject { ["bot_id"] = FakeUser.Snowflake(this.Bot.Id) };
         return json;
     }
 

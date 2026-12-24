@@ -69,12 +69,12 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     [Fact]
     public async Task Check_IsAllowedForTheOwner_AndAManageGuildMember()
     {
-        await StartMutedGuildAsync();
-        Guild.SetRoles(Guild.User1, Guild.ManagerRoleId);
+        await this.StartMutedGuildAsync();
+        this.Guild.SetRoles(this.Guild.User1, this.Guild.ManagerRoleId);
 
-        foreach (var member in new[] { Guild.Owner, Guild.User1 })
+        foreach (var member in new[] { this.Guild.Owner, this.Guild.User1 })
         {
-            var (reply, report) = await CheckAsync(member);
+            var (reply, report) = await this.CheckAsync(member);
             reply.Embed!["title"]!
                 .GetValue<string>()
                 .ShouldBe("Server diagnostics", member.Username);
@@ -86,7 +86,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     [Fact]
     public async Task Diagnostics_IsNotOfferedInDirectMessages()
     {
-        await StartMutedGuildAsync();
+        await this.StartMutedGuildAsync();
 
         this._bot.Rest.RegisteredCommands["diagnostics"]["dm_permission"]
             ?.GetValue<bool>()
@@ -100,12 +100,12 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     [Fact]
     public async Task Check_WithoutManageRolesOrManageChannels_RunsAnywhere_AndReportsBothAlone()
     {
-        await StartMutedGuildAsync(
+        await this.StartMutedGuildAsync(
             guild => guild.BotPermissions = PlainBot,
             muteRolePosition: FakeGuild.RoleAboveTheBot
         );
 
-        var (reply, _) = await CheckAsync(Guild.Admin, Guild.Private);
+        var (reply, _) = await this.CheckAsync(this.Guild.Admin, this.Guild.Private);
 
         reply.IsEphemeral.ShouldBeTrue();
         reply
@@ -122,13 +122,18 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     [Fact]
     public async Task Check_InEachGuild_ReportsOnlyThatGuild()
     {
-        await StartMutedGuildAsync(secondGuild: true);
+        await this.StartMutedGuildAsync(secondGuild: true);
         var second = this._bot.SecondGuild!;
         await this._bot.ConfigureModerationAsync(second);
-        await this._bot.DiagnosticsIgnoreAsync(Guild.Admin, "add", [], Guild.ModeratorRoleId);
+        await this._bot.DiagnosticsIgnoreAsync(
+            this.Guild.Admin,
+            "add",
+            [],
+            this.Guild.ModeratorRoleId
+        );
 
-        var (_, first) = await CheckAsync(Guild.Admin);
-        var (_, other) = await CheckAsync(Guild.Admin, second.General);
+        var (_, first) = await this.CheckAsync(this.Guild.Admin);
+        var (_, other) = await this.CheckAsync(this.Guild.Admin, second.General);
 
         first.ShouldContain("Ignored roles: Moderator");
         first.ShouldNotContain("No mute role is set.");
@@ -140,17 +145,23 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     [Fact]
     public async Task Check_AfterAnOverwriteIsChangedByHand_ReflectsTheChange()
     {
-        await StartMutedGuildAsync();
-        (await CheckAsync(Guild.Admin)).Report.ShouldNotContain("Moderator");
+        await this.StartMutedGuildAsync();
+        (await this.CheckAsync(this.Guild.Admin)).Report.ShouldNotContain("Moderator");
 
-        Guild.SetOverwrite(Guild.General.Id, Guild.ModeratorRoleId, 0, SendMessages, 0);
-        this._bot.Gateway.Dispatch("CHANNEL_UPDATE", Guild.ChannelJson(Guild.General));
+        this.Guild.SetOverwrite(
+            this.Guild.General.Id,
+            this.Guild.ModeratorRoleId,
+            0,
+            SendMessages,
+            0
+        );
+        this._bot.Gateway.Dispatch("CHANNEL_UPDATE", this.Guild.ChannelJson(this.Guild.General));
 
         var report = await GrimoireTestBot.EventuallyAsync(
-            async () => (await CheckAsync(Guild.Admin)).Report,
-            text => Findings(text, MutesSection, Guild.General).Count > 0
+            async () => (await this.CheckAsync(this.Guild.Admin)).Report,
+            text => Findings(text, MutesSection, this.Guild.General).Count > 0
         );
-        Findings(report, MutesSection, Guild.General)
+        Findings(report, MutesSection, this.Guild.General)
             .ShouldBe(["Roles can still post while muted: Moderator"]);
     }
 
@@ -161,19 +172,19 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     [Fact]
     public async Task Check_SkipsAnnouncementChannels_AndThreads_AndCategoriesGetOnlyTheBotChecks()
     {
-        await StartMutedGuildAsync();
+        await this.StartMutedGuildAsync();
 
-        var (reply, report) = await CheckAsync(Guild.Admin);
+        var (reply, report) = await this.CheckAsync(this.Guild.Admin);
 
         report.ShouldContain("No problems found.");
         report.ShouldNotContain("may not work");
         foreach (
             var skipped in new[]
             {
-                Guild.Announcements,
-                Guild.PublicThread,
-                Guild.PrivateThread,
-                Guild.ForumPost,
+                this.Guild.Announcements,
+                this.Guild.PublicThread,
+                this.Guild.PrivateThread,
+                this.Guild.ForumPost,
             }
         )
             report
@@ -188,29 +199,33 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     [Fact]
     public async Task Check_ListsForumAndMediaChannels_WithoutAMuteOverwrite()
     {
-        await StartMutedGuildAsync(guild => guild.HasMediaChannel = true, g => [g.Forum, g.Media]);
+        await this.StartMutedGuildAsync(
+            guild => guild.HasMediaChannel = true,
+            g => [g.Forum, g.Media]
+        );
 
-        var report = (await CheckAsync(Guild.Admin)).Report;
+        var report = (await this.CheckAsync(this.Guild.Admin)).Report;
 
-        Findings(report, MutesSection, Guild.Forum).ShouldBe([MuteRoleNotDenied]);
-        Findings(report, MutesSection, Guild.Media).ShouldBe([MuteRoleNotDenied]);
+        Findings(report, MutesSection, this.Guild.Forum).ShouldBe([MuteRoleNotDenied]);
+        Findings(report, MutesSection, this.Guild.Media).ShouldBe([MuteRoleNotDenied]);
     }
 
     /// <summary>Media channels, which <c>/Lock</c> refuses, get no lock findings. Forums do.</summary>
     [Fact]
     public async Task Check_DoesNotLockCheckMediaChannels()
     {
-        await StartMutedGuildAsync(guild =>
+        await this.StartMutedGuildAsync(guild =>
         {
             guild.HasMediaChannel = true;
             guild.SetOverwrite(guild.Forum.Id, guild.ModeratorRoleId, 0, SendMessages, 0);
             guild.SetOverwrite(guild.Media.Id, guild.ModeratorRoleId, 0, SendMessages, 0);
         });
 
-        var report = (await CheckAsync(Guild.Admin)).Report;
+        var report = (await this.CheckAsync(this.Guild.Admin)).Report;
 
-        Findings(report, LocksSection, Guild.Forum).ShouldNotBeEmpty("forums are lock-checked");
-        Findings(report, LocksSection, Guild.Media).ShouldBeEmpty();
+        Findings(report, LocksSection, this.Guild.Forum)
+            .ShouldNotBeEmpty("forums are lock-checked");
+        Findings(report, LocksSection, this.Guild.Media).ShouldBeEmpty();
     }
 
     /// <summary>
@@ -220,18 +235,18 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     [Fact]
     public async Task Check_LeavesOutTheBotsOwnRole()
     {
-        await StartMutedGuildAsync(guild =>
+        await this.StartMutedGuildAsync(guild =>
         {
             guild.BotPermissions =
                 PlainBot | FakeGuild.ManageRolesPermission | FakeGuild.ManageChannelsPermission;
             guild.SetOverwrite(guild.ModLog.Id, guild.BotRoleId, 0, SendMessages, 0);
         });
 
-        var report = (await CheckAsync(Guild.Admin)).Report;
+        var report = (await this.CheckAsync(this.Guild.Admin)).Report;
 
         report.ShouldContain("Bot roles (excluded): Grimoire");
-        Findings(report, MutesSection, Guild.ModLog).ShouldBeEmpty();
-        Findings(report, LocksSection, Guild.ModLog)
+        Findings(report, MutesSection, this.Guild.ModLog).ShouldBeEmpty();
+        Findings(report, LocksSection, this.Guild.ModLog)
             .ShouldNotContain(finding =>
                 finding.StartsWith("Roles can still post", StringComparison.Ordinal)
             );
@@ -244,7 +259,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     [Fact]
     public async Task Check_StillReportsARoleTheBotHolds_ThatIsNotManaged()
     {
-        await StartMutedGuildAsync(guild =>
+        await this.StartMutedGuildAsync(guild =>
         {
             guild.BotPermissions =
                 PlainBot | FakeGuild.ManageRolesPermission | FakeGuild.ManageChannelsPermission;
@@ -253,9 +268,9 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
             guild.SetOverwrite(guild.ModLog.Id, staff, 0, SendMessages, 0);
         });
 
-        var report = (await CheckAsync(Guild.Admin)).Report;
+        var report = (await this.CheckAsync(this.Guild.Admin)).Report;
 
-        Findings(report, LocksSection, Guild.ModLog).ShouldNotBeEmpty();
+        Findings(report, LocksSection, this.Guild.ModLog).ShouldNotBeEmpty();
     }
 
     /// <summary>
@@ -264,7 +279,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     [Fact]
     public async Task Check_LeavesOutAChannelThatEveryoneCannotSee()
     {
-        await StartMutedGuildAsync(
+        await this.StartMutedGuildAsync(
             guild =>
                 guild.SetOverwrite(
                     guild.Private.Id,
@@ -276,10 +291,10 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
             g => [g.Private]
         );
 
-        var report = (await CheckAsync(Guild.Admin)).Report;
+        var report = (await this.CheckAsync(this.Guild.Admin)).Report;
 
-        Findings(report, MutesSection, Guild.Private).ShouldBeEmpty();
-        Findings(report, LocksSection, Guild.Private).ShouldBeEmpty();
+        Findings(report, MutesSection, this.Guild.Private).ShouldBeEmpty();
+        Findings(report, LocksSection, this.Guild.Private).ShouldBeEmpty();
     }
 
     /// <summary>
@@ -289,7 +304,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     [Fact]
     public async Task Check_FlagsAChannelTheBotCannotReplyInOnceLocked()
     {
-        await StartMutedGuildAsync(guild =>
+        await this.StartMutedGuildAsync(guild =>
             guild.BotPermissions =
                 PlainBot
                 | FakeGuild.ManageRolesPermission
@@ -299,9 +314,9 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
                 | VoiceSpeak
         );
 
-        var report = (await CheckAsync(Guild.Admin)).Report;
+        var report = (await this.CheckAsync(this.Guild.Admin)).Report;
 
-        Findings(report, LocksSection, Guild.General)
+        Findings(report, LocksSection, this.Guild.General)
             .ShouldContain(
                 "I couldn't reply in these channels once they're locked: would lose Send Messages"
             );
@@ -314,10 +329,10 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     [Fact]
     public async Task MutesCreate_DeniesSendMessagesInVoiceAndStageChat()
     {
-        await StartMutedGuildAsync(configureMuteRole: false);
+        await this.StartMutedGuildAsync(configureMuteRole: false);
         var interaction = this._bot.RunSlashCommand(
             "mutes",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand("create")
         );
         await FakeReply.WaitForFinalAsync(this._bot.Rest, interaction, request =>
@@ -325,8 +340,8 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         );
         var roleId = (await this._bot.MuteRoleAsync())!.Value.Value;
 
-        foreach (var channel in new[] { Guild.Voice, Guild.Stage })
-            ((Guild.OverwriteOf(channel.Id, roleId)?.Deny ?? 0) & VoiceMute).ShouldBe(
+        foreach (var channel in new[] { this.Guild.Voice, this.Guild.Stage })
+            ((this.Guild.OverwriteOf(channel.Id, roleId)?.Deny ?? 0) & VoiceMute).ShouldBe(
                 VoiceMute,
                 channel.Name
             );
@@ -339,12 +354,12 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     [Fact]
     public async Task Check_FlagsAVoiceChannelWhoseChatMutedMembersCanUse()
     {
-        await StartMutedGuildAsync(voiceMute: VoiceSpeak);
+        await this.StartMutedGuildAsync(voiceMute: VoiceSpeak);
 
-        var report = (await CheckAsync(Guild.Admin)).Report;
+        var report = (await this.CheckAsync(this.Guild.Admin)).Report;
 
-        Findings(report, MutesSection, Guild.Voice).ShouldNotBeEmpty();
-        Findings(report, MutesSection, Guild.Stage).ShouldNotBeEmpty();
+        Findings(report, MutesSection, this.Guild.Voice).ShouldNotBeEmpty();
+        Findings(report, MutesSection, this.Guild.Stage).ShouldNotBeEmpty();
     }
 
     /// <summary>
@@ -395,7 +410,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     )
     {
         var interaction = this._bot.RunSlashCommand(
-            channel ?? Guild.General,
+            channel ?? this.Guild.General,
             "diagnostics",
             invoker,
             SlashOption.Subcommand("check")

@@ -36,16 +36,16 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     [Fact]
     public async Task SlashCommand_RepliesWithTheContent_AndRecordsTheUse()
     {
-        await LearnAsync("hello", "Hello there!");
+        await this.LearnAsync("hello", "Hello there!");
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "command",
-            Guild.User1,
+            this.Guild.User1,
             SlashOption.String("command_name", "hello")
         );
 
         reply.Message["content"]!.GetValue<string>().ShouldBe("Hello there!");
-        (await WaitForUsesAsync(1)).ShouldBe([(Guild.User1.Id, "hello")]);
+        (await this.WaitForUsesAsync(1)).ShouldBe([(this.Guild.User1.Id, "hello")]);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -53,19 +53,19 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     [Fact]
     public async Task SlashCommand_InALockedThread_RepliesPrivately()
     {
-        await LearnAsync("hello", "Hello there!");
-        await this._bot.LockThreadAsync(Guild.PublicThread, TimeSpan.FromMinutes(5));
+        await this.LearnAsync("hello", "Hello there!");
+        await this._bot.LockThreadAsync(this.Guild.PublicThread, TimeSpan.FromMinutes(5));
 
         var locked = await this._bot.RunSlashCommandAndWaitAsync(
-            Guild.PublicThread,
+            this.Guild.PublicThread,
             "command",
-            Guild.User1,
+            this.Guild.User1,
             SlashOption.String("command_name", "hello")
         );
         var open = await this._bot.RunSlashCommandAndWaitAsync(
-            Guild.General,
+            this.Guild.General,
             "command",
-            Guild.User1,
+            this.Guild.User1,
             SlashOption.String("command_name", "hello")
         );
 
@@ -80,7 +80,7 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     {
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "command",
-            Guild.User1,
+            this.Guild.User1,
             SlashOption.String("command_name", "nothing")
         );
 
@@ -91,36 +91,36 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     [Fact]
     public async Task SlashCommand_FillsMentionAndMessage_AndLeavesEveryoneAsTyped()
     {
-        await LearnAsync("hug", "%Mention gets a hug: %Message");
+        await this.LearnAsync("hug", "%Mention gets a hug: %Message");
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "command",
-            Guild.User1,
+            this.Guild.User1,
             SlashOption.String("command_name", "hug"),
-            SlashOption.MentionableUser("mention", Guild.Moderator),
+            SlashOption.MentionableUser("mention", this.Guild.Moderator),
             SlashOption.String("message", "hi @everyone")
         );
 
         reply.Message["content"]!
             .GetValue<string>()
-            .ShouldMatch($"^<@!?{Guild.Moderator.Id}> gets a hug: hi @everyone$");
-        await WaitForUsesAsync(1);
+            .ShouldMatch($"^<@!?{this.Guild.Moderator.Id}> gets a hug: hi @everyone$");
+        await this.WaitForUsesAsync(1);
     }
 
     [Fact]
     public async Task SlashCommand_AnEmbedCommand_RepliesWithAnEmbed()
     {
-        await LearnAsync("rules", "Be nice", true, "ff0000");
+        await this.LearnAsync("rules", "Be nice", true, "ff0000");
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "command",
-            Guild.User1,
+            this.Guild.User1,
             SlashOption.String("command_name", "rules")
         );
 
         reply.Description.ShouldBe("Be nice");
         reply.Embed!["color"]!.GetValue<int>().ShouldBe(0xFF0000);
-        await WaitForUsesAsync(1);
+        await this.WaitForUsesAsync(1);
     }
 
     /// <summary>A restricted command works for a member with one of its roles, and silently does nothing otherwise.</summary>
@@ -129,8 +129,8 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     [InlineData(false)]
     public async Task SlashCommand_Restricted_OnlyRunsForItsRoles(bool hasRole)
     {
-        await LearnAsync("secret", "shh", allow: [Guild.ModeratorRoleId]);
-        var invoker = hasRole ? Guild.Moderator : Guild.User1;
+        await this.LearnAsync("secret", "shh", allow: [this.Guild.ModeratorRoleId]);
+        var invoker = hasRole ? this.Guild.Moderator : this.Guild.User1;
 
         var interaction = this._bot.RunSlashCommand(
             "command",
@@ -145,12 +145,12 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
             ]!
                 .GetValue<string>()
                 .ShouldBe("shh");
-            await WaitForUsesAsync(1);
+            await this.WaitForUsesAsync(1);
         }
         else
         {
             await this._bot.Rest.WaitForRequestAsync(interaction.IsOriginalResponseDelete);
-            (await UsesAsync()).ShouldBeEmpty();
+            (await this.UsesAsync()).ShouldBeEmpty();
         }
     }
 
@@ -159,7 +159,7 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     {
         var interaction = this._bot.RunSlashCommand(
             "command",
-            Guild.User1,
+            this.Guild.User1,
             SlashOption.String("command_name", "nope")
         );
 
@@ -169,47 +169,47 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     [Fact]
     public async Task TextTrigger_PostsTheContent_AndRecordsTheUse()
     {
-        await LearnAsync("hello", "Hello there!");
+        await this.LearnAsync("hello", "Hello there!");
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "!hello");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!hello");
 
-        (await WaitForPostAsync(Guild.General))["content"]!
+        (await this.WaitForPostAsync(this.Guild.General))["content"]!
             .GetValue<string>()
             .ShouldBe("Hello there!");
-        (await GrimoireTestBot.EventuallyAsync(UsesAsync, uses => uses.Count == 1)).ShouldBe([
-            (Guild.User1.Id, "hello"),
+        (await GrimoireTestBot.EventuallyAsync(this.UsesAsync, uses => uses.Count == 1)).ShouldBe([
+            (this.Guild.User1.Id, "hello"),
         ]);
     }
 
     [Fact]
     public async Task TextTrigger_FillsMentionFromTheFirstWord_AndMessageFromTheRest()
     {
-        await LearnAsync("hug", "%Mention gets a hug: %Message");
+        await this.LearnAsync("hug", "%Mention gets a hug: %Message");
 
         this._bot.SendMessage(
-            Guild.User1,
-            Guild.General,
-            $"!hug {Guild.Moderator.Mention} you are great"
+            this.Guild.User1,
+            this.Guild.General,
+            $"!hug {this.Guild.Moderator.Mention} you are great"
         );
 
-        (await WaitForPostAsync(Guild.General))["content"]!
+        (await this.WaitForPostAsync(this.Guild.General))["content"]!
             .GetValue<string>()
-            .ShouldMatch($"^<@!?{Guild.Moderator.Id}> gets a hug: you are great$");
-        await WaitForUsesAsync(1);
+            .ShouldMatch($"^<@!?{this.Guild.Moderator.Id}> gets a hug: you are great$");
+        await this.WaitForUsesAsync(1);
     }
 
     /// <summary>When the first word isn't a mention, it's part of the message, not dropped.</summary>
     [Fact]
     public async Task TextTrigger_WithoutAMention_KeepsTheWholeMessage()
     {
-        await LearnAsync("hug", "%Mention gets a hug: %Message");
+        await this.LearnAsync("hug", "%Mention gets a hug: %Message");
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "!hug hello world");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!hug hello world");
 
-        (await WaitForPostAsync(Guild.General))["content"]!
+        (await this.WaitForPostAsync(this.Guild.General))["content"]!
             .GetValue<string>()
             .ShouldEndWith("gets a hug: hello world");
-        await WaitForUsesAsync(1);
+        await this.WaitForUsesAsync(1);
     }
 
     /// <summary>
@@ -218,12 +218,12 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     [Fact]
     public async Task ALegacyCommandWithABlankColour_StillRuns()
     {
-        await LearnAsync("rules", "Be nice", true, "ff0000");
-        await database.Rows.BlankEmbedColour(new GuildId(Guild.Id), "rules");
+        await this.LearnAsync("rules", "Be nice", true, "ff0000");
+        await database.Rows.BlankEmbedColour(new GuildId(this.Guild.Id), "rules");
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "!rules");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!rules");
 
-        var post = await WaitForPostAsync(Guild.General);
+        var post = await this.WaitForPostAsync(this.Guild.General);
         post["embeds"]![0]!["description"]!.GetValue<string>().ShouldBe("Be nice");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -236,27 +236,27 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     [InlineData("module off")]
     public async Task TextTriggers_ThatShouldNotRun_PostNothing(string situation)
     {
-        await LearnAsync(
+        await this.LearnAsync(
             "hello",
             "Hello there!",
-            allow: situation == "restricted" ? [Guild.ModeratorRoleId] : null
+            allow: situation == "restricted" ? [this.Guild.ModeratorRoleId] : null
         );
         if (situation == "module off")
             await this._bot.SetModuleAsync(Module.Commands, false);
 
         this._bot.SendMessage(
-            situation == "bot" ? Guild.Bot : Guild.User1,
-            Guild.General,
+            situation == "bot" ? this.Guild.Bot : this.Guild.User1,
+            this.Guild.General,
             situation == "unknown" ? "!nope" : "!hello"
         );
 
         (
             await this._bot.SentAfterSettlingAsync(request =>
                 request.Method == HttpMethod.Post
-                && request.Path == $"channels/{Guild.General.Id}/messages"
+                && request.Path == $"channels/{this.Guild.General.Id}/messages"
             )
         ).ShouldBeFalse();
-        (await UsesAsync()).ShouldBeEmpty();
+        (await this.UsesAsync()).ShouldBeEmpty();
     }
 
     [Fact]
@@ -269,15 +269,15 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
                 | FakeGuild.SendMessagesPermission
                 | FakeGuild.EmbedLinksPermission
         );
-        await LearnAsync("hello", "Hello there!");
+        await this.LearnAsync("hello", "Hello there!");
 
-        this._bot.SendMessage(Guild.User1, Guild.Private, "!hello");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.Private, "!hello");
 
         await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]
                 ?.GetValue<string>()
                 ?.StartsWith(
-                    $"I could not post in {Guild.Private.Mention}.",
+                    $"I could not post in {this.Guild.Private.Mention}.",
                     StringComparison.Ordinal
                 ) == true
         );
@@ -291,34 +291,34 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
     [Fact]
     public async Task TextTrigger_ThatRendersEmpty_PostsNothing_AndRecordsNoUse()
     {
-        await LearnAsync("say", "%Message");
+        await this.LearnAsync("say", "%Message");
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "!say");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!say");
 
         (
             await this._bot.SentAfterSettlingAsync(request =>
                 request.Method == HttpMethod.Post
-                && request.Path == $"channels/{Guild.General.Id}/messages"
+                && request.Path == $"channels/{this.Guild.General.Id}/messages"
             )
         ).ShouldBeFalse();
-        (await UsesAsync()).ShouldBeEmpty();
+        (await this.UsesAsync()).ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
     [Fact]
     public async Task SlashCommand_ThatRendersEmpty_DeletesTheResponse_AndRecordsNoUse()
     {
-        await LearnAsync("say", "%Message");
+        await this.LearnAsync("say", "%Message");
 
         var interaction = this._bot.RunSlashCommand(
             "command",
-            Guild.User1,
+            this.Guild.User1,
             SlashOption.String("command_name", "say")
         );
 
         await this._bot.Rest.WaitForRequestAsync(interaction.IsOriginalResponseDelete);
         this._bot.Rest.Requests.Count(interaction.IsOriginalResponseEdit).ShouldBe(0);
-        (await UsesAsync()).ShouldBeEmpty();
+        (await this.UsesAsync()).ShouldBeEmpty();
     }
 
     /// <summary>A reply the bot isn't allowed to post isn't recorded as a use.</summary>
@@ -332,19 +332,19 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
                 | FakeGuild.SendMessagesPermission
                 | FakeGuild.EmbedLinksPermission
         );
-        await LearnAsync("hello", "Hello there!");
+        await this.LearnAsync("hello", "Hello there!");
 
-        this._bot.SendMessage(Guild.User1, Guild.Private, "!hello");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.Private, "!hello");
 
         await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]
                 ?.GetValue<string>()
                 ?.StartsWith(
-                    $"I could not post in {Guild.Private.Mention}.",
+                    $"I could not post in {this.Guild.Private.Mention}.",
                     StringComparison.Ordinal
                 ) == true
         );
-        (await UsesAsync()).ShouldBeEmpty();
+        (await this.UsesAsync()).ShouldBeEmpty();
     }
 
     private Task LearnAsync(
@@ -365,7 +365,7 @@ public sealed class CustomCommandUseTests(GrimoireCoreFactory database) : IAsync
 
     /// <summary>Waits until at least <paramref name="count" /> uses are recorded, and returns them.</summary>
     private Task<List<(ulong, string)>> WaitForUsesAsync(int count) =>
-        GrimoireTestBot.EventuallyAsync(UsesAsync, uses => uses.Count >= count);
+        GrimoireTestBot.EventuallyAsync(this.UsesAsync, uses => uses.Count >= count);
 
     private Task<List<(ulong User, string Name)>> UsesAsync() => database.Rows.UsesAsync();
 }

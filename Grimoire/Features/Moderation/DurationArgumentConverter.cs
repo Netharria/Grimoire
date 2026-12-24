@@ -75,7 +75,7 @@ public readonly record struct DurationText(string Value) : ISpanOption
     /// <summary>The parsed length in seconds, or <c>invalid</c>; never the text, which can be a reason's first word.</summary>
     public Seq<OptionTag> SpanTags =>
         ModerationDuration
-            .Parse(Value)
+            .Parse(this.Value)
             .Match(
                 Succ: duration => Seq(new OptionTag("seconds", duration.Value.TotalSeconds)),
                 Fail: _ => Seq(OptionTag.Of("invalid"))

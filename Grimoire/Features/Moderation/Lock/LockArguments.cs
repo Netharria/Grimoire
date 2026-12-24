@@ -62,8 +62,8 @@ public readonly record struct LockLead(Option<ChannelId> Target, DurationText Du
 {
     /// <summary>The length's tags, and <c>channel</c>: the target's id when text gave one.</summary>
     public Seq<OptionTag> SpanTags =>
-        Duration.SpanTags
-        + Target.Map(id => new OptionTag("channel", CommandOptions.Id(id.Value))).ToSeq();
+        this.Duration.SpanTags
+        + this.Target.Map(id => new OptionTag("channel", CommandOptions.Id(id.Value))).ToSeq();
 }
 
 /// <summary>
@@ -125,7 +125,7 @@ public readonly record struct ChannelArgument(
 ) : ISpanOption
 {
     /// <summary>The picked or named channel's id; <c>text</c> for the rest of a text command, never the text.</summary>
-    public Seq<OptionTag> SpanTags => TagsOf(Picked, Named, Rest.IsSome);
+    public Seq<OptionTag> SpanTags => TagsOf(this.Picked, this.Named, this.Rest.IsSome);
 
     private static Seq<OptionTag> TagsOf(
         Option<ChannelSnapshot> picked,
@@ -174,7 +174,7 @@ public sealed class TrailingChannelConverter
 /// <summary><c>/Lock</c>'s channel: in text it comes first (in <see cref="LockLead" />), so here it's always the reason.</summary>
 public readonly record struct TrailingChannel(ChannelArgument Value) : ISpanOption
 {
-    public Seq<OptionTag> SpanTags => Value.SpanTags;
+    public Seq<OptionTag> SpanTags => this.Value.SpanTags;
 }
 
 /// <summary>Reads <see cref="LeadingChannel" />: slash's pick; in text a channel by shape, else the rest.</summary>
@@ -219,5 +219,5 @@ public sealed class LeadingChannelConverter
 /// <summary><c>/Unlock</c>'s channel: in text a channel when the first word has its shape, else the reason.</summary>
 public readonly record struct LeadingChannel(ChannelArgument Value) : ISpanOption
 {
-    public Seq<OptionTag> SpanTags => Value.SpanTags;
+    public Seq<OptionTag> SpanTags => this.Value.SpanTags;
 }

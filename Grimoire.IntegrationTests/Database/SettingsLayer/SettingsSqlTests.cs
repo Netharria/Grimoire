@@ -81,23 +81,23 @@ public sealed class SettingsSqlTests(SettingsTestsFactory factory) : IAsyncLifet
 
     [Fact]
     public async Task Latest_OfNothing_IsNoRow() =>
-        (await Latest(_guild)).ShouldSucceed().IsNone.ShouldBeTrue();
+        (await this.Latest(_guild)).ShouldSucceed().IsNone.ShouldBeTrue();
 
     [Fact]
     public async Task Latest_IsTheNewestVersion_OfThatGuildAndKindOnly()
     {
-        await Insert(_guild, 0, new ModuleStates { Leveling = true });
-        await Insert(_guild, 1, new ModuleStates { Leveling = true, UserLog = true });
-        await Insert(_guild, 2, new ModuleStates { Moderation = true });
-        await Insert(_otherGuild, 0, new ModuleStates { AntiSpam = true });
-        await Raw(
+        await this.Insert(_guild, 0, new ModuleStates { Leveling = true });
+        await this.Insert(_guild, 1, new ModuleStates { Leveling = true, UserLog = true });
+        await this.Insert(_guild, 2, new ModuleStates { Moderation = true });
+        await this.Insert(_otherGuild, 0, new ModuleStates { AntiSpam = true });
+        await this.Raw(
             """
             INSERT INTO "Settings"."GuildSettings" ("GuildId", "Document", "Version", "Value", "SetBy", "SetAt")
             VALUES (1, 'General', 9, '{}', 0, now())
             """
         );
 
-        var latest = (await Latest(_guild)).ShouldSucceed().ShouldBeSome();
+        var latest = (await this.Latest(_guild)).ShouldSucceed().ShouldBeSome();
 
         latest.Version.ShouldBe(3);
         latest.Value.Value.ShouldBe(new ModuleStates { Moderation = true });
@@ -106,7 +106,7 @@ public sealed class SettingsSqlTests(SettingsTestsFactory factory) : IAsyncLifet
     [Fact]
     public async Task Latest_ReadsASnowflakeWrittenAsAJsonNumber()
     {
-        await Raw(
+        await this.Raw(
             """
             INSERT INTO "Settings"."GuildSettings" ("GuildId", "Document", "Version", "Value", "SetBy", "SetAt")
             VALUES (1, 'General', 1, '{"UserCommandChannel": 1290123456789012345}', 0, now())
@@ -130,14 +130,14 @@ public sealed class SettingsSqlTests(SettingsTestsFactory factory) : IAsyncLifet
     [Fact]
     public async Task Latest_OfADocumentThatDoesNotParse_IsADefect_NotAnOutage()
     {
-        await Raw(
+        await this.Raw(
             """
             INSERT INTO "Settings"."GuildSettings" ("GuildId", "Document", "Version", "Value", "SetBy", "SetAt")
             VALUES (1, 'Modules', 1, '{"Leveling": "not a flag"}', 0, now())
             """
         );
 
-        var error = (await Latest(_guild)).ShouldFail();
+        var error = (await this.Latest(_guild)).ShouldFail();
 
         error.ShouldNotBeOfType<Unavailable>();
         Outcome.Classify(error, false).ShouldBe(CommandOutcome.Defect);
@@ -147,9 +147,11 @@ public sealed class SettingsSqlTests(SettingsTestsFactory factory) : IAsyncLifet
     [Fact]
     public async Task Insert_AtTheExpectedVersion_StoresOneRow_WithWhoAndWhen()
     {
-        (await Insert(_guild, 0, new ModuleStates { Leveling = true })).ShouldSucceed().ShouldBe(1);
+        (await this.Insert(_guild, 0, new ModuleStates { Leveling = true }))
+            .ShouldSucceed()
+            .ShouldBe(1);
 
-        var history = (await History(11)).ShouldSucceed().ShouldHaveSingleItem();
+        var history = (await this.History(11)).ShouldSucceed().ShouldHaveSingleItem();
         history.Version.ShouldBe(1);
         history.ToVersion().Provenance.ShouldBe(new Provenance.SetBy(_moderator, _at));
     }
@@ -157,11 +159,13 @@ public sealed class SettingsSqlTests(SettingsTestsFactory factory) : IAsyncLifet
     [Fact]
     public async Task Insert_AtAStaleVersion_StoresNothing()
     {
-        await Insert(_guild, 0, new ModuleStates { Leveling = true });
+        await this.Insert(_guild, 0, new ModuleStates { Leveling = true });
 
-        (await Insert(_guild, 0, new ModuleStates { UserLog = true })).ShouldSucceed().ShouldBe(0);
+        (await this.Insert(_guild, 0, new ModuleStates { UserLog = true }))
+            .ShouldSucceed()
+            .ShouldBe(0);
 
-        (await Latest(_guild))
+        (await this.Latest(_guild))
             .ShouldSucceed()
             .ShouldBeSome()
             .Value.Value.ShouldBe(new ModuleStates { Leveling = true });
@@ -171,27 +175,27 @@ public sealed class SettingsSqlTests(SettingsTestsFactory factory) : IAsyncLifet
     public async Task TwoInserts_AtTheSameVersion_StoreOne()
     {
         var results = await Task.WhenAll(
-            Insert(_guild, 0, new ModuleStates { Leveling = true }),
-            Insert(_guild, 0, new ModuleStates { UserLog = true })
+            this.Insert(_guild, 0, new ModuleStates { Leveling = true }),
+            this.Insert(_guild, 0, new ModuleStates { UserLog = true })
         );
 
         results.Select(result => result.ShouldSucceed()).Sum().ShouldBe(1);
-        (await History(11)).ShouldSucceed().Count.ShouldBe(1);
+        (await this.History(11)).ShouldSucceed().Count.ShouldBe(1);
     }
 
     [Fact]
     public async Task History_OfNothing_IsEmpty_WithATotalOfNothing() =>
         SettingsSql
-            .ToHistory((await History(11)).ShouldSucceed())
+            .ToHistory((await this.History(11)).ShouldSucceed())
             .ShouldBe(new SettingsHistory<ModuleStates>([], 0));
 
     [Fact]
     public async Task History_IsTheNewestFirst_WithTheTotalBeforeTheLimit()
     {
         for (var version = 0; version < 14; version++)
-            await Insert(_guild, version, new ModuleStates { Leveling = version % 2 == 0 });
+            await this.Insert(_guild, version, new ModuleStates { Leveling = version % 2 == 0 });
 
-        var history = SettingsSql.ToHistory((await History(11)).ShouldSucceed());
+        var history = SettingsSql.ToHistory((await this.History(11)).ShouldSucceed());
 
         history.Total.ShouldBe(14);
         history
@@ -202,7 +206,7 @@ public sealed class SettingsSqlTests(SettingsTestsFactory factory) : IAsyncLifet
     [Fact]
     public async Task History_ReadsTheLegacyCopysSentinels_AsCopied()
     {
-        await Raw(
+        await this.Raw(
             """
             INSERT INTO "Settings"."GuildSettings" ("GuildId", "Document", "Version", "Value", "SetBy", "SetAt")
             VALUES (1, 'Modules', 1, '{"Leveling": true}', 0, '0001-01-01T00:00:00Z')
@@ -210,7 +214,7 @@ public sealed class SettingsSqlTests(SettingsTestsFactory factory) : IAsyncLifet
         );
 
         SettingsSql
-            .ToHistory((await History(11)).ShouldSucceed())
+            .ToHistory((await this.History(11)).ShouldSucceed())
             .Newest.ShouldHaveSingleItem()
             .Provenance.ShouldBe(new Provenance.Copied());
     }

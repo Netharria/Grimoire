@@ -15,8 +15,8 @@ namespace Grimoire.UnitTests.Features.Moderation.Diagnostics;
 
 public sealed class ModerationDiagnosticsTests
 {
-    private static readonly ChannelId Category = new(200);
-    private static readonly ChannelId Inside = new(201);
+    private static readonly ChannelId _category = new(200);
+    private static readonly ChannelId _inside = new(201);
 
     [Fact]
     public void Channel_where_the_mute_role_is_denied_is_fine() =>
@@ -326,18 +326,18 @@ public sealed class ModerationDiagnosticsTests
             Guild(
                 [
                     Channel(
-                        Category,
+                        _category,
                         DiscordChannelType.Category,
                         None,
                         Role(BotRole, Only(DiscordPermission.AddReactions))
                     ),
-                    Channel(Inside, DiscordChannelType.Text, Some(Category), MuteDeny, reply),
+                    Channel(_inside, DiscordChannelType.Text, Some(_category), MuteDeny, reply),
                 ],
                 bot: bot
             )
         );
 
-        result.Channels.Filter(finding => finding.Channel.Id == Inside).ShouldBeEmpty();
+        result.Channels.Filter(finding => finding.Channel.Id == _inside).ShouldBeEmpty();
     }
 
     [Fact]
@@ -430,7 +430,7 @@ public sealed class ModerationDiagnosticsTests
             Guild(
                 [
                     Channel(
-                        Category,
+                        _category,
                         DiscordChannelType.Category,
                         None,
                         Role(BotRole, deny: Only(DiscordPermission.ManageRoles))
@@ -450,8 +450,8 @@ public sealed class ModerationDiagnosticsTests
         var result = Analyze(
             Guild(
                 [
-                    Channel(Category, DiscordChannelType.Category, None, hidden),
-                    Channel(Inside, DiscordChannelType.Text, Some(Category), hidden),
+                    Channel(_category, DiscordChannelType.Category, None, hidden),
+                    Channel(_inside, DiscordChannelType.Text, Some(_category), hidden),
                 ],
                 bot: Lockable
             )
@@ -459,7 +459,7 @@ public sealed class ModerationDiagnosticsTests
 
         Of<ChannelFinding.MuteRoleNotDenied>(result)
             .ShouldHaveSingleItem()
-            .Remedy.ShouldBe(new Remedy.GrantIn(Category, [DiscordPermission.ViewChannel]));
+            .Remedy.ShouldBe(new Remedy.GrantIn(_category, [DiscordPermission.ViewChannel]));
     }
 
     [Fact]

@@ -5,6 +5,8 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
+
 namespace Grimoire.Domain;
 
 /// <summary>A non-zero positive XP amount. Used for Earned, Awarded, and Migrated entries.</summary>
@@ -12,7 +14,7 @@ public readonly record struct PositiveXpAmount
 {
     private PositiveXpAmount(long value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public long Value { get; }
@@ -25,7 +27,7 @@ public readonly record struct PositiveXpAmount
             ? Success<Error, PositiveXpAmount>(new PositiveXpAmount(value))
             : new Invalid("XP amount must be greater than zero.");
 
-    public override string ToString() => Value.ToString();
+    public override string ToString() => this.Value.ToString(CultureInfo.InvariantCulture);
 }
 
 /// <summary>A non-zero negative XP amount. Used for Reclaimed entries.</summary>
@@ -33,7 +35,7 @@ public readonly record struct NegativeXpAmount
 {
     private NegativeXpAmount(long value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public long Value { get; }
@@ -46,5 +48,5 @@ public readonly record struct NegativeXpAmount
             ? Success<Error, NegativeXpAmount>(new NegativeXpAmount(value))
             : new Invalid("XP amount must be less than zero.");
 
-    public override string ToString() => Value.ToString();
+    public override string ToString() => this.Value.ToString(CultureInfo.InvariantCulture);
 }

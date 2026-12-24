@@ -28,7 +28,7 @@ internal sealed class StrandedItemsService(GrimoireEnv env)
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         from downloaded in Discord<GrimoireRuntime>.GuildsDownloaded
         from joined in Discord<GrimoireRuntime>.JoinedGuilds
-        from _ in Effect.When(downloaded && !joined.IsEmpty, ExpireStranded(joined))
+        from _ in Effect.When(downloaded && !joined.IsEmpty, this.ExpireStranded(joined))
         select unit;
 
     private Eff<GrimoireRuntime, Unit> ExpireStranded(Seq<GuildId> joined) =>
@@ -36,7 +36,7 @@ internal sealed class StrandedItemsService(GrimoireEnv env)
         from guilds in StrandedItems<GrimoireRuntime>.Guilds(joined, now)
         from _ in guilds.Fold(Effect.Done<GrimoireRuntime>(), (done, guild) =>
             done.Bind(_ =>
-                Items.Item(
+                this.Items.Item(
                     $"stranded {guild.Value}",
                     StrandedItems<GrimoireRuntime>.Expire(guild, now)
                 )

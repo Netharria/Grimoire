@@ -298,8 +298,8 @@ public static class LockSql
             """,
             new
             {
-                Guild = channelLock.Guild,
-                Channel = channelLock.Channel,
+                channelLock.Guild,
+                channelLock.Channel,
                 channelLock.SetAt,
                 At = at,
             }
@@ -428,8 +428,8 @@ public static class LockSql
             """,
             new
             {
-                Guild = channelLock.Guild,
-                Channel = channelLock.Channel,
+                channelLock.Guild,
+                channelLock.Channel,
                 channelLock.SetAt,
                 Next = next,
                 Failure = failure.ToString(),
@@ -526,25 +526,25 @@ public static class LockSql
     {
         public ChannelLock ToLock() =>
             new(
-                GuildId,
-                ChannelId,
-                ItemRecords.Reason(Reason),
-                ModeratorId,
-                SetAt,
-                EndTime,
-                new PreviouslyAllowedPermissions(PreviouslyAllowed),
-                new PreviouslyDeniedPermissions(PreviouslyDenied),
+                this.GuildId,
+                this.ChannelId,
+                ItemRecords.Reason(this.Reason),
+                this.ModeratorId,
+                this.SetAt,
+                this.EndTime,
+                new PreviouslyAllowedPermissions(this.PreviouslyAllowed),
+                new PreviouslyDeniedPermissions(this.PreviouslyDenied),
                 ItemRecords.State(
-                    State,
-                    ActivatedAt,
-                    EndedAt,
-                    RemovedBy,
-                    RemoveReason,
+                    this.State,
+                    this.ActivatedAt,
+                    this.EndedAt,
+                    this.RemovedBy,
+                    this.RemoveReason,
                     "ChannelLocks"
                 )
             )
             {
-                Retry = ItemRecords.Retry(Attempts, NextAttemptAt, LastFailure),
+                Retry = ItemRecords.Retry(this.Attempts, this.NextAttemptAt, this.LastFailure),
             };
     }
 
@@ -572,45 +572,45 @@ public static class LockSql
     {
         /// <summary>The channel lock, when the row is one.</summary>
         public Option<ChannelLock> ChannelLock =>
-            Kind == "Channel"
+            this.Kind == "Channel"
                 ? new ChannelLockRecord(
-                    GuildId,
-                    ChannelId,
-                    SetAt,
-                    Reason,
-                    ModeratorId,
-                    EndTime,
-                    State,
-                    ActivatedAt,
-                    EndedAt,
-                    RemovedBy,
-                    RemoveReason,
-                    Attempts,
-                    NextAttemptAt,
-                    LastFailure,
-                    PreviouslyAllowed ?? 0,
-                    PreviouslyDenied ?? 0
+                    this.GuildId,
+                    this.ChannelId,
+                    this.SetAt,
+                    this.Reason,
+                    this.ModeratorId,
+                    this.EndTime,
+                    this.State,
+                    this.ActivatedAt,
+                    this.EndedAt,
+                    this.RemovedBy,
+                    this.RemoveReason,
+                    this.Attempts,
+                    this.NextAttemptAt,
+                    this.LastFailure,
+                    this.PreviouslyAllowed ?? 0,
+                    this.PreviouslyDenied ?? 0
                 ).ToLock()
                 : None;
 
         /// <summary>The thread lock, when the row is one.</summary>
         public Option<ThreadLock> ThreadLock =>
-            Kind == "Thread"
+            this.Kind == "Thread"
                 ? new ThreadLockRecord(
-                    GuildId,
-                    ChannelId,
-                    SetAt,
-                    Reason,
-                    ModeratorId,
-                    EndTime,
-                    State,
-                    ActivatedAt,
-                    EndedAt,
-                    RemovedBy,
-                    RemoveReason,
-                    Attempts,
-                    NextAttemptAt,
-                    LastFailure
+                    this.GuildId,
+                    this.ChannelId,
+                    this.SetAt,
+                    this.Reason,
+                    this.ModeratorId,
+                    this.EndTime,
+                    this.State,
+                    this.ActivatedAt,
+                    this.EndedAt,
+                    this.RemovedBy,
+                    this.RemoveReason,
+                    this.Attempts,
+                    this.NextAttemptAt,
+                    this.LastFailure
                 ).ToLock()
                 : None;
     }
@@ -634,23 +634,23 @@ public static class LockSql
     {
         public ThreadLock ToLock() =>
             new(
-                GuildId,
-                ChannelId,
-                ItemRecords.Reason(Reason),
-                ModeratorId,
-                SetAt,
-                EndTime,
+                this.GuildId,
+                this.ChannelId,
+                ItemRecords.Reason(this.Reason),
+                this.ModeratorId,
+                this.SetAt,
+                this.EndTime,
                 ItemRecords.State(
-                    State,
-                    ActivatedAt,
-                    EndedAt,
-                    RemovedBy,
-                    RemoveReason,
+                    this.State,
+                    this.ActivatedAt,
+                    this.EndedAt,
+                    this.RemovedBy,
+                    this.RemoveReason,
                     "ThreadLocks"
                 )
             )
             {
-                Retry = ItemRecords.Retry(Attempts, NextAttemptAt, LastFailure),
+                Retry = ItemRecords.Retry(this.Attempts, this.NextAttemptAt, this.LastFailure),
             };
     }
 }

@@ -13,7 +13,7 @@ public readonly record struct CustomCommandName
 {
     private CustomCommandName(string value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public string Value { get; }
@@ -21,7 +21,7 @@ public readonly record struct CustomCommandName
     /// <summary>Wraps a stored value as it is, without validating it.</summary>
     internal static CustomCommandName FromDatabase(string value) => new(value);
 
-    public override string ToString() => Value;
+    public override string ToString() => this.Value;
 
     /// <summary>Trimmed and lowercased: <c>!Hello</c> and <c>!hello</c> name the same command.</summary>
     public static Validation<Error, CustomCommandName> Create(string? value)
@@ -41,7 +41,7 @@ public readonly partial record struct CustomCommandEmbedColor
 {
     private CustomCommandEmbedColor(string value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public string Value { get; }
@@ -49,7 +49,7 @@ public readonly partial record struct CustomCommandEmbedColor
     /// <summary>Wraps a stored value as it is, without validating it.</summary>
     internal static CustomCommandEmbedColor FromDatabase(string value) => new(value);
 
-    public override string ToString() => Value;
+    public override string ToString() => this.Value;
 
     [GeneratedRegex(@"^[0-9A-Fa-f]{6}$", RegexOptions.None, 1000)]
     private static partial Regex ValidHexColor();
@@ -79,7 +79,7 @@ public readonly record struct CustomCommandContent
 
     private CustomCommandContent(string value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public string Value { get; }
@@ -108,7 +108,7 @@ public readonly record struct CustomCommandContent
             : Success<Error, CustomCommandContent>(new CustomCommandContent(value));
     }
 
-    public override string ToString() => Value;
+    public override string ToString() => this.Value;
 }
 
 /// <summary>Which length limit a custom command's text is checked against.</summary>

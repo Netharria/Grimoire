@@ -62,26 +62,26 @@ internal static class ReactionFixture
 
 public sealed class ReactionDecisionTests
 {
-    private static readonly QuickRemovalWindow Window = QuickRemovalWindow.Default;
+    private static readonly QuickRemovalWindow _window = QuickRemovalWindow.Default;
 
     [Theory]
     [InlineData(2)]
     [InlineData(30)]
     public void ARemovalWithinTheWindow_IsQuick(int seconds) =>
         QuickRemoval
-            .Of(At, At.AddSeconds(seconds), Window)
+            .Of(At, At.AddSeconds(seconds), _window)
             .ShouldBe(new QuickRemoval.Quick(TimeSpan.FromSeconds(seconds)));
 
     [Fact]
     public void ARemovalPastTheWindow_IsKept() =>
         QuickRemoval
-            .Of(At, At.AddSeconds(30).AddTicks(10), Window)
+            .Of(At, At.AddSeconds(30).AddTicks(10), _window)
             .ShouldBeOfType<QuickRemoval.Kept>();
 
     [Fact]
     public void ARemovalStampedBeforeItsAdd_IsQuick_AfterNoTime() =>
         QuickRemoval
-            .Of(At, At.AddSeconds(-1), Window)
+            .Of(At, At.AddSeconds(-1), _window)
             .ShouldBe(new QuickRemoval.Quick(TimeSpan.Zero));
 
     [Fact]

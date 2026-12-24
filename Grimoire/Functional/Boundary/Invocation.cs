@@ -32,7 +32,7 @@ public sealed record Invocation(
     public Seq<CommandOption> Options { get; init; } = [];
 
     /// <summary>The usual test for "moderator" across the bot: Manage Messages in the guild.</summary>
-    public bool IsModerator => Permissions.HasPermission(DiscordPermission.ManageMessages);
+    public bool IsModerator => this.Permissions.HasPermission(DiscordPermission.ManageMessages);
 }
 
 public enum InvocationKind

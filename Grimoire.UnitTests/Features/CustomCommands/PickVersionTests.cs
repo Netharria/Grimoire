@@ -95,7 +95,7 @@ public sealed class PickVersionTests
     [Fact]
     public async Task History_OpensOnTheNewestVersion_WithEveryVersionInTheMenu()
     {
-        var opening = (await Open()).ShouldSucceed().ShouldBeOfType<Opening.Message>();
+        var opening = (await this.Open()).ShouldSucceed().ShouldBeOfType<Opening.Message>();
 
         PreviewText(opening.Content).ShouldBe("three");
         Heading(opening.Content).Split('\n')[0].ShouldBe("**!hello · version 3 of 3**");
@@ -130,7 +130,7 @@ public sealed class PickVersionTests
             .ShouldBeOfType<DiscordActionRowComponent>()
             .Components.Single()
             .CustomId.ShouldBe("cc:pick:token001");
-        Session.ShouldBeSome().ShouldBeOfType<EditorSession.Browsing>();
+        this.Session.ShouldBeSome().ShouldBeOfType<EditorSession.Browsing>();
     }
 
     [Fact]
@@ -138,43 +138,43 @@ public sealed class PickVersionTests
     {
         this._env.Database.Returns<CustomCommandSql.VersionRow>(CustomCommandSql.VersionPageName);
 
-        (await Open()).ShouldFail().ShouldBeOfType<NotFound>();
-        Session.IsNone.ShouldBeTrue();
+        (await this.Open()).ShouldFail().ShouldBeOfType<NotFound>();
+        this.Session.IsNone.ShouldBeTrue();
     }
 
     [Fact]
     public async Task Pick_PreviewsTheVersion()
     {
-        await Open();
+        await this.Open();
 
         var answer = (
-            await Press(PickVersion<GrimoireRuntime>.Pick, EditorIds.Pick, Version(_v1))
+            await this.Press(PickVersion<GrimoireRuntime>.Pick, EditorIds.Pick, Version(_v1))
         ).ShouldSucceed();
 
         Update(answer, PreviewText).ShouldBe("one");
-        ((EditorSession.Browsing)Session.ShouldBeSome()).Pick.Picked.Number.ShouldBe(1);
+        ((EditorSession.Browsing)this.Session.ShouldBeSome()).Pick.Picked.Number.ShouldBe(1);
     }
 
     [Fact]
     public async Task Pick_AValueNotOnThePage_ClosesThePicker()
     {
-        await Open();
+        await this.Open();
 
         var answer = (
-            await Press(PickVersion<GrimoireRuntime>.Pick, EditorIds.Pick, "12345")
+            await this.Press(PickVersion<GrimoireRuntime>.Pick, EditorIds.Pick, "12345")
         ).ShouldSucceed();
 
         Update(answer, Status).ShouldBe("Version not found for command `hello`.");
-        Session.IsNone.ShouldBeTrue();
+        this.Session.IsNone.ShouldBeTrue();
     }
 
     [Fact]
     public async Task Restore_TheCurrentVersion_ClosesWithoutWriting()
     {
-        await Open();
+        await this.Open();
 
         var answer = (
-            await Press(PickVersion<GrimoireRuntime>.Restore, EditorIds.Restore)
+            await this.Press(PickVersion<GrimoireRuntime>.Restore, EditorIds.Restore)
         ).ShouldSucceed();
 
         Update(answer, Status).ShouldBe(PickVersion<GrimoireRuntime>.AlreadyCurrent);
@@ -188,11 +188,11 @@ public sealed class PickVersionTests
             CustomCommandSql.SaveName,
             new CustomCommandSql.Saving(true, _v3, 0)
         );
-        await Open();
-        await Press(PickVersion<GrimoireRuntime>.Pick, EditorIds.Pick, Version(_v1));
+        await this.Open();
+        await this.Press(PickVersion<GrimoireRuntime>.Pick, EditorIds.Pick, Version(_v1));
 
         var answer = (
-            await Press(PickVersion<GrimoireRuntime>.Restore, EditorIds.Restore)
+            await this.Press(PickVersion<GrimoireRuntime>.Restore, EditorIds.Restore)
         ).ShouldSucceed();
 
         var save = this._env.Database.Calls.Single(sql => sql.Name == CustomCommandSql.SaveName);
@@ -201,7 +201,7 @@ public sealed class PickVersionTests
         ModerationFixture.Value(save.Parameters!, "Content")!.ToString().ShouldBe("one");
         answer.Log.IsSome.ShouldBeTrue();
         this._env.Journal.Entries.ShouldContain("catalog Forget");
-        Session.IsNone.ShouldBeTrue();
+        this.Session.IsNone.ShouldBeTrue();
     }
 
     [Fact]
@@ -211,11 +211,11 @@ public sealed class PickVersionTests
             CustomCommandSql.SaveName,
             new CustomCommandSql.Saving(false, _v3.AddHours(1), 0)
         );
-        await Open();
-        await Press(PickVersion<GrimoireRuntime>.Pick, EditorIds.Pick, Version(_v1));
+        await this.Open();
+        await this.Press(PickVersion<GrimoireRuntime>.Pick, EditorIds.Pick, Version(_v1));
 
         var answer = (
-            await Press(PickVersion<GrimoireRuntime>.Restore, EditorIds.Restore)
+            await this.Press(PickVersion<GrimoireRuntime>.Restore, EditorIds.Restore)
         ).ShouldSucceed();
 
         ComponentIds(answer.ShouldBeOfType<Answer.Update>().Message)
@@ -226,8 +226,8 @@ public sealed class PickVersionTests
     [Fact]
     public async Task Page_LoadsOlderVersions()
     {
-        await Open();
-        var pick = ((EditorSession.Browsing)Session.ShouldBeSome()).Pick;
+        await this.Open();
+        var pick = ((EditorSession.Browsing)this.Session.ShouldBeSome()).Pick;
         this._env.CommandDrafts.Put(
                 new EditorSession.Browsing(
                     pick.WithPage(new VersionPage([pick.Page.Entries[0]], 3), CallFixture.At)
@@ -237,29 +237,29 @@ public sealed class PickVersionTests
             .Run();
 
         (
-            await Press(PickVersion<GrimoireRuntime>.Page, EditorIds.Pick, EditorIds.Older)
+            await this.Press(PickVersion<GrimoireRuntime>.Page, EditorIds.Pick, EditorIds.Older)
         ).ShouldSucceed();
 
         var load = this._env.Database.Calls.Last(sql =>
             sql.Name == CustomCommandSql.VersionPageName
         );
         ModerationFixture.Value(load.Parameters!, "UpTo").ShouldBe(2);
-        ((EditorSession.Browsing)Session.ShouldBeSome()).Pick.Page.Entries.Count.ShouldBe(2);
+        ((EditorSession.Browsing)this.Session.ShouldBeSome()).Pick.Page.Entries.Count.ShouldBe(2);
     }
 
     [Fact]
     public async Task EditThisVersion_TurnsThePickerIntoADraftOfIt()
     {
         this._env.CommandCatalog.Has(CallFixture.Guild, Rows()[0].ToCommand());
-        await Open();
-        await Press(PickVersion<GrimoireRuntime>.Pick, EditorIds.Pick, Version(_v2));
+        await this.Open();
+        await this.Press(PickVersion<GrimoireRuntime>.Pick, EditorIds.Pick, Version(_v2));
 
         var answer = (
-            await Press(PickVersion<GrimoireRuntime>.Edit, EditorIds.EditVersion)
+            await this.Press(PickVersion<GrimoireRuntime>.Edit, EditorIds.EditVersion)
         ).ShouldSucceed();
 
         Update(answer, PreviewText).ShouldBe("two");
-        var draft = ((EditorSession.Editing)Session.ShouldBeSome()).Draft;
+        var draft = ((EditorSession.Editing)this.Session.ShouldBeSome()).Draft;
         draft.OpenedAt.ShouldBe(Some(_v3));
         draft.Changed.ShouldBeTrue();
     }
@@ -267,22 +267,24 @@ public sealed class PickVersionTests
     [Fact]
     public async Task Cancel_ClosesThePicker()
     {
-        await Open();
+        await this.Open();
 
         var answer = (
-            await Press(SessionAnswers<GrimoireRuntime>.Cancel, EditorIds.Cancel)
+            await this.Press(SessionAnswers<GrimoireRuntime>.Cancel, EditorIds.Cancel)
         ).ShouldSucceed();
 
         Update(answer, Status).ShouldBe("Nothing was restored.");
-        Session.IsNone.ShouldBeTrue();
+        this.Session.IsNone.ShouldBeTrue();
     }
 
     [Fact]
     public async Task AnEditorRoute_OnAPicker_IsExpired()
     {
-        await Open();
+        await this.Open();
 
-        var answer = (await Press(SaveDraft<GrimoireRuntime>.Save, EditorIds.Save)).ShouldSucceed();
+        var answer = (
+            await this.Press(SaveDraft<GrimoireRuntime>.Save, EditorIds.Save)
+        ).ShouldSucceed();
 
         Update(answer, Status).ShouldBe(EditDraft<GrimoireRuntime>.Expired);
     }

@@ -7,10 +7,9 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using ProxiedMessageLink = Grimoire.Migrations.Model.ProxiedMessageLink;
 
 namespace Grimoire.Migrations.Configuration;
-
-using ProxiedMessageLink = Model.ProxiedMessageLink;
 
 [ExcludeFromCodeCoverage]
 internal sealed class ProxiedMessageLinkConfiguration : IEntityTypeConfiguration<ProxiedMessageLink>

@@ -80,7 +80,7 @@ public sealed class MuteAdminTests
     [Fact]
     public async Task ANewRole_IsStored_Logged_AndPointsAtDiagnostics()
     {
-        var reply = await Set(Role(_muted)).ShouldSucceed();
+        var reply = await this.Set(Role(_muted)).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe(
             $"Will now use <@&{_muted}> for muting members. Run `/Diagnostics Fix` so it's denied in every channel."
@@ -98,7 +98,7 @@ public sealed class MuteAdminTests
     {
         this._env.Settings.Has(Guild, new ModerationConfig { MuteRole = _muted });
 
-        var reply = await Set(Role(_muted)).ShouldSucceed();
+        var reply = await this.Set(Role(_muted)).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe($"<@&{_muted}> is already the mute role.");
         reply.Embed.Color?.Value.ShouldBe(GrimoireColor.Yellow.Value);

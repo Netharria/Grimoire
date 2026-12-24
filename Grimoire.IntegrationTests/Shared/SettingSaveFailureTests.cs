@@ -63,7 +63,9 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
     {
         var muteRoleId = this._bot.Rest.CreateRole("Muted");
 
-        var reply = await WhileSettingsCannotBeSavedAsync(() => RunAsync(command, muteRoleId));
+        var reply = await this.WhileSettingsCannotBeSavedAsync(() =>
+            this.RunAsync(command, muteRoleId)
+        );
 
         reply
             .Description.ShouldNotBeNull()
@@ -79,18 +81,18 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
     public async Task AnEditorPick_ThatCannotBeSaved_GivesTheGenericReply_AndNoLog()
     {
         var editor = await this._bot.OpenEditorAsync(
-            Guild.Admin,
+            this.Guild.Admin,
             "spam_filter",
             SlashOption.Subcommand("channels")
         );
 
-        var answer = await WhileSettingsCannotBeSavedAsync(async () =>
+        var answer = await this.WhileSettingsCannotBeSavedAsync(async () =>
         {
             var pick = this._bot.ChooseChannels(
-                Guild.Admin,
+                this.Guild.Admin,
                 editor,
                 GrimoireTestBot.ComponentIdOf(editor, "spam", "never"),
-                Guild.General
+                this.Guild.General
             );
             return (await this._bot.Rest.WaitForRequestAsync(pick.IsCallback)).Json!;
         });
@@ -109,11 +111,11 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
     [Fact]
     public async Task MutesCreate_WhenTheDatabaseRefusesTheSave_FailsAndStops()
     {
-        var followUp = await WhileSettingsCannotBeSavedAsync(async () =>
+        var followUp = await this.WhileSettingsCannotBeSavedAsync(async () =>
         {
             var interaction = this._bot.RunSlashCommand(
                 "mutes",
-                Guild.Admin,
+                this.Guild.Admin,
                 SlashOption.Subcommand("create")
             );
             return await this._bot.Rest.WaitForRequestAsync(interaction.IsFollowup);
@@ -131,10 +133,10 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
 
     private Task<FakeReply> RunAsync(string command, ulong muteRoleId)
     {
-        var general = Guild.General;
+        var general = this.Guild.General;
         return command switch
         {
-            "modules set" => Run(
+            "modules set" => this.Run(
                 "modules",
                 SlashOption.Subcommand(
                     "set",
@@ -142,19 +144,19 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
                     SlashOption.Boolean("enable", false)
                 )
             ),
-            "general_settings mod_log_channel" => Run(
+            "general_settings mod_log_channel" => this.Run(
                 "general_settings",
                 ChannelSetting("mod_log_channel", "channel", general)
             ),
-            "general_settings user_commands" => Run(
+            "general_settings user_commands" => this.Run(
                 "general_settings",
                 ChannelSetting("user_commands", "channel", general)
             ),
-            "mutes set" => Run(
+            "mutes set" => this.Run(
                 "mutes",
                 SlashOption.Subcommand("set", SlashOption.Role("role", muteRoleId))
             ),
-            "mod_settings auto_pardon" => Run(
+            "mod_settings auto_pardon" => this.Run(
                 "mod_settings",
                 SlashOption.Subcommand(
                     "auto_pardon",
@@ -162,11 +164,11 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
                     SlashOption.Integer("duration_amount", 3)
                 )
             ),
-            "mod_settings public_ban_log" => Run(
+            "mod_settings public_ban_log" => this.Run(
                 "mod_settings",
                 ChannelSetting("public_ban_log", "channel", general)
             ),
-            "level_settings set" => Run(
+            "level_settings set" => this.Run(
                 "level_settings",
                 SlashOption.Subcommand(
                     "set",
@@ -174,11 +176,11 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
                     SlashOption.Integer("value", 42)
                 )
             ),
-            "level_settings log_set" => Run(
+            "level_settings log_set" => this.Run(
                 "level_settings",
                 ChannelSetting("log_set", "channel", general)
             ),
-            "log message set" => Run(
+            "log message set" => this.Run(
                 "log",
                 SlashOption.Group(
                     "message",
@@ -190,7 +192,7 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
                     )
                 )
             ),
-            "log user set" => Run(
+            "log user set" => this.Run(
                 "log",
                 SlashOption.Group(
                     "user",
@@ -207,7 +209,7 @@ public sealed class SettingSaveFailureTests(GrimoireCoreFactory database) : IAsy
     }
 
     private Task<FakeReply> Run(string commandName, SlashOption subcommand) =>
-        this._bot.RunSlashCommandAndWaitAsync(commandName, Guild.Admin, subcommand);
+        this._bot.RunSlashCommandAndWaitAsync(commandName, this.Guild.Admin, subcommand);
 
     private static SlashOption ChannelSetting(
         string subcommand,

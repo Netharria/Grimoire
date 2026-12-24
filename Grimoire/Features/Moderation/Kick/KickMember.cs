@@ -58,9 +58,9 @@ public sealed record KickRequest
 {
     private KickRequest(ModeratorCall call, MemberSnapshot target, Option<ModerationReason> reason)
     {
-        Call = call;
-        Target = target;
-        Reason = reason;
+        this.Call = call;
+        this.Target = target;
+        this.Reason = reason;
     }
 
     public ModeratorCall Call { get; }

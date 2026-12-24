@@ -40,9 +40,9 @@ public sealed class FakePluralKitIO(Journal journal) : IPluralKitIO
         IO.liftAsync<Fin<Option<PluralKitMessage>>>(async env =>
             {
                 journal.Add($"pluralkit messages/{message.Value}");
-                if (Delay > TimeSpan.Zero)
-                    await Task.Delay(Delay, env.Token);
-                return TakeFailure().Case is Error error
+                if (this.Delay > TimeSpan.Zero)
+                    await Task.Delay(this.Delay, env.Token);
+                return this.TakeFailure().Case is Error error
                     ? Fin.Fail<Option<PluralKitMessage>>(error)
                     : Fin.Succ(this._messages.Value.Find(message.Value));
             })

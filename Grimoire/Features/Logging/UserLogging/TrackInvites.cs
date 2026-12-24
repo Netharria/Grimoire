@@ -30,7 +30,7 @@ internal sealed class InviteEvents(EventRunner runner)
         IEventHandler<InviteDeletedEventArgs>
 {
     public Task HandleEventAsync(DiscordClient sender, GuildAvailableEventArgs args) =>
-        Sync(args.Guild.GetGuildId());
+        this.Sync(args.Guild.GetGuildId());
 
     private Task Sync(GuildId guild) =>
         runner.Run(TrackInvites<GrimoireRuntime>.SyncHandler, guild, () =>
@@ -64,7 +64,7 @@ internal sealed class InviteEvents(EventRunner runner)
     }
 
     public Task HandleEventAsync(DiscordClient sender, GuildCreatedEventArgs args) =>
-        Sync(args.Guild.GetGuildId());
+        this.Sync(args.Guild.GetGuildId());
 }
 
 public static class TrackInvites<RT>

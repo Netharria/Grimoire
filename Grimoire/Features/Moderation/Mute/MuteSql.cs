@@ -13,7 +13,9 @@ using LanguageExt;
 
 namespace Grimoire.Features.Moderation.Mute;
 
+#pragma warning disable IDE0065
 using Mute = Domain.Mute;
+#pragma warning restore IDE0065
 
 /// <summary>
 ///     The mute statements. Pure: each builds a <see cref="Sql" /> value. Every transition names the states it moves
@@ -207,7 +209,7 @@ public static class MuteSql
     private static object PendingParameters(NewMute mute) =>
         new
         {
-            Sin = mute.Sin,
+            mute.Sin,
             mute.Order.Guild,
             mute.Order.User,
             Role = mute.Order.MuteRole,
@@ -295,7 +297,7 @@ public static class MuteSql
             """,
             new
             {
-                Sin = mute.Sin,
+                mute.Sin,
                 Next = next,
                 Failure = failure.ToString(),
                 State = ItemRecords.StateName(mute.State),
@@ -403,17 +405,24 @@ public static class MuteSql
     {
         public Mute ToMute() =>
             new(
-                GuildId,
-                UserId,
-                SinId,
-                MuteRoleId,
-                DatabaseColumns.Actor(ModeratorId),
-                SetAt,
-                EndTime,
-                ItemRecords.State(State, ActivatedAt, EndedAt, RemovedBy, RemoveReason, "Mutes")
+                this.GuildId,
+                this.UserId,
+                this.SinId,
+                this.MuteRoleId,
+                DatabaseColumns.Actor(this.ModeratorId),
+                this.SetAt,
+                this.EndTime,
+                ItemRecords.State(
+                    this.State,
+                    this.ActivatedAt,
+                    this.EndedAt,
+                    this.RemovedBy,
+                    this.RemoveReason,
+                    "Mutes"
+                )
             )
             {
-                Retry = ItemRecords.Retry(Attempts, NextAttemptAt, LastFailure),
+                Retry = ItemRecords.Retry(this.Attempts, this.NextAttemptAt, this.LastFailure),
             };
     }
 }

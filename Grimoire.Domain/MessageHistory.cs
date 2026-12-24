@@ -13,7 +13,7 @@ public readonly record struct MessageContent
 {
     private MessageContent(string value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public string Value { get; }
@@ -31,7 +31,7 @@ public readonly record struct MessageContent
 
     [Pure]
     public bool Equals(MessageContent other, StringComparison comparison) =>
-        string.Equals(Value, other.Value, comparison);
+        string.Equals(this.Value, other.Value, comparison);
 
-    public override string ToString() => Value;
+    public override string ToString() => this.Value;
 }

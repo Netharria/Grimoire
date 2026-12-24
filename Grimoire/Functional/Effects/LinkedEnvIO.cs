@@ -20,8 +20,11 @@ public sealed class LinkedEnvIO : IDisposable
 
     private LinkedEnvIO(CancellationToken token)
     {
-        Env = EnvIO.New();
-        this._registration = token.Register(static state => ((EnvIO)state!).Source.Cancel(), Env);
+        this.Env = EnvIO.New();
+        this._registration = token.Register(
+            static state => ((EnvIO)state!).Source.Cancel(),
+            this.Env
+        );
     }
 
     public EnvIO Env { get; }
@@ -29,7 +32,7 @@ public sealed class LinkedEnvIO : IDisposable
     public void Dispose()
     {
         this._registration.Dispose();
-        Env.Dispose();
+        this.Env.Dispose();
     }
 
     public static LinkedEnvIO To(CancellationToken token) => new(token);

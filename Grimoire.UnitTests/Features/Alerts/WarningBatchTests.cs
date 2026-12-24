@@ -233,7 +233,7 @@ internal sealed class MeasuredAlerts : IDisposable
 
     public MeasuredAlerts()
     {
-        Metrics = new GrimoireMetrics(this._name);
+        this.Metrics = new GrimoireMetrics(this._name);
         this._listener.InstrumentPublished = (instrument, listener) =>
         {
             if (instrument.Meter.Name == this._name && instrument.Name == TelemetryNames.Alerts)
@@ -257,6 +257,6 @@ internal sealed class MeasuredAlerts : IDisposable
     public void Dispose()
     {
         this._listener.Dispose();
-        Metrics.Dispose();
+        this.Metrics.Dispose();
     }
 }

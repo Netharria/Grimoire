@@ -107,11 +107,11 @@ public sealed record SinLogRequest
         DateTimeOffset at
     )
     {
-        Guild = guild;
-        Target = target;
-        Query = query;
-        Range = range;
-        At = at;
+        this.Guild = guild;
+        this.Target = target;
+        this.Query = query;
+        this.Range = range;
+        this.At = at;
     }
 
     public GuildId Guild { get; }
@@ -185,7 +185,7 @@ public closed record SinLogQuery
     public sealed record Sins(Option<SinType> Type) : SinLogQuery
     {
         public override string Tag =>
-            Type.Match(type => type.ToString().ToLowerInvariant(), () => "all");
+            this.Type.Match(type => type.ToString().ToLowerInvariant(), () => "all");
     }
 
     /// <summary>The sins a moderator issued, counted by type, all time.</summary>

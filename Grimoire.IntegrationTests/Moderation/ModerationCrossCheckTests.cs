@@ -21,13 +21,13 @@ public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IA
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
+    private GuildId GuildId => new(this.Guild.Id);
 
     public async ValueTask InitializeAsync()
     {
         await this._database.ResetDatabase();
         this._bot = await StartBotAsync(this._database);
-        await ConfigureAsync();
+        await this.ConfigureAsync();
     }
 
     public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
@@ -52,20 +52,20 @@ public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IA
         {
             await this._bot.RunSlashCommandAndWaitAsync(
                 "warn",
-                Guild.Admin,
-                SlashOption.User("user", Guild.User1),
+                this.Guild.Admin,
+                SlashOption.User("user", this.Guild.User1),
                 SlashOption.String("reason", "x")
             ),
-            await MuteAsync(),
+            await this.MuteAsync(),
             await this._bot.RunSlashCommandAndWaitAsync(
                 "kick",
-                Guild.Admin,
-                SlashOption.User("member", Guild.User1)
+                this.Guild.Admin,
+                SlashOption.User("member", this.Guild.User1)
             ),
             await this._bot.RunSlashCommandAndWaitAsync(
                 "ban",
-                Guild.Admin,
-                SlashOption.User("user", Guild.User1)
+                this.Guild.Admin,
+                SlashOption.User("user", this.Guild.User1)
             ),
         };
 
@@ -88,26 +88,26 @@ public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IA
 
         await this._bot.RunSlashCommandAndWaitAsync(
             "warn",
-            Guild.Admin,
-            SlashOption.User("user", Guild.User1),
+            this.Guild.Admin,
+            SlashOption.User("user", this.Guild.User1),
             SlashOption.String("reason", "x")
         );
-        await MuteAsync();
+        await this.MuteAsync();
         await this._bot.RunSlashCommandAndWaitAsync(
             "kick",
-            Guild.Admin,
-            SlashOption.User("member", Guild.User1)
+            this.Guild.Admin,
+            SlashOption.User("member", this.Guild.User1)
         );
         await this._bot.RunSlashCommandAndWaitAsync(
             "ban",
-            Guild.Admin,
-            SlashOption.User("user", Guild.User1)
+            this.Guild.Admin,
+            SlashOption.User("user", this.Guild.User1)
         );
         (
             await this._bot.RunSlashCommandAndWaitAsync(
-                Guild.General,
+                this.Guild.General,
                 "lock",
-                Guild.Admin,
+                this.Guild.Admin,
                 SlashOption.String("duration", "2m")
             )
         )
@@ -131,17 +131,17 @@ public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IA
                 | FakeGuild.EmbedLinksPermission
                 | FakeGuild.KickMembersPermission
         );
-        await ConfigureAsync();
-        await this._bot.SetLogChannelAsync(GuildLogType.Moderation, Guild.Private);
+        await this.ConfigureAsync();
+        await this._bot.SetLogChannelAsync(GuildLogType.Moderation, this.Guild.Private);
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "kick",
-            Guild.Admin,
-            SlashOption.User("member", Guild.User1)
+            this.Guild.Admin,
+            SlashOption.User("member", this.Guild.User1)
         );
 
         reply.Embed!["author"]!["name"]!.GetValue<string>().ShouldBe("Kick");
-        this._bot.Rest.Kicked.ShouldContain(Guild.User1.Id);
+        this._bot.Rest.Kicked.ShouldContain(this.Guild.User1.Id);
         var failure = await GrimoireTestBot.EventuallyAsync(
             () =>
                 Task.FromResult(
@@ -157,8 +157,8 @@ public sealed class ModerationCrossCheckTests(GrimoireCoreFactory database) : IA
     private Task<FakeReply> MuteAsync() =>
         this._bot.RunSlashCommandAndWaitAsync(
             "mute",
-            Guild.Admin,
-            SlashOption.User("user", Guild.User1),
+            this.Guild.Admin,
+            SlashOption.User("user", this.Guild.User1),
             SlashOption.String("duration", "5m")
         );
 

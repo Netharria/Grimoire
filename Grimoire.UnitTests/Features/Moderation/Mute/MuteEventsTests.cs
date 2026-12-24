@@ -19,7 +19,9 @@ using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Moderation.Mute;
 
+#pragma warning disable IDE0065
 using Mute = Grimoire.Domain.Mute;
+#pragma warning restore IDE0065
 
 /// <summary>A member joins: leaving and rejoining doesn't escape a mute.</summary>
 public sealed class MuteRejoinedTests
@@ -45,7 +47,7 @@ public sealed class MuteRejoinedTests
     [Fact]
     public async Task AnActiveMute_GivesTheRoleBack()
     {
-        await Join(AMute(new ItemState.Active(At), At.AddHours(1))).ShouldSucceed();
+        await this.Join(AMute(new ItemState.Active(At), At.AddHours(1))).ShouldSucceed();
 
         this._env.Discord.RoleChanges.Single()
             .ShouldBe(
@@ -65,7 +67,7 @@ public sealed class MuteRejoinedTests
     [Fact]
     public async Task APendingMute_IsAppliedAndActivated()
     {
-        await Join(AMute(new ItemState.Pending(), At.AddHours(1))).ShouldSucceed();
+        await this.Join(AMute(new ItemState.Pending(), At.AddHours(1))).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldContain(Grant);
         this._env.Journal.Entries.ShouldContain(Activate);
@@ -78,7 +80,7 @@ public sealed class MuteRejoinedTests
     [Fact]
     public async Task AMutePastItsEnd_GivesNothing()
     {
-        await Join(AMute(new ItemState.Active(At), At)).ShouldSucceed();
+        await this.Join(AMute(new ItemState.Active(At), At)).ShouldSucceed();
 
         this._env.Discord.RoleChanges.ShouldBeEmpty();
     }
@@ -86,7 +88,7 @@ public sealed class MuteRejoinedTests
     [Fact]
     public async Task AMuteEndingRightNow_GivesNothing()
     {
-        await Join(AMute(new ItemState.Active(At), At.AddMinutes(1))).ShouldSucceed();
+        await this.Join(AMute(new ItemState.Active(At), At.AddMinutes(1))).ShouldSucceed();
 
         this._env.Discord.RoleChanges.ShouldBeEmpty();
     }
@@ -94,7 +96,7 @@ public sealed class MuteRejoinedTests
     [Fact]
     public async Task NoMute_GivesNothing()
     {
-        await Join(None).ShouldSucceed();
+        await this.Join(None).ShouldSucceed();
 
         this._env.Discord.RoleChanges.ShouldBeEmpty();
     }
@@ -105,7 +107,7 @@ public sealed class MuteRejoinedTests
     {
         this._env.Settings.Has(Guild, new ModuleStates { Moderation = false });
 
-        await Join(AMute(new ItemState.Active(At), At.AddHours(1))).ShouldSucceed();
+        await this.Join(AMute(new ItemState.Active(At), At.AddHours(1))).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldNotContain(InForce);
     }
@@ -113,7 +115,7 @@ public sealed class MuteRejoinedTests
     [Fact]
     public async Task ADeletedRecordedRole_GivesTheConfiguredOne()
     {
-        await Join(AMute(new ItemState.Active(At), At.AddHours(1), new RoleId(401)))
+        await this.Join(AMute(new ItemState.Active(At), At.AddHours(1), new RoleId(401)))
             .ShouldSucceed();
 
         this._env.Discord.RoleChanges.Single().Role.ShouldBe(MuteRole);
@@ -127,7 +129,7 @@ public sealed class MuteRejoinedTests
             FakeDiscord.MissingPermission(Guild, "Manage Roles")
         );
 
-        await Join(AMute(new ItemState.Pending(), At.AddHours(1))).ShouldSucceed();
+        await this.Join(AMute(new ItemState.Pending(), At.AddHours(1))).ShouldSucceed();
 
         Parameter(this._env, MuteSql.FailedName, "Failure").ShouldBe("Refused");
     }
@@ -140,7 +142,7 @@ public sealed class MuteRejoinedTests
             FakeDiscord.MissingPermission(Guild, "Manage Roles")
         );
 
-        await Join(AMute(new ItemState.Active(At), At.AddHours(1))).ShouldSucceed();
+        await this.Join(AMute(new ItemState.Active(At), At.AddHours(1))).ShouldSucceed();
 
         this._env.GuildIssues.Reported.Single().Code.ShouldBe("mute.cannot-mute:40");
         this._env.Journal.Entries.ShouldNotContain("db Mutes.Failed");
@@ -151,7 +153,7 @@ public sealed class MuteRejoinedTests
     {
         this._env.Discord.Fails("Discord.GrantRole", FakeDiscord.Outage());
 
-        (await Join(AMute(new ItemState.Active(At), At.AddHours(1))))
+        (await this.Join(AMute(new ItemState.Active(At), At.AddHours(1))))
             .ShouldFail()
             .ShouldBeOfType<Unavailable>();
     }
@@ -206,14 +208,14 @@ public sealed class MuteRestoreTests
                 FakeDiscord.MissingPermission(Guild, "Manage Roles")
             );
 
-        await Restore(
+        await this.Restore(
                 situation == "no role"
                     ? AMute(new ItemState.Active(At), At.AddHours(1), new RoleId(998))
                     : Active()
             )
             .ShouldSucceed();
 
-        Counts().ShouldBe((Some((object)1), Some((object)0)));
+        this.Counts().ShouldBe((Some((object)1), Some((object)0)));
         this._env.Log.Entries.ShouldContain(entry =>
             entry.Template == "The startup check looked at {Checked} mutes and restored {Restored}"
         );
@@ -230,7 +232,7 @@ public sealed class MuteRestoreTests
     {
         this._env.Discord.Has(Muted(false));
 
-        await Restore(Active()).ShouldSucceed();
+        await this.Restore(Active()).ShouldSucceed();
 
         this._env.Discord.RoleChanges.Single()
             .ShouldBe(
@@ -264,7 +266,7 @@ public sealed class MuteRestoreTests
     {
         this._env.Discord.Has(Muted(false));
 
-        await Restore(Active()).ShouldSucceed();
+        await this.Restore(Active()).ShouldSucceed();
 
         this._env.Database.Calls.ShouldHaveSingleItem().Name.ShouldBe(MuteSql.ActiveInGuildsName);
     }
@@ -274,7 +276,7 @@ public sealed class MuteRestoreTests
     {
         this._env.Discord.Has(Muted());
 
-        await Restore(Active()).ShouldSucceed();
+        await this.Restore(Active()).ShouldSucceed();
 
         this._env.Discord.RoleChanges.ShouldBeEmpty();
     }
@@ -283,7 +285,7 @@ public sealed class MuteRestoreTests
     [Fact]
     public async Task AnAbsentMember_IsLeftForTheRejoin()
     {
-        await Restore(Active()).ShouldSucceed();
+        await this.Restore(Active()).ShouldSucceed();
 
         this._env.Discord.RoleChanges.ShouldBeEmpty();
     }
@@ -294,7 +296,7 @@ public sealed class MuteRestoreTests
         this._env.Settings.Has(Guild, new ModuleStates { Moderation = false });
         this._env.Discord.Has(Muted(false));
 
-        await Restore(Active()).ShouldSucceed();
+        await this.Restore(Active()).ShouldSucceed();
 
         this._env.Discord.RoleChanges.ShouldBeEmpty();
     }
@@ -315,7 +317,7 @@ public sealed class MuteRestoreTests
         );
         this._env.Discord.Has(Muted(false));
 
-        await Restore(AMute(new ItemState.Active(At), At.AddHours(1), new RoleId(998)))
+        await this.Restore(AMute(new ItemState.Active(At), At.AddHours(1), new RoleId(998)))
             .ShouldSucceed();
 
         this._env.Discord.RoleChanges.ShouldBeEmpty();
@@ -334,7 +336,7 @@ public sealed class MuteRestoreTests
             1
         );
 
-        await Restore(Active(), Active(_other)).ShouldSucceed();
+        await this.Restore(Active(), Active(_other)).ShouldSucceed();
 
         this._env.Discord.RoleChanges.ShouldHaveSingleItem().User.ShouldBe(_other);
         this._env.Log.Entries.ShouldContain(entry =>
@@ -350,7 +352,7 @@ public sealed class MuteRestoreTests
         this._env.Discord.Has(Member(_other, 10));
         this._env.Discord.Fails("Discord.GrantRole", FakeDiscord.Outage(), 4);
 
-        await Restore(Active(), Active(_other)).ShouldSucceed();
+        await this.Restore(Active(), Active(_other)).ShouldSucceed();
 
         this._env.Discord.RoleChanges.ShouldHaveSingleItem().User.ShouldBe(_other);
     }
@@ -360,6 +362,6 @@ public sealed class MuteRestoreTests
     {
         this._env.Database.Fails(MuteSql.ActiveInGuildsName, new Unavailable("down"));
 
-        (await Restore()).ShouldFail().ShouldBeOfType<Unavailable>();
+        (await this.Restore()).ShouldFail().ShouldBeOfType<Unavailable>();
     }
 }

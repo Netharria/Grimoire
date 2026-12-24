@@ -252,7 +252,8 @@ public static class UserLogSql
         Option<AvatarUrl> Avatar
     )
     {
-        public StoredProfile ToStored() => Stored(Username, HasDisplayName, DisplayName, Avatar);
+        public StoredProfile ToStored() =>
+            Stored(this.Username, this.HasDisplayName, this.DisplayName, this.Avatar);
     }
 
     /// <summary>A row of <see cref="LatestOf" />.</summary>
@@ -264,7 +265,8 @@ public static class UserLogSql
         Option<AvatarUrl> Avatar
     )
     {
-        public StoredProfile ToStored() => Stored(Username, HasDisplayName, DisplayName, Avatar);
+        public StoredProfile ToStored() =>
+            Stored(this.Username, this.HasDisplayName, this.DisplayName, this.Avatar);
     }
 
     /// <summary>What <see cref="RecordMany" /> wrote.</summary>

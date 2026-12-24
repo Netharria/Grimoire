@@ -74,7 +74,7 @@ public sealed class GuildLog(ISettingsIO settings)
     ///     failed settings lookup counts as no.
     /// </summary>
     public IO<bool> IsLogged(GuildId guildId, GuildLogType type) =>
-        IsEnabled(guildId, type.GetLogTypeModule())
+        this.IsEnabled(guildId, type.GetLogTypeModule())
             .Bind(enabled =>
                 enabled
                     ? LogChannelDocument

@@ -12,13 +12,14 @@ namespace Grimoire.UnitTests.Features.Shared.SettingsCleanup;
 
 public sealed class SettingsCleanupEmbedsTests
 {
-    private static readonly GuildId Guild = new(10);
-    private static readonly ModeratorId Bot = new(2);
+    private static readonly GuildId _guild = new(10);
+    private static readonly ModeratorId _bot = new(2);
 
     private static DeletedChannel Channel(Option<string> name, bool thread = false) =>
-        new(Guild, new ChannelId(123456), name, Bot, thread);
+        new(_guild, new ChannelId(123456), name, _bot, thread);
 
-    private static DeletedRole Role(Option<string> name) => new(Guild, new RoleId(400), name, Bot);
+    private static DeletedRole Role(Option<string> name) =>
+        new(_guild, new RoleId(400), name, _bot);
 
     private static Seq<RemovedSetting> Entries(params SettingsCollection[] collections) =>
         toSeq(collections).Map(collection => new RemovedSetting.Entry(collection).As());
@@ -31,7 +32,7 @@ public sealed class SettingsCleanupEmbedsTests
             [new RemovedSetting.Log(GuildLogType.MessageDeleted)]
         );
 
-        issue.GuildId.ShouldBe(Guild);
+        issue.GuildId.ShouldBe(_guild);
         issue.Code.ShouldBe("settings.removed:123456");
         issue.Summary.ShouldBe(
             "The delete log channel (#old-logs) was deleted, so I turned off the delete log."

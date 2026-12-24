@@ -55,7 +55,7 @@ public sealed class LogChannelSettingTests
         ChannelOption option,
         ChannelSnapshot? picked = null,
         LogChannelKind? log = null
-    ) => Run(new ChannelPick(option, None), picked, log);
+    ) => this.Run(new ChannelPick(option, None), picked, log);
 
     private Task<Fin<Reply>> Run(
         ChannelPick pick,
@@ -134,21 +134,21 @@ public sealed class LogChannelSettingTests
     [Fact]
     public async Task APickedChannel_IsStored_AndLogged()
     {
-        var reply = await Run(ChannelOption.SelectChannel, Channel(_levels)).ShouldSucceed();
+        var reply = await this.Run(ChannelOption.SelectChannel, Channel(_levels)).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe($"Updated the level-up log to <#{_levels}>");
         reply
             .Log.Map(log => log.Message.Embeds.Single().Description ?? "")
             .ShouldBe(Some($"<@{Moderator}> updated the level-up log to <#{_levels}>."));
-        Stored.ShouldBe(_levels);
+        this.Stored.ShouldBe(_levels);
     }
 
     [Fact]
     public async Task TheCurrentChannel_IsLookedUp_AndStored()
     {
-        await Run(ChannelOption.CurrentChannel).ShouldSucceed();
+        await this.Run(ChannelOption.CurrentChannel).ShouldSucceed();
 
-        Stored.ShouldBe(_here);
+        this.Stored.ShouldBe(_here);
     }
 
     [Fact]
@@ -157,10 +157,10 @@ public sealed class LogChannelSettingTests
         this._env.Settings.Has(Guild, new LevelingConfig { LogChannel = _levels });
         this._env.Discord.Fails("Discord.GetChannel", FakeDiscord.Outage());
 
-        var reply = await Run(ChannelOption.Off).ShouldSucceed();
+        var reply = await this.Run(ChannelOption.Off).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe("Disabled the level-up log.");
-        Stored.ShouldBeNull();
+        this.Stored.ShouldBeNull();
     }
 
     [Fact]
@@ -168,7 +168,7 @@ public sealed class LogChannelSettingTests
     {
         this._env.Settings.Has(Guild, new LevelingConfig { LogChannel = _levels });
 
-        var reply = await Run(ChannelOption.SelectChannel, Channel(_levels)).ShouldSucceed();
+        var reply = await this.Run(ChannelOption.SelectChannel, Channel(_levels)).ShouldSucceed();
 
         reply.Embed.Description.ShouldBe($"The level-up log is already <#{_levels}>.");
         reply.Log.IsNone.ShouldBeTrue();
@@ -177,7 +177,7 @@ public sealed class LogChannelSettingTests
 
     [Fact]
     public async Task OffWhenAlreadyOff_SaysSo() =>
-        (await Run(ChannelOption.Off).ShouldSucceed()).Embed.Description.ShouldBe(
+        (await this.Run(ChannelOption.Off).ShouldSucceed()).Embed.Description.ShouldBe(
             "The level-up log is already off."
         );
 
@@ -186,7 +186,7 @@ public sealed class LogChannelSettingTests
     {
         this._env.Discord.HasPermissions(_levels, BotId, DiscordPermissions.None);
 
-        (await Run(ChannelOption.SelectChannel, Channel(_levels)))
+        (await this.Run(ChannelOption.SelectChannel, Channel(_levels)))
             .ShouldFail()
             .ShouldBeOfType<Invalid>();
         this._env.Settings.Versions<LevelingConfig>(Guild).ShouldBeEmpty();
@@ -197,7 +197,7 @@ public sealed class LogChannelSettingTests
     {
         this._env.Discord.Fails("Discord.PermissionsIn", FakeDiscord.Outage());
 
-        (await Run(ChannelOption.SelectChannel, Channel(_levels)))
+        (await this.Run(ChannelOption.SelectChannel, Channel(_levels)))
             .ShouldFail()
             .ShouldBeOfType<Unavailable>();
         this._env.Settings.Versions<LevelingConfig>(Guild).ShouldBeEmpty();
@@ -206,14 +206,14 @@ public sealed class LogChannelSettingTests
     [Fact]
     public async Task TheRewardLog_IsItsOwnSetting_AndNamedAsSuch()
     {
-        var reply = await Run(ChannelOption.SelectChannel, Channel(_levels), LevelLogs.Rewards)
+        var reply = await this.Run(ChannelOption.SelectChannel, Channel(_levels), LevelLogs.Rewards)
             .ShouldSucceed();
 
         reply.Embed.Description.ShouldBe($"Updated the reward log to <#{_levels}>");
         this._env.Settings.Versions<LevelingConfig>(Guild)
             .Single()
             .Document.RewardLogChannel.ShouldBe(_levels);
-        Stored.ShouldBeNull();
+        this.Stored.ShouldBeNull();
     }
 
     [Fact]
@@ -221,7 +221,7 @@ public sealed class LogChannelSettingTests
     {
         this._env.Settings.Has(Guild, new LevelingConfig { LogChannel = _levels });
 
-        var reply = await Run(ChannelOption.Off).ShouldSucceed();
+        var reply = await this.Run(ChannelOption.Off).ShouldSucceed();
 
         reply
             .Log.Map(log => log.Message.Embeds.Single().Description ?? "")
@@ -231,9 +231,9 @@ public sealed class LogChannelSettingTests
     [Fact]
     public async Task AChannelNamedInText_IsLookedUp_AndStored()
     {
-        await Run(Named(_levels)).ShouldSucceed();
+        await this.Run(Named(_levels)).ShouldSucceed();
 
-        Stored.ShouldBe(_levels);
+        this.Stored.ShouldBe(_levels);
     }
 
     [Fact]
@@ -250,8 +250,10 @@ public sealed class LogChannelSettingTests
             )
         );
 
-        (await Run(Named(elsewhere))).ShouldFail().Message.ShouldBe(ChannelChoice.NotFound);
-        (await Run(Named(new ChannelId(72)))).ShouldFail().Message.ShouldBe(ChannelChoice.NotFound);
+        (await this.Run(Named(elsewhere))).ShouldFail().Message.ShouldBe(ChannelChoice.NotFound);
+        (await this.Run(Named(new ChannelId(72))))
+            .ShouldFail()
+            .Message.ShouldBe(ChannelChoice.NotFound);
         this._env.Settings.Versions<LevelingConfig>(Guild).ShouldBeEmpty();
     }
 
@@ -261,7 +263,7 @@ public sealed class LogChannelSettingTests
         var category = new ChannelId(73);
         this._env.Discord.Has(Channel(category, DiscordChannelType.Category));
 
-        (await Run(Named(category)))
+        (await this.Run(Named(category)))
             .ShouldFail()
             .Message.ShouldBe($"<#{category}> can't hold messages. Pick a text channel.");
     }

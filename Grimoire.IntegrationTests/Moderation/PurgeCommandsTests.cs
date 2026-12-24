@@ -33,16 +33,16 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
     [Fact]
     public async Task All_DeletesTheNewestMessagesInOneBulkDelete()
     {
-        var ids = SeedRecent(10, Guild.User1);
+        var ids = this.SeedRecent(10, this.Guild.User1);
 
-        var reply = await PurgeAllAsync(5);
+        var reply = await this.PurgeAllAsync(5);
 
         reply.Description.ShouldBe("Purged 5 messages.");
         reply.IsEphemeral.ShouldBeTrue();
-        var bulk = this._bot.Rest.Requests.Single(IsBulkDelete);
+        var bulk = this._bot.Rest.Requests.Single(this.IsBulkDelete);
         BulkIds(bulk).ShouldBe(ids[^5..], true);
-        bulk.AuditLogReason.ShouldBe($"/Purge by {Guild.Moderator.Username}");
-        this._bot.Rest.HistoryIds(Channel).ShouldBe(ids[..5]);
+        bulk.AuditLogReason.ShouldBe($"/Purge by {this.Guild.Moderator.Username}");
+        this._bot.Rest.HistoryIds(this.Channel).ShouldBe(ids[..5]);
         this._bot.Rest.Unhandled.ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -51,35 +51,36 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
     [Fact]
     public async Task All_WithCountOne_UsesTheSingleDelete()
     {
-        var ids = SeedRecent(3, Guild.User1);
+        var ids = this.SeedRecent(3, this.Guild.User1);
 
-        (await PurgeAllAsync(1)).Description.ShouldBe("Purged 1 message.");
+        (await this.PurgeAllAsync(1)).Description.ShouldBe("Purged 1 message.");
 
-        this._bot.Rest.Requests.Count(IsBulkDelete).ShouldBe(0);
-        this._bot.Rest.HistoryIds(Channel).ShouldBe(ids[..2]);
+        this._bot.Rest.Requests.Count(this.IsBulkDelete).ShouldBe(0);
+        this._bot.Rest.HistoryIds(this.Channel).ShouldBe(ids[..2]);
     }
 
     /// <summary>The live paging and batching: three pages read, then three bulk deletes.</summary>
     [Fact]
     public async Task All_WithMoreThanOneHundred_DeletesThemAll()
     {
-        SeedRecent(250, Guild.User1);
+        this.SeedRecent(250, this.Guild.User1);
 
         var interaction = this._bot.RunSlashCommand(
-            Channel,
+            this.Channel,
             "purge",
-            Guild.Moderator,
+            this.Guild.Moderator,
             SlashOption.Subcommand("all", SlashOption.Integer("count", 250))
         );
 
         var reply = await FakeReply.WaitForFinalAsync(this._bot.Rest, interaction, request =>
-            request.Json?["embeds"]?[0]?["description"]?.GetValue<string>().StartsWith("Purged")
-            == true
+            request
+                .Json?["embeds"]?[0]?["description"]?.GetValue<string>()
+                .StartsWith("Purged", StringComparison.Ordinal) == true
         );
         reply.Description.ShouldBe("Purged 250 messages.");
 
-        this._bot.Rest.Requests.Count(IsBulkDelete).ShouldBe(3);
-        this._bot.Rest.HistoryIds(Channel).ShouldBeEmpty();
+        this._bot.Rest.Requests.Count(this.IsBulkDelete).ShouldBe(3);
+        this._bot.Rest.HistoryIds(this.Channel).ShouldBeEmpty();
     }
 
     /// <summary>Without Manage Messages the bot refuses, and nothing is deleted.</summary>
@@ -93,13 +94,13 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
                 | FakeGuild.SendMessagesPermission
                 | FakeGuild.EmbedLinksPermission
         );
-        SeedRecent(3, Guild.User1);
+        this.SeedRecent(3, this.Guild.User1);
 
-        (await PurgeAllAsync(3)).Description.ShouldBe(
+        (await this.PurgeAllAsync(3)).Description.ShouldBe(
             "The bot did not have the needed permissions to execute this command."
         );
 
-        this._bot.Rest.HistoryIds(Channel).Count.ShouldBe(3);
+        this._bot.Rest.HistoryIds(this.Channel).Count.ShouldBe(3);
     }
 
     /// <summary>Discord only offers the command to members with Manage Messages.</summary>
@@ -113,23 +114,23 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
     public async Task All_WorksInsideAThread()
     {
         this._bot.Rest.SeedHistory(
-            Guild.PublicThread,
-            [.. RecentTimes(4).Select(at => (Guild.User1, at))]
+            this.Guild.PublicThread,
+            [.. RecentTimes(4).Select(at => (this.Guild.User1, at))]
         );
 
         (
             await FakeReply.WaitForAsync(
                 this._bot.Rest,
                 this._bot.RunSlashCommand(
-                    Guild.PublicThread,
+                    this.Guild.PublicThread,
                     "purge",
-                    Guild.Moderator,
+                    this.Guild.Moderator,
                     SlashOption.Subcommand("all", SlashOption.Integer("count", 4))
                 )
             )
         ).Description.ShouldBe("Purged 4 messages.");
 
-        this._bot.Rest.HistoryIds(Guild.PublicThread).ShouldBeEmpty();
+        this._bot.Rest.HistoryIds(this.Guild.PublicThread).ShouldBeEmpty();
     }
 
     /// <summary>A purge is logged with who did it, how many and where.</summary>
@@ -137,13 +138,13 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
     public async Task All_IsLoggedToTheModLog()
     {
         await this._bot.ConfigureModerationAsync();
-        SeedRecent(3, Guild.User1);
+        this.SeedRecent(3, this.Guild.User1);
 
-        await PurgeAllAsync(3);
+        await this.PurgeAllAsync(3);
 
         await this._bot.WaitForModLogEmbedAsync(embed =>
             embed["description"]?.GetValue<string>()
-            == $"{Guild.Moderator.Mention} purged 3 messages in {Channel.Mention}"
+            == $"{this.Guild.Moderator.Mention} purged 3 messages in {this.Channel.Mention}"
         );
     }
 
@@ -151,13 +152,13 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
     public async Task User_IsLoggedWithTheTarget()
     {
         await this._bot.ConfigureModerationAsync();
-        SeedRecent(1, Guild.User1);
+        this.SeedRecent(1, this.Guild.User1);
 
-        await PurgeUserAsync(Guild.User1, 5);
+        await this.PurgeUserAsync(this.Guild.User1, 5);
 
         await this._bot.WaitForModLogEmbedAsync(embed =>
             embed["description"]?.GetValue<string>()
-            == $"{Guild.Moderator.Mention} purged 1 message from {Guild.User1.Mention} in {Channel.Mention}"
+            == $"{this.Guild.Moderator.Mention} purged 1 message from {this.Guild.User1.Mention} in {this.Channel.Mention}"
         );
     }
 
@@ -166,7 +167,7 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
     {
         await this._bot.ConfigureModerationAsync();
 
-        await PurgeAllAsync(3);
+        await this.PurgeAllAsync(3);
 
         (await this._bot.SentAfterSettlingAsync(this._bot.IsModLogPost)).ShouldBeFalse();
     }
@@ -187,17 +188,17 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
     [Fact]
     public async Task User_DeletesOnlyTheTargetsNewestMessages()
     {
-        var ids = SeedAlternating(10);
+        var ids = this.SeedAlternating(10);
         var user1Ids = ids.Where((_, index) => index % 2 == 0).ToArray();
 
-        (await PurgeUserAsync(Guild.User1, 3)).Description.ShouldBe("Purged 3 messages.");
+        (await this.PurgeUserAsync(this.Guild.User1, 3)).Description.ShouldBe("Purged 3 messages.");
 
-        var bulk = this._bot.Rest.Requests.Single(IsBulkDelete);
+        var bulk = this._bot.Rest.Requests.Single(this.IsBulkDelete);
         BulkIds(bulk).ShouldBe(user1Ids[^3..], true);
         bulk.AuditLogReason.ShouldBe(
-            $"/Purge of {Guild.User1.Username}'s messages by {Guild.Moderator.Username}"
+            $"/Purge of {this.Guild.User1.Username}'s messages by {this.Guild.Moderator.Username}"
         );
-        this._bot.Rest.HistoryIds(Channel).ShouldBe(ids.Except(user1Ids[^3..]));
+        this._bot.Rest.HistoryIds(this.Channel).ShouldBe(ids.Except(user1Ids[^3..]));
     }
 
     /// <summary>The target's messages behind the newest 100 in the channel should still be found.</summary>
@@ -205,12 +206,14 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
     public async Task User_FindsTheTargetsMessagesBehindTheNewestHundred()
     {
         this._bot.Rest.SeedHistory(
-            Channel,
-            [.. RecentTimes(2, 300).Select(at => (Guild.User1, at))]
+            this.Channel,
+            [.. RecentTimes(2, 300).Select(at => (this.Guild.User1, at))]
         );
-        SeedRecent(150, Guild.Moderator);
+        this.SeedRecent(150, this.Guild.Moderator);
 
-        (await PurgeUserAsync(Guild.User1, 10)).Description.ShouldBe("Purged 2 messages.");
+        (await this.PurgeUserAsync(this.Guild.User1, 10)).Description.ShouldBe(
+            "Purged 2 messages."
+        );
     }
 
     /// <summary>
@@ -220,31 +223,31 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
     [Fact]
     public async Task Text_DeletesTheCommandsMessage_AndRepliesByDirectMessage()
     {
-        var ids = SeedRecent(4, Guild.User1);
+        var ids = this.SeedRecent(4, this.Guild.User1);
 
-        var command = this._bot.SendMessage(Guild.Moderator, Channel, "!purge all 2");
+        var command = this._bot.SendMessage(this.Guild.Moderator, this.Channel, "!purge all 2");
 
         var dm = await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Post
-            && request.Path == $"channels/{Guild.Moderator.Id + 1000}/messages"
+            && request.Path == $"channels/{this.Guild.Moderator.Id + 1000}/messages"
         );
         dm.Json!["embeds"]![0]!["description"]!.GetValue<string>().ShouldBe("Purged 2 messages.");
-        BulkIds(this._bot.Rest.Requests.Single(IsBulkDelete))
+        BulkIds(this._bot.Rest.Requests.Single(this.IsBulkDelete))
             .ShouldBe([command, ids[3], ids[2]], true);
-        this._bot.Rest.HistoryIds(Channel).ShouldBe(ids[..2]);
+        this._bot.Rest.HistoryIds(this.Channel).ShouldBe(ids[..2]);
     }
 
     private Task<FakeReply> PurgeAllAsync(int count) =>
         this._bot.RunSlashCommandAndWaitAsync(
             "purge",
-            Guild.Moderator,
+            this.Guild.Moderator,
             SlashOption.Subcommand("all", SlashOption.Integer("count", count))
         );
 
     private Task<FakeReply> PurgeUserAsync(FakeUser target, int count) =>
         this._bot.RunSlashCommandAndWaitAsync(
             "purge",
-            Guild.Moderator,
+            this.Guild.Moderator,
             SlashOption.Subcommand(
                 "user",
                 SlashOption.User("user", target),
@@ -254,15 +257,21 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
 
     /// <summary>Recent messages, oldest first, a minute apart and all within the last few hours.</summary>
     private ulong[] SeedRecent(int count, FakeUser author) =>
-        this._bot.Rest.SeedHistory(Channel, [.. RecentTimes(count).Select(at => (author, at))]);
+        this._bot.Rest.SeedHistory(
+            this.Channel,
+            [.. RecentTimes(count).Select(at => (author, at))]
+        );
 
     /// <summary>Messages alternating between user1 and the moderator, oldest first, starting with user1.</summary>
     private ulong[] SeedAlternating(int count) =>
         this._bot.Rest.SeedHistory(
-            Channel,
+            this.Channel,
             [
                 .. RecentTimes(count)
-                    .Select((at, index) => (index % 2 == 0 ? Guild.User1 : Guild.Moderator, at)),
+                    .Select(
+                        (at, index) =>
+                            (index % 2 == 0 ? this.Guild.User1 : this.Guild.Moderator, at)
+                    ),
             ]
         );
 
@@ -271,7 +280,7 @@ public sealed class PurgeCommandsTests(GrimoireCoreFactory database) : IAsyncLif
 
     private bool IsBulkDelete(RecordedRequest request) =>
         request.Method == HttpMethod.Post
-        && request.Path == $"channels/{Channel.Id}/messages/bulk-delete";
+        && request.Path == $"channels/{this.Channel.Id}/messages/bulk-delete";
 
     private static ulong[] BulkIds(RecordedRequest request) =>
         [.. request.Json!["messages"]!.AsArray().Select(id => ulong.Parse(id!.ToString()))];

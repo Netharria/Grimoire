@@ -88,6 +88,6 @@ internal static class LevelingRows
     )
     {
         public ModeratorId? Awarder =>
-            AwarderId is { } id ? new ModeratorId(unchecked((ulong)id)) : null;
+            this.AwarderId is { } id ? new ModeratorId(unchecked((ulong)id)) : null;
     }
 }

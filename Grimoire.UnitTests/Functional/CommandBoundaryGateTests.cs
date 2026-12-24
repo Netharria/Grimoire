@@ -75,7 +75,7 @@ public sealed class CommandBoundaryGateTests
     {
         this._env.Settings.Has(_guild, new ModuleStates { Leveling = true });
 
-        (await Run(Slash, Module.Leveling)).ShouldSucceed().ShouldBe(CommandOutcome.Success);
+        (await this.Run(Slash, Module.Leveling)).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
         this._acted.ShouldBeTrue();
         this._env.Journal.Entries.ShouldBe([
@@ -89,7 +89,7 @@ public sealed class CommandBoundaryGateTests
     [Fact]
     public async Task AModuleThatIsOff_IsRefusedBeforeValidationAndTheDefer_InRed()
     {
-        (await Run(Slash, Module.Leveling)).ShouldSucceed().ShouldBe(CommandOutcome.Forbidden);
+        (await this.Run(Slash, Module.Leveling)).ShouldSucceed().ShouldBe(CommandOutcome.Forbidden);
 
         var refused = this._env.Command.Calls.ShouldHaveSingleItem().ShouldBeOfType<Refused>();
         refused.Delivery.ShouldBe(Delivery.Ephemeral);
@@ -107,7 +107,9 @@ public sealed class CommandBoundaryGateTests
     {
         this._env.Settings.Fails(new Unavailable("settings down"));
 
-        (await Run(Slash, Module.Moderation)).ShouldSucceed().ShouldBe(CommandOutcome.Unavailable);
+        (await this.Run(Slash, Module.Moderation))
+            .ShouldSucceed()
+            .ShouldBe(CommandOutcome.Unavailable);
 
         this._env.Alerts.Sent.ShouldHaveSingleItem().Severity.ShouldBe(AlertSeverity.Urgent);
         this._env.Command.Calls.ShouldHaveSingleItem()
@@ -125,7 +127,7 @@ public sealed class CommandBoundaryGateTests
     [Fact]
     public async Task NoGate_ReadsNoSettings()
     {
-        await Run(Slash, None);
+        await this.Run(Slash, None);
 
         this._env.Journal.Entries.ShouldNotContain(entry =>
             entry.StartsWith("settings", StringComparison.Ordinal)
@@ -136,7 +138,7 @@ public sealed class CommandBoundaryGateTests
     [Fact]
     public async Task General_IsAlwaysOn_WithoutARead()
     {
-        await Run(Slash, Module.General);
+        await this.Run(Slash, Module.General);
 
         this._env.Journal.Entries.ShouldBe(["index Enforces", "deferred", "replied"]);
     }
@@ -144,7 +146,7 @@ public sealed class CommandBoundaryGateTests
     [Fact]
     public async Task APrivateCommandRunAsText_ReactsWithoutReadingTheGate()
     {
-        var outcome = await Run(
+        var outcome = await this.Run(
             Slash with
             {
                 Kind = InvocationKind.Text,
@@ -160,7 +162,7 @@ public sealed class CommandBoundaryGateTests
     [Fact]
     public async Task AGatedCommandOutsideAGuild_IsADefect()
     {
-        (await Run(Slash with { Guild = None }, Module.Leveling))
+        (await this.Run(Slash with { Guild = None }, Module.Leveling))
             .ShouldSucceed()
             .ShouldBe(CommandOutcome.Defect);
 
@@ -172,7 +174,7 @@ public sealed class CommandBoundaryGateTests
     {
         this._env.Settings.Has(_guild, new ModuleStates { Leveling = true });
 
-        await Run(Slash, Module.Leveling);
+        await this.Run(Slash, Module.Leveling);
 
         this._env.Telemetry.Spans.ShouldNotContain(span => span.Name == "settings Modules.Read");
     }

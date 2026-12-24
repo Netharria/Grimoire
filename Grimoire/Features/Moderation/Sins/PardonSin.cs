@@ -53,9 +53,9 @@ public sealed record PardonRequest
 {
     private PardonRequest(ModeratorCall call, SinId sin, ModerationReason reason)
     {
-        Call = call;
-        Sin = sin;
-        Reason = reason;
+        this.Call = call;
+        this.Sin = sin;
+        this.Reason = reason;
     }
 
     /// <summary>The call's time is the pardon's (or the added reason's), the reply's and the log's.</summary>

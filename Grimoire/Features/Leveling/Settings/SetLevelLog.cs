@@ -34,7 +34,7 @@ internal partial class LevelSettingsCommands
         [Parameter("channel")]
         [Description("The channel to change the log to.")]
             DiscordChannel? channel = null
-    ) => SetLogAsync(ctx, option, channel, LevelLogs.LevelUp);
+    ) => this.SetLogAsync(ctx, option, channel, LevelLogs.LevelUp);
 
     private Task SetLogAsync(
         CommandContext ctx,
@@ -69,7 +69,7 @@ internal partial class LevelSettingsCommands
         [Parameter("channel")]
         [Description("The channel to change the log to.")]
             DiscordChannel? channel = null
-    ) => SetLogAsync(ctx, option, channel, LevelLogs.Rewards);
+    ) => this.SetLogAsync(ctx, option, channel, LevelLogs.Rewards);
 }
 
 /// <summary>

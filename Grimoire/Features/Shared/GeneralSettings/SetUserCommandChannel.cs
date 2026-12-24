@@ -54,8 +54,8 @@ public sealed record UserCommandChannelRequest
 
     private UserCommandChannelRequest(ModeratorCall call, ChannelChoice choice)
     {
-        Call = call;
-        Choice = choice;
+        this.Call = call;
+        this.Choice = choice;
     }
 
     public ModeratorCall Call { get; }

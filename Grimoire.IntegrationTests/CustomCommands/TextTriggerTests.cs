@@ -37,11 +37,11 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task ASpaceAfterTheBang_DoesNotRun()
     {
-        await LearnAsync("hello", "Hello there!");
+        await this.LearnAsync("hello", "Hello there!");
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "! hello");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "! hello");
 
-        (await PostsAfterSettlingAsync()).ShouldBeFalse();
+        (await this.PostsAfterSettlingAsync()).ShouldBeFalse();
         this._bot.Rest.Requests.ShouldNotContain(request =>
             request.Method == HttpMethod.Put && request.Path.Contains("/reactions/")
         );
@@ -51,74 +51,80 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task ADifferentlyCasedName_Runs()
     {
-        await LearnAsync("hello", "Hello there!");
+        await this.LearnAsync("hello", "Hello there!");
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "!Hello");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!Hello");
 
-        (await WaitForPostAsync())["content"]!.GetValue<string>().ShouldBe("Hello there!");
-        (await WaitForUsesAsync(1)).ShouldBe([(Guild.User1.Id, "hello")]);
+        (await this.WaitForPostAsync())["content"]!.GetValue<string>().ShouldBe("Hello there!");
+        (await this.WaitForUsesAsync(1)).ShouldBe([(this.Guild.User1.Id, "hello")]);
     }
 
     /// <summary>A newline ends the name like a space; the next line is the message.</summary>
     [Fact]
     public async Task ANewlineAfterTheName_StartsTheMessage()
     {
-        await LearnAsync("say", "said: %Message");
+        await this.LearnAsync("say", "said: %Message");
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "!say\nmore text");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!say\nmore text");
 
-        (await WaitForPostAsync())["content"]!.GetValue<string>().ShouldBe("said: more text");
+        (await this.WaitForPostAsync())["content"]!.GetValue<string>().ShouldBe("said: more text");
     }
 
     /// <summary>The message keeps its spacing as typed.</summary>
     [Fact]
     public async Task RepeatedSpaces_InTheMessage_AreKept()
     {
-        await LearnAsync("hug", "%Mention gets a hug: %Message");
+        await this.LearnAsync("hug", "%Mention gets a hug: %Message");
 
-        this._bot.SendMessage(Guild.User1, Guild.General, $"!hug {Guild.Moderator.Mention} a    b");
+        this._bot.SendMessage(
+            this.Guild.User1,
+            this.Guild.General,
+            $"!hug {this.Guild.Moderator.Mention} a    b"
+        );
 
-        (await WaitForPostAsync())["content"]!
+        (await this.WaitForPostAsync())["content"]!
             .GetValue<string>()
             .ShouldEndWith("gets a hug: a    b");
-        await WaitForUsesAsync(1);
+        await this.WaitForUsesAsync(1);
     }
 
     /// <summary>An unknown name gets the ❓ reaction, and nothing is posted.</summary>
     [Fact]
     public async Task AnUnknownName_GetsTheQuestionMark()
     {
-        this._bot.SendMessage(Guild.User1, Guild.General, "!nothing here");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!nothing here");
 
         await this._bot.Rest.WaitForRequestAsync(request =>
             request.Method == HttpMethod.Put && request.Path.Contains("/reactions/")
         );
-        (await PostsAfterSettlingAsync()).ShouldBeFalse();
+        (await this.PostsAfterSettlingAsync()).ShouldBeFalse();
     }
 
     /// <summary>A mention of a user Discord doesn't know isn't resolved, and stays in the message.</summary>
     [Fact]
     public async Task AnUnknownUserMention_StaysInTheMessage()
     {
-        await LearnAsync("hug", "%Mention gets a hug: %Message");
+        await this.LearnAsync("hug", "%Mention gets a hug: %Message");
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "!hug <@1> hi");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!hug <@1> hi");
 
-        (await WaitForPostAsync())["content"]!.GetValue<string>().ShouldBe(" gets a hug: <@1> hi");
-        await WaitForUsesAsync(1);
+        (await this.WaitForPostAsync())["content"]!
+            .GetValue<string>()
+            .ShouldBe(" gets a hug: <@1> hi");
+        await this.WaitForUsesAsync(1);
     }
 
     /// <summary>A reply to another message counts as a trigger.</summary>
     [Fact]
     public async Task AReplyMessage_Runs()
     {
-        await LearnAsync("hello", "Hello there!");
-        var earlier = this._bot.SendMessage(Guild.Moderator, Guild.General, "something");
+        await this.LearnAsync("hello", "Hello there!");
+        var earlier = this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "something");
 
-        SendReply(Guild.User1, earlier, "!hello");
+        this.SendReply(this.Guild.User1, earlier, "!hello");
 
-        (await WaitForPostAsync())["content"]!.GetValue<string>().ShouldBe("Hello there!");
-        await WaitForUsesAsync(1);
+        (await this.WaitForPostAsync())["content"]!.GetValue<string>().ShouldBe("Hello there!");
+        await this.WaitForUsesAsync(1);
     }
 
     /// <summary>
@@ -128,46 +134,46 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task APluralKitProxy_RunsTheCommandOnce()
     {
-        await LearnAsync("hello", "Hello there!");
+        await this.LearnAsync("hello", "Hello there!");
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "a:!hello");
-        this._bot.SendMessage(Guild.User1, Guild.General, "!hello");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "a:!hello");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!hello");
         this._bot.SendMessage(
             new FakeUser(1_100_000_000_000_006_001, "Alice", true),
-            Guild.General,
+            this.Guild.General,
             "!hello"
         );
 
-        await WaitForPostAsync();
-        await WaitForUsesAsync(1);
-        (await GeneralPostCountAfterSettlingAsync()).ShouldBe(1);
-        (await UsesAsync()).Count.ShouldBe(1);
+        await this.WaitForPostAsync();
+        await this.WaitForUsesAsync(1);
+        (await this.GeneralPostCountAfterSettlingAsync()).ShouldBe(1);
+        (await this.UsesAsync()).Count.ShouldBe(1);
     }
 
     /// <summary>A name may start with <c>!</c>, and is then triggered with two.</summary>
     [Fact]
     public async Task ANameStartingWithABang_IsTriggeredWithTwo()
     {
-        await LearnAsync("!hello", "Hi!");
+        await this.LearnAsync("!hello", "Hi!");
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "!!hello");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!!hello");
 
-        (await WaitForPostAsync())["content"]!.GetValue<string>().ShouldBe("Hi!");
-        (await WaitForUsesAsync(1)).ShouldBe([(Guild.User1.Id, "!hello")]);
+        (await this.WaitForPostAsync())["content"]!.GetValue<string>().ShouldBe("Hi!");
+        (await this.WaitForUsesAsync(1)).ShouldBe([(this.Guild.User1.Id, "!hello")]);
     }
 
     /// <summary>Content with <c>@everyone</c> shows the text and pings nobody.</summary>
     [Fact]
     public async Task EveryoneInTheContent_PingsNobody()
     {
-        await LearnAsync("look", "@everyone look");
+        await this.LearnAsync("look", "@everyone look");
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "!look");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!look");
 
-        var post = await WaitForPostAsync();
+        var post = await this.WaitForPostAsync();
         post["content"]!.GetValue<string>().ShouldBe("@everyone look");
         ShouldPingNobody(post["allowed_mentions"]);
-        await WaitForUsesAsync(1);
+        await this.WaitForUsesAsync(1);
     }
 
     /// <summary>
@@ -177,31 +183,43 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task ARoleMention_FromAMemberWhoCannotPingIt_FillsMention_WithoutAPing()
     {
-        await LearnAsync("hug", "%Mention gets a hug: %Message");
+        await this.LearnAsync("hug", "%Mention gets a hug: %Message");
 
-        this._bot.SendMessage(Guild.User1, Guild.General, $"!hug <@&{Guild.ModeratorRoleId}> hi");
+        this._bot.SendMessage(
+            this.Guild.User1,
+            this.Guild.General,
+            $"!hug <@&{this.Guild.ModeratorRoleId}> hi"
+        );
 
-        var post = await WaitForPostAsync();
-        post["content"]!.GetValue<string>().ShouldBe($"<@&{Guild.ModeratorRoleId}> gets a hug: hi");
+        var post = await this.WaitForPostAsync();
+        post["content"]!
+            .GetValue<string>()
+            .ShouldBe($"<@&{this.Guild.ModeratorRoleId}> gets a hug: hi");
         ShouldPingNobody(post["allowed_mentions"]);
-        await WaitForUsesAsync(1);
+        await this.WaitForUsesAsync(1);
     }
 
     /// <summary>A role mention from an administrator pings the role.</summary>
     [Fact]
     public async Task ARoleMention_FromAnAdministrator_FillsMention_AndPingsThatRole()
     {
-        await LearnAsync("hug", "%Mention gets a hug: %Message");
+        await this.LearnAsync("hug", "%Mention gets a hug: %Message");
 
-        this._bot.SendMessage(Guild.Admin, Guild.General, $"!hug <@&{Guild.ModeratorRoleId}> hi");
+        this._bot.SendMessage(
+            this.Guild.Admin,
+            this.Guild.General,
+            $"!hug <@&{this.Guild.ModeratorRoleId}> hi"
+        );
 
-        var post = await WaitForPostAsync();
-        post["content"]!.GetValue<string>().ShouldBe($"<@&{Guild.ModeratorRoleId}> gets a hug: hi");
+        var post = await this.WaitForPostAsync();
+        post["content"]!
+            .GetValue<string>()
+            .ShouldBe($"<@&{this.Guild.ModeratorRoleId}> gets a hug: hi");
         post["allowed_mentions"]!["roles"]!
             .AsArray()
             .Select(role => role!.ToString())
-            .ShouldBe([FakeUser.Snowflake(Guild.ModeratorRoleId)]);
-        await WaitForUsesAsync(1);
+            .ShouldBe([FakeUser.Snowflake(this.Guild.ModeratorRoleId)]);
+        await this.WaitForUsesAsync(1);
     }
 
     /// <summary>
@@ -210,14 +228,14 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task EveryoneInTheMessage_IsLeftAsTyped_AndPingsNobody()
     {
-        await LearnAsync("hug", "%Mention gets a hug: %Message");
+        await this.LearnAsync("hug", "%Mention gets a hug: %Message");
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "!hug @everyone hi");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!hug @everyone hi");
 
-        var post = await WaitForPostAsync();
+        var post = await this.WaitForPostAsync();
         post["content"]!.GetValue<string>().ShouldBe(" gets a hug: @everyone hi");
         ShouldPingNobody(post["allowed_mentions"]);
-        await WaitForUsesAsync(1);
+        await this.WaitForUsesAsync(1);
     }
 
     /// <summary>
@@ -227,25 +245,25 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task AnEmbedCommand_WithoutEmbedLinks_IsReported_NotRaised()
     {
-        await LearnAsync("rules", "Be nice", true);
-        this._bot.Rest.On(HttpMethod.Post, $"channels/{Guild.General.Id}/messages", _ =>
+        await this.LearnAsync("rules", "Be nice", true);
+        this._bot.Rest.On(HttpMethod.Post, $"channels/{this.Guild.General.Id}/messages", _ =>
             FakeDiscordRest.Error(HttpStatusCode.BadRequest, 50006, "Cannot send an empty message")
         );
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "!rules");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!rules");
 
-        await WaitForPostAsync();
+        await this.WaitForPostAsync();
         await this._bot.WaitForModLogEmbedAsync(e =>
             e["description"]
                 ?.GetValue<string>()
                 ?.StartsWith(
-                    $"I could not post an embed custom command in {Guild.General.Mention}.",
+                    $"I could not post an embed custom command in {this.Guild.General.Mention}.",
                     StringComparison.Ordinal
                 ) == true
         );
         await this._bot.SettleAsync();
         this._bot.Logs.Errors.ShouldBeEmpty();
-        (await UsesAsync()).ShouldBeEmpty();
+        (await this.UsesAsync()).ShouldBeEmpty();
     }
 
     /// <summary>
@@ -260,7 +278,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     {
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "commands",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand("learn", SlashOption.String("name", name))
         );
 
@@ -281,20 +299,20 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     {
         await this._bot.SetModuleAsync(Module.Leveling, true);
         await database.Rows.SaveCommandAsync(
-            new GuildId(Guild.Id),
+            new GuildId(this.Guild.Id),
             "leaderboard",
             "custom board",
-            new ModeratorId(Guild.Admin.Id),
+            new ModeratorId(this.Guild.Admin.Id),
             DateTimeOffset.UtcNow
         );
 
-        this._bot.SendMessage(Guild.Moderator, Guild.General, "!leaderboard");
+        this._bot.SendMessage(this.Guild.Moderator, this.Guild.General, "!leaderboard");
 
-        var post = await WaitForPostAsync();
+        var post = await this.WaitForPostAsync();
         post["content"]?.GetValue<string>().ShouldNotBe("custom board");
         post["embeds"].ShouldNotBeNull().AsArray().ShouldNotBeEmpty();
-        (await GeneralPostCountAfterSettlingAsync()).ShouldBe(1);
-        (await UsesAsync()).ShouldBeEmpty();
+        (await this.GeneralPostCountAfterSettlingAsync()).ShouldBe(1);
+        (await this.UsesAsync()).ShouldBeEmpty();
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -305,16 +323,16 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     [Fact]
     public async Task StatsAndForget_RunAsTextCommands()
     {
-        await LearnAsync("hello", "hi");
+        await this.LearnAsync("hello", "hi");
 
-        this._bot.SendMessage(Guild.Admin, Guild.General, "!commands stats hello");
-        (await WaitForPostAsync())["embeds"]![0]!["author"]!["name"]!
+        this._bot.SendMessage(this.Guild.Admin, this.Guild.General, "!commands stats hello");
+        (await this.WaitForPostAsync())["embeds"]![0]!["author"]!["name"]!
             .GetValue<string>()
             .ShouldBe("Stats for !hello");
 
-        this._bot.SendMessage(Guild.Admin, Guild.General, "!commands forget hello");
+        this._bot.SendMessage(this.Guild.Admin, this.Guild.General, "!commands forget hello");
         await this._bot.Rest.WaitForRequestAsync(request =>
-            IsGeneralPost(request)
+            this.IsGeneralPost(request)
             && request.Json?["embeds"]?[0]?["description"]?.GetValue<string>()
                 == "Removed command hello"
         );
@@ -335,16 +353,16 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
     /// <summary>A reply (message type 19) to <paramref name="repliedTo" />, as Discord sends it.</summary>
     private void SendReply(FakeUser author, ulong repliedTo, string content)
     {
-        var channel = Guild.General;
+        var channel = this.Guild.General;
         this._bot.Gateway.Dispatch(
             "MESSAGE_CREATE",
             new JsonObject
             {
                 ["id"] = FakeUser.Snowflake(this._bot.NextSnowflake()),
                 ["channel_id"] = FakeUser.Snowflake(channel.Id),
-                ["guild_id"] = FakeUser.Snowflake(Guild.Id),
+                ["guild_id"] = FakeUser.Snowflake(this.Guild.Id),
                 ["author"] = author.ToJson(),
-                ["member"] = FakeGuild.MemberJson(Guild.GetMember(author), false),
+                ["member"] = FakeGuild.MemberJson(this.Guild.GetMember(author), false),
                 ["content"] = content,
                 ["timestamp"] = DateTimeOffset.UtcNow.ToString("O"),
                 ["edited_timestamp"] = null,
@@ -363,7 +381,7 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
                     ["type"] = 0,
                     ["message_id"] = FakeUser.Snowflake(repliedTo),
                     ["channel_id"] = FakeUser.Snowflake(channel.Id),
-                    ["guild_id"] = FakeUser.Snowflake(Guild.Id),
+                    ["guild_id"] = FakeUser.Snowflake(this.Guild.Id),
                 },
             }
         );
@@ -379,21 +397,22 @@ public sealed class TextTriggerTests(GrimoireCoreFactory database) : IAsyncLifet
 
     private bool IsGeneralPost(RecordedRequest request) =>
         request.Method == HttpMethod.Post
-        && request.Path == $"channels/{Guild.General.Id}/messages";
+        && request.Path == $"channels/{this.Guild.General.Id}/messages";
 
     private async Task<JsonNode> WaitForPostAsync() =>
-        (await this._bot.Rest.WaitForRequestAsync(IsGeneralPost)).Json!;
+        (await this._bot.Rest.WaitForRequestAsync(this.IsGeneralPost)).Json!;
 
     /// <summary>How many posts the bot made in #general, once it has settled.</summary>
     private Task<int> GeneralPostCountAfterSettlingAsync() =>
         this._bot.AfterSettlingAsync(() =>
-            Task.FromResult(this._bot.Rest.Requests.Count(IsGeneralPost))
+            Task.FromResult(this._bot.Rest.Requests.Count(this.IsGeneralPost))
         );
 
-    private Task<bool> PostsAfterSettlingAsync() => this._bot.SentAfterSettlingAsync(IsGeneralPost);
+    private Task<bool> PostsAfterSettlingAsync() =>
+        this._bot.SentAfterSettlingAsync(this.IsGeneralPost);
 
     private Task<List<(ulong, string)>> WaitForUsesAsync(int count) =>
-        GrimoireTestBot.EventuallyAsync(UsesAsync, uses => uses.Count >= count);
+        GrimoireTestBot.EventuallyAsync(this.UsesAsync, uses => uses.Count >= count);
 
     private Task<List<(ulong User, string Name)>> UsesAsync() => database.Rows.UsesAsync();
 }

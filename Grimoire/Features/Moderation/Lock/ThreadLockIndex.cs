@@ -73,7 +73,7 @@ public sealed class LiveThreadLockIO : IThreadLockIO
         IO.lift(() => GuildThreadLocks.Enforces(this._guilds.Find(guild), thread, now));
 
     public IO<Unit> Load(GuildId guild, Seq<(ChannelId Thread, DateTimeOffset End)> locks) =>
-        Change(guild, entry => GuildThreadLocks.Load(entry, locks));
+        this.Change(guild, entry => GuildThreadLocks.Load(entry, locks));
 
     private IO<Unit> Change(
         GuildId guild,
@@ -86,10 +86,10 @@ public sealed class LiveThreadLockIO : IThreadLockIO
         });
 
     public IO<Unit> Add(GuildId guild, ChannelId thread, DateTimeOffset end) =>
-        Change(guild, entry => GuildThreadLocks.Add(entry, thread, end));
+        this.Change(guild, entry => GuildThreadLocks.Add(entry, thread, end));
 
     public IO<Unit> Remove(GuildId guild, ChannelId thread) =>
-        Change(guild, entry => GuildThreadLocks.Remove(entry, thread));
+        this.Change(guild, entry => GuildThreadLocks.Remove(entry, thread));
 }
 
 /// <summary>

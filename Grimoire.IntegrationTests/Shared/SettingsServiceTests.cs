@@ -22,7 +22,7 @@ public sealed class SettingsServiceTests(GrimoireCoreFactory database) : IAsyncL
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
+    private GuildId GuildId => new(this.Guild.Id);
 
     public async ValueTask InitializeAsync()
     {
@@ -48,7 +48,7 @@ public sealed class SettingsServiceTests(GrimoireCoreFactory database) : IAsyncL
         foreach (var (setting, value) in new[] { (Option.Amount, 10), (Option.Amount, 12) })
             await this._bot.RunSlashCommandAndWaitAsync(
                 "level_settings",
-                Guild.Admin,
+                this.Guild.Admin,
                 SlashOption.Subcommand(
                     "set",
                     SlashOption.Enum("setting", setting),
@@ -58,7 +58,7 @@ public sealed class SettingsServiceTests(GrimoireCoreFactory database) : IAsyncL
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "settings",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand(
                 "history",
                 SlashOption.Enum("setting", SettingsHistoryChoice.Leveling)
@@ -70,7 +70,7 @@ public sealed class SettingsServiceTests(GrimoireCoreFactory database) : IAsyncL
         page.IndexOf("**v2**", StringComparison.Ordinal)
             .ShouldBeLessThan(page.IndexOf("**v1**", StringComparison.Ordinal));
         page.ShouldContain("XP per message: 10 → 12");
-        page.ShouldContain($"<@{Guild.Admin.Id}>");
+        page.ShouldContain($"<@{this.Guild.Admin.Id}>");
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public sealed class SettingsServiceTests(GrimoireCoreFactory database) : IAsyncL
     {
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "settings",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand(
                 "history",
                 SlashOption.Enum("setting", SettingsHistoryChoice.Rewards)

@@ -80,8 +80,8 @@ internal static class GrimoireServiceRegistration
                 .Configure<GatewayClientOptions>(options => options.ZombiedThreshold = 1)
                 .Configure<DiscordConfiguration>(options =>
                 {
-                    options.SlidingMessageCacheExpiration = MessageCacheSliding;
-                    options.AbsoluteMessageCacheExpiration = MessageCacheAbsolute;
+                    options.SlidingMessageCacheExpiration = _messageCacheSliding;
+                    options.AbsoluteMessageCacheExpiration = _messageCacheAbsolute;
                 })
                 .AddSingleton(database)
                 .AddSingleton(_ => DataSource(database))
@@ -231,10 +231,10 @@ internal static class GrimoireServiceRegistration
         | DiscordIntents.DirectMessages;
 
     /// <summary>How long a message stays in DSharpPlus's message cache after it was last read.</summary>
-    private static readonly TimeSpan MessageCacheSliding = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan _messageCacheSliding = TimeSpan.FromMinutes(5);
 
     /// <summary>The longest a message stays in DSharpPlus's message cache.</summary>
-    private static readonly TimeSpan MessageCacheAbsolute = TimeSpan.FromHours(1);
+    private static readonly TimeSpan _messageCacheAbsolute = TimeSpan.FromHours(1);
 
     /// <summary>The pool's largest size when the connection string leaves it at Npgsql's default.</summary>
     internal const int MaxPoolSize = 10;

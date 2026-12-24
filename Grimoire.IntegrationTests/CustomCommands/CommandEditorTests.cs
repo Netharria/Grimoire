@@ -21,7 +21,7 @@ public sealed class CommandEditorTests(GrimoireCoreFactory database) : IAsyncLif
     private GrimoireTestBot _bot = null!;
 
     private FakeGuild Guild => this._bot.Guild;
-    private GuildId GuildId => new(Guild.Id);
+    private GuildId GuildId => new(this.Guild.Id);
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
@@ -41,38 +41,47 @@ public sealed class CommandEditorTests(GrimoireCoreFactory database) : IAsyncLif
     [Fact]
     public async Task Learn_ANewName_ModalThenEditorThenSave_AndTheCommandWorks()
     {
-        var learn = await CommandsAsync("learn", "hello");
+        var learn = await this.CommandsAsync("learn", "hello");
         var modal = this._bot.ModalOf(learn).ShouldNotBeNull();
         modal["title"]!.GetValue<string>().ShouldBe("New command !hello");
 
-        var editor = await SubmitAsync(modal, "Hello there!");
+        var editor = await this.SubmitAsync(modal, "Hello there!");
         PreviewOf(editor).ShouldBe("Hello there!");
         ((int)editor["flags"]!.GetValue<long>() & (64 | 32768)).ShouldBe(64 | 32768);
         editor["components"]![0]!["content"]!
             .GetValue<string>()
             .ShouldStartWith("**Editing !hello**");
 
-        editor = await AnswerOf(
-            this._bot.ChooseRoles(Guild.Admin, editor, IdOf(editor, "deny"), Guild.KickerRoleId)
+        editor = await this.AnswerOf(
+            this._bot.ChooseRoles(
+                this.Guild.Admin,
+                editor,
+                IdOf(editor, "deny"),
+                this.Guild.KickerRoleId
+            )
         );
-        editor = await AnswerOf(this._bot.ClickButton(Guild.Admin, editor, IdOf(editor, "save")));
+        editor = await this.AnswerOf(
+            this._bot.ClickButton(this.Guild.Admin, editor, IdOf(editor, "save"))
+        );
 
         GrimoireTestBot.ComponentIds(editor).ShouldBeEmpty();
-        var saved = (await VersionsAsync("hello")).ShouldHaveSingleItem();
+        var saved = (await this.VersionsAsync("hello")).ShouldHaveSingleItem();
         saved.Content.Value.ShouldBe("Hello there!");
-        saved.Author.ShouldBe(new ModerationActor.Moderator(new ModeratorId(Guild.Admin.Id)));
-        saved.Access.Deny.ShouldHaveSingleItem().ShouldBe(new RoleId(Guild.KickerRoleId));
+        saved.Author.ShouldBe(new ModerationActor.Moderator(new ModeratorId(this.Guild.Admin.Id)));
+        saved.Access.Deny.ShouldHaveSingleItem().ShouldBe(new RoleId(this.Guild.KickerRoleId));
         await this._bot.WaitForModLogEmbedAsync(embed =>
             embed["description"]
                 ?.GetValue<string>()
                 .StartsWith(
-                    $"{Guild.Admin.Mention} asked {Guild.Bot.Mention} to learn a new command: hello",
+                    $"{this.Guild.Admin.Mention} asked {this.Guild.Bot.Mention} to learn a new command: hello",
                     StringComparison.Ordinal
                 ) == true
         );
 
-        this._bot.SendMessage(Guild.User1, Guild.General, "!hello");
-        (await WaitForGeneralPostAsync())["content"]!.GetValue<string>().ShouldBe("Hello there!");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!hello");
+        (await this.WaitForGeneralPostAsync())["content"]!
+            .GetValue<string>()
+            .ShouldBe("Hello there!");
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
@@ -82,21 +91,21 @@ public sealed class CommandEditorTests(GrimoireCoreFactory database) : IAsyncLif
     {
         await this._bot.LearnCommandAsync("hello", "Hi there");
 
-        var learn = await CommandsAsync("learn", "hello");
+        var learn = await this.CommandsAsync("learn", "hello");
         this._bot.ModalOf(learn).ShouldBeNull();
         var editor = this._bot.ResponseMessageOf(learn).ShouldNotBeNull();
         PreviewOf(editor).ShouldBe("Hi there");
 
-        var edit = this._bot.ClickButton(Guild.Admin, editor, IdOf(editor, "edit"));
+        var edit = this._bot.ClickButton(this.Guild.Admin, editor, IdOf(editor, "edit"));
         await this._bot.Rest.WaitForRequestAsync(edit.IsCallback);
         var modal = this._bot.ModalOf(edit).ShouldNotBeNull();
-        editor = await SubmitAsync(modal, "Hi again", editor);
+        editor = await this.SubmitAsync(modal, "Hi again", editor);
         PreviewOf(editor).ShouldBe("Hi again");
-        await AnswerOf(this._bot.ClickButton(Guild.Admin, editor, IdOf(editor, "save")));
+        await this.AnswerOf(this._bot.ClickButton(this.Guild.Admin, editor, IdOf(editor, "save")));
 
-        (await VersionsAsync("hello")).Count.ShouldBe(2);
-        this._bot.SendMessage(Guild.User1, Guild.General, "!hello");
-        (await WaitForGeneralPostAsync())["content"]!.GetValue<string>().ShouldBe("Hi again");
+        (await this.VersionsAsync("hello")).Count.ShouldBe(2);
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "!hello");
+        (await this.WaitForGeneralPostAsync())["content"]!.GetValue<string>().ShouldBe("Hi again");
     }
 
     /// <summary>
@@ -105,35 +114,35 @@ public sealed class CommandEditorTests(GrimoireCoreFactory database) : IAsyncLif
     [Fact]
     public async Task Learn_AnEmbed_WithAColourFromItsOwnModal()
     {
-        var editor = await SubmitAsync(
-            this._bot.ModalOf(await CommandsAsync("learn", "rules")).ShouldNotBeNull(),
+        var editor = await this.SubmitAsync(
+            this._bot.ModalOf(await this.CommandsAsync("learn", "rules")).ShouldNotBeNull(),
             "Be nice"
         );
         GrimoireTestBot
             .ComponentIds(editor)
             .ShouldNotContain(id => id.StartsWith("cc:colour:", StringComparison.Ordinal));
 
-        editor = await AnswerOf(
-            this._bot.ChooseInSelect(Guild.Admin, editor, IdOf(editor, "format"), "embed")
+        editor = await this.AnswerOf(
+            this._bot.ChooseInSelect(this.Guild.Admin, editor, IdOf(editor, "format"), "embed")
         );
-        var colour = this._bot.ClickButton(Guild.Admin, editor, IdOf(editor, "colour"));
+        var colour = this._bot.ClickButton(this.Guild.Admin, editor, IdOf(editor, "colour"));
         await this._bot.Rest.WaitForRequestAsync(colour.IsCallback);
         var modal = this._bot.ModalOf(colour).ShouldNotBeNull();
         modal["title"]!.GetValue<string>().ShouldBe("Embed colour for !rules");
-        editor = await AnswerOf(
+        editor = await this.AnswerOf(
             this._bot.SubmitModal(
-                Guild.Admin,
+                this.Guild.Admin,
                 modal,
                 new Dictionary<string, string> { ["colour"] = "#ff00aa" },
                 editor
             )
         );
         PreviewOf(editor).ShouldBe("Be nice");
-        await AnswerOf(this._bot.ClickButton(Guild.Admin, editor, IdOf(editor, "save")));
+        await this.AnswerOf(this._bot.ClickButton(this.Guild.Admin, editor, IdOf(editor, "save")));
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "command",
-            Guild.User1,
+            this.Guild.User1,
             SlashOption.String("command_name", "rules")
         );
         reply.Description.ShouldBe("Be nice");
@@ -146,7 +155,7 @@ public sealed class CommandEditorTests(GrimoireCoreFactory database) : IAsyncLif
     [InlineData("admin")]
     public async Task TheOwnerAndAnAdministrator_CanLearn(string who)
     {
-        var invoker = who == "owner" ? Guild.Owner : Guild.Admin;
+        var invoker = who == "owner" ? this.Guild.Owner : this.Guild.Admin;
         var learn = this._bot.RunSlashCommand(
             "commands",
             invoker,
@@ -162,9 +171,9 @@ public sealed class CommandEditorTests(GrimoireCoreFactory database) : IAsyncLif
         );
         await this._bot.Rest.WaitForRequestAsync(submit.IsCallback);
         var editor = this._bot.ResponseMessageOf(submit).ShouldNotBeNull();
-        await AnswerOf(this._bot.ClickButton(invoker, editor, IdOf(editor, "save")));
+        await this.AnswerOf(this._bot.ClickButton(invoker, editor, IdOf(editor, "save")));
 
-        (await VersionsAsync("hello"))
+        (await this.VersionsAsync("hello"))
             .ShouldHaveSingleItem()
             .Author.ShouldBe(new ModerationActor.Moderator(new ModeratorId(invoker.Id)));
     }
@@ -175,13 +184,13 @@ public sealed class CommandEditorTests(GrimoireCoreFactory database) : IAsyncLif
     {
         await this._bot.SetLogChannelAsync(GuildLogType.Moderation, null);
 
-        var editor = await SubmitAsync(
-            this._bot.ModalOf(await CommandsAsync("learn", "hello")).ShouldNotBeNull(),
+        var editor = await this.SubmitAsync(
+            this._bot.ModalOf(await this.CommandsAsync("learn", "hello")).ShouldNotBeNull(),
             "hi"
         );
-        await AnswerOf(this._bot.ClickButton(Guild.Admin, editor, IdOf(editor, "save")));
+        await this.AnswerOf(this._bot.ClickButton(this.Guild.Admin, editor, IdOf(editor, "save")));
 
-        (await VersionsAsync("hello")).ShouldHaveSingleItem();
+        (await this.VersionsAsync("hello")).ShouldHaveSingleItem();
         (
             await this._bot.SentAfterSettlingAsync(request =>
                 request.Method == HttpMethod.Post
@@ -201,40 +210,40 @@ public sealed class CommandEditorTests(GrimoireCoreFactory database) : IAsyncLif
         await this._bot.LearnCommandAsync("hello", "second", at: first.AddHours(1));
 
         var picker = this
-            ._bot.ResponseMessageOf(await CommandsAsync("history", "hello"))
+            ._bot.ResponseMessageOf(await this.CommandsAsync("history", "hello"))
             .ShouldNotBeNull();
         PreviewOf(picker).ShouldBe("second");
         Options(picker)
             .Select(option => option["label"]!.GetValue<string>()[..2])
             .ShouldBe(["v2", "v1"]);
 
-        picker = await AnswerOf(
+        picker = await this.AnswerOf(
             this._bot.ChooseInSelect(
-                Guild.Admin,
+                this.Guild.Admin,
                 picker,
                 IdOf(picker, "pick"),
                 Options(picker)[1]["value"]!.GetValue<string>()
             )
         );
         PreviewOf(picker).ShouldBe("first");
-        picker = await AnswerOf(
-            this._bot.ClickButton(Guild.Admin, picker, IdOf(picker, "restore"))
+        picker = await this.AnswerOf(
+            this._bot.ClickButton(this.Guild.Admin, picker, IdOf(picker, "restore"))
         );
 
         StatusOf(picker).ShouldStartWith("✅ Restored !hello to version 1");
-        (await VersionsAsync("hello")).Count.ShouldBe(3);
+        (await this.VersionsAsync("hello")).Count.ShouldBe(3);
         await this._bot.WaitForModLogEmbedAsync(embed =>
             embed["description"]
                 ?.GetValue<string>()
                 .StartsWith(
-                    $"{Guild.Admin.Mention} reverted command `hello`",
+                    $"{this.Guild.Admin.Mention} reverted command `hello`",
                     StringComparison.Ordinal
                 ) == true
         );
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "command",
-            Guild.User1,
+            this.Guild.User1,
             SlashOption.String("command_name", "hello")
         );
         reply.Description.ShouldBe("first");
@@ -249,31 +258,31 @@ public sealed class CommandEditorTests(GrimoireCoreFactory database) : IAsyncLif
         await this._bot.LearnCommandAsync("hello", "first", at: first);
         await this._bot.LearnCommandAsync("hello", "second", at: first.AddHours(1));
         var picker = this
-            ._bot.ResponseMessageOf(await CommandsAsync("history", "hello"))
+            ._bot.ResponseMessageOf(await this.CommandsAsync("history", "hello"))
             .ShouldNotBeNull();
-        picker = await AnswerOf(
+        picker = await this.AnswerOf(
             this._bot.ChooseInSelect(
-                Guild.Admin,
+                this.Guild.Admin,
                 picker,
                 IdOf(picker, "pick"),
                 Options(picker)[1]["value"]!.GetValue<string>()
             )
         );
 
-        var editor = await AnswerOf(
-            this._bot.ClickButton(Guild.Admin, picker, IdOf(picker, "edit_version"))
+        var editor = await this.AnswerOf(
+            this._bot.ClickButton(this.Guild.Admin, picker, IdOf(picker, "edit_version"))
         );
         PreviewOf(editor).ShouldBe("first");
-        var edit = this._bot.ClickButton(Guild.Admin, editor, IdOf(editor, "edit"));
+        var edit = this._bot.ClickButton(this.Guild.Admin, editor, IdOf(editor, "edit"));
         await this._bot.Rest.WaitForRequestAsync(edit.IsCallback);
-        editor = await SubmitAsync(
+        editor = await this.SubmitAsync(
             this._bot.ModalOf(edit).ShouldNotBeNull(),
             "first, edited",
             editor
         );
-        await AnswerOf(this._bot.ClickButton(Guild.Admin, editor, IdOf(editor, "save")));
+        await this.AnswerOf(this._bot.ClickButton(this.Guild.Admin, editor, IdOf(editor, "save")));
 
-        (await VersionsAsync("hello"))
+        (await this.VersionsAsync("hello"))
             .MaxBy(version => version.CreatedAt)!
             .Content.Value.ShouldBe("first, edited");
     }
@@ -284,7 +293,7 @@ public sealed class CommandEditorTests(GrimoireCoreFactory database) : IAsyncLif
         (
             await this._bot.RunSlashCommandAndWaitAsync(
                 "commands",
-                Guild.Admin,
+                this.Guild.Admin,
                 SlashOption.Subcommand("history", SlashOption.String("name", "nope"))
             )
         ).Description.ShouldBe("No command named `nope` exists.");
@@ -295,23 +304,23 @@ public sealed class CommandEditorTests(GrimoireCoreFactory database) : IAsyncLif
     {
         await this._bot.LearnCommandAsync("hello", "Hi there");
         var editor = this
-            ._bot.ResponseMessageOf(await CommandsAsync("learn", "hello"))
+            ._bot.ResponseMessageOf(await this.CommandsAsync("learn", "hello"))
             .ShouldNotBeNull();
 
-        var press = this._bot.ClickButton(Guild.User1, editor, IdOf(editor, "save"));
+        var press = this._bot.ClickButton(this.Guild.User1, editor, IdOf(editor, "save"));
 
         var refusal = (await this._bot.Rest.WaitForRequestAsync(press.IsCallback)).Json!;
         refusal["data"]!["embeds"]![0]!["description"]!
             .GetValue<string>()
             .ShouldBe("You need the Manage Server permission to do this.");
-        (await VersionsAsync("hello")).Count.ShouldBe(1);
+        (await this.VersionsAsync("hello")).Count.ShouldBe(1);
     }
 
     private async Task<FakeInteraction> CommandsAsync(string subcommand, string name)
     {
         var interaction = this._bot.RunSlashCommand(
             "commands",
-            Guild.Admin,
+            this.Guild.Admin,
             SlashOption.Subcommand(subcommand, SlashOption.String("name", name))
         );
         await this._bot.Rest.WaitForRequestAsync(interaction.IsCallback);
@@ -324,9 +333,9 @@ public sealed class CommandEditorTests(GrimoireCoreFactory database) : IAsyncLif
         string text,
         JsonObject? message = null
     ) =>
-        await AnswerOf(
+        await this.AnswerOf(
             this._bot.SubmitModal(
-                Guild.Admin,
+                this.Guild.Admin,
                 modal,
                 new Dictionary<string, string> { ["text"] = text },
                 message
@@ -391,10 +400,10 @@ public sealed class CommandEditorTests(GrimoireCoreFactory database) : IAsyncLif
         (
             await this._bot.Rest.WaitForRequestAsync(request =>
                 request.Method == HttpMethod.Post
-                && request.Path == $"channels/{Guild.General.Id}/messages"
+                && request.Path == $"channels/{this.Guild.General.Id}/messages"
             )
         ).Json!;
 
     private Task<Seq<LearnedCommand>> VersionsAsync(string name) =>
-        database.Rows.VersionsAsync(GuildId, name);
+        database.Rows.VersionsAsync(this.GuildId, name);
 }

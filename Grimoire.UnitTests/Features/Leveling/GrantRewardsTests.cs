@@ -55,7 +55,7 @@ public sealed class GrantRewardsTests
     {
         this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 5)));
 
-        await Run(4).ShouldSucceed();
+        await this.Run(4).ShouldSucceed();
 
         this._env.Journal.Entries.ShouldNotContain(entry =>
             entry.StartsWith("discord", StringComparison.Ordinal)
@@ -67,12 +67,12 @@ public sealed class GrantRewardsTests
     {
         this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 2), Reward(Silver, 3)));
 
-        await Run(3).ShouldSucceed();
+        await this.Run(3).ShouldSucceed();
 
-        Granted.ShouldBe([Bronze, Silver]);
-        Posts(GuildLogType.LevelRewards)
+        this.Granted.ShouldBe([Bronze, Silver]);
+        this.Posts(GuildLogType.LevelRewards)
             .ShouldBe([$"<@{Earner.Value}> has earned <@&{Bronze}> <@&{Silver}>"]);
-        Posts(GuildLogType.Leveling).ShouldBeEmpty();
+        this.Posts(GuildLogType.Leveling).ShouldBeEmpty();
         this._env.Discord.RoleChanges.ShouldAllBe(change =>
             change.Reason == Some(GrantRewards<GrimoireRuntime>.Reason)
         );
@@ -83,9 +83,9 @@ public sealed class GrantRewardsTests
     {
         this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 2)));
 
-        await Run(3, TheEarner with { Roles = [Bronze] }).ShouldSucceed();
+        await this.Run(3, TheEarner with { Roles = [Bronze] }).ShouldSucceed();
 
-        Granted.ShouldBeEmpty();
+        this.Granted.ShouldBeEmpty();
         this._env.GuildLog.Sent.ShouldBeEmpty();
     }
 
@@ -97,11 +97,11 @@ public sealed class GrantRewardsTests
             RewardsOf(Reward(Everyone, 2), Reward(Above, 3), Reward(Bronze, 4))
         );
 
-        await Run(4).ShouldSucceed();
+        await this.Run(4).ShouldSucceed();
 
-        Granted.ShouldBe([Bronze]);
+        this.Granted.ShouldBe([Bronze]);
         this._env.GuildIssues.Reported.Single().Code.ShouldBe("leveling.reward-roles-forbidden");
-        Results.ShouldBe(["refused", "refused", "granted"]);
+        this.Results.ShouldBe(["refused", "refused", "granted"]);
     }
 
     /// <summary>One reward Discord refuses with a 400 doesn't stop the rest; the step fails once they're done.</summary>
@@ -111,12 +111,13 @@ public sealed class GrantRewardsTests
         this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 2), Reward(Silver, 3, "Well done")));
         this._env.Discord.Fails("Discord.GrantRole", Error.New("400 Bad Request"), 1);
 
-        (await Run(3)).ShouldFail().Message.ShouldBe("400 Bad Request");
+        (await this.Run(3)).ShouldFail().Message.ShouldBe("400 Bad Request");
 
-        Granted.ShouldBe([Silver]);
-        Results.ShouldBe(["failed", "granted"]);
+        this.Granted.ShouldBe([Silver]);
+        this.Results.ShouldBe(["failed", "granted"]);
         this._env.Discord.DirectMessages.Single().User.ShouldBe(Earner);
-        Posts(GuildLogType.LevelRewards).ShouldBe([$"<@{Earner.Value}> has earned <@&{Silver}>"]);
+        this.Posts(GuildLogType.LevelRewards)
+            .ShouldBe([$"<@{Earner.Value}> has earned <@&{Silver}>"]);
     }
 
     /// <summary>The reward post names the member in its title and footer; the span counts only the roles granted.</summary>
@@ -183,10 +184,10 @@ public sealed class GrantRewardsTests
         this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 2), Reward(Silver, 3)));
         this._env.Discord.Fails("Discord.GrantRole", new NotFound("Unknown Role"), 1);
 
-        await Run(3).ShouldSucceed();
+        await this.Run(3).ShouldSucceed();
 
-        Granted.ShouldBe([Silver]);
-        Results.ShouldBe(["missing", "granted"]);
+        this.Granted.ShouldBe([Silver]);
+        this.Results.ShouldBe(["missing", "granted"]);
     }
 
     [Fact]
@@ -198,7 +199,7 @@ public sealed class GrantRewardsTests
             FakeDiscord.MissingPermission(Guild, "Manage Roles")
         );
 
-        await Run(3).ShouldSucceed();
+        await this.Run(3).ShouldSucceed();
 
         this._env.GuildIssues.Reported.Single().Code.ShouldBe("leveling.reward-roles-forbidden");
         this._env.GuildLog.Sent.ShouldBeEmpty();
@@ -209,9 +210,9 @@ public sealed class GrantRewardsTests
     {
         this._env.Settings.Has(Guild, RewardsOf(Reward(new RoleId(999), 2), Reward(Bronze, 3)));
 
-        await Run(3).ShouldSucceed();
+        await this.Run(3).ShouldSucceed();
 
-        Granted.ShouldBe([Bronze]);
+        this.Granted.ShouldBe([Bronze]);
         this._env.GuildIssues.Reported.ShouldBeEmpty();
     }
 
@@ -220,7 +221,7 @@ public sealed class GrantRewardsTests
     {
         this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 2, @"Line one\nLine two \d")));
 
-        await Run(2).ShouldSucceed();
+        await this.Run(2).ShouldSucceed();
 
         var dm = this._env.Discord.DirectMessages.Single().Message.Embeds.Single();
         dm.Author!.Name.ShouldBe("Congratulations on earning Bronze!");
@@ -233,9 +234,9 @@ public sealed class GrantRewardsTests
     {
         this._env.Settings.Has(Guild, RewardsOf(Reward(Bronze, 2)));
 
-        await Run(2).ShouldSucceed();
+        await this.Run(2).ShouldSucceed();
 
-        Granted.ShouldBe([Bronze]);
+        this.Granted.ShouldBe([Bronze]);
         this._env.Discord.DirectMessages.ShouldBeEmpty();
     }
 
@@ -248,14 +249,14 @@ public sealed class GrantRewardsTests
             new Forbidden("Cannot send messages to this user")
         );
 
-        await Run(2).ShouldSucceed();
+        await this.Run(2).ShouldSucceed();
 
-        Granted.ShouldBe([Bronze]);
+        this.Granted.ShouldBe([Bronze]);
         this._env.Log.Entries.ShouldContain(entry =>
             entry.Level == LogLevel.Information
             && entry.Template.StartsWith("Could not send the level reward")
         );
-        Posts(GuildLogType.LevelRewards).ShouldHaveSingleItem();
-        Results.ShouldBe(["granted", "dm_failed"]);
+        this.Posts(GuildLogType.LevelRewards).ShouldHaveSingleItem();
+        this.Results.ShouldBe(["granted", "dm_failed"]);
     }
 }

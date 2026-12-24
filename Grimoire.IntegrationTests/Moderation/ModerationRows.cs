@@ -429,9 +429,9 @@ internal static class ModerationRows
         DateTimeOffset SinOn
     )
     {
-        public SinId SinId => new(Id);
-        public SinType Type => (SinType)TypeNumber;
-        public ModerationActor Actor => ActorOf(ModeratorId);
+        public SinId SinId => new(this.Id);
+        public SinType Type => (SinType)this.TypeNumber;
+        public ModerationActor Actor => ActorOf(this.ModeratorId);
     }
 
     /// <summary>A sin's or a pardon's reason as stored.</summary>
@@ -442,19 +442,19 @@ internal static class ModerationRows
         DateTimeOffset SetAt
     )
     {
-        public ModerationActor Actor => ActorOf(ModeratorId);
+        public ModerationActor Actor => ActorOf(this.ModeratorId);
     }
 
     /// <summary>A pardon as stored.</summary>
     public sealed record StoredPardon(long SinId, long ModeratorId, DateTimeOffset SetAt)
     {
-        public ModeratorId Moderator => new((ulong)ModeratorId);
+        public ModeratorId Moderator => new((ulong)this.ModeratorId);
     }
 
     /// <summary>A published post as stored.</summary>
     public sealed record StoredPost(long SinId, int TypeNumber, MessageId MessageId)
     {
-        public PublishType Type => (PublishType)TypeNumber;
+        public PublishType Type => (PublishType)this.TypeNumber;
     }
 
     /// <summary>The row counts of the moderation tables.</summary>

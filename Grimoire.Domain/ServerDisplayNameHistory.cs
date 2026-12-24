@@ -12,7 +12,7 @@ public readonly record struct DisplayName
 {
     private DisplayName(string value)
     {
-        Value = value;
+        this.Value = value;
     }
 
     public string Value { get; }
@@ -22,5 +22,5 @@ public readonly record struct DisplayName
     /// <summary>The value Discord sent, trimmed.</summary>
     public static DisplayName FromDiscord(string value) => new(value.Trim());
 
-    public override string ToString() => Value;
+    public override string ToString() => this.Value;
 }

@@ -29,10 +29,10 @@ internal sealed class UsernameBackfill(GrimoireEnv env)
     protected override Eff<GrimoireRuntime, Unit> Tick() =>
         this._cursor.Value.Match(
             after =>
-                Items.Item(
+                this.Items.Item(
                     "usernames",
                     from next in BackfillUsernames<GrimoireRuntime>.Page(after)
-                    from _ in Moved(next)
+                    from _ in this.Moved(next)
                     select unit
                 ),
             () => Effect.Done<GrimoireRuntime>()

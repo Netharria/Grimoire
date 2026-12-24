@@ -19,9 +19,9 @@ namespace Grimoire.UnitTests.Features.Moderation.Diagnostics;
 /// <summary>Moderation's section of the report: the summary lines and the attached details.</summary>
 public sealed class ModerationDiagnosticsEmbedsTests
 {
-    private static readonly ChannelId Second = new(101);
-    private static readonly ChannelId Category = new(200);
-    private static readonly ChannelId Inside = new(201);
+    private static readonly ChannelId _second = new(101);
+    private static readonly ChannelId _category = new(200);
+    private static readonly ChannelId _inside = new(201);
 
     private static string Table(params string[] cells) => MarkdownText.Table(cells, 3);
 
@@ -76,7 +76,7 @@ public sealed class ModerationDiagnosticsEmbedsTests
                 [
                     Channel(General, DiscordChannelType.Text, None),
                     Channel(
-                        Second,
+                        _second,
                         DiscordChannelType.Text,
                         None,
                         MuteDeny,
@@ -103,7 +103,7 @@ public sealed class ModerationDiagnosticsEmbedsTests
             Guild(
                 [
                     Channel(General, DiscordChannelType.Text, None),
-                    Channel(Second, DiscordChannelType.Text, None, hidden),
+                    Channel(_second, DiscordChannelType.Text, None, hidden),
                 ],
                 bot: Lockable
             )
@@ -132,7 +132,7 @@ public sealed class ModerationDiagnosticsEmbedsTests
             Guild(
                 [
                     Channel(overwrites: Role(MemberRole, Speak)),
-                    Channel(Second, DiscordChannelType.Text, None, Role(BotRole, deny: See)),
+                    Channel(_second, DiscordChannelType.Text, None, Role(BotRole, deny: See)),
                     Channel(new ChannelId(102), DiscordChannelType.Text, None),
                 ],
                 bot: Lockable
@@ -166,9 +166,9 @@ public sealed class ModerationDiagnosticsEmbedsTests
         Module(
             Guild(
                 [
-                    Channel(Category, DiscordChannelType.Category, None),
-                    Channel(Inside, DiscordChannelType.Text, Some(Category)),
-                    Channel(Second, DiscordChannelType.Text, None, BotMember(BotOverwrite())),
+                    Channel(_category, DiscordChannelType.Category, None),
+                    Channel(_inside, DiscordChannelType.Text, Some(_category)),
+                    Channel(_second, DiscordChannelType.Text, None, BotMember(BotOverwrite())),
                 ],
                 Roles(See),
                 Lockable
@@ -211,8 +211,8 @@ public sealed class ModerationDiagnosticsEmbedsTests
         Module(
             Guild(
                 [
-                    Channel(Category, DiscordChannelType.Category, None, hidden),
-                    Channel(Inside, DiscordChannelType.Text, Some(Category), hidden),
+                    Channel(_category, DiscordChannelType.Category, None, hidden),
+                    Channel(_inside, DiscordChannelType.Text, Some(_category), hidden),
                 ],
                 bot: Lockable
             )

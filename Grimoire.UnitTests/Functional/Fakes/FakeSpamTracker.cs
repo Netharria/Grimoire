@@ -21,7 +21,7 @@ public sealed class FakeSpamTracker(Journal journal) : ISpamTrackerIO
 
     public IO<SpamVerdict> Score(SpamKey key, MessageFacts facts) =>
         IO.lift(() => journal.Add("spam Score"))
-            .Bind(_ => this._verdict.Match(IO.pure, () => Live.Score(key, facts)));
+            .Bind(_ => this._verdict.Match(IO.pure, () => this.Live.Score(key, facts)));
 
     /// <summary>Every message from now on gets <paramref name="verdict" />.</summary>
     public FakeSpamTracker Says(SpamVerdict verdict)

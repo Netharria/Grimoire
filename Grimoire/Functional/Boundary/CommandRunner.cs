@@ -45,15 +45,15 @@ public sealed partial class CommandRunner(
         Func<TIn, Reply> launcher
     ) =>
         ctx is SlashCommandContext slash
-            ? Open(slash, input, open)
-            : Run(ctx, input, value => Eff<CommandRuntime, Reply>.Pure(launcher(value)));
+            ? this.Open(slash, input, open)
+            : this.Run(ctx, input, value => Eff<CommandRuntime, Reply>.Pure(launcher(value)));
 
     /// <summary>A command whose privacy is static: <see cref="PrivateReplyAttribute" />, or public without it.</summary>
     public Task Run<TIn>(
         CommandContext ctx,
         Func<Invocation, Validation<Error, TIn>> input,
         Func<TIn, Eff<CommandRuntime, Reply>> act
-    ) => Execute(ctx, _ => Eff<CommandRuntime, Privacy>.Pure(StaticPrivacy(ctx)), input, act);
+    ) => this.Execute(ctx, _ => Eff<CommandRuntime, Privacy>.Pure(StaticPrivacy(ctx)), input, act);
 
     private Task Execute<TIn>(
         CommandContext ctx,
@@ -61,7 +61,7 @@ public sealed partial class CommandRunner(
         Func<Invocation, Validation<Error, TIn>> input,
         Func<TIn, Eff<CommandRuntime, Reply>> act
     ) =>
-        Execute(
+        this.Execute(
             ctx,
             privacy,
             _ => Eff<CommandRuntime, Unit>.Pure(unit),
@@ -85,7 +85,7 @@ public sealed partial class CommandRunner(
     )
     {
         var invocation = InvocationOf(ctx);
-        return Execute(
+        return this.Execute(
             ctx,
             invocation,
             CommandBoundary<CommandRuntime>.Open(
@@ -116,7 +116,7 @@ public sealed partial class CommandRunner(
         Func<Invocation, Eff<CommandRuntime, Privacy>> privacy,
         Func<Invocation, Validation<Error, TIn>> input,
         Func<TIn, Eff<CommandRuntime, Reply>> act
-    ) => Execute(ctx, privacy, input, act);
+    ) => this.Execute(ctx, privacy, input, act);
 
     /// <summary>
     ///     A moderator or admin command: after the module gate, the server and the bot are read through DSharpPlus's
@@ -128,7 +128,7 @@ public sealed partial class CommandRunner(
         Func<Invocation, ModeratorCallInput, Validation<Error, TIn>> input,
         Func<TIn, Eff<CommandRuntime, Reply>> act
     ) =>
-        Execute(
+        this.Execute(
             ctx,
             _ => Eff<CommandRuntime, Privacy>.Pure(StaticPrivacy(ctx)),
             invocation =>
@@ -149,7 +149,7 @@ public sealed partial class CommandRunner(
     )
     {
         var invocation = InvocationOf(ctx);
-        return Execute(
+        return this.Execute(
             ctx,
             invocation,
             CommandBoundary<CommandRuntime>.Run(
@@ -194,7 +194,7 @@ public sealed partial class CommandRunner(
 
     /// <summary>A command with nothing to validate.</summary>
     public Task Run(CommandContext ctx, Func<Invocation, Eff<CommandRuntime, Reply>> act) =>
-        Execute(
+        this.Execute(
             ctx,
             _ => Eff<CommandRuntime, Privacy>.Pure(StaticPrivacy(ctx)),
             invocation => Success<Error, Invocation>(invocation),
