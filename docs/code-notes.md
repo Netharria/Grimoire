@@ -787,6 +787,24 @@ on, and `/UserInfo` checks each part's module before asking it for its fields.
   handler that makes HttpClient spans (`RecordedRequest.Activity` stands in for them there).
 - `DatabaseTestEnv` runs reads on a read-only connection: a statement marked as a read that writes fails with `25006`.
 
+### Mutation testing (`stryker-config.json`, `tools/MutationFloor.cs`)
+
+- Stryker runs only the unit tests. A file that holds nothing but wiring (DSharpPlus, Npgsql, host or DI calls) is
+  excluded by path in `mutate`, after its logic has moved into a pure function with unit tests. A new wiring file goes
+  on that list in the change that creates it.
+- Log text isn't mutated: `ignore-methods` lists `Log<*>.Debug` and its siblings (the generic form; `Log.Error`
+  doesn't match) and each `[LoggerMessage]` partial by name (a `Log*` wildcard would also catch `SinLog.Log`). A new
+  partial goes on the list.
+- Every mutated file scores at least 60% by `MutationFloor`. `OutboxSteps.cs` is excepted in the tool: its one
+  survivor is `RethrowAtShutdown`'s shutdown branch, and language-ext fails an effect on a cancelled token before that
+  check runs, so the check is never true. The shutdown checks in `EventBoundary` and the PluralKit lookup's catch have
+  equivalent mutants for the same reason.
+- Stryker reuses its test host across mutants, so a value built once (a static field, a `{ get; } =` initializer,
+  cached `JsonSerializerOptions`) keeps the first mutant's code. Such a value holding logic or text is a `=>` property
+  or built by a method the tests call (`IssueCheckJson.NewOptions`, `DapperTypeHandlers.Handlers`).
+- Retry schedules are written as `jitter(…).Apply(exponential(…).Take(n))`: with `&` and `|`, the swapped operator
+  gives the same schedule, a mutant no test can kill.
+
 ### Integration test harness (`Grimoire.IntegrationTests`)
 
 - `TestPostgres` runs one container and copies a migrated template per fixture. Copies are made one at a time (Postgres
