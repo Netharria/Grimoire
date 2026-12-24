@@ -65,7 +65,7 @@ public static class SettingsJson
         JsonSerializer.Deserialize<T>(json, Options)
         ?? throw new InvariantViolationException($"A stored {T.Kind} settings document is null.");
 
-    private sealed class RewardMessageConverter : JsonConverter<RewardMessage>
+    internal sealed class RewardMessageConverter : JsonConverter<RewardMessage>
     {
         public override RewardMessage Read(
             ref Utf8JsonReader reader,
@@ -84,7 +84,7 @@ public static class SettingsJson
     }
 
     /// <summary>The auto-pardon window in whole seconds. A stored 0 or less is no setting.</summary>
-    private sealed class AutoPardonConverter : JsonConverter<AutoPardonWindow?>
+    internal sealed class AutoPardonConverter : JsonConverter<AutoPardonWindow?>
     {
         public override bool HandleNull => true;
 

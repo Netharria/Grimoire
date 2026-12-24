@@ -15,6 +15,9 @@ namespace Grimoire.UnitTests.Features.Logging.UserLogging;
 
 public sealed class UserLogEmbedsTests
 {
+    private static IEnumerable<bool> Inline(DiscordEmbed embed) =>
+        embed.Fields!.Select(field => field.Inline);
+
     private static string Field(DiscordEmbed embed, string name) =>
         embed.Fields!.Single(field => field.Name == name).Value!;
 
@@ -32,6 +35,7 @@ public sealed class UserLogEmbedsTests
         Field(embed, "User").ShouldBe("<@40>");
         Field(embed, "Before").ShouldBe("old");
         Field(embed, "After").ShouldBe("new");
+        Inline(embed).ShouldBe([false, true, true]);
         embed.Thumbnail!.Url!.ToString().ShouldBe(UserAvatar("abc"));
         embed.Color.ShouldBe(GrimoireColor.Mint);
     }
@@ -49,6 +53,7 @@ public sealed class UserLogEmbedsTests
         embed.Author!.Name.ShouldBe("Display Name Updated");
         Field(embed, "Before").ShouldBe("`None`");
         Field(embed, "After").ShouldBe("nick");
+        Inline(embed).ShouldBe([false, true, true]);
     }
 
     [Fact]
@@ -63,6 +68,9 @@ public sealed class UserLogEmbedsTests
             .Build();
 
         embed.Author!.Name.ShouldBe("Avatar Updated");
+        embed.Description.ShouldBe(
+            "**User:** <@40>\n\nOld avatar in thumbnail. New avatar down below"
+        );
         embed
             .Thumbnail!.Url!.ToString()
             .ShouldBe("https://cdn.discordapp.com/avatars/40/old.png?size=128");

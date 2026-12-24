@@ -395,4 +395,19 @@ public sealed class LeaderboardRefreshTests
 
         env.Database.Calls.Map(call => call.Name).ShouldBe([LeaderboardSql.RefreshName]);
     }
+
+    [Fact]
+    public async Task A_tick_refreshes_the_ranks_as_one_item()
+    {
+        var env = new TestEnv();
+        env.Database.Affects(LeaderboardSql.RefreshName, 1);
+        using var worker = new LeaderboardRefresh(env.Env);
+
+        await worker.RunTickAsync(CancellationToken.None);
+
+        env.Database.Calls.Map(call => call.Name).ShouldBe([LeaderboardSql.RefreshName]);
+        env.Telemetry.Spans.Single(span => span.Operation.Kind is OperationKind.WorkerItem)
+            .Operation.Tags.Find(TelemetryNames.WorkerItem)
+            .ShouldBe(Some((object)"leaderboard"));
+    }
 }

@@ -205,4 +205,48 @@ public sealed class StrandedItemsRejoinTests
 
         this._env.GuildIssues.Reported.ShouldBeEmpty();
     }
+
+    [Fact]
+    public async Task Both_reads_look_back_thirty_days()
+    {
+        this._env.Database.Returns<MuteSql.StrandedMuteRecord>(MuteSql.BotRemovedSinceName)
+            .Returns<LockSql.StrandedLockRecord>(LockSql.ChannelsBotRemovedSinceName);
+
+        await this.Rejoin().ShouldSucceed();
+
+        this._env.Database.Calls.Map(call => ModerationFixture.Value(call.Parameters!, "Since"))
+            .ShouldBe([TestEnv.Start.AddDays(-30), TestEnv.Start.AddDays(-30)]);
+    }
+
+    [Fact]
+    public async Task Only_a_mute_is_still_an_issue()
+    {
+        this._env.Database.Returns(
+                MuteSql.BotRemovedSinceName,
+                new MuteSql.StrandedMuteRecord(new SinId(5), new UserId(40), At)
+            )
+            .Returns<LockSql.StrandedLockRecord>(LockSql.ChannelsBotRemovedSinceName);
+
+        await this.Rejoin().ShouldSucceed();
+
+        this._env.GuildIssues.Reported.ShouldBe([
+            GuildIssueCatalog.ItemsEndedWhileAway(Guild, [new UserId(40)], []),
+        ]);
+    }
+
+    [Fact]
+    public async Task Only_a_lock_is_still_an_issue()
+    {
+        this._env.Database.Returns<MuteSql.StrandedMuteRecord>(MuteSql.BotRemovedSinceName)
+            .Returns(
+                LockSql.ChannelsBotRemovedSinceName,
+                new LockSql.StrandedLockRecord(new ChannelId(70), At)
+            );
+
+        await this.Rejoin().ShouldSucceed();
+
+        this._env.GuildIssues.Reported.ShouldBe([
+            GuildIssueCatalog.ItemsEndedWhileAway(Guild, [], [new ChannelId(70)]),
+        ]);
+    }
 }

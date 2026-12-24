@@ -38,20 +38,24 @@ internal sealed partial class SpamFilterCommands(CommandRunner runner)
             ctx,
             (invocation, call) => ModeratorCall.Of(invocation, call),
             call => OpenChannelRules<CommandRuntime>.Run(SpamFilterChannels.Rules, call),
-            call =>
-                EditorLauncher.Of(
-                    "Spam filter channels",
-                    $"{MentionText.Of(call.Acting.Moderator)} asked to edit them.",
-                    SpamFilterChannels.Rules.Open,
-                    "✏️ Open the editor"
-                )
+            SpamFilterChannels.Launcher
         );
 }
 
 /// <summary>The spam filter's channel rules: Never filter and Always filter.</summary>
 public static class SpamFilterChannels
 {
-    public static ChannelRuleSet<SpamFilterOverrides> Rules { get; } =
+    /// <summary>The public reply of the text command: its button opens the editor privately.</summary>
+    [System.Diagnostics.Contracts.Pure]
+    public static Reply Launcher(ModeratorCall call) =>
+        EditorLauncher.Of(
+            "Spam filter channels",
+            $"{MentionText.Of(call.Acting.Moderator)} asked to edit them.",
+            SpamFilterChannels.Rules.Open,
+            "✏️ Open the editor"
+        );
+
+    public static ChannelRuleSet<SpamFilterOverrides> Rules =>
         new(
             "spam",
             "spam_channels",

@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
+using Grimoire.Features.CustomCommands;
 using Grimoire.Features.CustomCommands.Learn;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
@@ -56,6 +57,11 @@ public sealed class EditorRouteTests
                 CallFixture.At
             )
             .Bind(session => session is EditorSession.Editing(var draft) ? Some(draft) : None);
+
+    private Seq<object> SavesCounted =>
+        this._env.Telemetry.Counts.Choose(count =>
+            count.Tags.Find(CustomCommandTelemetry.CustomCommandSave)
+        );
 
     private void SaveReturns(DateTimeOffset? newest, bool saved = true) =>
         this._env.Database.Returns(
@@ -302,6 +308,21 @@ public sealed class EditorRouteTests
         Update(answer, Components).ShouldBeEmpty();
         answer.Log.IsSome.ShouldBeTrue();
         this.Kept().IsNone.ShouldBeTrue();
+        this.SavesCounted.ShouldBe(["updated"]);
+    }
+
+    [Fact]
+    public async Task Save_OfANewName_CountsAsAdded()
+    {
+        await this.Open();
+        await this.Press(EditDraft<GrimoireRuntime>.Submit, Submitted(First, "Hello"));
+        this.SaveReturns(null);
+
+        (
+            await this.Press(SaveDraft<GrimoireRuntime>.Save, Pressed(EditorIds.Save, First))
+        ).ShouldSucceed();
+
+        this.SavesCounted.ShouldBe(["added"]);
     }
 
     [Fact]
@@ -373,6 +394,7 @@ public sealed class EditorRouteTests
 
         var save = this._env.Database.Calls.Single(sql => sql.Name == CustomCommandSql.SaveName);
         ModerationFixture.Value(save.Parameters!, "Any").ShouldBe(true);
+        this.SavesCounted.ShouldBe(["forced"]);
     }
 
     [Fact]

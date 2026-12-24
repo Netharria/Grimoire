@@ -35,13 +35,7 @@ public partial class LogSettingsCommands
                 ctx,
                 (invocation, call) => ModeratorCall.Of(invocation, call),
                 call => OpenChannelRules<CommandRuntime>.Run(MessageLogChannels.Rules, call),
-                call =>
-                    EditorLauncher.Of(
-                        "Message log channels",
-                        $"{MentionText.Of(call.Acting.Moderator)} asked to edit them.",
-                        MessageLogChannels.Rules.Open,
-                        "✏️ Open the editor"
-                    )
+                MessageLogChannels.Launcher
             );
 
         /// <summary><c>/Log Message ViewChannels</c>: the channel rules as the editor's tree.</summary>
@@ -61,7 +55,17 @@ public partial class LogSettingsCommands
 /// <summary>The message log's channel rules: Never log and Always log.</summary>
 public static class MessageLogChannels
 {
-    public static ChannelRuleSet<MessageLogOverrides> Rules { get; } =
+    /// <summary>The public reply of the text command: its button opens the editor privately.</summary>
+    [System.Diagnostics.Contracts.Pure]
+    public static Reply Launcher(ModeratorCall call) =>
+        EditorLauncher.Of(
+            "Message log channels",
+            $"{MentionText.Of(call.Acting.Moderator)} asked to edit them.",
+            MessageLogChannels.Rules.Open,
+            "✏️ Open the editor"
+        );
+
+    public static ChannelRuleSet<MessageLogOverrides> Rules =>
         new(
             "mlog",
             "log_channels",

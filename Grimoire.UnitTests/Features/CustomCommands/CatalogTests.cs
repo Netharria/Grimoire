@@ -68,6 +68,37 @@ public sealed class CatalogTests
     }
 
     [Fact]
+    public void Rank_EachEditCountsOne()
+    {
+        Seq<LearnedCommand> commands =
+        [
+            Plain("vwxyz", "a"),
+            Plain("efgh", "a"),
+            Plain("aefg", "a"),
+            Plain("abef", "a"),
+            Plain("abce", "a"),
+        ];
+
+        CommandNameChoices
+            .Rank(commands, "ABCD and more")
+            .Map(command => command.Name.Value)
+            .ShouldBe(["abce", "abef", "aefg", "efgh", "vwxyz"]);
+    }
+
+    [Theory]
+    [InlineData("Hi", "hello")]
+    [InlineData("Hi %MENTION", "hello <Mention>")]
+    [InlineData("Hi %message", "hello <Message>")]
+    [InlineData("%Mention, %Message", "hello <Mention> <Message>")]
+    public void Choice_NamesThePlaceholdersTheCommandTakes(string content, string shown)
+    {
+        var choice = CommandNameChoices.Choice(Plain("hello", content));
+
+        choice.Name.ShouldBe(shown);
+        choice.Value.ShouldBe("hello");
+    }
+
+    [Fact]
     public void Rank_ALongInput_StillRanksByDistance()
     {
         Seq<LearnedCommand> commands = [Plain("far", "a"), Plain("bb", "a")];
@@ -112,4 +143,22 @@ public sealed class CatalogTests
         new CommandViewer([new RoleId(9UL)], false).Sees(restricted).ShouldBeTrue();
         new CommandViewer([], true).Sees(restricted).ShouldBeTrue();
     }
+
+    [Fact]
+    public void Of_KeepsTheNewestVersionOfEachName()
+    {
+        var older = Plain("hello", "old");
+        var newer = Plain("hello", "new") with { CreatedAt = Created.AddDays(1) };
+
+        Catalog.Of([older, newer], 0).Find(Name("hello")).ShouldBe(Some(newer));
+        Catalog.Of([newer, older], 0).Find(Name("hello")).ShouldBe(Some(newer));
+    }
+
+    [Fact]
+    public void Of_TwoVersionsAtOneTime_KeepsTheFirstRead() =>
+        Catalog
+            .Of([Plain("hello", "first"), Plain("hello", "second")], 0)
+            .Find(Name("hello"))
+            .ShouldBeSome()
+            .Content.Value.ShouldBe("first");
 }

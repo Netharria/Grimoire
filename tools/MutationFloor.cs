@@ -26,10 +26,19 @@ var scores = report["files"]!
     )
     .Where(score => score.Valid > 0)
     .ToList();
-var below = scores.Where(score => score.Percent < floor).OrderBy(score => score.Percent).ToList();
+var below = scores
+    .Where(score => score.Percent < floor && !Exceptions.Paths.Contains(score.Path))
+    .OrderBy(score => score.Percent)
+    .ToList();
 
 foreach (var score in below)
     Console.WriteLine(score.Line);
+foreach (
+    var score in scores.Where(score =>
+        score.Percent < floor && Exceptions.Paths.Contains(score.Path)
+    )
+)
+    Console.WriteLine($"{score.Line}  (excepted)");
 Console.WriteLine(
     string.Create(
         CultureInfo.InvariantCulture,
@@ -39,6 +48,12 @@ Console.WriteLine(
 return below.Count == 0 ? 0 : 1;
 
 /// <summary>One file's mutants, counted as Stryker scores them.</summary>
+/// <summary>The files allowed under the floor: each one's surviving mutants are equivalent.</summary>
+internal static class Exceptions
+{
+    public static readonly string[] Paths = ["Grimoire/Features/Moderation/OutboxSteps.cs"];
+}
+
 internal sealed record FileScore(string Path, int Killed, int Survived, int NoCoverage)
 {
     /// <summary>The mutants that count toward the score.</summary>

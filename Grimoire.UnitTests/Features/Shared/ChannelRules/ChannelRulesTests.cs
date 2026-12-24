@@ -382,4 +382,41 @@ public sealed class ChannelRulesTests
                 )
             )
             .ShouldBe([_loose, _staff]);
+
+    private static IEnumerable<string> Texts(DiscordInteractionResponseBuilder message) =>
+        message.Components.OfType<DiscordTextDisplayComponent>().Select(text => text.Content);
+
+    [Fact]
+    public async Task Opening_AndTheOpenButton_ShowTheFirstPage_WithNoStatus()
+    {
+        var plain = await this
+            ._env.Run(OpenChannelRules<GrimoireRuntime>.View(_set, TheCall, 0, string.Empty))
+            .ShouldSucceed();
+
+        var opening = await this
+            ._env.Run(OpenChannelRules<GrimoireRuntime>.Run(_set, TheCall))
+            .ShouldSucceed();
+        var pressed = await this
+            ._env.Run(
+                ChannelRuleRoutes<GrimoireRuntime>
+                    .Of(_set, new InteractionId("mlog", SettingsEditorIds.Open, "0"))
+                    .ShouldBeSome()
+                    .Act(Pressed, TheCall)
+            )
+            .ShouldSucceed();
+
+        Texts(opening.ShouldBeOfType<Opening.Message>().Content).ShouldBe(Texts(plain));
+        Texts(pressed.ShouldBeOfType<Answer.Private>().Message).ShouldBe(Texts(plain));
+    }
+
+    private static Interaction Pressed =>
+        new(
+            Slash("interaction"),
+            new InteractionId("mlog", SettingsEditorIds.Open, "0"),
+            InteractionSource.Component,
+            true,
+            [],
+            [],
+            None
+        );
 }

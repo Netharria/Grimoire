@@ -246,6 +246,54 @@ public sealed class SettingReferencesTests
     }
 
     [Fact]
+    public void Within_a_collection_entries_come_by_id_and_rewards_by_level_then_role()
+    {
+        var settings = new ConfiguredSettings(
+            new GeneralConfig(),
+            None,
+            None,
+            None,
+            None,
+            (
+                new LevelingConfig(),
+                LevelRewards
+                    .Empty.Set(new RewardEntry(new RoleId(8), Level.FromDatabase(10), None))
+                    .Document.Set(new RewardEntry(new RoleId(4), Level.FromDatabase(10), None))
+                    .Document,
+                XpExclusions
+                    .Empty.Add([new XpTarget.Role(new RoleId(9)), new XpTarget.Role(new RoleId(3))])
+                    .Document
+            ),
+            SpamFilterOverrides
+                .Empty.With(new ChannelId(30), ChannelRule.Always)
+                .With(new ChannelId(20), ChannelRule.Never)
+        );
+
+        SettingReferences
+            .Of(settings)
+            .ShouldBe([
+                new SettingReference.Entry(
+                    SettingsCollection.SpamFilterOverrides,
+                    new EntryTarget.Channel(new ChannelId(20))
+                ),
+                new SettingReference.Entry(
+                    SettingsCollection.SpamFilterOverrides,
+                    new EntryTarget.Channel(new ChannelId(30))
+                ),
+                new SettingReference.Reward(new RoleId(4), 10),
+                new SettingReference.Reward(new RoleId(8), 10),
+                new SettingReference.Entry(
+                    SettingsCollection.XpExclusions,
+                    new EntryTarget.Role(new RoleId(3))
+                ),
+                new SettingReference.Entry(
+                    SettingsCollection.XpExclusions,
+                    new EntryTarget.Role(new RoleId(9))
+                ),
+            ]);
+    }
+
+    [Fact]
     public void A_module_that_is_off_gives_none_and_a_log_that_is_off_is_not_one()
     {
         var settings = new ConfiguredSettings(

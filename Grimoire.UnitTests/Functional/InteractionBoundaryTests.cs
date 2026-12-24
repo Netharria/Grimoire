@@ -127,7 +127,15 @@ public sealed class InteractionBoundaryTests
     {
         (await this.Run(Answers, inGuild: false)).ShouldSucceed().ShouldBe(CommandOutcome.Defect);
 
-        this._env.Alerts.Sent.ShouldHaveSingleItem().Severity.ShouldBe(AlertSeverity.Urgent);
+        var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
+        alert.Severity.ShouldBe(AlertSeverity.Urgent);
+        alert.Discriminator.ShouldBe("interaction probe");
+        alert.Message.ShouldBe(
+            $"Encountered exception while answering interaction probe [Id `{FakeTelemetry.Id}`]"
+        );
+        alert
+            .Exception.ShouldBeSome()
+            .Message.ShouldBe("Interaction probe came from outside a guild.");
         this._io.Refusals.ShouldHaveSingleItem()
             .Description!.ShouldStartWith("Something went wrong.");
     }
@@ -163,8 +171,57 @@ public sealed class InteractionBoundaryTests
         (await this.Run(Answers)).ShouldSucceed().ShouldBe(CommandOutcome.Success);
 
         this._env.Journal.Entries.Count(entry => entry == "answer").ShouldBe(1);
+        var alert = this._env.Alerts.Sent.ShouldHaveSingleItem();
+        alert.Type.ShouldBe(AlertType.InteractionAnswerFailure);
+        alert.Discriminator.ShouldBe("interaction probe");
+        alert.Message.ShouldBe("Interaction probe: the answer failed: gone");
+    }
+
+    [Fact]
+    public async Task AFailedLogPost_AfterTheAnswer_IsAWarning()
+    {
+        this._env.GuildLog.Fails = Error.New("full");
+        var log = new GuildLogMessage(
+            CallFixture.Guild,
+            GuildLogType.Moderation,
+            CallFixture.At,
+            new DiscordMessageBuilder().WithContent("saved")
+        );
+
+        (await this.Run((_, _) => Eff<GrimoireRuntime, Answer>.Pure(_answer.Logged(log))))
+            .ShouldSucceed()
+            .ShouldBe(CommandOutcome.Success);
+
         this._env.Alerts.Sent.ShouldHaveSingleItem()
-            .Type.ShouldBe(AlertType.InteractionAnswerFailure);
+            .Message.ShouldBe("Interaction probe: the guild log post failed: full");
+    }
+
+    [Fact]
+    public async Task AnOutage_IsAlertedAsUnreachable_AndAnsweredGenerically()
+    {
+        (await this.Run((_, _) => Eff<GrimoireRuntime, Answer>.Fail(new Unavailable("down"))))
+            .ShouldSucceed()
+            .ShouldBe(CommandOutcome.Unavailable);
+
+        this._env.Alerts.Sent.ShouldHaveSingleItem()
+            .Message.ShouldBe(
+                $"Interaction probe could not reach a dependency [Id `{FakeTelemetry.Id}`]: down"
+            );
+        this._io.Refusals.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task AFailedRefusal_IsOnlyLogged()
+    {
+        this._io.RefuseFails = Error.New("gone");
+
+        (await this.Run(Answers, DiscordPermissions.None))
+            .ShouldSucceed()
+            .ShouldBe(CommandOutcome.Forbidden);
+
+        this._env.Log.Entries.ShouldContain(entry =>
+            entry.Template == "Could not send the error reply for interaction {Route}: {Reason}"
+        );
     }
 
     [Fact]

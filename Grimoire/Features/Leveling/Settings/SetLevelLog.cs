@@ -78,7 +78,7 @@ internal partial class LevelSettingsCommands
 /// </summary>
 public static class LevelLogs
 {
-    public static LogChannelKind LevelUp { get; } =
+    public static LogChannelKind LevelUp =>
         new(
             GuildLogType.Leveling,
             "the level-up log",
@@ -86,7 +86,7 @@ public static class LevelLogs
             GrimoireColor.DarkPurple
         );
 
-    public static LogChannelKind Rewards { get; } =
+    public static LogChannelKind Rewards =>
         new(
             GuildLogType.LevelRewards,
             "the reward log",

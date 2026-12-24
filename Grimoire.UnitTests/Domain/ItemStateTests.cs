@@ -89,6 +89,22 @@ public sealed class ItemStateTests
     public void TheStoredName_IsTheStatesName(string name) =>
         ItemRecords.StateName(StateNamed(name)).ShouldBe(name);
 
+    [Fact]
+    public void A_stored_row_with_an_unknown_state_names_its_table_and_state() =>
+        Should
+            .Throw<InvariantViolationException>(() =>
+                ItemRecords.State("Paused", null, null, None, null, "Mutes")
+            )
+            .Message.ShouldBe("A stored row of Mutes has an unknown state, Paused.");
+
+    [Fact]
+    public void A_stored_row_missing_a_field_its_state_requires_names_its_table() =>
+        Should
+            .Throw<InvariantViolationException>(() =>
+                ItemRecords.State(nameof(ItemState.Active), null, null, None, null, "Locks")
+            )
+            .Message.ShouldBe("A stored row of Locks is missing a field its state requires.");
+
     private static ItemState StateNamed(string name) =>
         name switch
         {

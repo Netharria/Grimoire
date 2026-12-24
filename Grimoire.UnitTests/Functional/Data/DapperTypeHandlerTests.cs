@@ -53,6 +53,108 @@ public sealed class DapperTypeHandlerTests
     }
 
     [Fact]
+    public void TheHandlers_AreOnePerStoredDomainType_AndOneForTimestamps() =>
+        DapperTypeHandlers
+            .Handlers.Map(handler => handler.Type)
+            .OrderBy(type => type.Name)
+            .ShouldBe(
+                StoredTypes()
+                    .Select(row => row.Data)
+                    .Append(typeof(DateTimeOffset))
+                    .OrderBy(type => type.Name)
+            );
+
+    [Fact]
+    public void Ids_AndAmounts_AreBigints_Names_AreText()
+    {
+        var types = DapperTypeHandlers.Handlers.ToDictionary(
+            handler => handler.Type,
+            handler => handler.DbType
+        );
+
+        types[typeof(GuildId)].ShouldBe(DbType.Int64);
+        types[typeof(SinId)].ShouldBe(DbType.Int64);
+        types[typeof(Level)].ShouldBe(DbType.Int64);
+        types[typeof(Username)].ShouldBe(DbType.String);
+        types[typeof(ReactionEmoji)].ShouldBe(DbType.String);
+        types[typeof(DateTimeOffset)].ShouldBe(DbType.DateTimeOffset);
+    }
+
+    [Fact]
+    public void AddingAHandler_RegistersItAndItsOption()
+    {
+        DapperTypeHandlers.Add([
+            new DapperTypeHandlers.Int64Handler<Probe>(
+                probe => probe.Value,
+                value => new Probe(value)
+            ),
+        ]);
+
+        SqlMapper.HasTypeHandler(typeof(Probe)).ShouldBeTrue();
+        SqlMapper.HasTypeHandler(typeof(Option<Probe>)).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ANumber_IsSentAsBigint_AndALevelTooLargeOverflows()
+    {
+        var parameter = new NpgsqlParameter();
+        var sins = new DapperTypeHandlers.Int64Handler<SinId>(
+            id => id.Value,
+            value => new SinId(value)
+        );
+
+        sins.SetValue(parameter, new SinId(7));
+
+        (parameter.DbType, parameter.Value).ShouldBe((DbType.Int64, (object)7L));
+        var level = DapperTypeHandlers.Handlers.Single(handler => handler.Type == typeof(Level));
+        Should.Throw<OverflowException>(() =>
+            ((DapperTypeHandlers.ValueHandler<Level>)level).Parse((long)int.MaxValue + 1)
+        );
+    }
+
+    [Fact]
+    public void ATimestamp_IsSentAsIs_AndAnythingElseCannotBeRead()
+    {
+        var parameter = new NpgsqlParameter();
+        var at = new DateTimeOffset(2026, 11, 15, 12, 0, 0, TimeSpan.Zero);
+        var handler = new DapperTypeHandlers.DateTimeOffsetHandler();
+
+        handler.SetValue(parameter, at);
+
+        (parameter.DbType, parameter.Value).ShouldBe((DbType.DateTimeOffset, (object)at));
+        Should
+            .Throw<InvalidCastException>(() => handler.Parse("noon"))
+            .Message.ShouldBe("Cannot read String as a DateTimeOffset.");
+    }
+
+    [Fact]
+    public void Some_IsSentAsItsValue()
+    {
+        var parameter = new NpgsqlParameter();
+
+        new DapperTypeHandlers.OptionHandler<ChannelId>(
+            new DapperTypeHandlers.SnowflakeHandler<ChannelId>(
+                id => id.Value,
+                value => new ChannelId(value)
+            )
+        ).SetValue(parameter, Some(new ChannelId(12)));
+
+        (parameter.DbType, parameter.Value).ShouldBe((DbType.Int64, (object)12L));
+    }
+
+    [Fact]
+    public void AStoredNullDocument_Throws() =>
+        Should
+            .Throw<JsonException>(() =>
+                new DapperTypeHandlers.JsonbHandler<TestDocument>(JsonSerializerOptions.Web).Parse(
+                    "null"
+                )
+            )
+            .Message.ShouldBe("A stored TestDocument document is null.");
+
+    private sealed record Probe(long Value);
+
+    [Fact]
     public void TheCoverageList_FindsTheIdsAndTheFactoryTypes()
     {
         var types = StoredTypes().Select(row => row.Data).ToList();

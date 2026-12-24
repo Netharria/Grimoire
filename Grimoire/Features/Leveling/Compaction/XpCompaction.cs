@@ -18,7 +18,7 @@ internal sealed class XpCompaction(GrimoireEnv env)
 /// <summary>The XP ledger as compaction folds it: each member's earned and compacted entries.</summary>
 public static class XpLedger
 {
-    public static CompactionLedger<XpMember, XpSql.Candidate, XpSql.MemberTotal> Value { get; } =
+    public static CompactionLedger<XpMember, XpSql.Candidate, XpSql.MemberTotal> Value =>
         new(
             "xp ledger",
             "XP",

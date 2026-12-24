@@ -360,6 +360,17 @@ public sealed class CompactTests
         this
             ._env.Database.Calls.Filter(call => call.Name == XpSql.CompactionCandidatesName)
             .Map(value);
+
+    [Fact]
+    public void The_xp_ledger_names_its_items_and_members()
+    {
+        var ledger = XpLedger.Value;
+
+        (ledger.Item, ledger.What, ledger.KeyNoun, ledger.Kept).ShouldBe(
+            ("xp ledger", "XP", "member", TimeSpan.FromDays(30))
+        );
+        ledger.Names.KeyLabel.ShouldBe("members");
+    }
 }
 
 /// <summary>The command usage ledger's own names and cutoff, through the shared compaction.</summary>

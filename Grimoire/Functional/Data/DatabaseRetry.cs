@@ -13,9 +13,9 @@ namespace Grimoire.Functional.Data;
 public static class DatabaseRetry
 {
     /// <summary>Three retries, about 100, 200 and 400 ms with jitter: under a second in all.</summary>
-    public static readonly Schedule Reads =
-        (Schedule.exponential(new LanguageExt.Duration(100)) & Schedule.recurs(3))
-        | Schedule.jitter(0.1);
+    public static readonly Schedule Reads = Schedule
+        .jitter(0.1)
+        .Apply(Schedule.exponential(new LanguageExt.Duration(100)).Take(3));
 
     /// <summary>Only an <see cref="Unavailable" /> whose cause Npgsql or Postgres marks transient. Pure.</summary>
     public static bool IsTransient(Error error) =>

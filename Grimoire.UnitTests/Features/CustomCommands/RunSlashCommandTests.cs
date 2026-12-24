@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Features.CustomCommands;
 using Grimoire.Features.CustomCommands.Use;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Runtime;
@@ -26,6 +27,11 @@ public sealed class RunSlashCommandTests
     {
         this._env.Database.Affects(CustomCommandSql.RecordUseName, 1);
     }
+
+    private Seq<object> UsesCounted =>
+        this._env.Telemetry.Counts.Choose(count =>
+            count.Tags.Find(CustomCommandTelemetry.CustomCommandOutcome)
+        );
 
     private Task<Fin<Reply>> Run(string name, string message = "", params RoleId[] roles) =>
         this._env.Run(
@@ -60,6 +66,30 @@ public sealed class RunSlashCommandTests
             .Message.ShouldBe("No command named `nothing` that you can use.");
 
     [Fact]
+    public async Task AnUnknownCommand_IsCountedAsUnknown()
+    {
+        await this.Run("nothing");
+
+        this.UsesCounted.ShouldBe(["unknown"]);
+    }
+
+    [Fact]
+    public void OutsideAServer_IsRefused() =>
+        SlashUse
+            .Validate(
+                Slash("Command") with
+                {
+                    Guild = None,
+                },
+                None,
+                CustomCommandFixture.Name("hello"),
+                new CommandArguments(None, "")
+            )
+            .ShouldFail()
+            .ShouldBeOfType<Invalid>()
+            .Message.ShouldBe("This command only works in a server.");
+
+    [Fact]
     public async Task ACommandTheMemberMayNotUse_IsTheSameRefusal()
     {
         this._env.CommandCatalog.Has(
@@ -72,6 +102,7 @@ public sealed class RunSlashCommandTests
             .ShouldBeOfType<NotFound>()
             .Message.ShouldBe("No command named `secret` that you can use.");
         this._env.Journal.Entries.ShouldNotContain(Use);
+        this.UsesCounted.ShouldBe(["not_allowed"]);
     }
 
     [Fact]

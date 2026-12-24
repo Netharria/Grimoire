@@ -50,8 +50,9 @@ internal sealed partial class GeneralSettingsCommands(CommandRunner runner)
         );
 }
 
-file static class GeneralLogs
+/// <summary>The general settings' one log: the moderation log.</summary>
+public static class GeneralLogs
 {
-    public static LogChannelKind Moderation { get; } =
+    public static LogChannelKind Moderation =>
         LogChannelKind.For(GuildLogType.Moderation, "the moderation log", GrimoireColor.Purple);
 }

@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
+using Grimoire.Features.CustomCommands;
 using Grimoire.Features.CustomCommands.History;
 using Grimoire.Features.CustomCommands.Learn;
 using Grimoire.Functional.Boundary;
@@ -287,5 +288,179 @@ public sealed class PickVersionTests
         ).ShouldSucceed();
 
         Update(answer, Status).ShouldBe(EditDraft<GrimoireRuntime>.Expired);
+    }
+
+    private VersionPick Picked => ((EditorSession.Browsing)this.Session.ShouldBeSome()).Pick;
+
+    private void ShowOnly(int entry) =>
+        this
+            ._env.CommandDrafts.Put(
+                new EditorSession.Browsing(
+                    this.Picked.WithPage(
+                        new VersionPage([this.Picked.Page.Entries[entry]], 3),
+                        CallFixture.At
+                    )
+                ),
+                CallFixture.At
+            )
+            .Run();
+
+    private static DiscordSelectComponent Menu(DiscordInteractionResponseBuilder message) =>
+        Components(message).OfType<DiscordSelectComponent>().Single();
+
+    private static IEnumerable<(string Label, bool Disabled)> Buttons(
+        DiscordInteractionResponseBuilder message
+    ) =>
+        Components(message)
+            .OfType<DiscordButtonComponent>()
+            .Select(button => (button.Label!, button.Disabled));
+
+    [Fact]
+    public async Task ThePicker_ListsEveryVersion_DefaultsToTheShownOne_AndCannotRestoreTheCurrent()
+    {
+        var opening = (await this.Open()).ShouldSucceed().ShouldBeOfType<Opening.Message>();
+
+        var menu = Menu(opening.Content);
+        menu.Placeholder.ShouldBe("Pick a version to preview");
+        menu.Options.Select(option => (option.Value, option.Default))
+            .ShouldBe([(Version(_v3), true), (Version(_v2), false), (Version(_v1), false)]);
+        Buttons(opening.Content)
+            .ShouldBe([
+                ("↩️ Restore this version", true),
+                ("✏️ Edit this version", false),
+                ("Cancel", false),
+            ]);
+        Status(opening.Content).ShouldNotEndWith("Restore anyway?");
+    }
+
+    [Fact]
+    public async Task APartPage_OffersTheOtherVersionsAtItsEnds()
+    {
+        await this.Open();
+        var pick = this.Picked;
+
+        Menu(
+            VersionPicker.Of(
+                pick.WithPage(new VersionPage([pick.Page.Entries[2]], 3), CallFixture.At)
+            )
+        )
+            .Options.Select(option => (option.Label, option.Value))
+            .First()
+            .ShouldBe(("Newer versions…", EditorIds.Newer));
+        Menu(
+            VersionPicker.Of(
+                pick.WithPage(new VersionPage([pick.Page.Entries[0]], 3), CallFixture.At)
+            )
+        )
+            .Options.Select(option => (option.Label, option.Value))
+            .Last()
+            .ShouldBe(("Older versions…", EditorIds.Older));
+    }
+
+    [Fact]
+    public async Task Page_LoadsNewerVersions()
+    {
+        await this.Open();
+        this.ShowOnly(2);
+
+        (
+            await this.Press(PickVersion<GrimoireRuntime>.Page, EditorIds.Pick, EditorIds.Newer)
+        ).ShouldSucceed();
+
+        var load = this._env.Database.Calls.Last(sql =>
+            sql.Name == CustomCommandSql.VersionPageName
+        );
+        ModerationFixture.Value(load.Parameters!, "UpTo").ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task Page_WithNothingLeft_ClosesThePicker()
+    {
+        await this.Open();
+        this.ShowOnly(0);
+        this._env.Database.Returns<CustomCommandSql.VersionRow>(CustomCommandSql.VersionPageName);
+
+        (
+            await this.Press(PickVersion<GrimoireRuntime>.Page, EditorIds.Pick, EditorIds.Older)
+        ).ShouldSucceed();
+
+        this.Session.IsNone.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task ARefusedRestore_SaysWhoChangedIt_AndOffersOnlyRestoreAnyway()
+    {
+        this._env.Database.Returns(
+            CustomCommandSql.SaveName,
+            new CustomCommandSql.Saving(false, _v3.AddHours(1), 0)
+        );
+        await this.Open();
+        await this.Press(PickVersion<GrimoireRuntime>.Pick, EditorIds.Pick, Version(_v1));
+
+        var answer = (
+            await this.Press(PickVersion<GrimoireRuntime>.Restore, EditorIds.Restore)
+        ).ShouldSucceed();
+
+        Update(answer, Status)
+            .ShouldBe(
+                $"Someone else changed !hello <t:{_v3.AddHours(1).ToUnixTimeSeconds()}:R>. Restore anyway?"
+            );
+        Update(answer, Buttons)
+            .Select(button => button.Label)
+            .ShouldBe(["Restore anyway", "✏️ Edit this version", "Cancel"]);
+        this._env.Telemetry.Counts.Select(count =>
+                count.Tags.Find(CustomCommandTelemetry.CustomCommandSave)
+            )
+            .ShouldBe([Some((object)"changed")]);
+    }
+
+    [Fact]
+    public async Task ARestore_ClosesOnTheRestoredVersion_AndLogsIt()
+    {
+        this._env.Database.Returns(
+            CustomCommandSql.SaveName,
+            new CustomCommandSql.Saving(true, _v3, 0)
+        );
+        await this.Open();
+        await this.Press(PickVersion<GrimoireRuntime>.Pick, EditorIds.Pick, Version(_v1));
+
+        var answer = (
+            await this.Press(PickVersion<GrimoireRuntime>.Restore, EditorIds.Restore)
+        ).ShouldSucceed();
+
+        Update(answer, Status)
+            .ShouldBe($"✅ Restored !hello to version 1 (<t:{_v1.ToUnixTimeSeconds()}:D>).");
+        answer
+            .Log.ShouldBeSome()
+            .Message.Embeds.ShouldHaveSingleItem()
+            .Description.ShouldBe(
+                $"<@{CallFixture.Moderator}> reverted command `hello` to the version from <t:{_v1.ToUnixTimeSeconds()}:f>."
+            );
+        this._env.Telemetry.Counts.Select(count =>
+                count.Tags.Find(CustomCommandTelemetry.CustomCommandSave)
+            )
+            .ShouldBe([Some((object)"restored")]);
+    }
+
+    [Fact]
+    public async Task RestoreAnyway_WritesWhateverIsNewest_AndCountsAsForced()
+    {
+        this._env.Database.Returns(
+            CustomCommandSql.SaveName,
+            new CustomCommandSql.Saving(true, _v3, 0)
+        );
+        await this.Open();
+
+        (
+            await this.Press(PickVersion<GrimoireRuntime>.RestoreAnyway, EditorIds.RestoreAnyway)
+        ).ShouldSucceed();
+
+        var save = this._env.Database.Calls.Single(sql => sql.Name == CustomCommandSql.SaveName);
+        ModerationFixture.Value(save.Parameters!, "Any").ShouldBe(true);
+        ModerationFixture.Value(save.Parameters!, "BasedOn").ShouldBeNull();
+        this._env.Telemetry.Counts.Select(count =>
+                count.Tags.Find(CustomCommandTelemetry.CustomCommandSave)
+            )
+            .ShouldBe([Some((object)"forced")]);
     }
 }

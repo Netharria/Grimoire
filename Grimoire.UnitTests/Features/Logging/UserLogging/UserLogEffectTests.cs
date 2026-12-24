@@ -196,6 +196,7 @@ public sealed class LogProfileChangeTests : UserLogEffectTestBase
         var message = this.Env.GuildLog.Sent.Single().Message;
         message.Files.Count.ShouldBe(1);
         message.Embeds[0].Thumbnail!.Url!.ToString().ShouldBe(UserAvatar("abc"));
+        (message.Embeds[0].Fields ?? []).ShouldNotContain(field => field.Name == "Attachments");
     }
 
     [Fact]

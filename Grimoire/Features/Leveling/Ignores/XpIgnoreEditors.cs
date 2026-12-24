@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Collections.Frozen;
+using Grimoire.Features.Shared;
 using Grimoire.Features.Shared.ChannelRules;
 using Grimoire.Features.Shared.Editors;
 using Grimoire.Features.Shared.ListEditor;
@@ -48,11 +49,21 @@ public static class XpIgnoreRoutes<RT>
 /// </summary>
 public static class XpIgnoreEditors
 {
+    /// <summary>The public reply of the text command: its button opens the editors privately.</summary>
+    [Pure]
+    public static Reply Launcher(ModeratorCall call) =>
+        EditorLauncher.Of(
+            "XP ignores",
+            $"{MentionText.Of(call.Acting.Moderator)} asked to edit them.",
+            Channels.Open,
+            "✏️ Open the editor"
+        );
+
     public const string ChannelsFeature = "xpch";
     public const string MembersFeature = "xpm";
     private const string Tab = "tab";
 
-    public static ChannelRuleSet<XpExclusions> Channels { get; } =
+    public static ChannelRuleSet<XpExclusions> Channels =>
         new(
             ChannelsFeature,
             "xp_channels",
@@ -74,7 +85,7 @@ public static class XpIgnoreEditors
             Tabs = _ => Tabs(true),
         };
 
-    public static ListEditorSet<XpExclusions> Members { get; } =
+    public static ListEditorSet<XpExclusions> Members =>
         new(
             MembersFeature,
             "xp_members",

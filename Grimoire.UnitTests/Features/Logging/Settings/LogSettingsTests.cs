@@ -6,7 +6,10 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using DSharpPlus.Entities;
+using Grimoire.Features.Leveling.Settings;
 using Grimoire.Features.Logging.Settings;
+using Grimoire.Features.Moderation.ModSettings;
+using Grimoire.Features.Shared.GeneralSettings;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Discord;
 using Grimoire.Functional.Runtime;
@@ -47,6 +50,55 @@ public sealed class LogSettingsTests
     [InlineData(UserLogSetting.AvatarLog, GuildLogType.AvatarUpdated)]
     public void EachUserSetting_IsItsLog(UserLogSetting setting, GuildLogType type) =>
         UserLogs.Of(setting).Type.ShouldBe(type);
+
+    [Theory]
+    [InlineData(MessageLogSetting.DeleteLog, "the delete log")]
+    [InlineData(MessageLogSetting.BulkDeleteLog, "the bulk delete log")]
+    [InlineData(MessageLogSetting.EditLog, "the edit log")]
+    [InlineData(MessageLogSetting.ReactionLog, "the reaction removal log")]
+    public void EachMessageLog_HasItsName(MessageLogSetting setting, string name) =>
+        MessageLogs.Of(setting).Name.ShouldBe(name);
+
+    [Theory]
+    [InlineData(UserLogSetting.JoinLog, "the join log")]
+    [InlineData(UserLogSetting.LeaveLog, "the leave log")]
+    [InlineData(UserLogSetting.UsernameLog, "the username log")]
+    [InlineData(UserLogSetting.NicknameLog, "the nickname log")]
+    [InlineData(UserLogSetting.AvatarLog, "the avatar log")]
+    public void EachUserLog_HasItsName(UserLogSetting setting, string name) =>
+        UserLogs.Of(setting).Name.ShouldBe(name);
+
+    [Fact]
+    public void TheViews_LabelEachLog()
+    {
+        MessageLogs
+            .All.Map(entry => entry.Label)
+            .ShouldBe(["Delete log", "Bulk delete log", "Edit log", "Reaction removal log"]);
+        UserLogs
+            .All.Map(entry => entry.Label)
+            .ShouldBe(["Join log", "Leave log", "Username log", "Nickname log", "Avatar log"]);
+    }
+
+    [Fact]
+    public void TheOtherLogs_HaveTheirNames()
+    {
+        LevelLogs.LevelUp.Name.ShouldBe("the level-up log");
+        GeneralLogs.Moderation.Name.ShouldBe("the moderation log");
+        GeneralLogs.Moderation.Type.ShouldBe(GuildLogType.Moderation);
+        ModerationLogs.PublicBan.Name.ShouldBe("the public ban log");
+        ModerationLogs.PublicBan.Type.ShouldBe(GuildLogType.PublicModeration);
+    }
+
+    [Fact]
+    public void ASettingOutsideTheEnum_IsADefect()
+    {
+        Should
+            .Throw<InvariantViolationException>(() => MessageLogs.Of((MessageLogSetting)99))
+            .Message.ShouldBe("Unknown message log setting 99.");
+        Should
+            .Throw<InvariantViolationException>(() => UserLogs.Of((UserLogSetting)99))
+            .Message.ShouldBe("Unknown user log setting 99.");
+    }
 
     [Fact]
     public void TheLogsThatSendFiles_NeedAttachFiles() =>

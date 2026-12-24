@@ -29,20 +29,32 @@ public sealed class SettingsHistoryCommandTests
             TestEnv.Start
         );
 
-    public static TheoryData<SettingsHistoryChoice, string> Choices =>
+    public static TheoryData<SettingsHistoryChoice, string, string> Choices =>
         new()
         {
-            { SettingsHistoryChoice.Modules, "settings.history Modules" },
-            { SettingsHistoryChoice.General, "settings.history General" },
-            { SettingsHistoryChoice.Leveling, "settings.history Leveling" },
-            { SettingsHistoryChoice.Rewards, "settings.history Rewards" },
-            { SettingsHistoryChoice.XpIgnores, "settings.history XpExclusions" },
-            { SettingsHistoryChoice.MessageLog, "settings.history MessageLog" },
-            { SettingsHistoryChoice.MessageLogOverrides, "settings.history MessageLogOverrides" },
-            { SettingsHistoryChoice.Moderation, "settings.history Moderation" },
-            { SettingsHistoryChoice.SpamFilterOverrides, "settings.history SpamFilterOverrides" },
-            { SettingsHistoryChoice.DiagnosticsIgnores, "settings.history DiagnosticsIgnores" },
-            { SettingsHistoryChoice.UserLog, "settings.history UserLog" },
+            { SettingsHistoryChoice.Modules, "settings.history Modules", "Module" },
+            { SettingsHistoryChoice.General, "settings.history General", "General" },
+            { SettingsHistoryChoice.Leveling, "settings.history Leveling", "Leveling" },
+            { SettingsHistoryChoice.Rewards, "settings.history Rewards", "Reward" },
+            { SettingsHistoryChoice.XpIgnores, "settings.history XpExclusions", "XP ignore" },
+            { SettingsHistoryChoice.MessageLog, "settings.history MessageLog", "Message log" },
+            {
+                SettingsHistoryChoice.MessageLogOverrides,
+                "settings.history MessageLogOverrides",
+                "Message log override"
+            },
+            { SettingsHistoryChoice.Moderation, "settings.history Moderation", "Moderation" },
+            {
+                SettingsHistoryChoice.SpamFilterOverrides,
+                "settings.history SpamFilterOverrides",
+                "Spam filter override"
+            },
+            {
+                SettingsHistoryChoice.DiagnosticsIgnores,
+                "settings.history DiagnosticsIgnores",
+                "Diagnostics ignore"
+            },
+            { SettingsHistoryChoice.UserLog, "settings.history UserLog", "User log" },
         };
 
     private static Validation<Error, SettingsHistoryRequest> Validate(
@@ -86,13 +98,18 @@ public sealed class SettingsHistoryCommandTests
 
     [Theory]
     [MemberData(nameof(Choices))]
-    public async Task EachChoice_ReadsItsDocumentsHistory(SettingsHistoryChoice choice, string read)
+    public async Task EachChoice_ReadsItsDocumentsHistory_UnderItsName(
+        SettingsHistoryChoice choice,
+        string read,
+        string name
+    )
     {
         var env = new TestEnv();
 
-        await env.Run(ShowSettingsHistory.Run<CommandRuntime>(Request(choice)));
+        var reply = await env.Run(ShowSettingsHistory.Run<CommandRuntime>(Request(choice)));
 
         env.Journal.Entries.ShouldBe([read]);
+        reply.ShouldSucceed().Embed.Author!.Name.ShouldBe($"{name} settings: 0 versions");
     }
 
     [Fact]

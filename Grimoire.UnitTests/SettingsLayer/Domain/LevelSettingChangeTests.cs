@@ -31,6 +31,14 @@ public sealed class LevelSettingChangeTests
     }
 
     [Fact]
+    public void A_setting_outside_the_enum_is_a_defect() =>
+        Should
+            .Throw<InvariantViolationException>(() =>
+                LevelSettingChange.Create((LevelSettings)99, 1)
+            )
+            .Message.ShouldBe("Unknown level setting 99.");
+
+    [Fact]
     public void TheRefusal_IsTheValueTypesMessage() =>
         LevelSettingChange
             .Create(LevelSettings.XpTimeoutPeriod, 61)

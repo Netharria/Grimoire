@@ -5,6 +5,7 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Text.Json;
 using DSharpPlus.Entities;
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Shared.SettingsCleanup;
@@ -274,33 +275,44 @@ public sealed class IssueChecksTests
     [Theory]
     [MemberData(nameof(EveryCheck))]
     public void Every_check_round_trips_through_json(IssueCheck check) =>
-        IssueCheckJson.Parse(IssueCheckJson.Serialize(check)).ShouldBe(check);
+        Parse(Json(check)).ShouldBe(check);
 
     [Fact]
     public void The_json_names_the_case_and_writes_ids_as_strings_and_enums_by_name() =>
-        IssueCheckJson
-            .Serialize(
-                new IssueCheck.PermissionsIn(new ChannelId(7), [DiscordPermission.ManageMessages])
-            )
+        Json(new IssueCheck.PermissionsIn(new ChannelId(7), [DiscordPermission.ManageMessages]))
             .ShouldBe(
                 """{"kind":"PermissionsIn","Channel":"7","Permissions":["ManageMessages"]}"""
             );
 
     [Fact]
     public void A_check_parses_with_its_discriminator_anywhere_as_jsonb_stores_it() =>
-        IssueCheckJson
-            .Parse(
-                """{"Channel": "7", "Permissions": ["ManageMessages"], "kind": "PermissionsIn"}"""
-            )
+        Parse("""{"Channel": "7", "Permissions": ["ManageMessages"], "kind": "PermissionsIn"}""")
             .ShouldBe(
                 new IssueCheck.PermissionsIn(new ChannelId(7), [DiscordPermission.ManageMessages])
             );
 
     [Fact]
     public void A_removed_setting_is_written_without_its_derived_flag() =>
-        IssueCheckJson
-            .Serialize(new IssueCheck.SetAgain([new RemovedSetting.MuteRole()]))
+        Json(new IssueCheck.SetAgain([new RemovedSetting.MuteRole()]))
             .ShouldBe("""{"kind":"SetAgain","Removed":[{"kind":"MuteRole"}]}""");
+
+    [Fact]
+    public void A_stored_null_is_a_defect() =>
+        Should
+            .Throw<InvariantViolationException>(() => Parse("null"))
+            .Message.ShouldBe("A stored issue check is null.");
+
+    [Fact]
+    public void The_live_options_read_what_they_write() =>
+        IssueCheckJson
+            .Parse(IssueCheckJson.Serialize(new IssueCheck.CanLock(new ChannelId(7))))
+            .ShouldBe(new IssueCheck.CanLock(new ChannelId(7)));
+
+    private static string Json(IssueCheck check) =>
+        JsonSerializer.Serialize(check, IssueCheckJson.NewOptions());
+
+    private static IssueCheck Parse(string json) =>
+        IssueCheckJson.Parse(json, IssueCheckJson.NewOptions());
 }
 
 public sealed class RewardRefusalsTests

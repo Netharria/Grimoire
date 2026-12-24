@@ -35,13 +35,7 @@ internal sealed partial class DiagnosticsCommands
                 ctx,
                 (invocation, call) => ModeratorCall.Of(invocation, call),
                 call => OpenListEditor<CommandRuntime>.Run(DiagnosticsIgnoreEditor.List, call),
-                call =>
-                    EditorLauncher.Of(
-                        "Diagnostics ignore list",
-                        $"{MentionText.Of(call.Acting.Moderator)} asked to edit it.",
-                        DiagnosticsIgnoreEditor.List.Open,
-                        "✏️ Open the editor"
-                    )
+                DiagnosticsIgnoreEditor.Launcher
             );
     }
 }
@@ -49,7 +43,17 @@ internal sealed partial class DiagnosticsCommands
 /// <summary>The roles and members the diagnostics leave out, as a list editor.</summary>
 public static class DiagnosticsIgnoreEditor
 {
-    public static ListEditorSet<DiagnosticsIgnoreList> List { get; } =
+    /// <summary>The public reply of the text command: its button opens the editor privately.</summary>
+    [System.Diagnostics.Contracts.Pure]
+    public static Reply Launcher(ModeratorCall call) =>
+        EditorLauncher.Of(
+            "Diagnostics ignore list",
+            $"{MentionText.Of(call.Acting.Moderator)} asked to edit it.",
+            DiagnosticsIgnoreEditor.List.Open,
+            "✏️ Open the editor"
+        );
+
+    public static ListEditorSet<DiagnosticsIgnoreList> List =>
         new(
             "diag",
             "diagnostics_ignores",

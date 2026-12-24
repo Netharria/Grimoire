@@ -51,9 +51,10 @@ internal sealed partial class ModSettingsCommands(CommandRunner runner)
         );
 }
 
-file static class ModerationLogs
+/// <summary>The moderation settings' one log of their own: the public ban log.</summary>
+public static class ModerationLogs
 {
-    public static LogChannelKind PublicBan { get; } =
+    public static LogChannelKind PublicBan =>
         LogChannelKind.For(
             GuildLogType.PublicModeration,
             "the public ban log",

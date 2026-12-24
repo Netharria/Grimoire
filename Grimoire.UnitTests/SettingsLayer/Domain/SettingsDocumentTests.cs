@@ -300,4 +300,37 @@ public sealed class SettingsDocumentTests
         var document = T.Empty.WithLogChannel(type, channel);
         return SettingsJson.Parse<T>(SettingsJson.Serialize(document)).LogChannel(type);
     }
+
+    [Fact]
+    public void NoWindow_IsWrittenAsNull_AndReadFromNull()
+    {
+        var converter = new SettingsJson.AutoPardonConverter();
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+            converter.Write(writer, null, JsonSerializerOptions.Default);
+
+        converter.HandleNull.ShouldBeTrue();
+        System.Text.Encoding.UTF8.GetString(stream.ToArray()).ShouldBe("null");
+    }
+
+    [Fact]
+    public void ANullRewardMessage_IsADefect()
+    {
+        var reader = new Utf8JsonReader("null"u8);
+        reader.Read();
+
+        try
+        {
+            new SettingsJson.RewardMessageConverter().Read(
+                ref reader,
+                typeof(RewardMessage),
+                JsonSerializerOptions.Default
+            );
+            Assert.Fail("A null reward message was read.");
+        }
+        catch (JsonException ex)
+        {
+            ex.Message.ShouldBe("A reward message is null.");
+        }
+    }
 }

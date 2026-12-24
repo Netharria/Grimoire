@@ -37,12 +37,6 @@ internal sealed partial class IgnoreCommands(CommandRunner runner)
             ctx,
             (invocation, call) => ModeratorCall.Of(invocation, call),
             call => OpenChannelRules<CommandRuntime>.Run(XpIgnoreEditors.Channels, call),
-            call =>
-                EditorLauncher.Of(
-                    "XP ignores",
-                    $"{MentionText.Of(call.Acting.Moderator)} asked to edit them.",
-                    XpIgnoreEditors.Channels.Open,
-                    "✏️ Open the editor"
-                )
+            XpIgnoreEditors.Launcher
         );
 }

@@ -17,33 +17,33 @@ public static class MessageLogs
 {
     public const string Title = "Message log settings";
 
-    public static LogChannelKind Delete { get; } =
+    public static LogChannelKind Delete =>
         LogChannelKind.For(GuildLogType.MessageDeleted, "the delete log", GrimoireColor.Purple);
 
-    public static LogChannelKind BulkDelete { get; } =
+    public static LogChannelKind BulkDelete =>
         LogChannelKind.For(
             GuildLogType.BulkMessageDeleted,
             "the bulk delete log",
             GrimoireColor.Purple
         );
 
-    public static LogChannelKind Edit { get; } =
+    public static LogChannelKind Edit =>
         LogChannelKind.For(GuildLogType.MessageEdited, "the edit log", GrimoireColor.Purple);
 
-    public static LogChannelKind Reaction { get; } =
+    public static LogChannelKind Reaction =>
         LogChannelKind.For(
             GuildLogType.ReactionRemoved,
             "the reaction removal log",
             GrimoireColor.Purple
         );
 
-    public static Seq<LogListing> All { get; } =
-    [
-        new("Delete log", Delete),
-        new("Bulk delete log", BulkDelete),
-        new("Edit log", Edit),
-        new("Reaction removal log", Reaction),
-    ];
+    public static Seq<LogListing> All =>
+        [
+            new("Delete log", Delete),
+            new("Bulk delete log", BulkDelete),
+            new("Edit log", Edit),
+            new("Reaction removal log", Reaction),
+        ];
 
     [Pure]
     public static LogChannelKind Of(MessageLogSetting setting) =>
@@ -80,29 +80,29 @@ public static class UserLogs
 {
     public const string Title = "User log settings";
 
-    public static LogChannelKind Join { get; } =
+    public static LogChannelKind Join =>
         LogChannelKind.For(GuildLogType.UserJoined, "the join log", GrimoireColor.Purple);
 
-    public static LogChannelKind Leave { get; } =
+    public static LogChannelKind Leave =>
         LogChannelKind.For(GuildLogType.UserLeft, "the leave log", GrimoireColor.Purple);
 
-    public static LogChannelKind Username { get; } =
+    public static LogChannelKind Username =>
         LogChannelKind.For(GuildLogType.UsernameUpdated, "the username log", GrimoireColor.Purple);
 
-    public static LogChannelKind Nickname { get; } =
+    public static LogChannelKind Nickname =>
         LogChannelKind.For(GuildLogType.NicknameUpdated, "the nickname log", GrimoireColor.Purple);
 
-    public static LogChannelKind Avatar { get; } =
+    public static LogChannelKind Avatar =>
         LogChannelKind.For(GuildLogType.AvatarUpdated, "the avatar log", GrimoireColor.Purple);
 
-    public static Seq<LogListing> All { get; } =
-    [
-        new("Join log", Join),
-        new("Leave log", Leave),
-        new("Username log", Username),
-        new("Nickname log", Nickname),
-        new("Avatar log", Avatar),
-    ];
+    public static Seq<LogListing> All =>
+        [
+            new("Join log", Join),
+            new("Leave log", Leave),
+            new("Username log", Username),
+            new("Nickname log", Nickname),
+            new("Avatar log", Avatar),
+        ];
 
     [Pure]
     public static LogChannelKind Of(UserLogSetting setting) =>

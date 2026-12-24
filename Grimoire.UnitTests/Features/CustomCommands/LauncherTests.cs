@@ -59,14 +59,22 @@ public sealed class LauncherTests
     }
 
     [Fact]
-    public void TheHistoryLauncher_SendsTheHistoryRoute() =>
-        Body(
+    public void TheHistoryLauncher_NamesTheCommandAndSendsTheHistoryRoute()
+    {
+        var body = Body(
             OpenPicker<CommandRuntime>.Launcher(
                 new HistoryRequest(Call(), CustomCommandName.Create("hello").ShouldSucceed())
             )
-        )
-            .Buttons.Map(button => button.CustomId)
-            .ShouldBe(["cc:history:hello"]);
+        );
+
+        body.Embed.ShouldBeSome().Author!.Name.ShouldBe("!hello's versions");
+        body.Embed.ShouldBeSome()
+            .Description.ShouldBe(
+                $"<@{CallFixture.Moderator}> asked to browse them.\n{EditorLauncher.Note}"
+            );
+        body.Buttons.Map(button => (button.CustomId, button.Label))
+            .ShouldBe([("cc:history:hello", "🕘 Browse versions")]);
+    }
 
     [Fact]
     public void TheRoutes_AnswerBothLaunchers()

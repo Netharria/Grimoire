@@ -248,26 +248,35 @@ public enum IssueStatus
 /// </summary>
 public static class IssueCheckJson
 {
-    private static readonly JsonSerializerOptions _options = new()
-    {
-        AllowOutOfOrderMetadataProperties = true,
-        Converters =
-        {
-            new JsonStringEnumConverter(),
-            JsonConverters.Snowflake<ChannelId>(id => id.Value, value => new ChannelId(value)),
-            JsonConverters.Seqs(),
-        },
-        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { Polymorphism } },
-    };
+    private static readonly JsonSerializerOptions _options = NewOptions();
 
     [Pure]
     public static string Serialize(IssueCheck check) => JsonSerializer.Serialize(check, _options);
 
     /// <summary>Parses a stored check. One that doesn't parse is a defect, and throws.</summary>
     [Pure]
-    public static IssueCheck Parse(string json) =>
-        JsonSerializer.Deserialize<IssueCheck>(json, _options)
+    public static IssueCheck Parse(string json) => Parse(json, _options);
+
+    /// <summary>Parses a stored check with <paramref name="options" />.</summary>
+    [Pure]
+    internal static IssueCheck Parse(string json, JsonSerializerOptions options) =>
+        JsonSerializer.Deserialize<IssueCheck>(json, options)
         ?? throw new InvariantViolationException("A stored issue check is null.");
+
+    /// <summary>A new copy of the stored form's options.</summary>
+    [Pure]
+    internal static JsonSerializerOptions NewOptions() =>
+        new()
+        {
+            AllowOutOfOrderMetadataProperties = true,
+            Converters =
+            {
+                new JsonStringEnumConverter(),
+                JsonConverters.Snowflake<ChannelId>(id => id.Value, value => new ChannelId(value)),
+                JsonConverters.Seqs(),
+            },
+            TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { Polymorphism } },
+        };
 
     private static void Polymorphism(JsonTypeInfo info)
     {

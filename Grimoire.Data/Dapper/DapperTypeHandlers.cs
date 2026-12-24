@@ -34,87 +34,74 @@ public static class DapperTypeHandlers
         if (Interlocked.Exchange(ref _registered, 1) == 1)
             return;
 
-        AddWithOption(new SnowflakeHandler<GuildId>(id => id.Value, value => new GuildId(value)));
-        AddWithOption(new SnowflakeHandler<UserId>(id => id.Value, value => new UserId(value)));
-        AddWithOption(
-            new SnowflakeHandler<ChannelId>(id => id.Value, value => new ChannelId(value))
-        );
-        AddWithOption(
-            new SnowflakeHandler<MessageId>(id => id.Value, value => new MessageId(value))
-        );
-        AddWithOption(new SnowflakeHandler<RoleId>(id => id.Value, value => new RoleId(value)));
-        AddWithOption(
-            new SnowflakeHandler<ModeratorId>(id => id.Value, value => new ModeratorId(value))
-        );
-        AddWithOption(
-            new SnowflakeHandler<AttachmentId>(id => id.Value, value => new AttachmentId(value))
-        );
-        AddWithOption(new SnowflakeHandler<EmojiId>(id => id.Value, value => new EmojiId(value)));
+        Add(Handlers);
+    }
 
-        AddWithOption(new Int64Handler<SinId>(id => id.Value, value => new SinId(value)));
-        AddWithOption(
+    /// <summary>Registers each of <paramref name="handlers" />, with its option's handler.</summary>
+    internal static void Add(Seq<IValueHandler> handlers)
+    {
+        foreach (var handler in handlers)
+            handler.Register();
+    }
+
+    /// <summary>The handlers <see cref="Register" /> adds, one per stored domain type.</summary>
+    internal static Seq<IValueHandler> Handlers =>
+        [
+            new SnowflakeHandler<GuildId>(id => id.Value, value => new GuildId(value)),
+            new SnowflakeHandler<UserId>(id => id.Value, value => new UserId(value)),
+            new SnowflakeHandler<ChannelId>(id => id.Value, value => new ChannelId(value)),
+            new SnowflakeHandler<MessageId>(id => id.Value, value => new MessageId(value)),
+            new SnowflakeHandler<RoleId>(id => id.Value, value => new RoleId(value)),
+            new SnowflakeHandler<ModeratorId>(id => id.Value, value => new ModeratorId(value)),
+            new SnowflakeHandler<AttachmentId>(id => id.Value, value => new AttachmentId(value)),
+            new SnowflakeHandler<EmojiId>(id => id.Value, value => new EmojiId(value)),
+            new Int64Handler<SinId>(id => id.Value, value => new SinId(value)),
             new Int64Handler<PositiveXpAmount>(
                 amount => amount.Value,
                 PositiveXpAmount.FromDatabase
-            )
-        );
-        AddWithOption(
+            ),
             new Int64Handler<NegativeXpAmount>(
                 amount => amount.Value,
                 NegativeXpAmount.FromDatabase
-            )
-        );
-        AddWithOption(
+            ),
             new Int64Handler<Level>(
                 level => level.Value,
                 value => Level.FromDatabase(checked((int)value))
-            )
-        );
-
-        AddWithOption(new TextHandler<DisplayName>(value => value.Value, DisplayName.FromDatabase));
-        AddWithOption(new TextHandler<Username>(value => value.Value, Username.FromDatabase));
-        AddWithOption(
-            new TextHandler<ModerationReason>(value => value.Value, ModerationReason.FromDatabase)
-        );
-        AddWithOption(
-            new TextHandler<MessageContent>(value => value.Value, MessageContent.FromDatabase)
-        );
-        AddWithOption(
-            new TextHandler<CustomCommandName>(value => value.Value, CustomCommandName.FromDatabase)
-        );
-        AddWithOption(
+            ),
+            new TextHandler<DisplayName>(value => value.Value, DisplayName.FromDatabase),
+            new TextHandler<Username>(value => value.Value, Username.FromDatabase),
+            new TextHandler<ModerationReason>(value => value.Value, ModerationReason.FromDatabase),
+            new TextHandler<MessageContent>(value => value.Value, MessageContent.FromDatabase),
+            new TextHandler<CustomCommandName>(
+                value => value.Value,
+                CustomCommandName.FromDatabase
+            ),
             new TextHandler<CustomCommandContent>(
                 value => value.Value,
                 CustomCommandContent.FromDatabase
-            )
-        );
-        AddWithOption(
+            ),
             new TextHandler<CustomCommandEmbedColor>(
                 value => value.Value,
                 CustomCommandEmbedColor.FromDatabase
-            )
-        );
-        AddWithOption(
-            new TextHandler<AttachmentUrl>(value => value.Value, AttachmentUrl.FromDatabase)
-        );
-        AddWithOption(new TextHandler<AvatarUrl>(value => value.Value, AvatarUrl.FromDatabase));
-        AddWithOption(
-            new TextHandler<PluralKitSystemId>(value => value.Value, PluralKitSystemId.FromDatabase)
-        );
-        AddWithOption(
-            new TextHandler<PluralKitMemberId>(value => value.Value, PluralKitMemberId.FromDatabase)
-        );
-        AddWithOption(new TextHandler<InviteCode>(value => value.Value, InviteCode.FromDatabase));
-        AddWithOption(new TextHandler<InviteUrl>(value => value.Value, InviteUrl.FromDatabase));
-        AddWithOption(
+            ),
+            new TextHandler<AttachmentUrl>(value => value.Value, AttachmentUrl.FromDatabase),
+            new TextHandler<AvatarUrl>(value => value.Value, AvatarUrl.FromDatabase),
+            new TextHandler<PluralKitSystemId>(
+                value => value.Value,
+                PluralKitSystemId.FromDatabase
+            ),
+            new TextHandler<PluralKitMemberId>(
+                value => value.Value,
+                PluralKitMemberId.FromDatabase
+            ),
+            new TextHandler<InviteCode>(value => value.Value, InviteCode.FromDatabase),
+            new TextHandler<InviteUrl>(value => value.Value, InviteUrl.FromDatabase),
             new TextHandler<ReactionEmoji>(
                 value => value.ToString(),
                 ReactionEmoji.ParseFromDatabase
-            )
-        );
-
-        AddWithOption(new DateTimeOffsetHandler());
-    }
+            ),
+            new DateTimeOffsetHandler(),
+        ];
 
     /// <summary>
     ///     Registers the handler for one <c>jsonb</c> document type. Unknown fields are ignored and missing
@@ -124,13 +111,6 @@ public static class DapperTypeHandlers
     public static void RegisterDocument<T>(JsonSerializerOptions options) =>
         SqlMapper.AddTypeHandler(new JsonbHandler<T>(options));
 
-    private static void AddWithOption<T>(ValueHandler<T> handler)
-        where T : notnull
-    {
-        SqlMapper.AddTypeHandler(handler);
-        SqlMapper.AddTypeHandler(new OptionHandler<T>(handler));
-    }
-
     internal static ulong ReadSnowflake(object value) =>
         value switch
         {
@@ -138,10 +118,31 @@ public static class DapperTypeHandlers
             _ => Convert.ToUInt64(value, CultureInfo.InvariantCulture),
         };
 
+    /// <summary>A handler for one domain type, which registers itself and its option's handler.</summary>
+    internal interface IValueHandler
+    {
+        /// <summary>The domain type it reads and writes.</summary>
+        Type Type { get; }
+
+        /// <summary>The column's type.</summary>
+        DbType DbType { get; }
+
+        /// <summary>Adds it and its option's handler to Dapper's process-wide table.</summary>
+        void Register();
+    }
+
     /// <summary>A handler that knows its column's type, so <see cref="OptionHandler{T}" /> can type a NULL.</summary>
-    internal abstract class ValueHandler<T> : SqlMapper.TypeHandler<T>
+    internal abstract class ValueHandler<T> : SqlMapper.TypeHandler<T>, IValueHandler
     {
         public abstract DbType DbType { get; }
+
+        public Type Type => typeof(T);
+
+        public void Register()
+        {
+            SqlMapper.AddTypeHandler(this);
+            SqlMapper.AddTypeHandler(new OptionHandler<T>(this));
+        }
     }
 
     internal sealed class SnowflakeHandler<T>(Func<T, ulong> unwrap, Func<ulong, T> wrap)
