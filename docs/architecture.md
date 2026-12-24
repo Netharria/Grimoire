@@ -204,7 +204,7 @@ commands follow as they're ported:
 - **A free-text parameter that ends the command takes `[RemainingText]`**, or a text command keeps only its first
   word.
 - **Text arguments DSharpPlus can't read in order are read by the first parameter's converter.** DSharpPlus's text
-  processor stops at the first argument that fails to convert, so `Lock/LockArguments.cs`'s converters read the
+  processor stops at the first argument that fails to convert, so `Lock/LockArgumentConverters.cs`'s converters read the
   target first and reorder the rest. A command's converters live in a `<Feature>Arguments.cs` beside it
   (`Leaderboard/LeaderboardArguments.cs`).
 - **A log channel is checked and set only through `LogChannelSetting<RT>`** (`Features/Shared/Commands`, spec 3.16):

@@ -13,22 +13,9 @@ public static class DiscordEmojiExtensions
 {
     extension(DiscordEmoji emoji)
     {
-        /// <summary>
-        ///     The emoji as a <see cref="ReactionEmoji" />: an emoji with id 0 is a standard Unicode emoji, any other a
-        ///     custom one.
-        /// </summary>
+        /// <summary>The emoji as a <see cref="ReactionEmoji" />, through <see cref="ReactionEmoji.Of" />.</summary>
         [Pure]
         public Validation<Error, ReactionEmoji> ToReactionEmoji() =>
-            emoji.Id == 0
-                ? ReactionEmoji.Standard.Create(emoji.Name).Map(standard => standard.As())
-                : (
-                    emoji.Name is null
-                        ? Success<Error, Option<EmojiName>>(None)
-                        : EmojiName.Create(emoji.Name).Map(Some)
-                )
-                    .Bind(name =>
-                        ReactionEmoji.Custom.Create(new EmojiId(emoji.Id), name, emoji.IsAnimated)
-                    )
-                    .Map(custom => custom.As());
+            ReactionEmoji.Of(emoji.Id, emoji.Name, emoji.IsAnimated);
     }
 }

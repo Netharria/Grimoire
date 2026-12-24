@@ -338,7 +338,7 @@ cache first. Reading the cache directly misses anything not cached, so each exce
   on, so the failure must not undo it.
 - `LockActions.Restore` skips a thread: a thread has no overwrite, so such a row is an old lock.
 
-### Text arguments (`Lock/LockArguments.cs`, `DurationArgumentConverter.cs`, `Leaderboard/LeaderboardArguments.cs`, `Awards/ReclaimArguments.cs`)
+### Text arguments (`Lock/LockArgumentConverters.cs`, `DurationArgumentConverter.cs`, `TextArguments.cs`, `Leaderboard/LeaderboardArguments.cs`, `Awards/ReclaimArguments.cs`)
 
 - DSharpPlus holds one command per name, consumes each word before its converter runs, and a converter can't hand a
   word back. So these converters never fail: each carries what it read, and the shell or the request's `Validate`

@@ -5,7 +5,6 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using DSharpPlus.Exceptions;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Functional.Capabilities;
 using LanguageExt;
@@ -34,16 +33,7 @@ public sealed partial class ClientErrors(IServiceProvider services, ILogger<Clie
     public ValueTask HandleGatewayError(Exception exception)
     {
         LogGatewayError(logger, exception);
-        ErrorAlerts.Raise(
-            services,
-            new Alert
-            {
-                Severity = AlertSeverity.Warning,
-                Type = AlertType.GatewayError,
-                Message = exception.Message,
-                Exception = exception,
-            }
-        );
+        ErrorAlerts.Raise(services, ClientErrorAlerts.Gateway(exception));
         return ValueTask.CompletedTask;
     }
 
@@ -61,34 +51,14 @@ public sealed partial class ClientErrors(IServiceProvider services, ILogger<Clie
 /// <summary>The alerts the client's and the commands' unhandled exceptions raise.</summary>
 internal static class ErrorAlerts
 {
-    /// <summary>
-    ///     An unhandled exception's alert: a warning for a null reference or a missing entity, urgent otherwise. Never
-    ///     fails or waits.
-    /// </summary>
+    /// <summary>Raises an unhandled exception's alert (<see cref="ClientErrorAlerts.Unhandled" />). Never fails or waits.</summary>
     internal static void Send(
         IServiceProvider services,
         string action,
         Exception exception,
         Option<string> errorId = default,
         Option<GuildId> guild = default
-    ) =>
-        Raise(
-            services,
-            new Alert
-            {
-                Severity = exception is NullReferenceException or NotFoundException
-                    ? AlertSeverity.Warning
-                    : AlertSeverity.Urgent,
-                Type = AlertType.UnhandledException,
-                Discriminator = action,
-                Message = errorId.Match(
-                    id => $"Encountered exception while executing {action} [Id `{id}`]",
-                    () => $"Encountered exception while executing {action}"
-                ),
-                Exception = exception,
-                Guild = guild,
-            }
-        );
+    ) => Raise(services, ClientErrorAlerts.Unhandled(action, exception, errorId, guild));
 
     /// <summary>Raises the alert through the alert capability. Never fails or waits.</summary>
     internal static void Raise(IServiceProvider services, Alert alert) =>

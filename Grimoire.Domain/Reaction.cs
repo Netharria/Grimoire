@@ -35,6 +35,22 @@ public closed partial record ReactionEmoji
     /// </summary>
     public abstract string Display { get; }
 
+    /// <summary>
+    ///     An emoji as Discord sends it: id 0 is a standard Unicode emoji, any other id a custom one, whose name is
+    ///     missing once the emoji is deleted.
+    /// </summary>
+    [Pure]
+    public static Validation<Error, ReactionEmoji> Of(ulong id, string? name, bool isAnimated) =>
+        id == 0
+            ? Standard.Create(name).Map(standard => standard.As())
+            : (
+                name is null
+                    ? Success<Error, Option<EmojiName>>(None)
+                    : EmojiName.Create(name).Map(Some)
+            )
+                .Bind(emojiName => Custom.Create(new EmojiId(id), emojiName, isAnimated))
+                .Map(custom => custom.As());
+
     /// <summary>Reads the stored form written by <see cref="ToString" />.</summary>
     internal static ReactionEmoji ParseFromDatabase(string value) =>
         CustomMarkup().Match(value) is { Success: true } markup

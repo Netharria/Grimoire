@@ -22,6 +22,10 @@
             "!**/PluralKit/LivePluralKitIO.cs",
             "!**/Data/NpgsqlDatabaseIO.cs",
             "!**/Boundary/CommandRunner.cs",
+            "!**/Boundary/CommandEvents.cs",
+            "!**/Boundary/ClientErrors.cs",
+            "!**/Boundary/InteractionRunner.cs",
+            "!**/Telemetry/ExportHealth.cs",
             "!**/Boundary/EventRunner.cs",
             "!**/Boundary/ModuleGateAttribute.cs",
             "!**/Gateway/TimedTransport.cs",
@@ -29,9 +33,13 @@
             "!**/Attributes/RequireUserGuildPermissionsAttribute.cs",
             "!**/CustomCommands/BuiltInCommandNames.cs",
             "!**/CustomCommands/CommandNameArgumentConverter.cs",
+            "!**/Moderation/DurationArgumentConverter.cs",
+            "!**/Lock/LockArgumentConverters.cs",
+            "!**/Commands/ChannelPickConverter.cs",
             "!**/UserLogging/TrackInvites.cs",
             "!**/Extensions/CommandContextExtension.cs",
-            "!**/Extensions/DiscordChannelExtensions.cs"
+            "!**/Extensions/DiscordChannelExtensions.cs",
+            "!**/Extensions/DiscordEmojiExtensions.cs"
         ],
         "ignore-methods": [
             "Log<*>.Debug",

@@ -6,46 +6,12 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Globalization;
-using DSharpPlus.Commands.Converters;
 using DSharpPlus.Commands.Processors.SlashCommands.ArgumentModifiers;
-using DSharpPlus.Commands.Processors.TextCommands;
 using DSharpPlus.Commands.Trees;
 using Grimoire.Functional.Telemetry;
 using LanguageExt;
-using static DSharpPlus.Entities.Optional;
 
 namespace Grimoire.Features.Shared.Commands;
-
-public sealed class ChannelPickConverter
-    : ITextArgumentConverter<ChannelPick>,
-        ISlashArgumentConverter<ChannelPick>
-{
-    public DiscordApplicationCommandOptionType ParameterType =>
-        DiscordApplicationCommandOptionType.Integer;
-    public string ReadableName => "Off, here, or a channel";
-    public ConverterInputType RequiresText => ConverterInputType.Always;
-
-    public Task<Optional<ChannelPick>> ConvertAsync(ConverterContext context) =>
-        Task.FromResult(
-            context.Argument switch
-            {
-                string word when context.Guild is { } guild => ChannelPick
-                    .Read(word, new GuildId(guild.Id))
-                    .Match(FromValue, FromNoValue<ChannelPick>),
-                string => FromNoValue<ChannelPick>(),
-                IConvertible number when Choice(number) is { } option => FromValue(
-                    new ChannelPick(option, None)
-                ),
-                _ => FromNoValue<ChannelPick>(),
-            }
-        );
-
-    private static ChannelOption? Choice(IConvertible number)
-    {
-        var value = Convert.ToInt32(number, CultureInfo.InvariantCulture);
-        return Enum.IsDefined((ChannelOption)value) ? (ChannelOption)value : null;
-    }
-}
 
 /// <summary>
 ///     A channel setter's <c>option</c>: off, the current channel, or a channel to select. As text it is one word,
@@ -79,6 +45,11 @@ public readonly record struct ChannelPick(ChannelOption Option, Option<ChannelId
                 .Parse(word, guild)
                 .Map(id => new ChannelPick(ChannelOption.SelectChannel, Some(id))),
         };
+
+    /// <summary>Slash's choice value as an option; None for a value no option has.</summary>
+    [Pure]
+    public static Option<ChannelOption> OptionOf(int value) =>
+        Enum.IsDefined((ChannelOption)value) ? (ChannelOption)value : None;
 }
 
 /// <summary>Where a log goes: off, the current channel, or a channel picked with it.</summary>

@@ -7,7 +7,7 @@
 
 using System.Collections.Concurrent;
 using System.Diagnostics.Tracing;
-using System.Globalization;
+using LanguageExt;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ILogger = Microsoft.Extensions.Logging.ILogger;
@@ -23,7 +23,6 @@ internal sealed partial class ExportHealth(ILogger<ExportHealth> logger, TimePro
     : EventListener,
         IHostedService
 {
-    private static readonly TimeSpan _every = TimeSpan.FromMinutes(1);
     private readonly ConcurrentDictionary<(string Source, int Id), DateTimeOffset> _lastWritten =
     [];
 
@@ -37,27 +36,27 @@ internal sealed partial class ExportHealth(ILogger<ExportHealth> logger, TimePro
 
     protected override void OnEventSourceCreated(EventSource eventSource)
     {
-        if (eventSource.Name.StartsWith("OpenTelemetry-", StringComparison.Ordinal))
+        if (ExportThrottle.Listens(eventSource.Name))
             this.EnableEvents(eventSource, EventLevel.Warning);
     }
 
     protected override void OnEventWritten(EventWrittenEventArgs eventData)
     {
-        if (logger is null || time is null || eventData.Level > EventLevel.Warning)
+        if (logger is null || time is null)
             return;
 
         var key = (eventData.EventSource.Name, eventData.EventId);
         var now = time.GetUtcNow();
-        if (this._lastWritten.TryGetValue(key, out var last) && now - last < _every)
+        var last = this._lastWritten.TryGetValue(key, out var at) ? Some(at) : None;
+        if (!ExportThrottle.Writes(eventData.Level, last, now))
             return;
         this._lastWritten[key] = now;
 
-        var message =
-            eventData.Message is { Length: > 0 } template
-            && eventData.Payload is { Count: > 0 } payload
-                ? string.Format(CultureInfo.InvariantCulture, template, [.. payload])
-                : eventData.Message ?? eventData.EventName ?? "an SDK warning";
-        LogExportProblem(logger, eventData.EventSource.Name, message);
+        LogExportProblem(
+            logger,
+            eventData.EventSource.Name,
+            ExportThrottle.MessageOf(eventData.Message, eventData.Payload, eventData.EventName)
+        );
     }
 
     [LoggerMessage(

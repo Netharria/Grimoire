@@ -5,7 +5,9 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
 using Grimoire.Features.Shared.Commands;
+using Grimoire.Functional.Telemetry;
 using static Grimoire.UnitTests.Functional.Fakes.CallFixture;
 
 namespace Grimoire.UnitTests.Features.Shared.Commands;
@@ -46,4 +48,41 @@ public sealed class ChannelPickTests
     [Fact]
     public void TheChoices_AreTheOptions_InOrder() =>
         Enum.GetValues<ChannelOption>().Select(option => (int)option).ShouldBe([0, 1, 2]);
+
+    [Theory]
+    [InlineData(0, ChannelOption.Off)]
+    [InlineData(1, ChannelOption.CurrentChannel)]
+    [InlineData(2, ChannelOption.SelectChannel)]
+    public void AChoiceValue_IsItsOption(int value, ChannelOption option) =>
+        ChannelPick.OptionOf(value).ShouldBe(Some(option));
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(3)]
+    public void AnUnknownChoiceValue_IsNone(int value) =>
+        ChannelPick.OptionOf(value).IsNone.ShouldBeTrue();
+
+    [Fact]
+    public async Task SlashOffers_EachOption_ByItsDisplayName()
+    {
+        var choices = await new ChannelPickChoices().ProvideAsync(null!);
+
+        choices
+            .Select(choice =>
+                (choice.Name, Convert.ToInt32(choice.Value, CultureInfo.InvariantCulture))
+            )
+            .ShouldBe([("Off", 0), ("Current Channel", 1), ("Select Channel", 2)]);
+    }
+
+    [Theory]
+    [InlineData(ChannelOption.Off, "Off")]
+    [InlineData(ChannelOption.SelectChannel, "SelectChannel")]
+    public void ItsSpanTags_NameTheOption(ChannelOption option, string tag) =>
+        new ChannelPick(option, None).SpanTags.ShouldBe([OptionTag.Of(tag)]);
+
+    [Fact]
+    public void ItsSpanTags_GiveANamedChannelsId() =>
+        new ChannelPick(ChannelOption.SelectChannel, Some(new ChannelId(Channel)))
+            .SpanTags.Map(tag => tag.Suffix)
+            .ShouldBe(["", "channel"]);
 }

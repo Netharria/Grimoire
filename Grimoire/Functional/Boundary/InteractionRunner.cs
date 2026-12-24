@@ -34,7 +34,7 @@ public sealed partial class InteractionRunner(
         this.Run(
             args.Interaction,
             InteractionSource.Component,
-            toSeq(args.Values ?? []),
+            InteractionFields.Selected(args.Values),
             [],
             routes
         );
@@ -48,9 +48,9 @@ public sealed partial class InteractionRunner(
             args.Interaction,
             InteractionSource.Modal,
             [],
-            toHashMap(
+            InteractionFields.Fields(
                 args.Values.Values.OfType<TextInputModalSubmission>()
-                    .Select(input => (input.CustomId, input.Value ?? string.Empty))
+                    .Select(input => (input.CustomId, (string?)input.Value))
             ),
             routes
         );
@@ -107,13 +107,12 @@ public sealed partial class InteractionRunner(
     }
 
     internal static Invocation InvocationOf(DiscordInteraction interaction, string route) =>
-        new(
-            $"interaction {route}",
-            InvocationKind.Slash,
-            Optional(interaction.GuildId).Map(id => new GuildId(id)),
-            new ChannelId(interaction.ChannelId),
-            new UserId(interaction.User.Id),
-            (interaction.User as DiscordMember)?.Permissions ?? DiscordPermissions.None,
+        InteractionFields.Invocation(
+            route,
+            interaction.GuildId,
+            interaction.ChannelId,
+            interaction.User.Id,
+            (interaction.User as DiscordMember)?.Permissions,
             interaction.CreationTimestamp
         );
 

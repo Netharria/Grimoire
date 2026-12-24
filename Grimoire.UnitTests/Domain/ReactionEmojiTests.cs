@@ -9,6 +9,38 @@ namespace Grimoire.UnitTests.Domain;
 
 public sealed class ReactionEmojiTests
 {
+    [Fact]
+    public void Of_IdZero_IsTheStandardEmoji() =>
+        ReactionEmoji
+            .Of(0, "👍", false)
+            .ShouldSucceed()
+            .ShouldBeOfType<ReactionEmoji.Standard>()
+            .ToString()
+            .ShouldBe("👍");
+
+    [Theory]
+    [InlineData(false, "<:pepe:555>")]
+    [InlineData(true, "<a:pepe:555>")]
+    public void Of_AnId_IsACustomEmoji_WithItsName(bool isAnimated, string expected) =>
+        ReactionEmoji
+            .Of(555, "pepe", isAnimated)
+            .ShouldSucceed()
+            .ShouldBeOfType<ReactionEmoji.Custom>()
+            .ToString()
+            .ShouldBe(expected);
+
+    [Fact]
+    public void Of_AnIdWithoutName_IsADeletedCustomEmoji() =>
+        ReactionEmoji.Of(555, null, false).ShouldSucceed().ToString().ShouldBe("<::555>");
+
+    [Fact]
+    public void Of_AnIdWithABadName_IsInvalid() =>
+        ReactionEmoji.Of(555, "a", false).ShouldFail().ShouldBeOfType<Invalid>();
+
+    [Fact]
+    public void Of_IdZeroWithoutName_IsInvalid() =>
+        ReactionEmoji.Of(0, null, false).ShouldFail().ShouldBeOfType<Invalid>();
+
     [Theory]
     [InlineData(false, "<:pepe:555>")]
     [InlineData(true, "<a:pepe:555>")]

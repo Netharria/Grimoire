@@ -6,11 +6,9 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Security.Cryptography;
-using System.Text;
 using DSharpPlus.Commands.EventArgs;
 using DSharpPlus.Commands.Exceptions;
 using DSharpPlus.Commands.Processors.TextCommands;
-using DSharpPlus.Commands.Trees;
 using DSharpPlus.Exceptions;
 using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.GuildIssues;
@@ -28,9 +26,6 @@ namespace Grimoire.Functional.Boundary;
 /// </summary>
 public static partial class CommandEvents
 {
-    /// <summary>A command taking longer than this in total, deferred or not, raises a slow-command warning.</summary>
-    private const long SlowCommandThresholdMs = CommandBoundary.SlowCommandMs;
-
     public static async Task HandleEventAsync(DiscordClient sender, CommandErroredEventArgs args)
     {
         switch (args.Exception)
@@ -54,7 +49,7 @@ public static partial class CommandEvents
                     args,
                     new DiscordEmbedBuilder()
                         .WithColor(GrimoireColor.Yellow)
-                        .WithDescription($"{summary}\n**Suggested fix:** {fix}")
+                        .WithDescription(CommandEventRules.MissingPermissionText(summary, fix))
                 );
                 return;
             case ChecksFailedException checksFailedException:
@@ -64,12 +59,8 @@ public static partial class CommandEvents
                     new DiscordEmbedBuilder()
                         .WithColor(GrimoireColor.Yellow)
                         .WithDescription(
-                            string.Join(
-                                '\n',
-                                checksFailedException
-                                    .Errors.Select(error => error.ErrorMessage)
-                                    .Distinct()
-                                    .ToArray()
+                            CommandEventRules.ChecksFailedText(
+                                checksFailedException.Errors.Select(error => error.ErrorMessage)
                             )
                         )
                 );
@@ -87,15 +78,12 @@ public static partial class CommandEvents
 
         RecordDuration(sender, args.Context, CommandOutcome.Defect);
         var errorHexString = RandomNumberGenerator.GetHexString(10);
-        var commandOptions = args.Context.Arguments;
-        var log = new StringBuilder();
-        AppendArguments(log.Append(' '), commandOptions);
         LogCommandError(
             sender.Logger,
             args.Exception,
             errorHexString,
             args.Context.Command.FullName,
-            log.ToString(),
+            ArgumentLine(args.Context),
             args.Context.Guild?.Id,
             GetElapsedMilliseconds(args.Context)
         );
@@ -112,7 +100,7 @@ public static partial class CommandEvents
             new DiscordEmbedBuilder()
                 .WithColor(GrimoireColor.Yellow)
                 .WithDescription(
-                    $"Encountered exception while executing {args.Context.Command.FullName} [ID {errorHexString}]"
+                    CommandEventRules.ErrorText(args.Context.Command.FullName, errorHexString)
                 )
         );
     }
@@ -164,11 +152,6 @@ public static partial class CommandEvents
         CommandOutcome outcome
     )
     {
-        var options = new StringBuilder();
-        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
-        if (context.Arguments.Count > 0)
-            AppendArguments(options.Append(' '), context.Arguments);
-
         var durationMs = GetElapsedMilliseconds(context);
         var guildId = context.Guild?.Id;
         var command = context.Command.FullName;
@@ -180,21 +163,18 @@ public static partial class CommandEvents
             outcome,
             durationMs,
             guildId,
-            options.ToString()
+            ArgumentLine(context)
         );
-        if (durationMs > SlowCommandThresholdMs)
+        if (CommandEventRules.IsSlow(durationMs))
         {
             LogSlowCommand(sender.Logger, command, durationMs, guildId);
             ErrorAlerts.Raise(
                 sender.ServiceProvider,
-                new Alert
-                {
-                    Severity = AlertSeverity.Warning,
-                    Type = AlertType.SlowCommand,
-                    Discriminator = command,
-                    Message = $"{command} took {durationMs}ms",
-                    Guild = Optional(guildId).Map(id => new GuildId(id)),
-                }
+                CommandEventRules.SlowAlert(
+                    command,
+                    durationMs,
+                    Optional(guildId).Map(id => new GuildId(id))
+                )
             );
         }
     }
@@ -209,16 +189,17 @@ public static partial class CommandEvents
         CommandOutcome outcome
     )
     {
-        var elapsedMs = GetElapsedMilliseconds(context);
-        if (elapsedMs >= 0)
-            sender
-                .ServiceProvider.GetService<GrimoireMetrics>()
-                ?.RecordCommand(
+        var metrics = sender.ServiceProvider.GetService<GrimoireMetrics>();
+        CommandEventRules
+            .Duration(GetElapsedMilliseconds(context))
+            .Iter(duration =>
+                metrics?.RecordCommand(
                     context.Command.FullName,
-                    context is SlashCommandContext ? "slash" : "text",
+                    CommandEventRules.Kind(context is SlashCommandContext),
                     outcome.ToString(),
-                    TimeSpan.FromMilliseconds(elapsedMs)
-                );
+                    duration
+                )
+            );
     }
 
     /// <summary>
@@ -232,9 +213,7 @@ public static partial class CommandEvents
             TextCommandContext text => text.Message.CreationTimestamp,
             _ => (DateTimeOffset?)null,
         };
-        return createdAt is { } value
-            ? (long)(DateTimeOffset.UtcNow - value).TotalMilliseconds
-            : -1;
+        return CommandEventRules.ElapsedMs(createdAt, DateTimeOffset.UtcNow);
     }
 
     [LoggerMessage(
@@ -261,17 +240,8 @@ public static partial class CommandEvents
         ulong? guildId
     );
 
-    private static void AppendArguments(
-        StringBuilder builder,
-        IReadOnlyDictionary<CommandParameter, object?> commandParameters
-    )
-    {
-        foreach (var commandParameter in commandParameters)
-            builder
-                .Append(commandParameter.Key.Name)
-                .Append(' ')
-                .Append('\'')
-                .Append(commandParameter.Value)
-                .Append("' ");
-    }
+    private static string ArgumentLine(CommandContext context) =>
+        CommandEventRules.ArgumentLine(
+            context.Arguments.Select(argument => (argument.Key.Name, argument.Value))
+        );
 }

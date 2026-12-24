@@ -185,7 +185,7 @@ General helpers live outside `Features/`, in `Grimoire/Extensions` and `Grimoire
   `SpamScore.Next`), never a cache. Leaving the server never ends a mute early. A mute or lock in a server the bot was removed from expires at its end with `ItemFailure.BotRemoved`, never purged (`StrandedItems`, spec 3.8d); `/Unmute` and `/Unlock` undo it if the bot is invited back. A lock is recorded, set and restored only through `LockActions<RT>`
   (`/Lock`, `/Unlock`, `LockProcessor`, spec 3.5); a thread lock is `Active` from its record and enforced from the
   in-memory `ThreadLocks<RT>` index. Text `/Lock` reads the target first (`!lock [#channel] 2h [reason]`): the
-  converters in `Lock/LockArguments.cs` reorder text, since DSharpPlus holds one command per name; a channel in text
+  converters in `Lock/LockArgumentConverters.cs` reorder text, since DSharpPlus holds one command per name; a channel in text
   is a mention, link or id, never a name. A message the bot deletes is announced first through `BotDeletions<RT>`,
   so the delete log records the bot as the deleter (Q15); a reaction the bot removes is announced through
   `BotDeletions<RT>.ExpectReaction`, so the reaction removal log skips it (spec 3.12); the thread lock, the spam filter and `/Purge` do (a
