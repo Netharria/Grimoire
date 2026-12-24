@@ -148,21 +148,23 @@ public sealed class ChannelDeletedTests
         env.GuildIssues.Reported.ShouldBeEmpty();
     }
 
-    [Fact]
-    public async Task Each_removed_setting_is_counted_with_its_trigger()
+    [Theory]
+    [InlineData(true, "thread")]
+    [InlineData(false, "channel")]
+    public async Task Each_removed_setting_is_counted_with_its_trigger(bool thread, string trigger)
     {
         var env = Env();
         env.Settings.Has(Guild, new LevelingConfig { LogChannel = _gone })
             .Has(Guild, XpExclusions.Empty.Add([new XpTarget.Channel(_gone)]).Document);
 
-        await Run(env, Deleted(true)).ShouldSucceed();
+        await Run(env, Deleted(thread)).ShouldSucceed();
 
         env.Telemetry.Counts.Filter(count => count.Counter is Counter.SettingsCleanup)
             .Map(count =>
                 $"{count.Tags.Find(SettingsCleanupTelemetry.SettingsCleanupSetting).IfNone("")}/"
                 + count.Tags.Find(SettingsCleanupTelemetry.SettingsCleanupTrigger).IfNone("")
             )
-            .ShouldBe(["log/thread", "xp_exclusion/thread"]);
+            .ShouldBe([$"log/{trigger}", $"xp_exclusion/{trigger}"]);
     }
 }
 

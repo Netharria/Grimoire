@@ -46,20 +46,41 @@ public sealed record LeftMember(
     int MemberCount
 )
 {
-    [Pure]
+    /// <summary>The member an event reports, through <see cref="Of" />.</summary>
     public static LeftMember From(GuildMemberRemovedEventArgs args) =>
-        new(
+        Of(
             args.Guild.GetGuildId(),
             args.Member.GetUserId(),
             args.Member.DisplayAvatarUrl,
             args.Member.CreationTimestamp,
-            args.Member.JoinedAt == default ? None : Some(args.Member.JoinedAt),
-            toSeq(
-                args.Member.Roles.Where(role => role.Id != args.Guild.Id)
-                    .Select(role => new RoleId(role.Id))
-                    .ToArray()
-            ),
+            args.Member.JoinedAt,
+            args.Member.Roles.Select(role => role.Id),
             args.Guild.MemberCount
+        );
+
+    /// <summary>
+    ///     The member who left: a default join time is unknown, and the guild's own id among the roles is @everyone.
+    /// </summary>
+    [Pure]
+    public static LeftMember Of(
+        GuildId guild,
+        UserId user,
+        string avatar,
+        DateTimeOffset created,
+        DateTimeOffset joined,
+        IEnumerable<ulong> roles,
+        int memberCount
+    ) =>
+        new(
+            guild,
+            user,
+            avatar,
+            created,
+            joined == default ? None : Some(joined),
+            toSeq(
+                roles.Where(role => role != guild.Value).Select(role => new RoleId(role)).ToArray()
+            ),
+            memberCount
         );
 }
 

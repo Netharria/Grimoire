@@ -64,22 +64,29 @@ public static class ClearReactions<RT>
 /// <param name="Emoji">None: every reaction on the message.</param>
 public sealed record ClearedReactions(GuildId Guild, MessageId Message, Option<ReactionEmoji> Emoji)
 {
-    /// <summary>None outside a server, or for an emoji Grimoire can't store.</summary>
+    /// <summary>The emoji removal an event reports, through <see cref="OneEmoji" />.</summary>
     public static Option<ClearedReactions> From(MessageReactionRemovedEmojiEventArgs args) =>
-        args.Guild is null
-            ? None
-            : args
-                .Emoji.ToReactionEmoji()
-                .ToOption()
-                .Map(emoji => new ClearedReactions(
-                    args.Guild.GetGuildId(),
-                    args.Message.GetMessageId(),
-                    emoji
-                ));
+        OneEmoji(args.Guild?.Id, args.Message.GetMessageId(), args.Emoji.ToReactionEmoji());
 
-    /// <summary>None outside a server. The guild is the event's, not the cached channel's.</summary>
+    /// <summary>The clear an event reports, through <see cref="All" />. The guild is the event's, not the cached channel's.</summary>
     public static Option<ClearedReactions> From(MessageReactionsClearedEventArgs args) =>
-        args.Guild is null
+        All(args.Guild?.Id, args.Message.GetMessageId());
+
+    /// <summary>One emoji removed from a message; None outside a server, or for an emoji Grimoire can't store.</summary>
+    [Pure]
+    public static Option<ClearedReactions> OneEmoji(
+        ulong? guild,
+        MessageId message,
+        Validation<Error, ReactionEmoji> emoji
+    ) =>
+        guild is null
             ? None
-            : new ClearedReactions(args.Guild.GetGuildId(), args.Message.GetMessageId(), None);
+            : emoji
+                .ToOption()
+                .Map(found => new ClearedReactions(new GuildId(guild.Value), message, found));
+
+    /// <summary>Every reaction removed from a message; None outside a server.</summary>
+    [Pure]
+    public static Option<ClearedReactions> All(ulong? guild, MessageId message) =>
+        guild is null ? None : new ClearedReactions(new GuildId(guild.Value), message, None);
 }

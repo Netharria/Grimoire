@@ -49,26 +49,52 @@ public sealed record DeletedMessage(
     UserId Bot
 )
 {
-    /// <summary>None for a DM, or the bot's own message when the cache knows its author.</summary>
+    /// <summary>The delete an event reports, through <see cref="Of" />.</summary>
     public static Option<DeletedMessage> From(MessageDeletedEventArgs args, ulong botId) =>
-        args.Guild is null || args.Message.Author?.Id == botId
-            ? None
-            : new DeletedMessage(
-                args.Guild.GetGuildId(),
+        Of(
+            args.Guild?.Id,
+            new DeletedPlace(
                 args.Channel.GetChannelId(),
                 args.Channel.Name,
                 args.Message.GetMessageId(),
-                args.Message.CreationTimestamp,
-                Cached(args.Message),
+                args.Message.CreationTimestamp
+            ),
+            MessageLogging.CachedAuthor.Of(
+                args.Message.WebhookId is not null,
+                args.Message.Author?.Id,
+                args.Message.Author?.IsBot ?? false
+            ),
+            botId
+        );
+
+    /// <summary>None for a DM, or the bot's own message when the cache knows its author.</summary>
+    [Pure]
+    public static Option<DeletedMessage> Of(
+        ulong? guild,
+        DeletedPlace place,
+        Option<CachedAuthor> author,
+        ulong botId
+    ) =>
+        guild is null || author.Exists(known => known == new CachedAuthor.Bot(new UserId(botId)))
+            ? None
+            : new DeletedMessage(
+                new GuildId(guild.Value),
+                place.Channel,
+                place.ChannelName,
+                place.Message,
+                place.CreatedAt,
+                author,
                 new UserId(botId)
             );
-
-    private static Option<CachedAuthor> Cached(DiscordMessage message) =>
-        message.WebhookId is not null ? new CachedAuthor.Webhook()
-        : message.Author is { IsBot: true } bot ? new CachedAuthor.Bot(new UserId(bot.Id))
-        : message.Author is { } person ? new CachedAuthor.Person(new UserId(person.Id))
-        : None;
 }
+
+/// <summary>Where a deleted message was, and when it was sent (from its id).</summary>
+public sealed record DeletedPlace(
+    ChannelId Channel,
+    string ChannelName,
+    MessageId Message,
+    DateTimeOffset CreatedAt
+);
 
 /// <summary>What DSharpPlus's cache knew of a deleted message's author.</summary>
 public closed record CachedAuthor
@@ -82,6 +108,17 @@ public closed record CachedAuthor
 
     /// <summary>This case as a <see cref="CachedAuthor" />.</summary>
     public CachedAuthor As() => this;
+
+    /// <summary>
+    ///     The author from what the cache holds: a webhook's message whatever its author, else the author as a bot or
+    ///     a person; None when the cache has no author.
+    /// </summary>
+    [Pure]
+    public static Option<CachedAuthor> Of(bool fromWebhook, ulong? authorId, bool authorIsBot) =>
+        fromWebhook ? new Webhook().As()
+        : authorId is not { } id ? None
+        : authorIsBot ? new Bot(new UserId(id)).As()
+        : new Person(new UserId(id)).As();
 }
 
 public static class LogDelete<RT>

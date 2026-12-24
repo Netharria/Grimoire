@@ -51,13 +51,13 @@ public sealed record MessageSnapshot(
             message.Content,
             message.Timestamp,
             Optional(message.EditedTimestamp),
-            toSeq(
-                message
-                    .Attachments.Select(attachment => attachment.Url ?? string.Empty)
-                    .Where(url => url.Length > 0)
-                    .ToArray()
-            )
+            AttachmentUrlsOf(message.Attachments.Select(attachment => attachment.Url))
         );
+
+    /// <summary>The attachments' URLs, without the ones Discord sent empty or not at all.</summary>
+    [Pure]
+    public static Seq<string> AttachmentUrlsOf(IEnumerable<string?> urls) =>
+        toSeq(urls.OfType<string>().Where(url => url.Length > 0).ToArray());
 }
 
 /// <summary>A ban as Discord holds it: the reason given when it was made, if any.</summary>
@@ -169,39 +169,52 @@ public sealed record GuildLayout(
     public static GuildLayout From(DiscordGuild guild, DiscordMember bot)
     {
         var id = new GuildId(guild.Id);
-        return new GuildLayout(
+        return Of(
             id,
-            toSeq(
-                guild
-                    .Roles.Values.OrderBy(role => role.Position)
-                    .ThenBy(role => role.Id)
-                    .Select(role => RoleSnapshot.From(id, role))
-                    .ToArray()
-            ),
-            toSeq(
-                guild
-                    .Channels.Values.Where(channel => !channel.IsThread)
-                    .OrderBy(channel => channel.Position)
-                    .ThenBy(channel => channel.Id)
-                    .Select(ChannelLayout.From)
-                    .ToArray()
-            ),
+            guild.Roles.Values.Select(role => RoleSnapshot.From(id, role)),
+            guild
+                .Channels.Values.Where(channel => !channel.IsThread)
+                .Select(channel => (ChannelLayout.From(channel), channel.Position)),
             MemberSnapshot.From(bot),
             Optional(guild.IconUrl)
         );
     }
+
+    /// <summary>
+    ///     A layout of <paramref name="roles" /> and <paramref name="channels" />, each ordered as Discord lists them:
+    ///     by position, then by id.
+    /// </summary>
+    [Pure]
+    public static GuildLayout Of(
+        GuildId guild,
+        IEnumerable<RoleSnapshot> roles,
+        IEnumerable<(ChannelLayout Layout, int Position)> channels,
+        MemberSnapshot bot,
+        Option<string> icon
+    ) =>
+        new(
+            guild,
+            Ordered(roles),
+            toSeq(
+                channels
+                    .OrderBy(channel => channel.Position)
+                    .ThenBy(channel => channel.Layout.Channel.Id.Value)
+                    .Select(channel => channel.Layout)
+                    .ToArray()
+            ),
+            bot,
+            icon
+        );
+
+    private static Seq<RoleSnapshot> Ordered(IEnumerable<RoleSnapshot> roles) =>
+        toSeq(roles.OrderBy(role => role.Position).ThenBy(role => role.Id.Value).ToArray());
 
     /// <summary>The layout with <paramref name="role" /> in it, replacing a role with the same id.</summary>
     [Pure]
     public GuildLayout WithRole(RoleSnapshot role) =>
         this with
         {
-            Roles = toSeq(
-                this.Roles.Filter(held => held.Id != role.Id)
-                    .Add(role)
-                    .OrderBy(held => held.Position)
-                    .ThenBy(held => held.Id.Value)
-            ),
+            Roles = Ordered(this.Roles.Filter(held => held.Id != role.Id).Add(role)),
         };
 
     /// <summary>
@@ -304,9 +317,7 @@ public sealed record OverwriteSnapshot(OverwriteTarget Target, Overwrite Value)
     [Pure]
     public static OverwriteSnapshot From(DiscordOverwrite overwrite) =>
         new(
-            overwrite.Type is DiscordOverwriteType.Member
-                ? new OverwriteTarget.Member(new UserId(overwrite.Id))
-                : new OverwriteTarget.Role(new RoleId(overwrite.Id)),
+            OverwriteTarget.Of(overwrite.Type, overwrite.Id),
             new Overwrite(overwrite.Allowed, overwrite.Denied)
         );
 }
@@ -317,6 +328,13 @@ public closed record OverwriteTarget
     public sealed record Role(RoleId Id) : OverwriteTarget;
 
     public sealed record Member(UserId Id) : OverwriteTarget;
+
+    /// <summary>A member's overwrite for <see cref="DiscordOverwriteType.Member" />, else a role's.</summary>
+    [Pure]
+    public static OverwriteTarget Of(DiscordOverwriteType type, ulong id) =>
+        type is DiscordOverwriteType.Member
+            ? new Member(new UserId(id)).As()
+            : new Role(new RoleId(id)).As();
 
     /// <summary>This case as a <see cref="OverwriteTarget" />.</summary>
     public OverwriteTarget As() => this;
@@ -393,7 +411,12 @@ public sealed record MemberSnapshot(
     /// </summary>
     [Pure]
     private static int TopPositionOf(DiscordMember member, DiscordRole[] roles) =>
-        member.IsOwner ? int.MaxValue : roles.Select(role => role.Position).DefaultIfEmpty(0).Max();
+        TopPosition(member.IsOwner, roles.Select(role => role.Position));
+
+    /// <summary>The owner is top; anyone else is at their highest role's position, or 0 with none.</summary>
+    [Pure]
+    public static int TopPosition(bool isOwner, IEnumerable<int> rolePositions) =>
+        isOwner ? int.MaxValue : rolePositions.DefaultIfEmpty(0).Max();
 }
 
 public sealed record UserSnapshot(
@@ -409,10 +432,15 @@ public sealed record UserSnapshot(
         new(
             user.GetUserId(),
             Username.FromDiscord(user.Username),
-            Optional(user.GlobalName).Filter(name => name.Length > 0),
+            GlobalNameOf(user.GlobalName),
             user.AvatarUrl,
             user.IsBot
         );
+
+    /// <summary>The user's global name; None when they have none or it's empty.</summary>
+    [Pure]
+    public static Option<string> GlobalNameOf(string? globalName) =>
+        Optional(globalName).Filter(name => name.Length > 0);
 }
 
 /// <summary>A guild's invites, and whether the guild has a vanity URL.</summary>
@@ -433,12 +461,17 @@ public sealed record InviteSnapshot(
     public static InviteSnapshot From(DiscordInvite invite) =>
         new(
             InviteCode.FromDiscord(invite.Code),
-            InviteUrl.FromDiscord($"https://discord.gg/{invite.Code}"),
+            UrlOf(invite.Code),
             Optional(invite.Inviter).Map(user => Username.FromDiscord(user.Username)),
             invite.Uses,
             InviteLimit.Of(invite.MaxUses),
             InviteExpiry.Of(invite.CreatedAt, invite.MaxAge)
         );
+
+    /// <summary>The invite's link.</summary>
+    [Pure]
+    public static InviteUrl UrlOf(string code) =>
+        InviteUrl.FromDiscord($"https://discord.gg/{code}");
 }
 
 /// <summary>How many times an invite can be used.</summary>

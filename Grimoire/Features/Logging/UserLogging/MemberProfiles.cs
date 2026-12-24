@@ -58,15 +58,36 @@ public sealed record MemberProfile(
     string UserAvatarUrl
 )
 {
-    [Pure]
+    /// <summary>The member as DSharpPlus holds them, through <see cref="Of" />.</summary>
     public static MemberProfile From(GuildId guild, DiscordMember member) =>
-        new(
+        Of(
             guild,
             member.GetUserId(),
             Username.FromDiscord(member.Username),
             DisplayName.FromDiscord(member.DisplayName),
-            !string.IsNullOrWhiteSpace(member.Nickname),
+            member.Nickname,
             AvatarUrl.FromDiscord(member.DisplayAvatarUrl),
             member.AvatarUrl
+        );
+
+    /// <summary>The member's profile; a blank nickname is no nickname.</summary>
+    [Pure]
+    public static MemberProfile Of(
+        GuildId guild,
+        UserId user,
+        Username username,
+        DisplayName displayName,
+        string? nickname,
+        AvatarUrl avatar,
+        string userAvatarUrl
+    ) =>
+        new(
+            guild,
+            user,
+            username,
+            displayName,
+            !string.IsNullOrWhiteSpace(nickname),
+            avatar,
+            userAvatarUrl
         );
 }

@@ -13,7 +13,7 @@ namespace Grimoire.UnitTests.Functional;
 /// <summary>What the DSharpPlus command events decide and write.</summary>
 public sealed class CommandEventRulesTests
 {
-    private static readonly DateTimeOffset Now = new(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset _now = new(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
 
     [Theory]
     [InlineData(2000, false)]
@@ -36,11 +36,11 @@ public sealed class CommandEventRulesTests
 
     [Fact]
     public void TheElapsedTime_IsFromDiscordsCreationTime() =>
-        CommandEventRules.ElapsedMs(Now.AddMilliseconds(-1500), Now).ShouldBe(1500);
+        CommandEventRules.ElapsedMs(_now.AddMilliseconds(-1500), _now).ShouldBe(1500);
 
     [Fact]
     public void TheElapsedTime_IsMinusOne_WhenUnknown() =>
-        CommandEventRules.ElapsedMs(null, Now).ShouldBe(-1);
+        CommandEventRules.ElapsedMs(null, _now).ShouldBe(-1);
 
     [Theory]
     [InlineData(0)]

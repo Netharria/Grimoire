@@ -10,10 +10,10 @@ using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Settings.Domain.Documents;
-using JetBrains.Annotations;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
+using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Shared.SettingsCleanup;
 
@@ -24,35 +24,35 @@ internal sealed class ChannelDeletedHandler(EventRunner runner)
         IEventHandler<ThreadDeletedEventArgs>
 {
     public Task HandleEventAsync(DiscordClient sender, ChannelDeletedEventArgs args) =>
-        args.Guild is null
-            ? Task.CompletedTask
-            : this.Run(
-                new DeletedChannel(
-                    args.Guild.GetGuildId(),
-                    args.Channel.GetChannelId(),
-                    Optional(args.Channel.Name).Filter(name => name.Length > 0),
-                    new ModeratorId(sender.CurrentUser.Id),
-                    false
-                )
-            );
-
-    private Task Run(DeletedChannel deleted) =>
-        runner.Run(ChannelDeleted<GrimoireRuntime>.Handler, deleted.Guild, () =>
-            ChannelDeleted<GrimoireRuntime>.Run(deleted)
+        this.Run(
+            DeletedChannel.Of(
+                args.Guild?.Id,
+                args.Channel.Id,
+                args.Channel.Name,
+                sender.CurrentUser.Id,
+                false
+            )
         );
 
     public Task HandleEventAsync(DiscordClient sender, ThreadDeletedEventArgs args) =>
-        args.Guild is null
-            ? Task.CompletedTask
-            : this.Run(
-                new DeletedChannel(
-                    args.Guild.GetGuildId(),
-                    new ChannelId(args.Thread.Id),
-                    Optional(args.Thread.Name).Filter(name => name.Length > 0),
-                    new ModeratorId(sender.CurrentUser.Id),
-                    true
-                )
-            );
+        this.Run(
+            DeletedChannel.Of(
+                args.Guild?.Id,
+                args.Thread.Id,
+                args.Thread.Name,
+                sender.CurrentUser.Id,
+                true
+            )
+        );
+
+    private Task Run(Option<DeletedChannel> deleted) =>
+        deleted.Match(
+            found =>
+                runner.Run(ChannelDeleted<GrimoireRuntime>.Handler, found.Guild, () =>
+                    ChannelDeleted<GrimoireRuntime>.Run(found)
+                ),
+            () => Task.CompletedTask
+        );
 }
 
 /// <summary>
@@ -65,7 +65,27 @@ public sealed record DeletedChannel(
     Option<string> Name,
     ModeratorId Bot,
     bool Thread
-);
+)
+{
+    /// <summary>The deleted channel or thread; None outside a server. An empty name is no name.</summary>
+    [Pure]
+    public static Option<DeletedChannel> Of(
+        ulong? guild,
+        ulong channel,
+        string? name,
+        ulong bot,
+        bool thread
+    ) =>
+        guild is null
+            ? None
+            : new DeletedChannel(
+                new GuildId(guild.Value),
+                new ChannelId(channel),
+                DeletedNames.Of(name),
+                new ModeratorId(bot),
+                thread
+            );
+}
 
 /// <summary>
 ///     A channel or thread is deleted in Discord: every setting of a module that's on that names it comes off, written

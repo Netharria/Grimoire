@@ -24,36 +24,34 @@ internal sealed partial class ReactionAddEvents(
     ILogger<ReactionAddEvents> logger
 ) : IEventHandler<MessageReactionAddedEventArgs>
 {
-    public Task HandleEventAsync(DiscordClient sender, MessageReactionAddedEventArgs args)
-    {
-        if (args.Guild is null || args.User.IsBot)
-            return Task.CompletedTask;
-        return args
-            .Emoji.ToReactionEmoji()
+    public Task HandleEventAsync(DiscordClient sender, MessageReactionAddedEventArgs args) =>
+        AddedReaction
+            .Of(
+                args.Guild?.Id,
+                args.User.IsBot,
+                args.Channel.GetChannelId(),
+                args.Message.GetMessageId(),
+                args.User.GetUserId(),
+                args.Emoji.ToReactionEmoji()
+            )
             .Match(
-                Succ: emoji =>
-                {
-                    var added = new AddedReaction(
-                        new ReactionKey(
-                            args.Guild.GetGuildId(),
-                            args.Channel.GetChannelId(),
-                            args.Message.GetMessageId(),
-                            args.User.GetUserId(),
-                            emoji
-                        )
-                    );
-                    return runner.Run(
-                        RecordReaction<GrimoireRuntime>.Handler,
-                        added.Key.Guild,
-                        () => RecordReaction<GrimoireRuntime>.Run(added)
-                    );
-                },
-                Fail: errors =>
-                {
-                    LogUnrecognizedEmoji(logger, args.Emoji.Id, args.Emoji.Name, errors.Message);
-                    return Task.CompletedTask;
-                }
+                added =>
+                    added.Match(
+                        Succ: reaction =>
+                            runner.Run(
+                                RecordReaction<GrimoireRuntime>.Handler,
+                                reaction.Key.Guild,
+                                () => RecordReaction<GrimoireRuntime>.Run(reaction)
+                            ),
+                        Fail: errors => this.Unrecognized(args.Emoji, errors)
+                    ),
+                () => Task.CompletedTask
             );
+
+    private Task Unrecognized(DiscordEmoji emoji, Error errors)
+    {
+        LogUnrecognizedEmoji(logger, emoji.Id, emoji.Name, errors.Message);
+        return Task.CompletedTask;
     }
 
     [LoggerMessage(
@@ -69,7 +67,28 @@ internal sealed partial class ReactionAddEvents(
 }
 
 /// <summary>A member's reaction, copied from the event. Bots' reactions aren't copied.</summary>
-public sealed record AddedReaction(ReactionKey Key);
+public sealed record AddedReaction(ReactionKey Key)
+{
+    /// <summary>
+    ///     None outside a server or for a bot's reaction; otherwise the reaction, or why its emoji can't be stored.
+    /// </summary>
+    [Pure]
+    public static Option<Validation<Error, AddedReaction>> Of(
+        ulong? guild,
+        bool userIsBot,
+        ChannelId channel,
+        MessageId message,
+        UserId user,
+        Validation<Error, ReactionEmoji> emoji
+    ) =>
+        guild is null || userIsBot
+            ? None
+            : Some(
+                emoji.Map(found => new AddedReaction(
+                    new ReactionKey(new GuildId(guild.Value), channel, message, user, found)
+                ))
+            );
+}
 
 public static class RecordReaction<RT>
     where RT : Has<Eff<RT>, IDatabaseIO>,

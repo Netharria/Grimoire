@@ -13,7 +13,7 @@ namespace Grimoire.UnitTests.Functional.Telemetry;
 /// <summary>Which OpenTelemetry SDK warnings reach the log, at most once a minute each.</summary>
 public sealed class ExportThrottleTests
 {
-    private static readonly DateTimeOffset Now = new(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset _now = new(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
 
     [Theory]
     [InlineData("OpenTelemetry-Exporter-OpenTelemetryProtocol", true)]
@@ -30,7 +30,7 @@ public sealed class ExportThrottleTests
     [InlineData(EventLevel.Informational, false)]
     [InlineData(EventLevel.Verbose, false)]
     public void AFirstEvent_IsWritten_WhenAWarningOrWorse(EventLevel level, bool written) =>
-        ExportThrottle.Writes(level, None, Now).ShouldBe(written);
+        ExportThrottle.Writes(level, None, _now).ShouldBe(written);
 
     [Theory]
     [InlineData(59, false)]
@@ -38,7 +38,7 @@ public sealed class ExportThrottleTests
     [InlineData(61, true)]
     public void ARepeat_IsWritten_OnlyAMinuteAfterTheLast(int secondsSince, bool written) =>
         ExportThrottle
-            .Writes(EventLevel.Warning, Some(Now.AddSeconds(-secondsSince)), Now)
+            .Writes(EventLevel.Warning, Some(_now.AddSeconds(-secondsSince)), _now)
             .ShouldBe(written);
 
     [Fact]

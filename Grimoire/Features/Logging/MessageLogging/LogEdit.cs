@@ -23,7 +23,7 @@ internal sealed class MessageEditEvents(EventRunner runner) : IEventHandler<Mess
 {
     public Task HandleEventAsync(DiscordClient sender, MessageUpdatedEventArgs args) =>
         EditedMessage
-            .From(args, sender.CurrentUser.Id)
+            .From(args)
             .Match(
                 edit =>
                     runner.Run(LogEdit<GrimoireRuntime>.Handler, edit.Guild, () =>
@@ -44,29 +44,55 @@ public sealed record EditedMessage(
     DateTimeOffset At
 )
 {
-    /// <summary>
-    ///     None for a DM, the bot's own message, another bot's message (a webhook's is kept), an update that isn't an
-    ///     edit (no edit time), or one whose cached text is the same.
-    /// </summary>
-    public static Option<EditedMessage> From(MessageUpdatedEventArgs args, ulong botId) =>
-        args.Guild is null
-        || args.Message.Author?.Id == botId
-        || (args.Message.WebhookId is null && args.Message.Author is { IsBot: true })
-        || args.Message.EditedTimestamp is null
-        || (
-            args.MessageBefore is { } before
-            && string.Equals(before.Content, args.Message.Content, StringComparison.Ordinal)
-        )
-            ? None
-            : new EditedMessage(
-                args.Guild.GetGuildId(),
+    /// <summary>The edit an event reports, through <see cref="Of" />.</summary>
+    public static Option<EditedMessage> From(MessageUpdatedEventArgs args) =>
+        Of(
+            args.Guild?.Id,
+            new EditedPlace(
                 args.Channel.GetChannelId(),
                 args.Channel.Name,
-                args.Message.GetMessageId(),
-                args.Message.Content,
-                args.Message.EditedTimestamp.Value
+                args.Message.GetMessageId()
+            ),
+            CachedAuthor.Of(
+                args.Message.WebhookId is not null,
+                args.Message.Author?.Id,
+                args.Message.Author?.IsBot ?? false
+            ),
+            args.Message.EditedTimestamp,
+            args.MessageBefore?.Content,
+            args.Message.Content
+        );
+
+    /// <summary>
+    ///     None for a DM, a bot's message (the bot's own included; a webhook's is kept), an update that isn't an edit
+    ///     (no edit time), or one whose cached text is the same.
+    /// </summary>
+    [Pure]
+    public static Option<EditedMessage> Of(
+        ulong? guild,
+        EditedPlace place,
+        Option<CachedAuthor> author,
+        DateTimeOffset? editedAt,
+        string? before,
+        string after
+    ) =>
+        guild is null
+        || author.Exists(known => known is CachedAuthor.Bot)
+        || editedAt is null
+        || (before is not null && string.Equals(before, after, StringComparison.Ordinal))
+            ? None
+            : new EditedMessage(
+                new GuildId(guild.Value),
+                place.Channel,
+                place.ChannelName,
+                place.Message,
+                after,
+                editedAt.Value
             );
 }
+
+/// <summary>Where an edited message is.</summary>
+public sealed record EditedPlace(ChannelId Channel, string ChannelName, MessageId Message);
 
 public static class LogEdit<RT>
     where RT : Has<Eff<RT>, IDatabaseIO>,

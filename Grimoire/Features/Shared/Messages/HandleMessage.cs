@@ -18,10 +18,10 @@ using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Domain.Documents;
-using JetBrains.Annotations;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
+using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Shared.Messages;
 
@@ -77,10 +77,7 @@ public static class MessageSkip
     ///     which <see cref="MessageContext.From" /> drops uncounted.
     /// </summary>
     public static Option<SkipReason> Of(MessageCreatedEventArgs args, ulong botId) =>
-        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
-        args.Guild
-            is null
-        || args.Author.Id == botId
+        Dropped(args.Guild?.Id, args.Author.Id, botId)
             ? None
             : Of(
                 args.Channel.IsThread,
@@ -88,6 +85,11 @@ public static class MessageSkip
                 args.Message.WebhookId is not null,
                 args.Author.IsBot
             );
+
+    /// <summary>A DM or the bot's own message, which no step acts on and which isn't counted. Pure.</summary>
+    [Pure]
+    public static bool Dropped(ulong? guild, ulong author, ulong bot) =>
+        guild is null || author == bot;
 
     /// <summary>
     ///     Only the thread lock acts in threads on any message. Elsewhere every step needs a regular message (a default
@@ -124,84 +126,134 @@ public sealed record MessageContext(
     ///     None for a DM, the bot's own message, and an author that's neither a member nor a webhook: no step acts on
     ///     those.
     /// </summary>
-    public static Option<MessageContext> From(MessageCreatedEventArgs args, ulong botId)
-    {
-        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
-        if (args.Guild is null || args.Author.Id == botId)
-            return None;
-
-        Poster? poster =
-            args.Message.WebhookId is not null ? new Poster.Webhook()
-            : args.Author is DiscordMember member
-                ? new Poster.Member(MemberSnapshot.From(member), member.IsOwner)
-            : null;
-        if (poster is null)
-            return None;
-
-        var content = args.Message.Content ?? string.Empty;
-        return new MessageContext(
-            args.Guild.GetGuildId(),
-            args.Guild.Name,
-            args.Channel.GetChannelId(),
-            args.Channel.IsThread,
-            ChannelTree(args.Channel).ToDictionary(),
-            args.Message.GetMessageId(),
-            args.Message.MessageType is DiscordMessageType.Default or DiscordMessageType.Reply
-                ? MessageKind.Regular
-                : MessageKind.Other,
-            poster,
-            new MessageFacts(
-                args.Message.GetMessageId(),
-                args.Message.Timestamp,
-                content.Length,
-                content.GetHashCode(StringComparison.Ordinal),
-                content.AsSpan().Count('\n'),
-                args.Message.Attachments.Count > 0,
-                args.Message.Embeds.Count,
-                args.Message.MentionedRoles.Count + args.Message.MentionedUsers.Count
-            ),
-            new MessageCopy(
-                args.Author.GetUserId(),
-                args.Message.Timestamp,
-                content,
-                Optional(args.Message.ReferencedMessage).Map(reply => reply.GetMessageId()),
-                toSeq(
-                    args.Message.Attachments.Where(attachment =>
-                            !string.IsNullOrWhiteSpace(attachment.Url)
-                        )
-                        .Select(attachment =>
-                            (
-                                new AttachmentId(attachment.Id),
-                                AttachmentUrl.FromDiscord(attachment.Url!)
+    public static Option<MessageContext> From(MessageCreatedEventArgs args, ulong botId) =>
+        args.Guild is not { } guild || MessageSkip.Dropped(guild.Id, args.Author.Id, botId)
+            ? None
+            : Of(
+                new PostedMessage(
+                    guild.GetGuildId(),
+                    guild.Name,
+                    args.Channel.GetChannelId(),
+                    args.Channel.IsThread,
+                    toSeq(ChannelTree(args.Channel).ToArray()),
+                    args.Message.GetMessageId(),
+                    args.Message.MessageType,
+                    args.Message.Timestamp,
+                    args.Message.Content,
+                    args.Author.GetUserId(),
+                    args.Message.WebhookId is not null,
+                    args.Author is DiscordMember member
+                        ? new Poster.Member(MemberSnapshot.From(member), member.IsOwner)
+                        : None,
+                    toSeq(
+                        args.Message.Attachments.Select(attachment =>
+                                (attachment.Id, attachment.Url)
                             )
-                        )
-                        .ToArray()
-                )
-            )
-            {
-                Mentions = new MessageMentions(
+                            .ToArray()
+                    ),
+                    args.Message.Embeds.Count,
                     toSeq(args.Message.MentionedUsers.Select(user => user.GetUserId()).ToArray()),
-                    toSeq(args.Message.MentionedRoles.Select(role => role.GetRoleId()).ToArray())
-                ),
-            }
+                    toSeq(args.Message.MentionedRoles.Select(role => role.GetRoleId()).ToArray()),
+                    Optional(args.Message.ReferencedMessage).Map(reply => reply.GetMessageId())
+                )
+            );
+
+    /// <summary>
+    ///     What the steps need of a posted message. None for an author that's neither a member nor a webhook: no step
+    ///     acts on those.
+    /// </summary>
+    [Pure]
+    public static Option<MessageContext> Of(PostedMessage posted) =>
+        PosterOf(posted)
+            .Map(poster =>
+            {
+                var content = posted.Content ?? string.Empty;
+                return new MessageContext(
+                    posted.Guild,
+                    posted.GuildName,
+                    posted.Channel,
+                    posted.InThread,
+                    posted.Channels.ToDictionary(
+                        channel => channel.Channel,
+                        channel => channel.Parent
+                    ),
+                    posted.Message,
+                    posted.Type is DiscordMessageType.Default or DiscordMessageType.Reply
+                        ? MessageKind.Regular
+                        : MessageKind.Other,
+                    poster,
+                    FactsOf(posted, content),
+                    CopyOf(posted, content)
+                );
+            });
+
+    private static Option<Poster> PosterOf(PostedMessage posted) =>
+        posted.FromWebhook ? new Poster.Webhook().As() : posted.Member.Map(member => member.As());
+
+    private static MessageFacts FactsOf(PostedMessage posted, string content) =>
+        new(
+            posted.Message,
+            posted.SentAt,
+            content.Length,
+            content.GetHashCode(StringComparison.Ordinal),
+            content.AsSpan().Count('\n'),
+            posted.Attachments.Count > 0,
+            posted.Embeds,
+            posted.MentionedRoles.Count + posted.MentionedUsers.Count
         );
-    }
+
+    private static MessageCopy CopyOf(PostedMessage posted, string content) =>
+        new(
+            posted.Author,
+            posted.SentAt,
+            content,
+            posted.ReplyTo,
+            posted
+                .Attachments.Filter(attachment => !string.IsNullOrWhiteSpace(attachment.Url))
+                .Map(attachment =>
+                    (new AttachmentId(attachment.Id), AttachmentUrl.FromDiscord(attachment.Url!))
+                )
+        )
+        {
+            Mentions = new MessageMentions(posted.MentionedUsers, posted.MentionedRoles),
+        };
 
     /// <summary>The channel and each parent above it, with its parent's id.</summary>
-    private static IEnumerable<KeyValuePair<ChannelId, ChannelId?>> ChannelTree(
+    private static IEnumerable<(ChannelId Channel, ChannelId? Parent)> ChannelTree(
         DiscordChannel? channel
     )
     {
         while (channel is not null)
         {
-            yield return new KeyValuePair<ChannelId, ChannelId?>(
-                channel.GetChannelId(),
-                channel.GetParentChannelId()
-            );
+            yield return (channel.GetChannelId(), channel.GetParentChannelId());
             channel = channel.Parent;
         }
     }
 }
+
+/// <summary>A message as the gateway sent it, read from DSharpPlus into plain values.</summary>
+/// <param name="Channels">The channel and each parent above it, with its parent's id.</param>
+/// <param name="Member">The author as a member; None for a webhook or a user who isn't one.</param>
+/// <param name="Attachments">Each attachment's id and URL, as Discord sent them.</param>
+public sealed record PostedMessage(
+    GuildId Guild,
+    string GuildName,
+    ChannelId Channel,
+    bool InThread,
+    Seq<(ChannelId Channel, ChannelId? Parent)> Channels,
+    MessageId Message,
+    DiscordMessageType? Type,
+    DateTimeOffset SentAt,
+    string? Content,
+    UserId Author,
+    bool FromWebhook,
+    Option<Poster.Member> Member,
+    Seq<(ulong Id, string? Url)> Attachments,
+    int Embeds,
+    Seq<UserId> MentionedUsers,
+    Seq<RoleId> MentionedRoles,
+    Option<MessageId> ReplyTo
+);
 
 /// <summary>Who posted a message.</summary>
 public closed record Poster

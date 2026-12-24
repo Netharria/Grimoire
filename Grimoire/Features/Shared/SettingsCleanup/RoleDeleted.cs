@@ -22,18 +22,20 @@ namespace Grimoire.Features.Shared.SettingsCleanup;
 internal sealed class RoleDeletedHandler(EventRunner runner)
     : IEventHandler<GuildRoleDeletedEventArgs>
 {
-    public Task HandleEventAsync(DiscordClient sender, GuildRoleDeletedEventArgs args)
-    {
-        var deleted = new DeletedRole(
-            args.Guild.GetGuildId(),
-            args.Role.GetRoleId(),
-            Optional(args.Role.Name).Filter(name => name.Length > 0),
-            new ModeratorId(sender.CurrentUser.Id)
+    public Task HandleEventAsync(DiscordClient sender, GuildRoleDeletedEventArgs args) =>
+        this.Run(
+            new DeletedRole(
+                args.Guild.GetGuildId(),
+                args.Role.GetRoleId(),
+                DeletedNames.Of(args.Role.Name),
+                new ModeratorId(sender.CurrentUser.Id)
+            )
         );
-        return runner.Run(RoleDeleted<GrimoireRuntime>.Handler, deleted.Guild, () =>
+
+    private Task Run(DeletedRole deleted) =>
+        runner.Run(RoleDeleted<GrimoireRuntime>.Handler, deleted.Guild, () =>
             RoleDeleted<GrimoireRuntime>.Run(deleted)
         );
-    }
 }
 
 /// <summary>A role Discord deleted, and the bot, who writes the change. The name is only for the wording.</summary>

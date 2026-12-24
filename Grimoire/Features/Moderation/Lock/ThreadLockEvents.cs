@@ -15,10 +15,10 @@ using Grimoire.Functional.Effects;
 using Grimoire.Functional.Runtime;
 using Grimoire.Functional.Telemetry;
 using Grimoire.Settings.Enums;
-using JetBrains.Annotations;
 using LanguageExt;
 using LanguageExt.Traits;
 using Unit = LanguageExt.Unit;
+using UsedImplicitly = JetBrains.Annotations.UsedImplicitlyAttribute;
 
 namespace Grimoire.Features.Moderation.Lock;
 
@@ -31,15 +31,14 @@ internal sealed class ThreadLockEvents(EventRunner runner)
     {
         // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
         if (
-            args.Guild is null
-            || !args.Channel.IsThread
-            || args.User.Id == sender.CurrentUser.Id
+            args.Guild is not { } server
+            || !ThreadReactions.Watched(args.Channel.IsThread, args.User.Id, sender.CurrentUser.Id)
             || args.User is not DiscordMember member
             || args.Emoji.ToReactionEmoji().ToFin() is not Fin<ReactionEmoji>.Succ(var emoji)
         )
             return Task.CompletedTask;
 
-        var guild = args.Guild.GetGuildId();
+        var guild = server.GetGuildId();
         var thread = args.Channel.GetChannelId();
         var message = args.Message.GetMessageId();
         var poster = new Poster.Member(MemberSnapshot.From(member), member.IsOwner);
@@ -47,6 +46,14 @@ internal sealed class ThreadLockEvents(EventRunner runner)
             ThreadLockEnforcement<GrimoireRuntime>.Reaction(guild, thread, message, emoji, poster)
         );
     }
+}
+
+/// <summary>Which reactions the thread lock looks at. Pure.</summary>
+public static class ThreadReactions
+{
+    /// <summary>A reaction in a thread, by anyone but the bot.</summary>
+    [Pure]
+    public static bool Watched(bool inThread, ulong user, ulong bot) => inThread && user != bot;
 }
 
 public static class ThreadLockEnforcement<RT>
