@@ -10,12 +10,52 @@ using JetBrains.Annotations;
 namespace Grimoire.Domain;
 
 [UsedImplicitly]
-public class ProxiedMessageLink
+public sealed record ProxiedMessageLink
 {
-    public ulong ProxyMessageId { get; init; }
-    public virtual Message ProxyMessage { get; init; } = null!;
-    public ulong OriginalMessageId { get; init; }
-    public virtual Message OriginalMessage { get; init; } = null!;
-    public string? SystemId { get; init; }
-    public string? MemberId { get; init; }
+    public required MessageId ProxyMessageId { get; init; }
+    public required MessageId OriginalMessageId { get; init; }
+    public required PluralKitSystemId SystemId { get; init; }
+    public required PluralKitMemberId MemberId { get; init; }
+}
+
+public readonly record struct PluralKitSystemId
+{
+    private PluralKitSystemId(string value)
+    {
+        this.Value = value;
+    }
+
+    public string Value { get; }
+
+    internal static PluralKitSystemId FromDatabase(string value) => new(value);
+
+    public static Validation<Error, PluralKitSystemId> Create(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return new Invalid("PluralKit system ID cannot be empty.");
+        return Success<Error, PluralKitSystemId>(new PluralKitSystemId(value.Trim()));
+    }
+
+    public override string ToString() => this.Value;
+}
+
+public readonly record struct PluralKitMemberId
+{
+    private PluralKitMemberId(string value)
+    {
+        this.Value = value;
+    }
+
+    public string Value { get; }
+
+    internal static PluralKitMemberId FromDatabase(string value) => new(value);
+
+    public static Validation<Error, PluralKitMemberId> Create(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return new Invalid("PluralKit member ID cannot be empty.");
+        return Success<Error, PluralKitMemberId>(new PluralKitMemberId(value.Trim()));
+    }
+
+    public override string ToString() => this.Value;
 }

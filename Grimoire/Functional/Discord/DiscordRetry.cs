@@ -1,0 +1,21 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+using LanguageExt;
+
+namespace Grimoire.Functional.Discord;
+
+public static class DiscordRetry
+{
+    /// <summary>
+    ///     Three retries, about 0.5, 1 and 2 s with jitter: under 4 s in all. Only for reads and idempotent calls; a
+    ///     call that creates something is never retried.
+    /// </summary>
+    public static readonly Schedule Reads = Schedule
+        .jitter(0.1)
+        .Apply(Schedule.exponential(new LanguageExt.Duration(500)).Take(3));
+}

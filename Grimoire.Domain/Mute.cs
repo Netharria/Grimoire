@@ -5,25 +5,87 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using Grimoire.Domain.Shared;
-using JetBrains.Annotations;
-
 namespace Grimoire.Domain;
 
-[UsedImplicitly]
-public class Mute : IMember
+/// <summary>
+///     A stored mute: one row per mute, which moves through <see cref="ItemState" />. Its key is its sin: every mute
+///     comes from exactly one.
+/// </summary>
+/// <param name="SetBy">Who set it: a moderator, or the system for the spam filter's mutes.</param>
+/// <param name="MuteRole">
+///     The role given to the member, which is the one taken off again even if the server's mute role has changed
+///     since. None when it wasn't recorded: the expiry then uses the server's current role.
+/// </param>
+public sealed record Mute(
+    GuildId Guild,
+    UserId User,
+    SinId Sin,
+    Option<RoleId> MuteRole,
+    ModerationActor SetBy,
+    DateTimeOffset SetAt,
+    DateTimeOffset EndTime,
+    ItemState State
+)
 {
-    public long? SinId { get; init; }
+    /// <summary>The outbox's progress on it. None for a mute nothing has had to retry.</summary>
+    public OutboxRetry Retry { get; init; } = OutboxRetry.None;
+}
 
-    public virtual Sin? Sin { get; init; }
+/// <summary>A mute to record: an order with the sin the same transaction just inserted.</summary>
+public sealed record NewMute
+{
+    private NewMute(MuteOrder order, SinId sin)
+    {
+        this.Order = order;
+        this.Sin = sin;
+    }
 
-    public virtual Member Member { get; init; } = null!;
+    public MuteOrder Order { get; }
+    public SinId Sin { get; }
 
-    public virtual Guild Guild { get; init; } = null!;
+    /// <summary>
+    ///     Fails with <see cref="Invalid" /> only for a self-mute, which every command's validation refuses first.
+    /// </summary>
+    public static Validation<Error, NewMute> Create(MuteOrder order, SinId sin) =>
+        order.SetBy is ModerationActor.Moderator(var moderator)
+        && moderator.Value == order.User.Value
+            ? new Invalid("A moderator cannot mute themselves.")
+            : Success<Error, NewMute>(new NewMute(order, sin));
+}
 
-    public DateTimeOffset EndTime { get; init; }
+/// <summary>
+///     What a mute is about to be: everything but its sin, which the insert gives it. The set time is held as Postgres
+///     stores it, to the microsecond, so the code's value equals the stored one.
+/// </summary>
+public sealed record MuteOrder
+{
+    public MuteOrder(
+        GuildId guild,
+        UserId user,
+        ModerationActor setBy,
+        DateTimeOffset setAt,
+        ModerationDuration duration,
+        RoleId muteRole
+    )
+    {
+        this.Guild = guild;
+        this.User = user;
+        this.SetBy = setBy;
+        this.SetAt = StoredTime.Of(setAt);
+        this.Duration = duration;
+        this.MuteRole = muteRole;
+    }
 
-    public ulong UserId { get; set; }
+    public GuildId Guild { get; }
+    public UserId User { get; }
 
-    public ulong GuildId { get; set; }
+    /// <summary>A moderator for <c>/Mute</c>; the system for a spam mute.</summary>
+    public ModerationActor SetBy { get; }
+
+    public DateTimeOffset SetAt { get; }
+    public ModerationDuration Duration { get; }
+    public RoleId MuteRole { get; }
+
+    /// <summary>The set time plus the duration, so it can't come before the set time.</summary>
+    public DateTimeOffset EndTime => this.SetAt + this.Duration.Value;
 }

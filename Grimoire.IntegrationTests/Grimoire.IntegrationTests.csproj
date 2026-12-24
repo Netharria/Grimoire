@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NSubstitute" />
+    <PackageReference Include="NSubstitute.Analyzers.CSharp">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="OpenTelemetry.Exporter.InMemory" />
+    <PackageReference Include="Respawn" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="ZiggyCreatures.FusionCache" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Grimoire\Grimoire.csproj" />
+    <ProjectReference Include="..\Grimoire.Domain\Grimoire.Domain.csproj" />
+    <ProjectReference Include="..\Grimoire.Settings\Grimoire.Settings.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile
+      Include="..\Grimoire.UnitTests\FinShouldExtensions.cs"
+      Link="Shared\FinShouldExtensions.cs"
+    />
+    <Compile
+      Include="..\Grimoire.UnitTests\Features\Alerts\AlertTestHelpers.cs"
+      Link="Shared\AlertTestHelpers.cs"
+    />
+  </ItemGroup>
+</Project>

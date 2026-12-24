@@ -370,3 +370,9 @@ Cybermancy.sln.DotSettings
 
 #Test Coverage Results
 coverageresults/
+
+.claude/*
+!.claude/rules/
+
+# Stryker mutation testing output
+StrykerOutput/

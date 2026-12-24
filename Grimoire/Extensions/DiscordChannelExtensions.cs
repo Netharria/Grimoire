@@ -9,40 +9,13 @@ namespace Grimoire.Extensions;
 
 public static class DiscordChannelExtensions
 {
-    public static async Task<int> PurgeMessagesAsync(
-        this DiscordChannel channel,
-        int count,
-        string reason = "",
-        Func<DiscordMessage, bool>? filter = null)
+    extension(DiscordChannel channel)
     {
-        filter ??= _ => true;
-        var oldTimestamp = DateTimeOffset.UtcNow.AddDays(-14);
-        var messages = await channel.GetMessagesAsync()
-            .OrderByDescending(x => x.Timestamp)
-            .Where(filter)
-            .TakeWhile(x => x.Timestamp > oldTimestamp)
-            .Take(count)
-            .ToArrayAsync();
-        switch (messages.Length)
-        {
-            case 1:
-                await messages.First().DeleteAsync(reason);
-                break;
-            case > 1:
-                await foreach (var messageChunk in messages.Chunk(100).ToAsyncEnumerable())
-                    await channel.DeleteMessagesAsync(messageChunk, reason);
-                break;
-        }
+        [Pure]
+        public ChannelId GetChannelId() => new(channel.Id);
 
-        return messages.Length;
-    }
-
-    public static IEnumerable<ulong> BuildChannelTree(this DiscordChannel? channel)
-    {
-        while (channel is not null)
-        {
-            yield return channel.Id;
-            channel = channel.Parent;
-        }
+        [Pure]
+        public ChannelId? GetParentChannelId() =>
+            channel.ParentId is not null ? new ChannelId(channel.ParentId.Value) : null;
     }
 }

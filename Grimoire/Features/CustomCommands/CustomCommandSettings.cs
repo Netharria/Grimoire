@@ -5,18 +5,13 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
-using System.Threading.Channels;
-using DSharpPlus.Commands.ContextChecks;
-using Grimoire.Features.Shared.Channels;
+using Grimoire.Functional.Boundary;
 
 namespace Grimoire.Features.CustomCommands;
 
+/// <summary>
+///     <c>/Commands</c>: the shell. Learn and History open the editor and the version picker, whose buttons, menus and
+///     modal <see cref="CommandEditorEvents" /> answers; Forget, Stats and Leaderboard reply.
+/// </summary>
 [Command("Commands")]
-[RequireGuild]
-[RequireModuleEnabled(Module.Commands)]
-[RequireUserGuildPermissions(DiscordPermission.ManageGuild)]
-public sealed partial class CustomCommandSettings(IMediator mediator, Channel<PublishToGuildLog> channel)
-{
-    private readonly IMediator _mediator = mediator;
-    private readonly Channel<PublishToGuildLog> _channel = channel;
-}
+public sealed partial class CustomCommandSettings(CommandRunner runner);

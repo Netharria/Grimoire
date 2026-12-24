@@ -1,0 +1,241 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+using Grimoire.Features.Shared.ChannelLocks;
+using Grimoire.Functional.Boundary;
+using Grimoire.Functional.Capabilities;
+using Grimoire.Functional.Discord;
+using Grimoire.Functional.Effects;
+using LanguageExt;
+using LanguageExt.Traits;
+using Unit = LanguageExt.Unit;
+
+namespace Grimoire.Features.Moderation.Lock;
+
+/// <summary>The words for a lock that isn't on yet, from the error's case. Pure.</summary>
+public static class LockWording
+{
+    [Pure]
+    public static Option<string> Status(LockApplication application) =>
+        application switch
+        {
+            LockApplication.Applied => None,
+            LockApplication.Queued(var error, _) =>
+                $"Queued: {Why(error)}. I'll keep trying until the lock ends.",
+            LockApplication.ChannelGone => "The channel no longer exists, so the lock has ended.",
+        };
+
+    [Pure]
+    public static string Why(Error error) =>
+        error switch
+        {
+            Unavailable => "Discord didn't answer",
+            Forbidden => "I'm not allowed to change this channel's permissions",
+            _ => "something went wrong",
+        };
+}
+
+/// <summary>What happened when a channel's overwrite was to be set. Never a failure.</summary>
+public closed record LockApplication
+{
+    /// <summary>The channel is locked. <paramref name="Activated" /> is false when the Active update itself failed.</summary>
+    public sealed record Applied(DateTimeOffset At, bool Activated = true) : LockApplication;
+
+    /// <summary>
+    ///     Not applied yet; the processor retries. <paramref name="Failure" /> is what a retry stores, None for an
+    ///     outage, which doesn't use up a try.
+    /// </summary>
+    public sealed record Queued(Error Error, Option<ItemFailure> Failure) : LockApplication
+    {
+        public static Queued Of(Error error) => new(error, ItemFailures.Of(error));
+    }
+
+    /// <summary>The channel was deleted: the lock ends at once, with <c>TargetGone</c>.</summary>
+    public sealed record ChannelGone : LockApplication;
+
+    /// <summary>This case as a <see cref="LockApplication" />.</summary>
+    public LockApplication As() => this;
+}
+
+/// <summary>
+///     The one way to record, lock and restore a channel or thread: record first, then apply. Used by <c>/Lock</c>,
+///     <c>/Unlock</c> and the processor.
+/// </summary>
+public static class LockActions<RT>
+    where RT : Has<Eff<RT>, IDiscordIO>,
+        Has<Eff<RT>, IDatabaseIO>,
+        Has<Eff<RT>, ITelemetryIO>,
+        Has<Eff<RT>, ILogIO>,
+        Has<Eff<RT>, ITimeIO>,
+        Has<Eff<RT>, IThreadLockIO>
+{
+    /// <summary>The replaced lock (if any) and a Pending one, in one transaction. Never retried.</summary>
+    public static Eff<RT, ChannelLock> Record(NewChannelLock channelLock) =>
+        Db<RT>.Transaction(LockSql.RecordChannel(channelLock));
+
+    /// <summary>The replaced lock (if any) and an Active one, then the index, so the next message is deleted.</summary>
+    public static Eff<RT, ThreadLock> Record(NewThreadLock threadLock) =>
+        from recorded in Db<RT>.Transaction(LockSql.RecordThread(threadLock))
+        from _ in ThreadLocks<RT>.Add(recorded.Guild, recorded.Channel, recorded.EndTime)
+        select recorded;
+
+    /// <summary>Looks the channel and its overwrite up, then <see cref="Set" />s it. Never fails. The processor's apply.</summary>
+    public static Eff<RT, LockApplication> Apply(ChannelLock channelLock, string auditReason) =>
+        OutboxSteps<RT>.Settled(
+            from channel in Discord<RT>.GetChannel(channelLock.Channel)
+            from application in LockTarget
+                .Of(channel)
+                .ToFin()
+                .Match(
+                    target =>
+                        target is LockTarget.Channel locked
+                            ? EveryoneOf(channelLock.Guild, channelLock.Channel)
+                                .Bind(current =>
+                                    Set(channelLock, locked.LockSet, current, auditReason)
+                                )
+                            : Eff<RT, LockApplication>.Pure(new LockApplication.ChannelGone()),
+                    _ => Eff<RT, LockApplication>.Pure(new LockApplication.ChannelGone())
+                )
+            select application,
+            Unapplied
+        );
+
+    /// <summary>@everyone's overwrite on the channel, as it is now.</summary>
+    public static Eff<RT, Overwrite> EveryoneOf(GuildId guild, ChannelId channel) =>
+        Discord<RT>
+            .GetOverwrites(guild, channel)
+            .Map(overwrites => Overwrites.Everyone(overwrites, guild));
+
+    /// <summary>
+    ///     Denies the lock set on <paramref name="current" /> and, for a Pending lock, makes it Active. For callers
+    ///     that already hold the overwrite, as <c>/Lock</c> does. Never fails: a deleted channel is
+    ///     <see cref="LockApplication.ChannelGone" />, any other failure <see cref="LockApplication.Queued" />.
+    /// </summary>
+    public static Eff<RT, LockApplication> Set(
+        ChannelLock channelLock,
+        DiscordPermissions lockSet,
+        Overwrite current,
+        string auditReason
+    ) =>
+        OutboxSteps<RT>.Settled(
+            from _ in Effect.Unless(
+                LockRules.IsLocked(current, lockSet),
+                Discord<RT>.SetEveryoneOverwrite(
+                    channelLock.Guild,
+                    channelLock.Channel,
+                    LockPermissions.Locked(current, lockSet),
+                    auditReason
+                )
+            )
+            from at in Clock<RT>.UtcNow
+            from activated in ActivateIfPending(channelLock, at)
+            select new LockApplication.Applied(at, activated).As(),
+            Unapplied
+        );
+
+    /// <summary>A Pending lock becomes Active; an Active one (a re-lock) has nothing to activate.</summary>
+    private static Eff<RT, bool> ActivateIfPending(ChannelLock channelLock, DateTimeOffset at) =>
+        channelLock.State is ItemState.Pending
+            ? Activate(channelLock, at)
+            : Eff<RT, bool>.Pure(true);
+
+    /// <summary>
+    ///     Marks the lock Active, true when that worked. A failed update is logged as a warning and returns false: the
+    ///     row stays Pending, and the processor reads the overwrite, finds it locked, sends nothing, and activates it.
+    ///     Fails only at shutdown.
+    /// </summary>
+    private static Eff<RT, bool> Activate(ChannelLock channelLock, DateTimeOffset at) =>
+        Boundary<RT>
+            .Attempt(Db<RT>.Execute(LockSql.ActivateChannel(channelLock, at)))
+            .Bind(result =>
+                result.Match(
+                    _ => Eff<RT, bool>.Pure(true),
+                    error => ActivateFailed(channelLock, error)
+                )
+            );
+
+    /// <summary>A lock left Pending: logged, and not activated; at shutdown it fails.</summary>
+    private static Eff<RT, bool> ActivateFailed(ChannelLock channelLock, Error error) =>
+        OutboxSteps<RT>
+            .RethrowAtShutdown(error)
+            .Bind(_ =>
+                Log<RT>
+                    .Warning(
+                        Category,
+                        Boundary<RT>.ExceptionOf(error),
+                        "Locked channel {ChannelId} in guild {GuildId}, but could not mark its lock Active: "
+                            + "{Reason}",
+                        channelLock.Channel.Value,
+                        channelLock.Guild.Value,
+                        error.Message
+                    )
+                    .Map(_ => false)
+            );
+
+    /// <summary>
+    ///     Puts the lock set's bits back as they were before the lock; every other bit stays as it is now. No request
+    ///     when there's nothing to restore, or when the channel is a thread. Fails on Discord's failures:
+    ///     <c>/Unlock</c> refuses, and the processor's <see cref="Lift" /> settles them.
+    /// </summary>
+    public static Eff<RT, Unit> Restore(
+        ChannelLock channelLock,
+        ChannelSnapshot channel,
+        string auditReason
+    )
+    {
+        if (LockTarget.Of(channel).ToFin() is not Fin<LockTarget>.Succ(LockTarget.Channel target))
+            return Effect.Done<RT>();
+
+        return from current in EveryoneOf(channelLock.Guild, channelLock.Channel)
+            from _ in Effect.Unless(
+                LockRules.IsRestored(current, CapturedOverwrite.Of(channelLock), target.LockSet),
+                Discord<RT>.SetEveryoneOverwrite(
+                    channelLock.Guild,
+                    channelLock.Channel,
+                    LockRules.Restored(current, CapturedOverwrite.Of(channelLock), target.LockSet),
+                    auditReason
+                )
+            )
+            select unit;
+    }
+
+    private const string Category = "Grimoire.Moderation.Lock";
+
+    private static LockApplication Unapplied(Error error) =>
+        error is NotFound ? new LockApplication.ChannelGone() : LockApplication.Queued.Of(error);
+
+    /// <summary>Restores an ended lock's channel. Never fails: the processor decides about retries.</summary>
+    public static Eff<RT, RestoreOutcome> Lift(ChannelLock channelLock) =>
+        OutboxSteps<RT>.Settled(
+            from channel in Discord<RT>.GetChannel(channelLock.Channel)
+            from _ in Restore(channelLock, channel, ExpiredReason)
+            select new RestoreOutcome.Restored(channel).As(),
+            error =>
+                error is NotFound
+                    ? new RestoreOutcome.ChannelGone()
+                    : new RestoreOutcome.Failed(error)
+        );
+
+    /// <summary>The audit-log reason when a lock ends by itself.</summary>
+    public const string ExpiredReason = "Lock expired";
+}
+
+/// <summary>What restoring an ended channel lock came to.</summary>
+public closed record RestoreOutcome
+{
+    /// <summary>The overwrite is as it was before the lock, or already was.</summary>
+    public sealed record Restored(ChannelSnapshot Channel) : RestoreOutcome;
+
+    /// <summary>The channel was deleted: there's nothing to restore, and retrying wouldn't change that.</summary>
+    public sealed record ChannelGone : RestoreOutcome;
+
+    /// <summary>Discord refused or failed; the caller decides whether to retry.</summary>
+    public sealed record Failed(Error Error) : RestoreOutcome;
+
+    /// <summary>This case as a <see cref="RestoreOutcome" />.</summary>
+    public RestoreOutcome As() => this;
+}

@@ -9,23 +9,29 @@ using JetBrains.Annotations;
 
 namespace Grimoire.Domain;
 
-[UsedImplicitly]
-public class MessageHistory
+public readonly record struct MessageContent
 {
-    public ulong MessageId { get; init; }
-    public Message Message { get; init; } = null!;
-    public ulong GuildId { get; init; }
-    public Guild Guild { get; init; } = null!;
-    public MessageAction Action { get; init; }
-    public string MessageContent { get; init; } = string.Empty;
-    public ulong? DeletedByModeratorId { get; init; }
-    public virtual Member? DeletedByModerator { get; init; }
-    public DateTimeOffset TimeStamp { get; init; }
-}
+    private MessageContent(string value)
+    {
+        this.Value = value;
+    }
 
-public enum MessageAction
-{
-    Created,
-    Updated,
-    Deleted
+    public string Value { get; }
+
+    internal static MessageContent FromDatabase(string content) => new(content);
+
+    public static Validation<Error, MessageContent> Create(string? content)
+    {
+        if (content is null)
+            return new Invalid("Message content is missing.");
+        if (content.Length > 4000)
+            return new Invalid("Message content cannot exceed 4000 characters.");
+        return Success<Error, MessageContent>(new MessageContent(content));
+    }
+
+    [Pure]
+    public bool Equals(MessageContent other, StringComparison comparison) =>
+        string.Equals(this.Value, other.Value, comparison);
+
+    public override string ToString() => this.Value;
 }

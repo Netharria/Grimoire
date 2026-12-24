@@ -1,0 +1,295 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+using System.Globalization;
+using System.Net;
+using Grimoire.IntegrationTests.FakeDiscord;
+using Grimoire.IntegrationTests.Logging;
+using Grimoire.Settings.Domain.Documents;
+
+namespace Grimoire.IntegrationTests.Moderation;
+
+/// <summary>
+///     The spam filter (<c>CatchSpam</c>, the message pipeline's spam step) and <c>/SpamFilter</c> Override and View.
+///     Four identical messages in a row score over the threshold. The filter mutes with a System actor. The "not
+///     filtered" tests also assert that no error is logged.
+/// </summary>
+[Collection(TestCollections.Serial)]
+public sealed class SpamFilterTests(GrimoireCoreFactory database) : IAsyncLifetime
+{
+    private GrimoireTestBot _bot = null!;
+    private ulong _muteRoleId;
+
+    private FakeGuild Guild => this._bot.Guild;
+    private GuildId GuildId => new(this.Guild.Id);
+
+    public async ValueTask InitializeAsync()
+    {
+        await database.ResetDatabase();
+        this._bot = await GrimoireTestBot.StartAsync(database);
+        await this._bot.ConfigureModerationAsync();
+        await this._bot.SetModuleAsync(Module.AntiSpam, true);
+        this._muteRoleId = this._bot.Rest.CreateRole("Muted");
+        await this._bot.SetMuteRoleAsync(this._muteRoleId);
+    }
+
+    public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
+
+    /// <summary>
+    ///     A spammer is muted for a minute, their message removed, and everyone told. One burst is one mute, however many
+    ///     of its messages were still being handled.
+    /// </summary>
+    [Fact]
+    public async Task Spam_MutesTheSpammer_DeletesTheMessage_AndLogs()
+    {
+        await this.SpamAsync(this.Guild.User1, this.Guild.General);
+
+        await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Put
+            && request.Path.EndsWith(
+                $"/members/{this.Guild.User1.Id}/roles/{this._muteRoleId}",
+                StringComparison.Ordinal
+            )
+        );
+        await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Delete
+            && request.Path.StartsWith(
+                $"channels/{this.Guild.General.Id}/messages/",
+                StringComparison.Ordinal
+            )
+        );
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["author"]?["name"]?.GetValue<string>() == "Mute"
+        );
+        await this._bot.SettleAsync();
+        (await database.Rows.SingleSinAsync()).Actor.ShouldBe(new ModerationActor.System());
+        (await database.Rows.CountsAsync()).Mutes.ShouldBe(1);
+    }
+
+    /// <summary>
+    ///     A failed delete of the spam, as without Manage Messages or when PluralKit got there first, still leaves the
+    ///     member their DM and the mods their log.
+    /// </summary>
+    [Fact]
+    public async Task Spam_WhoseMessageCannotBeDeleted_IsStillLoggedAndTold()
+    {
+        this._bot.Rest.On(HttpMethod.Delete, @"channels/\d+/messages/\d+", _ =>
+            FakeDiscordRest.Error(HttpStatusCode.NotFound, 10008, "Unknown Message")
+        );
+
+        await this.SpamAsync(this.Guild.User1, this.Guild.General);
+
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["author"]?["name"]?.GetValue<string>() == "Mute"
+        );
+        await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Post
+            && request.Path == $"channels/{this.Guild.User1.Id + 1000}/messages"
+        );
+    }
+
+    /// <summary>
+    ///     Attachments cost the same however many there are: two quick messages of ten images each are not spam.
+    /// </summary>
+    [Fact]
+    public async Task ImagesSharedTogether_AreNotSpam()
+    {
+        var images = Enumerable.Range(1, 10).Select(i => $"photo{i}.png").ToArray();
+
+        for (var i = 0; i < 2; i++)
+        {
+            this._bot.SendMessage(
+                this.Guild.User1,
+                this.Guild.General,
+                $"holiday pictures {i}",
+                images
+            );
+            await Task.Delay(TimeSpan.FromMilliseconds(30), TestContext.Current.CancellationToken);
+        }
+
+        await this.ShouldNotBeFilteredAsync();
+    }
+
+    /// <summary>With the AntiSpam module off, the filter leaves everyone alone.</summary>
+    [Fact]
+    public async Task Spam_WithAntiSpamDisabled_IsIgnored()
+    {
+        await this._bot.SetModuleAsync(Module.AntiSpam, false);
+
+        await this.SpamAsync(this.Guild.User1, this.Guild.General);
+
+        await this.ShouldNotBeFilteredAsync();
+    }
+
+    /// <summary>A few ordinary messages stay under the threshold.</summary>
+    [Fact]
+    public async Task OrdinaryMessages_AreNotFiltered()
+    {
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "hello");
+        this._bot.SendMessage(this.Guild.User1, this.Guild.General, "how is everyone");
+
+        await this.ShouldNotBeFilteredAsync();
+    }
+
+    /// <summary>Members with Manage Channels, and the owner, are never filtered.</summary>
+    [Theory]
+    [InlineData("admin")]
+    [InlineData("owner")]
+    public async Task Staff_AreNeverFiltered(string who)
+    {
+        await this.SpamAsync(
+            who == "admin" ? this.Guild.Admin : this.Guild.Owner,
+            this.Guild.General
+        );
+
+        await this.ShouldNotBeFilteredAsync();
+    }
+
+    /// <summary>A Never override on a channel, or on a thread's parent, turns the filter off there.</summary>
+    [Theory]
+    [InlineData("channel")]
+    [InlineData("parent")]
+    public async Task NeverOverride_TurnsTheFilterOff(string where)
+    {
+        var overridden = where == "channel" ? this.Guild.General : this.Guild.Forum;
+        await this._bot.UpdateSettingAsync<SpamFilterOverrides>(overrides =>
+            overrides.With(new ChannelId(overridden.Id), ChannelRule.Never)
+        );
+
+        await this.SpamAsync(
+            this.Guild.User1,
+            where == "channel" ? this.Guild.General : this.Guild.ForumPost
+        );
+
+        await this.ShouldNotBeFilteredAsync();
+    }
+
+    /// <summary>
+    ///     With Moderation off, or no mute role, there's nothing to mute with: nobody is muted, but the spam is deleted
+    ///     and the mod log says why.
+    /// </summary>
+    [Theory]
+    [InlineData("moderation off", "the Moderation module is off.")]
+    [InlineData("no mute role", "no mute role is set. Use `/Mutes Create` or `/Mutes Set`.")]
+    public async Task WithoutAMuteRole_TheSpamIsDeleted_AndTheModLogSaysWhy(
+        string situation,
+        string why
+    )
+    {
+        if (situation == "moderation off")
+            await this._bot.SetModuleAsync(Module.Moderation, false);
+        else
+            await this._bot.SetMuteRoleAsync(null);
+
+        await this.SpamAsync(this.Guild.User1, this.Guild.General);
+
+        await this._bot.WaitForModLogEmbedAsync(e =>
+            e["description"]?.GetValue<string>()
+            == $"Deleted spam from {this.Guild.User1.Mention} in {this.Guild.General.Mention}. Nobody was muted: {why}"
+        );
+        await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Delete
+            && request.Path.StartsWith(
+                $"channels/{this.Guild.General.Id}/messages/",
+                StringComparison.Ordinal
+            )
+        );
+        await this.ShouldNotBeFilteredAsync();
+    }
+
+    /// <summary>System messages ("X pinned a message") carry the member as author, but aren't scored.</summary>
+    [Fact]
+    public async Task SystemMessages_AreNotScored()
+    {
+        for (var i = 0; i < 8; i++)
+            this._bot.SendSystemMessage(this.Guild.User1, this.Guild.General, 6);
+
+        await this.ShouldNotBeFilteredAsync();
+        this._bot.Rest.Requests.ShouldNotContain(request => request.Method == HttpMethod.Delete);
+    }
+
+    /// <summary>
+    ///     The spam's delete is logged with the bot as the deleter, with no audit-log read, through the handoff, as the
+    ///     thread lock's is.
+    /// </summary>
+    [Fact]
+    public async Task TheSpamsDelete_IsLoggedWithTheBotAsTheDeleter()
+    {
+        await this._bot.ConfigureMessageLogAsync();
+        await this._bot.SetLogChannelAsync(GuildLogType.MessageDeleted, this.Guild.ModLog);
+
+        await this.SpamAsync(this.Guild.User1, this.Guild.General);
+        var delete = await this._bot.Rest.WaitForRequestAsync(request =>
+            request.Method == HttpMethod.Delete
+            && request.Path.StartsWith(
+                $"channels/{this.Guild.General.Id}/messages/",
+                StringComparison.Ordinal
+            )
+        );
+        var messageId = ulong.Parse(delete.Path.Split('/')[^1], CultureInfo.InvariantCulture);
+        (
+            await GrimoireTestBot.EventuallyAsync(
+                async () =>
+                    (
+                        await database.Rows.MessageAsync(this.GuildId, new MessageId(messageId))
+                    ).IsSome,
+                saved => saved
+            )
+        ).ShouldBeTrue();
+        this._bot.DeleteMessage(messageId, this.Guild.General);
+
+        var log = await this._bot.WaitForModLogEmbedAsync(embed =>
+            embed["author"]
+                ?["name"]?.GetValue<string>()
+                ?.StartsWith("Message deleted", StringComparison.Ordinal) == true
+        );
+        log["fields"]!
+            .AsArray()
+            .ShouldContain(field =>
+                field!["name"]!.GetValue<string>() == "Deleted By"
+                && field["value"]!.GetValue<string>().EndsWith("(spam)", StringComparison.Ordinal)
+            );
+        this._bot.Rest.Requests.ShouldNotContain(request =>
+            request.Path.Contains("audit-logs", StringComparison.Ordinal)
+        );
+    }
+
+    /// <summary>Channels and View both need Manage Channels.</summary>
+    [Theory]
+    [InlineData("channels")]
+    [InlineData("view")]
+    public async Task SpamFilter_NeedsManageChannels(string subcommand) =>
+        (
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "spam_filter",
+                this.Guild.Moderator,
+                SlashOption.Subcommand(subcommand)
+            )
+        ).Description.ShouldBe("You do not have the required permissions to use this command.");
+
+    /// <summary>Six identical messages in a row, well over the threshold.</summary>
+    private async Task SpamAsync(FakeUser user, FakeChannel channel)
+    {
+        for (var i = 0; i < 6; i++)
+        {
+            this._bot.SendMessage(user, channel, "buy cheap gold now");
+            await Task.Delay(TimeSpan.FromMilliseconds(30), TestContext.Current.CancellationToken);
+        }
+    }
+
+    private async Task ShouldNotBeFilteredAsync()
+    {
+        await this._bot.SettleAsync();
+        (await database.Rows.CountsAsync()).Sins.ShouldBe(0);
+        this._bot.Rest.Requests.Count(request =>
+                request.Method == HttpMethod.Put
+                && request.Path.Contains("/roles/", StringComparison.Ordinal)
+            )
+            .ShouldBe(0);
+        this._bot.Logs.Errors.ShouldBeEmpty("a flagged message currently logs an error (KI-31)");
+    }
+}
