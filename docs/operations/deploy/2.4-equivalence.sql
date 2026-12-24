@@ -57,7 +57,15 @@ SELECT concat_ws('|', 'E-1', l."GuildId",
                      ELSE p.key END,
                  CASE jsonb_typeof(p.value) WHEN 'boolean' THEN initcap(p.value::text) ELSE p.value #>> '{}' END)
 FROM latest l,
-     jsonb_each(l."Value") p;
+     jsonb_each(l."Value") p
+WHERE (l."Document", p.key) <> ('Leveling', 'RewardLogChannel');
+SELECT concat_ws('|', 'N-1', 'reward log channels that differ from the level log channel', count(*))
+FROM (SELECT DISTINCT ON ("GuildId") "Value"
+      FROM "Settings"."GuildSettings"
+      WHERE "Document" = 'Leveling'
+      ORDER BY "GuildId", "Version" DESC) l
+WHERE "Value" ? 'LogChannel'
+  AND "Value" -> 'RewardLogChannel' IS DISTINCT FROM "Value" -> 'LogChannel';
 \endif
 
 \if :is_base
@@ -122,18 +130,25 @@ GROUP BY "Discriminator";
 
 SELECT format(
            $q$SELECT concat_ws('|', 'E-5', %L, count(*), coalesce(sum(hashtextextended(concat_ws('|', %s), 0)::numeric), 0)) FROM public.%I$q$,
-           t.label, string_agg(format('coalesce(%I::text, ''<null>'')', t.attname), ', ' ORDER BY t.mapped), t.relname)
+           t.label,
+           string_agg(format(CASE
+                                 WHEN t.relname LIKE 'CustomCommand%' AND t.attname = 'Name'
+                                     THEN 'lower(coalesce(%I::text, ''<null>''))'
+                                 ELSE 'coalesce(%I::text, ''<null>'')' END, t.attname), ', ' ORDER BY t.mapped),
+           t.relname)
 FROM (SELECT c.relname,
              CASE c.relname WHEN 'NicknameHistory' THEN 'ServerDisplayNameHistory' ELSE c.relname END AS label,
              a.attname,
              CASE
                  WHEN c.relname = 'NicknameHistory' AND a.attname = 'Nickname' THEN 'DisplayName'
+                 WHEN c.relname = 'XpHistory' AND a.attname = 'At' THEN 'TimeOut'
                  ELSE a.attname END                                                                   AS mapped
       FROM pg_class c
                JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
       WHERE c.relnamespace = 'public'::regnamespace
         AND c.relkind = 'r'
-        AND c.relname NOT IN ('__EFMigrationsHistory', 'PardonReasonHistory')
+        AND c.relname NOT IN ('__EFMigrationsHistory', 'PardonReasonHistory', 'OldLogMessages', 'GuildIssues',
+                              'LeaderboardRefresh')
         AND (c.relname, a.attname) NOT IN (('MessageHistory', 'GuildId'), ('Pardons', 'GuildId'), ('Pardons', 'Reason'),
                                            ('CustomCommands', 'CreatedAt'), ('CustomCommandsRole', 'CreatedAt'))) t
 GROUP BY t.relname, t.label
@@ -198,9 +213,14 @@ SELECT "GuildId"::bigint, "RoleId"::bigint, greatest("RewardLevel", 1), coalesce
 FROM public."Rewards";
 
 CREATE TEMP VIEW exclusions_doc AS
-SELECT d."GuildId", k.kind, e.id::bigint AS id
+SELECT d."GuildId", CASE c.value WHEN 'Never' THEN 'Channels' ELSE 'Channels ' || c.value END AS kind, c.key::bigint AS id
 FROM doc d,
-     (VALUES ('Channels'), ('Members'), ('Roles')) k(kind),
+     jsonb_each_text(d."Value" -> 'Channels') c
+WHERE d."Document" = 'XpExclusions'
+UNION ALL
+SELECT d."GuildId", k.kind, e.id::bigint
+FROM doc d,
+     (VALUES ('Members'), ('Roles')) k(kind),
      jsonb_array_elements_text(d."Value" -> k.kind) e(id)
 WHERE d."Document" = 'XpExclusions';
 CREATE TEMP VIEW exclusions_legacy AS
@@ -260,14 +280,16 @@ CREATE TEMP TABLE live
     name text
 );
 INSERT INTO live
-VALUES ('Attachments'),
+VALUES ('AlertOccurrences'),
+       ('Attachments'),
        ('Avatars'),
        ('CustomCommands'),
        ('CustomCommandsRole'),
        ('MessageHistory'),
        ('Messages'),
+       ('GuildIssues'),
+       ('LeaderboardRefresh'),
        ('ServerDisplayNameHistory'),
-       ('OldLogMessages'),
        ('Pardons'),
        ('ProxiedMessages'),
        ('PublishedMessages'),
