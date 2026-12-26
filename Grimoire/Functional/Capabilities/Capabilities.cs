@@ -228,8 +228,8 @@ public interface IDiscordIO
     /// </summary>
     IO<InviteListing> GetInvites(GuildId guild);
 
-    /// <summary>Sets the bot's "Watching …" activity on every shard. Idempotent.</summary>
-    IO<Unit> ShowStatus(string watching);
+    /// <summary>Sets the bot's custom status text on every shard. Idempotent.</summary>
+    IO<Unit> ShowStatus(string text);
 }
 
 /// <summary>

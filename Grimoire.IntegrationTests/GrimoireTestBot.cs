@@ -26,6 +26,7 @@ using Grimoire.Features.Shared.Alerts;
 using Grimoire.Features.Shared.Commands;
 using Grimoire.Features.Shared.Gateway;
 using Grimoire.Features.Shared.GuildLog;
+using Grimoire.Features.Shared.GuildStatus;
 using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Functional.Capabilities;
 using Grimoire.Functional.Effects;
@@ -80,6 +81,7 @@ public sealed class GrimoireTestBot : IAsyncDisposable
         typeof(LockProcessor),
         typeof(MuteProcessor),
         typeof(LeaderboardRefresh),
+        typeof(GuildStatusRotation),
         typeof(UsernameBackfill),
         typeof(SettingsScanService),
         typeof(StrandedItemsService),

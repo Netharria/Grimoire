@@ -207,6 +207,7 @@ internal static class GrimoireServiceRegistration
                 .AddHostedService<SettingsScanService>()
                 .AddHostedService<StrandedItemsService>()
                 .AddHostedService<LeaderboardRefresh>()
+                .AddHostedService<GuildStatusRotation>()
                 .AddHostedService<UsernameBackfill>()
                 .AddHttpClient("Default")
                 .AddStandardResilienceHandler();

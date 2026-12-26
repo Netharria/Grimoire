@@ -808,12 +808,35 @@ public sealed class InviteEffectTests : UserLogEffectTestBase
 
 public sealed class GuildStatusTests
 {
+    private static readonly DateTimeOffset _epoch = DateTimeOffset.UnixEpoch;
+
     [Theory]
-    [InlineData(0, "0 servers.")]
-    [InlineData(1, "1 server.")]
-    [InlineData(2, "2 servers.")]
+    [InlineData(0, "Casting protective wards on 0 servers")]
+    [InlineData(1, "Casting protective wards on 1 server")]
+    [InlineData(2, "Casting protective wards on 2 servers")]
     public void TheText_CountsServers(int servers, string text) =>
-        ShowGuildStatus.Text(servers).ShouldBe(text);
+        ShowGuildStatus.Text(servers, _epoch).ShouldBe(text);
+
+    [Fact]
+    public void ThePhrase_ChangesEveryInterval() =>
+        ShowGuildStatus.Text(6, _epoch + ShowGuildStatus.Every).ShouldBe("Scrying into 6 servers");
+
+    [Fact]
+    public void ThePhrase_HoldsWithinAnInterval() =>
+        ShowGuildStatus.Slot(_epoch + ShowGuildStatus.Every - TimeSpan.FromSeconds(1)).ShouldBe(0);
+
+    [Fact]
+    public void ThePhrases_WrapAround() =>
+        ShowGuildStatus
+            .Slot(_epoch + (ShowGuildStatus.Every * ShowGuildStatus.Phrases.Count))
+            .ShouldBe(0);
+
+    [Fact]
+    public void EveryPhrase_FitsACustomStatus() =>
+        ShowGuildStatus
+            .Phrases.Map(phrase => phrase("1000000 servers").Length)
+            .ForAll(length => length <= 128)
+            .ShouldBeTrue();
 
     [Fact]
     public async Task Show_ShowsTheNumberOfJoinedGuilds()
@@ -826,6 +849,30 @@ public sealed class GuildStatusTests
             await ShowGuildStatus<GrimoireRuntime>.Show.RunAsync(env.Runtime, linked.Env)
         ).ShouldSucceed();
 
-        env.Discord.Statuses.ShouldBe(["2 servers."]);
+        env.Discord.Statuses.ShouldBe([ShowGuildStatus.Text(2, env.Clock.Now)]);
+    }
+
+    [Fact]
+    public async Task TheRotation_ShowsTheStatusOnceDownloaded()
+    {
+        var env = new TestEnv();
+        env.Discord.Guilds = Some(Seq(Guild));
+        using var worker = new GuildStatusRotation(env.Env);
+
+        await worker.RunTickAsync(TestContext.Current.CancellationToken);
+
+        env.Discord.Statuses.ShouldBe([ShowGuildStatus.Text(1, env.Clock.Now)]);
+    }
+
+    [Fact]
+    public async Task TheRotation_WaitsForTheGuildDownload()
+    {
+        var env = new TestEnv();
+        env.Discord.Downloaded = false;
+        using var worker = new GuildStatusRotation(env.Env);
+
+        await worker.RunTickAsync(TestContext.Current.CancellationToken);
+
+        env.Discord.Statuses.ShouldBeEmpty();
     }
 }

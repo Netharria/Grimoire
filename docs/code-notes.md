@@ -615,7 +615,8 @@ on, and `/UserInfo` checks each part's module before asking it for its fields.
   last `ITransportService`, so it must run after anything that replaces the transport.
 - A gap is reported ten seconds after it ends, so a following `SessionCreated` decides between "resumed" and "new
   session".
-- `GuildStatus` counts `JoinedGuilds`: DSharpPlus removes a guild before raising `GuildDeleted`.
+- `GuildStatus` counts `JoinedGuilds`: DSharpPlus removes a guild before raising `GuildDeleted`. It picks the phrase
+  from the clock, so a join or leave between rotations keeps the phrase the rotation worker is showing.
 - `ReportIssue` posts the issue itself, not through the guild log queue, so the daily throttle is taken only when the
   post went out. A deleted or refused mod log is recorded as its own issue without a post, and never again when the
   issue reported was that one, so the report can't loop.

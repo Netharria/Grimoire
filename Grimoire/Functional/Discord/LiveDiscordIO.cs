@@ -776,11 +776,11 @@ internal sealed class LiveDiscordIO(IServiceProvider services) : IDiscordIO
             Optional(entry.Reason).Filter(text => text.Length > 0)
         );
 
-    public IO<Unit> ShowStatus(string watching) =>
+    public IO<Unit> ShowStatus(string text) =>
         Call(new DiscordOperation("Discord.ShowStatus", "set my status", "my status"), async _ =>
         {
             await this.Client.UpdateStatusAsync(
-                new DiscordActivity(watching, DiscordActivityType.Watching)
+                new DiscordActivity(text, DiscordActivityType.Custom)
             );
             return unit;
         });
