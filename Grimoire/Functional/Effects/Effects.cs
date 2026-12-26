@@ -437,8 +437,8 @@ public static class Discord<RT>
         );
 
     /// <summary>Retried: setting the same activity twice changes nothing.</summary>
-    public static Eff<RT, Unit> ShowStatus(string watching) =>
-        Retried(Operation.Discord("Discord.ShowStatus"), discord => discord.ShowStatus(watching));
+    public static Eff<RT, Unit> ShowStatus(string text) =>
+        Retried(Operation.Discord("Discord.ShowStatus"), discord => discord.ShowStatus(text));
 }
 
 /// <summary>Small combinators the language-ext prelude doesn't have in this shape.</summary>

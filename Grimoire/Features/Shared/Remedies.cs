@@ -171,7 +171,8 @@ public sealed record TextStyle(
     Func<string, string> Code,
     Func<ChannelId, string> Channel,
     Func<RoleSnapshot, string> Role,
-    Func<UserId, string> Member
+    Func<UserId, string> Member,
+    Func<RoleId, string> RoleById
 )
 {
     /// <summary>For an embed or a reply: bold, italics, code and mentions.</summary>
@@ -183,14 +184,20 @@ public sealed record TextStyle(
             text => $"`{text}`",
             channel => $"<#{channel.Value}>",
             role => $"<@&{role.Id.Value}>",
-            member => $"<@{member.Value}>"
+            member => $"<@{member.Value}>",
+            role => $"<@&{role.Value}>"
         );
 
+    /// <summary>For the attached Markdown file, naming no member but the bot.</summary>
+    [Pure]
+    public static TextStyle File(GuildLayout layout) => File(layout, []);
+
     /// <summary>
-    ///     For the attached Markdown file: the same Markdown, with names instead of mentions, escaped; members by id.
+    ///     For the attached Markdown file: the same Markdown, with names instead of mentions, escaped; the bot as
+    ///     "Name (me)", a member by their name in <paramref name="names" />, or else by id.
     /// </summary>
     [Pure]
-    public static TextStyle File(GuildLayout layout) =>
+    public static TextStyle File(GuildLayout layout, HashMap<UserId, string> names) =>
         new(
             text => $"## {text}",
             text => $"**{text}**",
@@ -205,6 +212,14 @@ public sealed record TextStyle(
                         .IfNone(channel.Value.ToString())
                 ),
             role => MarkdownText.Escape(role.Name),
-            member => member.Value.ToString()
+            member =>
+                member == layout.Bot.User.Id
+                    ? $"{MarkdownText.Escape(layout.Bot.DisplayName)} (me)"
+                    : names.Find(member).IfNone(() => member.Value.ToString()),
+            role =>
+                layout
+                    .Roles.Find(found => found.Id == role)
+                    .Map(found => MarkdownText.Escape(found.Name))
+                    .IfNone(() => role.Value.ToString())
         );
 }

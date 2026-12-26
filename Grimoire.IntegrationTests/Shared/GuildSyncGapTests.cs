@@ -213,14 +213,14 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         await this.ForgetHistoryAsync(this.B);
         var invite = new FakeInvite("readd", this.B.Admin, 2);
         this.B.Invites.AddRange([new FakeInvite("other", this.B.Moderator, 7), invite]);
-        var statusesBefore = this.StatusesSaying("2 servers.");
+        var statusesBefore = this.StatusesCounting("2 servers");
 
         this._bot.Gateway.Dispatch("GUILD_CREATE", this.B.GuildCreatePayload());
 
         await this.WaitForHistoryAsync(this.B);
         (
             await GrimoireTestBot.EventuallyAsync(
-                () => Task.FromResult(this.StatusesSaying("2 servers.")),
+                () => Task.FromResult(this.StatusesCounting("2 servers")),
                 count => count > statusesBefore
             )
         ).ShouldBeGreaterThan(statusesBefore);
@@ -238,7 +238,7 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         await this.StartAsync(secondGuild: true);
         (
             await GrimoireTestBot.EventuallyAsync(
-                () => Task.FromResult(this.StatusesSaying("2 servers.")),
+                () => Task.FromResult(this.StatusesCounting("2 servers")),
                 count => count > 0
             )
         ).ShouldBeGreaterThan(0);
@@ -247,7 +247,7 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
 
         (
             await GrimoireTestBot.EventuallyAsync(
-                () => Task.FromResult(this.StatusesSaying("1 server.")),
+                () => Task.FromResult(this.StatusesCounting("1 server")),
                 count => count > 0,
                 TimeSpan.FromSeconds(3)
             )
@@ -583,10 +583,10 @@ public sealed class GuildSyncGapTests(GrimoireCoreFactory database) : IAsyncLife
         ).ShouldBeFalse("the bot should have left the guild");
     }
 
-    private int StatusesSaying(string text) =>
+    private int StatusesCounting(string servers) =>
         this._bot.Gateway.SentByBot.Count(sent =>
             sent["op"]?.GetValue<int>() == 3
-            && sent.ToJsonString().Contains(text, StringComparison.Ordinal)
+            && sent.ToJsonString().Contains($" {servers}\"", StringComparison.Ordinal)
         );
 
     private int InviteRequests(FakeGuild guild) =>

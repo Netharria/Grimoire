@@ -67,7 +67,7 @@ public static class FixEmbeds
     [Pure]
     public static string Text(FixOutcome outcome, FixExtras extras)
     {
-        var style = TextStyle.File(outcome.Before);
+        var style = TextStyle.File(outcome.Before, extras.Names);
         var text = new StringBuilder($"# {Title}\n\n")
             .Append(Body(outcome, style, extras))
             .Append("\n\n");
@@ -76,7 +76,7 @@ public static class FixEmbeds
         text.Append("## Still to do\n\n");
         foreach (var part in outcome.Left)
         {
-            var still = part.Still(outcome.Still, TextStyle.File(outcome.After));
+            var still = part.Still(outcome.Still, TextStyle.File(outcome.After, extras.Names));
             text.Append(DiagnosticsEmbeds.Heading(DiagnosticsEmbeds.Name(part.Module)))
                 .Append(still.Summary)
                 .Append("\n\n")
@@ -272,7 +272,7 @@ public static class FixEmbeds
                         .Distinct()
                         .OrderBy(purpose => purpose.Order)
                 ),
-                done.Map(result => (result.Step.Purposes, result.Step.Channel)),
+                done.Map(result => result.Step.Edit),
                 style
             );
     }
@@ -352,6 +352,9 @@ public sealed record FixExtras(
     string StillToDoFile
 )
 {
+    /// <summary>The names of the members the attached file can name.</summary>
+    public HashMap<UserId, string> Names { get; init; } = [];
+
     /// <summary><c>/Mutes Create</c>'s: the modules' own findings alone.</summary>
     public static FixExtras None { get; } = new(0, 0, 0, [], string.Empty, string.Empty);
 }

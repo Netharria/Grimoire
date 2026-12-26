@@ -129,7 +129,7 @@ public static class CheckDiagnostics
     {
         var text = DiagnosticsEmbeds.ByPurpose(
             [FixReasons.LogChannel, FixReasons.RefusedPermission],
-            plan.Edits.Map(edit => (edit.Purposes, edit.Channel)),
+            plan.Edits,
             style
         );
         return text.Length == 0
@@ -193,7 +193,7 @@ public static class CheckDiagnostics
     public static string Text(Diagnosis diagnosis)
     {
         var sections = diagnosis.Modules.Map(module => module.File);
-        var style = TextStyle.File(diagnosis.Layout);
+        var style = TextStyle.File(diagnosis.Layout, diagnosis.Names);
         return (
                 $"# {DiagnosticsEmbeds.Title}\n\n"
                 + Body(diagnosis, sections, style)

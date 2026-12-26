@@ -435,6 +435,13 @@ in the server or through its role's allow on the category (D-3); nothing on a vo
   class nested in `DiagnosticsCommands`, and a partial class can't span namespaces.
 - `FakeGuild.OverwriteRefusal` checks only the bits a write changes. Real Discord wasn't checked for a write that
   carries an unchanged bit the bot doesn't hold.
+- The attached files name members from the history tables (`MemberNames<RT>`), not Discord: one read per report, and
+  it names members who left. The ids read are every member overwrite in the layout and the ignored members, so the
+  read happens before the modules scan. A failed read shows ids instead of failing Check or Fix, which run most when
+  something else is wrong. The embeds keep mentions, which Discord already shows as names.
+- A channel's line in the file lists only the bits an edit adds (`PlannedEdit.Allowed`/`Denied`), in Discord's bit
+  order. An edit that serves several purposes shows its whole change under each, since `FixPlan` merges the bits
+  before writing. Synced channels with the category's change are folded into one line under it.
 
 ## Features: other modules
 
@@ -615,7 +622,8 @@ on, and `/UserInfo` checks each part's module before asking it for its fields.
   last `ITransportService`, so it must run after anything that replaces the transport.
 - A gap is reported ten seconds after it ends, so a following `SessionCreated` decides between "resumed" and "new
   session".
-- `GuildStatus` counts `JoinedGuilds`: DSharpPlus removes a guild before raising `GuildDeleted`.
+- `GuildStatus` counts `JoinedGuilds`: DSharpPlus removes a guild before raising `GuildDeleted`. It picks the phrase
+  from the clock, so a join or leave between rotations keeps the phrase the rotation worker is showing.
 - `ReportIssue` posts the issue itself, not through the guild log queue, so the daily throttle is taken only when the
   post went out. A deleted or refused mod log is recorded as its own issue without a post, and never again when the
   issue reported was that one, so the report can't loop.

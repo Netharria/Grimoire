@@ -628,12 +628,12 @@ public sealed class FakeDiscord(Journal journal) : IDiscordIO
     public IO<InviteListing> GetInvites(GuildId guild) =>
         this.Call("Discord.GetInvites", () => this._invites.Value.Find(guild), "That server");
 
-    public IO<Unit> ShowStatus(string watching) =>
+    public IO<Unit> ShowStatus(string text) =>
         this.Call(
             "Discord.ShowStatus",
             () =>
             {
-                this._statuses.Swap(statuses => statuses.Add(watching));
+                this._statuses.Swap(statuses => statuses.Add(text));
                 return Some(unit);
             },
             "My status"

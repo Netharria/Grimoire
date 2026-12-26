@@ -45,8 +45,8 @@ public sealed record ModuleScan(Func<Seq<ChannelLayout>, ModuleScan> Add, Func<P
 /// <param name="Automatic">The problems <c>/Diagnostics Fix</c> can resolve.</param>
 public sealed record PartFindings(Module Module, int Problems, int Automatic)
 {
-    /// <summary>Check's section for the module, given Fix's plan over the same layout.</summary>
-    public required Func<FixPlan, ModuleDiagnosis> Section { get; init; }
+    /// <summary>Check's section for the module, given Fix's plan over the same layout and the attached file's style.</summary>
+    public required Func<FixPlan, TextStyle, ModuleDiagnosis> Section { get; init; }
 
     /// <summary>Fix's "Still to do" for the module, given what a second Fix would still change, in a style.</summary>
     public required Func<FixPlan, TextStyle, DiagnosticsSection> Still { get; init; }

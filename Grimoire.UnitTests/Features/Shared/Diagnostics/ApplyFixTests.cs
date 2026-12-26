@@ -527,7 +527,14 @@ public sealed class FixEmbedsTests
         var layout = _emptyLayout;
 
         static FixStep Step(ChannelSnapshot channel, FixReason purpose) =>
-            new(channel, channel.Id, new OverwriteTarget.Member(BotId), Overwrite.None, [purpose]);
+            new(
+                channel,
+                channel.Id,
+                new OverwriteTarget.Member(BotId),
+                Overwrite.None,
+                Overwrite.None,
+                [purpose]
+            );
 
         var channels = Enumerable
             .Range(0, done + failed)

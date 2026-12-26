@@ -24,6 +24,7 @@ public static class FixSteps
                     edit.Channel,
                     edit.FixedAt,
                     edit.Target,
+                    edit.Before,
                     edit.After,
                     edit.Purposes
                 ))
@@ -83,9 +84,15 @@ public sealed record FixStep(
     ChannelSnapshot Channel,
     ChannelId FixedAt,
     OverwriteTarget Target,
+    Overwrite Before,
     Overwrite Value,
     Set<FixReason> Purposes
-);
+)
+{
+    /// <summary>The step as the edit it carries out.</summary>
+    public PlannedEdit Edit =>
+        new(this.Channel, this.FixedAt, this.Target, this.Before, this.Value, this.Purposes);
+}
 
 /// <summary>
 ///     The writes where one fix is made: a channel alone, or a category then every channel synced with it, each

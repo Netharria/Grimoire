@@ -7,6 +7,7 @@
 
 using Grimoire.Features.Shared.GuildIssues;
 using Grimoire.Features.Shared.GuildLog;
+using Grimoire.Features.Shared.MemberNames;
 using Grimoire.Features.Shared.SettingsCleanup;
 using Grimoire.Functional.Boundary;
 using Grimoire.Functional.Capabilities;
@@ -61,7 +62,8 @@ public static class GuildDiagnostics<RT>
         let references = SettingReferences.Of(settings)
         from lookups in SettingsDiagnostics<RT>.Lookups(layout, references)
         from recent in RecordedIssues<RT>.Recent(guild)
-        select new GuildState(layout, settings, references, lookups, recent);
+        from names in MemberNames<RT>.Of(guild, GuildState.Members(layout, settings))
+        select new GuildState(layout, settings, references, lookups, recent) { Names = names };
 
     /// <summary>Deletes the cleared issues. A failed delete is logged: the reply is right either way.</summary>
     public static Eff<RT, Unit> Resolve(GuildId guild, Seq<RecordedIssue> cleared) =>
@@ -104,7 +106,12 @@ public static class GuildDiagnostics<RT>
                     .Find(part => part.Module == module)
                     .Match(
                         part =>
-                            GuildDiagnostics.WithPart(module, part.Section(plan), state, settings),
+                            GuildDiagnostics.WithPart(
+                                module,
+                                part.Section(plan, state.FileStyle(layout)),
+                                state,
+                                settings
+                            ),
                         () => SettingsDiagnosticsEmbeds.Module(module, state, settings)
                     )
             );
@@ -124,6 +131,7 @@ public static class GuildDiagnostics<RT>
                 "give myself"
             ),
             Settings = settings,
+            Names = state.Names,
         };
     }
 }
@@ -154,7 +162,7 @@ public static class GuildDiagnostics
                     SettingsDiagnosticsEmbeds.Part(module, mine, TextStyle.Markdown)
                 ),
                 section.File.Append(
-                    SettingsDiagnosticsEmbeds.Part(module, mine, TextStyle.File(state.Layout))
+                    SettingsDiagnosticsEmbeds.Part(module, mine, state.FileStyle(state.Layout))
                 )
             );
     }
@@ -217,6 +225,30 @@ public sealed record GuildState(
     Seq<RecordedIssue> Recent
 )
 {
+    /// <summary>The names of the members the report can name: those with an overwrite, and those ignored.</summary>
+    public HashMap<UserId, string> Names { get; init; } = [];
+
+    /// <summary>The attached file's style over <paramref name="layout" />, naming members by <see cref="Names" />.</summary>
+    [Pure]
+    public TextStyle FileStyle(GuildLayout layout) => TextStyle.File(layout, this.Names);
+
+    /// <summary>
+    ///     The members a report can name: the targets of member overwrites in the layout, and the ignored members;
+    ///     never the bot.
+    /// </summary>
+    [Pure]
+    public static Seq<UserId> Members(GuildLayout layout, ConfiguredSettings settings) =>
+        toSeq(
+            layout
+                .Channels.Bind(channel => channel.Overwrites)
+                .Choose(entry =>
+                    entry.Target is OverwriteTarget.Member(var user) ? Some(user) : None
+                )
+                .Concat(settings.Ignores.Map(ignores => toSeq(ignores.Members)).IfNone([]))
+                .Filter(user => user != layout.Bot.User.Id)
+                .Distinct()
+        );
+
     /// <summary>Each logged log that's on, with the channel whose overwrites it uses: a thread's parent.</summary>
     public Seq<(GuildLogType Type, ChannelId At)> Logs =>
         this.References.Choose(reference =>
@@ -350,6 +382,9 @@ public sealed record Diagnosis(
 
     /// <summary>The settings check, for the telemetry.</summary>
     public SettingsResult Settings { get; init; } = SettingsResult.Empty;
+
+    /// <summary>The names of the members the report can name, for the attached file.</summary>
+    public HashMap<UserId, string> Names { get; init; } = [];
 
     /// <summary>Every problem: each section's, and each recent problem still shown, which only people can clear.</summary>
     public int Problems =>
