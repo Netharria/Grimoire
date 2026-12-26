@@ -168,6 +168,34 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
             .ShouldBe(["Roles can still post while muted: Moderator"]);
     }
 
+    /// <summary>A channel hidden from @everyone, with no other role let in, is named on the admin-only line.</summary>
+    [Fact]
+    public async Task Check_NamesTheChannelsOnlyAdminsAndBotsCanSee()
+    {
+        await this.StartMutedGuildAsync();
+        this.Guild.SetOverwrite(
+            this.Guild.ModLog.Id,
+            this.Guild.Id,
+            0,
+            0,
+            FakeGuild.ViewChannelPermission
+        );
+        this._bot.Gateway.Dispatch("CHANNEL_UPDATE", this.Guild.ChannelJson(this.Guild.ModLog));
+
+        const string label = "**Only admins and bots can see:** ";
+        var report = await GrimoireTestBot.EventuallyAsync(
+            async () => (await this.CheckAsync(this.Guild.Admin)).Report,
+            text =>
+                text.Contains($"#{this.Guild.ModLog.Name}", StringComparison.Ordinal)
+                && text.Contains(label, StringComparison.Ordinal)
+        );
+        var line = report
+            .Split('\n')
+            .Single(text => text.StartsWith(label, StringComparison.Ordinal));
+        line.ShouldContain($"#{this.Guild.ModLog.Name}");
+        line.ShouldNotContain($"#{this.Guild.General.Name}");
+    }
+
     /// <summary>
     ///     A role that leaks is listed under its channel with the permissions its own allow grants, and the fix line
     ///     says where to click to clear them.

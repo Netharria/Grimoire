@@ -198,7 +198,14 @@ public static class ModerationDiagnosticsEmbeds
                     ),
                     Listed("Bot roles (excluded)", result.BotRoles.Map(style.Role), style),
                     Listed("Ignored roles", result.IgnoredRoles.Map(style.Role), style),
-                    Listed("Ignored members", result.IgnoredMembers.Map(style.Member), style)
+                    Listed("Ignored members", result.IgnoredMembers.Map(style.Member), style),
+                    Listed(
+                        "Only admins and bots can see",
+                        result.AdminOnlyChannels.Map(channel =>
+                            DiagnosticsEmbeds.Named(channel, style)
+                        ),
+                        style
+                    )
                 )
                 .Somes()
         );

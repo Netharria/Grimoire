@@ -28,6 +28,9 @@ public sealed record DiagnosticsResult(
     /// <summary>Nothing checked: Moderation is off.</summary>
     public static DiagnosticsResult Empty { get; } = new([], [], [], [], [], []);
 
+    /// <summary>The channels only Administrator and bot roles can see (<see cref="Diagnostics.AdminOnlyChannels" />).</summary>
+    public Seq<ChannelSnapshot> AdminOnlyChannels { get; init; } = [];
+
     public bool HasFindings => !this.Setup.IsEmpty || !this.Channels.IsEmpty;
 
     /// <summary>Every problem: the setup problems and the channel findings.</summary>

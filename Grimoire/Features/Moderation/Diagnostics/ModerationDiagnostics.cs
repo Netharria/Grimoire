@@ -154,7 +154,10 @@ public static class ModerationDiagnostics
                 ? scope.Setup
                 : scope.Setup.Add(new GuildFinding.BotMissingServerPermissions(missing)),
             channels
-        );
+        )
+        {
+            AdminOnlyChannels = AdminOnlyChannels.Of(scope.Layout),
+        };
     }
 
     /// <summary>
