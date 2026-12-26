@@ -32,17 +32,17 @@ public sealed class ModerationDiagnosticsWordingTests
     [InlineData(
         SetupKind.BotMissingManageRoles,
         "I don't have Manage Roles, so I can't mute, unmute or lock.",
-        "give my role Manage Roles."
+        "in **Server Settings > Roles**, open my role, then **Permissions**, and turn on **Manage Roles**."
     )]
     [InlineData(
         SetupKind.MuteRoleAboveBot,
         "The mute role is at or above my highest role, so I can't give it.",
-        "in Server Settings > Roles, drag my role above it."
+        "in **Server Settings > Roles**, drag my role above the mute role."
     )]
     [InlineData(
         SetupKind.BotMissingManageChannels,
         "I don't have Manage Channels, so `/Lock` refuses.",
-        "give my role Manage Channels."
+        "in **Server Settings > Roles**, open my role, then **Permissions**, and turn on **Manage Channels**."
     )]
     public void Each_setup_problem_and_its_fix(SetupKind kind, string problem, string fix) =>
         ModerationDiagnosticsEmbeds
@@ -89,7 +89,7 @@ public sealed class ModerationDiagnosticsWordingTests
         var style = TextStyle.Markdown;
         ModerationDiagnostics
             .FixLine(new Remedy.Automatic(), FindingKind.MuteRoleNotDenied, style)
-            .ShouldBe("*Fix (automatic):* run `/Diagnostics Fix`.");
+            .ShouldBe("*Fix automatically:* run `/Diagnostics Fix`.");
         ModerationDiagnostics
             .FixLine(
                 new Remedy.GrantIn(General, [DiscordPermission.ManageRoles]),
@@ -97,16 +97,23 @@ public sealed class ModerationDiagnosticsWordingTests
                 style
             )
             .ShouldBe(
-                "*Fix (by hand):* give my role Manage Roles in the channel's permissions, or remove the deny that takes it away."
+                "*Fix by hand:* in each channel listed, open **Edit Channel > Permissions**, select my role, adding it "
+                    + "with **+** if it isn't listed, and set each permission named to allow (**✓**)."
             );
         ModerationDiagnostics
             .FixLine(new Remedy.AllowOrIgnore(General), FindingKind.RolesLeakWhenLocked, style)
             .ShouldBe(
-                "*Fix (by hand):* remove the allow for those roles in the channel, or ignore the roles if that's intended."
+                "*Fix by hand:* in each channel listed, open **Edit Channel > Permissions**, select each role named, "
+                    + "and set each permission named to neutral (**/**). If a role should keep posting once the channel "
+                    + "is locked, ignore it instead with `/Diagnostics Ignore`."
             );
         ModerationDiagnostics
             .FixLine(new Remedy.AllowOrIgnore(General), FindingKind.MembersLeakWhenMuted, style)
-            .ShouldBe("*Fix (by hand):* remove their overwrite in the channel, or ignore them.");
+            .ShouldBe(
+                "*Fix by hand:* in each channel listed, open **Edit Channel > Permissions**, select each member "
+                    + "named, and set each permission named to neutral (**/**). If a member should keep posting while "
+                    + "muted, ignore them instead with `/Diagnostics Ignore`."
+            );
     }
 
     [Fact]
@@ -185,15 +192,15 @@ public sealed class ModerationDiagnosticsWordingTests
             .Embed.Summary;
 
         summary.ShouldBe(
-            $"Administrator roles (excluded): <@&{AdminRole.Value}> · Bot roles (excluded): <@&{BotRole.Value}>\n\n"
+            $"**Administrator roles (excluded):** <@&{AdminRole.Value}>  \n**Bot roles (excluded):** <@&{BotRole.Value}>\n\n"
                 + "**Mutes may not work in 2 channels**\n"
-                + "- 1 channel: roles can still post while muted. *By hand*\n"
-                + "- 1 channel: members' own permissions let them post while muted. *By hand*\n\n"
+                + "- 1 channel: roles can still post while muted. *Fix by hand*\n"
+                + "- 1 channel: members' own permissions let them post while muted. *Fix by hand*\n\n"
                 + "**Locks may not work in 2 channels**\n"
-                + "- 1 channel: I can't lock them. *By hand*\n"
+                + "- 1 channel: I can't lock them. *Fix by hand*\n"
                 + "- 2 channels, 1 automatic: I can't lock their threads.\n"
-                + "- 1 channel: roles can still post once they're locked. *By hand*\n"
-                + "- 1 channel: members' own permissions let them post once they're locked. *By hand*"
+                + "- 1 channel: roles can still post once they're locked. *Fix by hand*\n"
+                + "- 1 channel: members' own permissions let them post once they're locked. *Fix by hand*"
         );
     }
 
@@ -214,10 +221,11 @@ public sealed class ModerationDiagnosticsWordingTests
                 FixPlan.Empty
             )
             .Embed.Summary.ShouldBe(
-                $"Administrator roles (excluded): <@&{AdminRole.Value}> · Bot roles (excluded): <@&{BotRole.Value}>\n\n"
-                    + "**Setup problems**\n- I don't have Manage Channels, so `/Lock` refuses. *By hand:* give my role "
-                    + "Manage Channels.\n\n**Locks may not work in 1 channel**\n"
-                    + "- 1 channel: I couldn't reply once they're locked. *Automatic*"
+                $"**Administrator roles (excluded):** <@&{AdminRole.Value}>  \n**Bot roles (excluded):** <@&{BotRole.Value}>\n\n"
+                    + "**Setup problems**\n- I don't have Manage Channels, so `/Lock` refuses. *Fix by hand:* in "
+                    + $"**Server Settings > Roles**, open **<@&{BotRole.Value}>** (my role), then **Permissions**, and "
+                    + "turn on **Manage Channels**.\n\n**Locks may not work in 1 channel**\n"
+                    + "- 1 channel: I couldn't reply once they're locked. *Fix automatically*"
             );
 
     [Fact]

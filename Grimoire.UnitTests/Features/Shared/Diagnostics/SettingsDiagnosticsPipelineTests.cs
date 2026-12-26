@@ -81,7 +81,7 @@ public sealed class SettingsCheckPipelineTests
 
         reply.Embed.Description!.ShouldStartWith(
             "### General\n- I can't post the moderation log in <#1000>: I need "
-                + "**Embed Links** there. *Automatic:* run `/Diagnostics Fix`."
+                + "**Embed Links** there. *Fix automatically:* run `/Diagnostics Fix`."
         );
         reply.Embed.Description!.ShouldContain(
             "**`/Diagnostics Fix` can fix 1 of 1 problem.** It would update 1 channel:\n"
@@ -98,7 +98,7 @@ public sealed class SettingsCheckPipelineTests
         var reply = await Check(env).ShouldSucceed();
 
         reply.Embed.Description!.ShouldContain(
-            "The moderation log's channel no longer exists. *By hand:* choose another "
+            "The moderation log's channel no longer exists. *Fix by hand:* choose another "
                 + "channel with `/GeneralSettings ModLogChannel`, or turn the setting off."
         );
         env.Journal.Entries.Count(entry =>
@@ -164,7 +164,7 @@ public sealed class SettingsCheckPipelineTests
         reply.Embed.Description!.ShouldContain(
             "### Recent problems\nProblems I ran into in the past week that are still "
                 + "there, newest first. I cleared 1 that is fixed now.\n"
-                + "- Summary of unknown. *By hand:* give my role **Manage Messages**. — "
+                + "- Summary of unknown. *Fix by hand:* give my role **Manage Messages**. — "
                 + "last seen <t:86400:R>, 2 times."
         );
         reply.Embed.Color!.Value.ShouldBe(GrimoireColor.Yellow);
@@ -199,7 +199,7 @@ public sealed class SettingsCheckPipelineTests
         var reply = await Check(env).ShouldSucceed();
 
         reply.Embed.Description!.ShouldContain(
-            "- Summary of spam. *Automatic:* run `/Diagnostics Fix`."
+            "- Summary of spam. *Fix automatically:* run `/Diagnostics Fix`."
         );
         reply.Embed.Description!.ShouldContain(
             "- give myself what Discord refused me in 1 channel"
@@ -279,7 +279,7 @@ public sealed class SettingsCheckPipelineTests
         var reply = await Check(env).ShouldSucceed();
 
         reply.Embed.Description!.ShouldContain(
-            "- Summary of audit. *By hand:* give my role **Manage Messages**."
+            "- Summary of audit. *Fix by hand:* give my role **Manage Messages**."
         );
         env.Telemetry.Counts.Filter(count => count.Counter is Counter.GuildIssuesRechecked)
             .Map(count => toSeq(count.Tags.Items.Map(tag => $"{tag.Name}={tag.Value}")))
@@ -353,8 +353,8 @@ public sealed class SettingsFixPipelineTests
         reply.Embed.Description!.ShouldContain("2 problems need you");
         reply.Embed.Description!.ShouldContain(
             "**Still to do by hand:**\n- The moderation log's channel no longer "
-                + "exists. *By hand:* choose another channel with `/GeneralSettings "
-                + "ModLogChannel`, or turn the setting off.\n- Summary of audit. *By "
+                + "exists. *Fix by hand:* choose another channel with `/GeneralSettings "
+                + "ModLogChannel`, or turn the setting off.\n- Summary of audit. *Fix by "
                 + "hand:* give my role **Manage Messages**. — last seen <t:86400:R>, 2 "
                 + "times."
         );

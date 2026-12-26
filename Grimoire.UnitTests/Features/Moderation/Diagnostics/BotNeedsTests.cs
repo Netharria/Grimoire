@@ -244,8 +244,9 @@ public sealed class MissingServerPermissionsTests
                 TextStyle.Markdown
             )
             .Fix.ShouldBe(
-                "give my role that permission in Server Settings > Roles, which covers every channel; or give my "
-                    + "role **Manage Permissions** in each of those channels' permissions."
+                "in **Server Settings > Roles**, open my role, then **Permissions**, and turn on **Speak**, which covers every "
+                    + "channel; or in each of those channels, open **Edit Channel > Permissions**, select my role, adding "
+                    + "it with **+** if it isn't listed, and set **Manage Permissions** to allow (**✓**)."
             );
 
     [Fact]

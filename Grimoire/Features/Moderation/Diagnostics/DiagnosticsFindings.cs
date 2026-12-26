@@ -127,19 +127,25 @@ public closed record ChannelFinding
     public sealed record MuteRoleNotDenied(ChannelSnapshot Channel, Remedy Remedy)
         : ChannelFinding(Channel, Affects.Mutes, Remedy);
 
-    /// <summary>Members with these roles can still post or speak, while muted or once the channel is locked.</summary>
+    /// <summary>
+    ///     Members with these roles can still post or speak, while muted or once the channel is locked: each role's
+    ///     overwrite in the channel allows those of the denied permissions in <c>Allows</c>.
+    /// </summary>
     public sealed record RolesLeak(
         ChannelSnapshot Channel,
         Affects Affects,
-        Seq<RoleSnapshot> Roles,
+        Seq<(RoleSnapshot Role, DiscordPermissions Allows)> Roles,
         Remedy Remedy
     ) : ChannelFinding(Channel, Affects, Remedy);
 
-    /// <summary>These members' own overwrites let them post or speak, while muted or once the channel is locked.</summary>
+    /// <summary>
+    ///     These members' own overwrites let them post or speak, while muted or once the channel is locked: each allows
+    ///     those of the denied permissions in <c>Allows</c>.
+    /// </summary>
     public sealed record MembersLeak(
         ChannelSnapshot Channel,
         Affects Affects,
-        Seq<UserId> Members,
+        Seq<(UserId Member, DiscordPermissions Allows)> Members,
         Remedy Remedy
     ) : ChannelFinding(Channel, Affects, Remedy);
 

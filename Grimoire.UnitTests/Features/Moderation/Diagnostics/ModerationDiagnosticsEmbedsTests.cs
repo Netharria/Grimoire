@@ -42,7 +42,8 @@ public sealed class ModerationDiagnosticsEmbedsTests
     public void A_healthy_guild_says_no_problems_after_the_roles_left_out() =>
         Module(Guild([Channel(overwrites: MuteDeny)]))
             .Embed.Summary.ShouldBe(
-                $"Administrator roles (excluded): <@&{AdminRole.Value}> · Bot roles (excluded): <@&{BotRole.Value}>\n\n"
+                $"**Administrator roles (excluded):** <@&{AdminRole.Value}>  \n"
+                    + $"**Bot roles (excluded):** <@&{BotRole.Value}>\n\n"
                     + "No problems found."
             );
 
@@ -56,8 +57,8 @@ public sealed class ModerationDiagnosticsEmbedsTests
             )
         )
             .File.Summary.ShouldStartWith(
-                "Administrator roles (excluded): Admin · Bot roles (excluded): Grimoire · Ignored roles: Moderator · "
-                    + "Ignored members: 999"
+                "**Administrator roles (excluded):** Admin  \n**Bot roles (excluded):** Grimoire  \n"
+                    + "**Ignored roles:** Moderator  \n**Ignored members:** 999\n\n"
             );
 
     [Fact]
@@ -66,7 +67,7 @@ public sealed class ModerationDiagnosticsEmbedsTests
             Guild([Channel(overwrites: MuteDeny)]),
             Ignoring(new DiagnosticsTarget.Member(new UserId(999)))
         )
-            .Embed.Summary.ShouldContain("Ignored members: <@999>");
+            .Embed.Summary.ShouldContain("**Ignored members:** <@999>");
 
     [Fact]
     public void Each_kind_is_one_line_with_its_channels_and_who_can_fix_it()
@@ -89,10 +90,12 @@ public sealed class ModerationDiagnosticsEmbedsTests
 
         summary.ShouldContain(
             "**Mutes may not work in 2 channels**\n"
-                + "- 1 channel: the mute role doesn't stop muted members there. *Automatic*\n"
-                + "- 1 channel: roles can still post while muted. *By hand*\n"
+                + "- 1 channel: the mute role doesn't stop muted members there. *Fix automatically*\n"
+                + "- 1 channel: roles can still post while muted. *Fix by hand*\n"
         );
-        summary.ShouldContain("- 1 channel: roles can still post once they're locked. *By hand*");
+        summary.ShouldContain(
+            "- 1 channel: roles can still post once they're locked. *Fix by hand*"
+        );
     }
 
     [Fact]
@@ -119,14 +122,17 @@ public sealed class ModerationDiagnosticsEmbedsTests
         Module(Guild([Channel(overwrites: MuteDeny)], Roles(muteRolePosition: 10), Lockable))
             .Embed.Summary.ShouldContain(
                 "**Setup problems**\n- The mute role is at or above my highest role, so I can't give it. "
-                    + "*By hand:* in Server Settings > Roles, drag my role above it."
+                    + $"*Fix by hand:* in **Server Settings > Roles**, drag **<@&{BotRole.Value}>** (my role) above the mute "
+                    + "role."
             );
 
     [Fact]
     public void The_details_group_by_issue_then_by_how_each_channel_is_fixed()
     {
-        const string grantView =
-            "give my role View Channel in the channel's permissions, or remove the deny that takes it away.";
+        const string grant =
+            "in each channel listed, open **Edit Channel > Permissions**, select **Grimoire** (my role), adding it with "
+            + "**+** if it isn't listed, and set each permission named to allow (**✓**).";
+        const string viewChannel = "- #c101\n  - **Grimoire** (my role)\n    - View Channel\n\n";
 
         Module(
             Guild(
@@ -141,23 +147,25 @@ public sealed class ModerationDiagnosticsEmbedsTests
             .File.Details.ShouldStartWith(
                 "### Mutes may not work\n\n"
                     + "**The mute role doesn't stop muted members posting** (3 channels)\n\n"
-                    + "*Fix (automatic):* run `/Diagnostics Fix`.\n\n"
+                    + "*Fix automatically:* run `/Diagnostics Fix`.\n\n"
                     + Table("#c100", "#c102")
                     + "\n"
-                    + $"*Fix (by hand):* {grantView}\n\n"
-                    + Table("#c101")
-                    + "\n"
+                    + $"*Fix by hand:* {grant}\n\n"
+                    + viewChannel
                     + "### Locks may not work\n\n"
                     + "**I can't lock these channels** (1 channel)\n\n"
-                    + $"*Fix (by hand):* {grantView}\n\n- #c101: needs View Channel\n\n"
+                    + $"*Fix by hand:* {grant}\n\n{viewChannel}"
                     + "**I can't lock threads in these channels** (1 channel)\n\n"
-                    + $"*Fix (by hand):* {grantView}\n\n- #c101: needs View Channel\n\n"
+                    + $"*Fix by hand:* {grant}\n\n{viewChannel}"
                     + "**I couldn't reply in these channels once they're locked** (2 channels)\n\n"
-                    + "*Fix (automatic):* run `/Diagnostics Fix`.\n\n"
+                    + "*Fix automatically:* run `/Diagnostics Fix`.\n\n"
                     + "- #c100: would lose Send Messages\n- #c102: would lose Send Messages\n\n"
                     + "**Roles can still post once these channels are locked** (1 channel)\n\n"
-                    + "*Fix (by hand):* remove the allow for those roles in the channel, or ignore the roles if that's intended.\n\n"
-                    + "- #c100: Member\n\n"
+                    + "*Fix by hand:* in each channel listed, open **Edit Channel > Permissions**, select each role "
+                    + "named, and set each permission named to neutral (**/**). If a role should keep posting once the "
+                    + "channel is locked, ignore it instead with `/Diagnostics Ignore`.\n\n"
+                    + "- #c100\n  - Member\n    - Add Reactions\n    - Send Messages\n"
+                    + "    - Send Text-to-Speech Messages\n    - Send Messages in Threads\n\n"
             );
     }
 
@@ -203,7 +211,7 @@ public sealed class ModerationDiagnosticsEmbedsTests
         )
             .File.Details.ShouldStartWith(
                 "### Mutes may not work\n\n**The mute role doesn't stop muted members posting** (5 channels)\n\n"
-                    + "*Fix (automatic):* run `/Diagnostics Fix`.\n\n"
+                    + "*Fix automatically:* run `/Diagnostics Fix`.\n\n"
                     + "|   |   |   |\n|---|---|---|\n| #c110 | #c111 | #c112 |\n| #c113 | #c114 |  |\n\n"
             );
 
@@ -221,7 +229,9 @@ public sealed class ModerationDiagnosticsEmbedsTests
                 bot: Lockable
             )
         )
-            .File.Details.ShouldContain("| #c201 (fixed at #c200) |");
+            .File.Details.ShouldContain(
+                "- #c201 (synced: change it in #c200)\n  - **Grimoire** (my role)\n    - View Channel\n"
+            );
     }
 
     [Fact]
@@ -234,10 +244,10 @@ public sealed class ModerationDiagnosticsEmbedsTests
         )
             .File.Details.ShouldEndWith(
                 "### Fix can't change these channels\n\n"
-                    + "**Give my role Manage Roles in the channel's permissions, or remove the deny "
-                    + "that takes it away**\n\n"
-                    + Table("#c100")
-                    + "\n"
+                    + "*Fix by hand:* in each channel listed, open **Edit Channel > Permissions**, select **Grimoire** "
+                    + "(my role), adding it with **+** if it isn't listed, and set each permission named to allow "
+                    + "(**✓**).\n\n"
+                    + "- #c100\n  - **Grimoire** (my role)\n    - Manage Permissions\n\n"
             );
 
     [Fact]

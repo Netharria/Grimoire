@@ -137,7 +137,8 @@ public sealed class BotMissingPermissionIssueTests
             "Discord refused to let me delete that message in <#20>: I don't have **Manage Messages**."
         );
         issue.SuggestedFix.ShouldBe(
-            "Give my role **Manage Messages** in that channel, and check its permission overwrites."
+            "In that channel, open **Edit Channel > Permissions**, select my role, adding it with **+** if it isn't "
+                + "listed, and set **Manage Messages** to allow (**✓**)."
         );
     }
 
@@ -168,8 +169,8 @@ public sealed class BotMissingPermissionIssueTests
             "Discord refused to let me ban that member: I don't have **Ban Members**."
         );
         issue.SuggestedFix.ShouldBe(
-            "Give my role **Ban Members**. For an action on a member or a role, also move "
-                + "my role above theirs in Server Settings > Roles."
+            "In **Server Settings > Roles**, open my role, then **Permissions**, and turn on **Ban Members**. For an "
+                + "action on a member or a role: in **Server Settings > Roles**, drag my role above theirs."
         );
     }
 }

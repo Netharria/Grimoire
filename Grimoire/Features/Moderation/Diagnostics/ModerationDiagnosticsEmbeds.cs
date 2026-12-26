@@ -36,21 +36,20 @@ public static class ModerationDiagnosticsEmbeds
             ),
             GuildFinding.BotMissingManageRoles _ => (
                 "I don't have Manage Roles, so I can't mute, unmute or lock.",
-                "give my role Manage Roles."
+                $"{ManualSteps.InServer([DiscordPermission.ManageRoles], style)}."
             ),
             GuildFinding.MuteRoleAboveBot _ => (
                 "The mute role is at or above my highest role, so I can't give it.",
-                "in Server Settings > Roles, drag my role above it."
+                $"{ManualSteps.RoleOrder("the mute role", style)}."
             ),
             GuildFinding.BotMissingManageChannels _ => (
                 $"I don't have Manage Channels, so {style.Code("/Lock")} refuses.",
-                "give my role Manage Channels."
+                $"{ManualSteps.InServer([DiscordPermission.ManageChannels], style)}."
             ),
             GuildFinding.BotMissingServerPermissions(var missing) => (
                 MissingProblem(missing, style),
-                $"give my role {(missing.Count == 1 ? "that permission" : "those permissions")} in Server Settings > Roles, "
-                    + $"which covers every channel; or give my role {style.Bold("Manage Permissions")} in each of those channels' "
-                    + "permissions."
+                $"{ManualSteps.InServer(missing.Map(entry => entry.Permission), style)}, which covers every channel; "
+                    + $"or {ManualSteps.Grant("each of those channels", [DiscordPermission.ManageRoles], style)}."
             ),
         };
 
@@ -119,7 +118,7 @@ public static class ModerationDiagnosticsEmbeds
                 text.Append("- ")
                     .Append(problem)
                     .Append(' ')
-                    .Append(style.Italic("By hand:"))
+                    .Append(style.Italic("Fix by hand:"))
                     .Append(' ')
                     .Append(fix)
                     .Append('\n');
@@ -164,8 +163,9 @@ public static class ModerationDiagnosticsEmbeds
             .Distinct()
             .Count;
         var count = DiagnosticsEmbeds.Count(channels, "channel");
-        return automatic == channels ? $"- {count}: {Summary(kind)} {style.Italic("Automatic")}\n"
-            : automatic == 0 ? $"- {count}: {Summary(kind)} {style.Italic("By hand")}\n"
+        return automatic == channels
+                ? $"- {count}: {Summary(kind)} {style.Italic("Fix automatically")}\n"
+            : automatic == 0 ? $"- {count}: {Summary(kind)} {style.Italic("Fix by hand")}\n"
             : $"- {count}, {automatic} automatic: {Summary(kind)}\n";
     }
 
@@ -189,20 +189,21 @@ public static class ModerationDiagnosticsEmbeds
     [Pure]
     private static string Excluded(DiagnosticsResult result, TextStyle style) =>
         string.Join(
-            " · ",
+            "  \n",
             Seq(
                     Listed(
                         "Administrator roles (excluded)",
-                        result.AdministratorRoles.Map(style.Role)
+                        result.AdministratorRoles.Map(style.Role),
+                        style
                     ),
-                    Listed("Bot roles (excluded)", result.BotRoles.Map(style.Role)),
-                    Listed("Ignored roles", result.IgnoredRoles.Map(style.Role)),
-                    Listed("Ignored members", result.IgnoredMembers.Map(style.Member))
+                    Listed("Bot roles (excluded)", result.BotRoles.Map(style.Role), style),
+                    Listed("Ignored roles", result.IgnoredRoles.Map(style.Role), style),
+                    Listed("Ignored members", result.IgnoredMembers.Map(style.Member), style)
                 )
                 .Somes()
         );
 
     [Pure]
-    private static Option<string> Listed(string label, Seq<string> names) =>
-        names.IsEmpty ? None : Some($"{label}: {string.Join(", ", names)}");
+    private static Option<string> Listed(string label, Seq<string> names, TextStyle style) =>
+        names.IsEmpty ? None : Some($"{style.Bold(label + ":")} {string.Join(", ", names)}");
 }

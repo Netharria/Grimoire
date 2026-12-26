@@ -52,7 +52,7 @@ public sealed class SettingsCleanupTests(GrimoireCoreFactory database) : IAsyncL
             .GetValue<string>()
             .ShouldStartWith(
                 $"The delete log channel (#{this.Guild.Announcements.Name}) was deleted, so I turned off the delete log.\n"
-                    + "**Fix (by hand):** Choose another channel with `/Log Message Set`."
+                    + "**Fix by hand:** Choose another channel with `/Log Message Set`."
             );
         var latest = (
             await SettingsRows.LatestDocument(

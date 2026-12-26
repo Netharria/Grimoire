@@ -15,9 +15,12 @@ namespace Grimoire.Functional.Boundary;
 /// <summary>What <see cref="CommandEvents" /> decides and writes about a command, over plain values. Pure.</summary>
 public static class CommandEventRules
 {
-    /// <summary>Whether a command that took <paramref name="durationMs" /> in total is slow.</summary>
+    /// <summary>
+    ///     Whether a command that took <paramref name="durationMs" /> in total is slow: past
+    ///     <paramref name="limitMs" />.
+    /// </summary>
     [Pure]
-    public static bool IsSlow(long durationMs) => durationMs > CommandBoundary.SlowCommandMs;
+    public static bool IsSlow(long durationMs, long limitMs) => durationMs > limitMs;
 
     /// <summary>A slow command's warning alert.</summary>
     [Pure]

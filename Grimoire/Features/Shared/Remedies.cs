@@ -75,20 +75,19 @@ public static class Remedies
         {
             Remedy.Automatic => $"run {style.Code("/Diagnostics Fix")}.",
             Remedy.GrantIn(var where, var permissions) =>
-                $"give my role {Names(permissions, style)} in "
-                    + $"{(IsSubject(where) ? "this channel's" : style.Channel(where) + "'s")} permissions, or remove the "
-                    + $"{(permissions.Count == 1 ? "deny that takes it away" : "denies that take them away")}.{Synced(where)}",
+                $"{ManualSteps.Grant(Place(where), permissions, style)}.{Synced(where)}",
             Remedy.GrantInServer(var where, var permission) =>
-                $"give my role {style.Bold(PermissionNames.Of(permission))} in Server Settings > Roles, which covers "
-                    + $"every channel; or give my role {style.Bold("Manage Permissions")} in "
-                    + $"{(IsSubject(where) ? "this channel's" : style.Channel(where) + "'s")} permissions.{Synced(where)}",
+                $"{ManualSteps.InServer([permission], style)}, which covers every channel; or "
+                    + $"{ManualSteps.Grant(Place(where), [DiscordPermission.ManageRoles], style)}.{Synced(where)}",
             Remedy.AllowOrIgnore(var where) => leak is LeakOf.Members
-                ? $"remove their overwrite in {Place(where)}, or ignore them.{Synced(where)}"
-                : $"remove the allow for those roles in {Place(where)}, or ignore the roles if that is intended."
-                    + Synced(where),
+                ? $"{ManualSteps.Clear(Place(where), "each member named", style)}. If they should keep posting, "
+                    + $"ignore them instead with {style.Code("/Diagnostics Ignore")}.{Synced(where)}"
+                : $"{ManualSteps.Clear(Place(where), "each role named", style)}. If a role should keep posting, "
+                    + $"ignore it instead with {style.Code("/Diagnostics Ignore")}.{Synced(where)}",
             Remedy.ChooseAnotherChannel(var setting) =>
                 $"choose another channel with {style.Code(CommandFor(setting))}, or turn the setting off.",
-            Remedy.MoveBotAbove(_) => "in Server Settings > Roles, drag my role above it.",
+            Remedy.MoveBotAbove(var role) =>
+                $"{ManualSteps.RoleOrder(style.Bold(style.RoleById(role)), style)}.",
             Remedy.RemoveReward(_) => $"remove the reward with {style.Code("/Rewards Remove")}.",
         };
     }
@@ -175,6 +174,29 @@ public sealed record TextStyle(
     Func<RoleId, string> RoleById
 )
 {
+    /// <summary>The bot's role as a step names it: "**Grimoire** (my role)", or "my role" when it isn't known.</summary>
+    public string MyRole { get; init; } = "my role";
+
+    /// <summary>This style, naming the bot's role as <paramref name="botRole" />.</summary>
+    [Pure]
+    public TextStyle Naming(Option<RoleSnapshot> botRole) =>
+        this with
+        {
+            MyRole = botRole.Match(
+                role => $"{this.Bold(this.Role(role))} (my role)",
+                () => "my role"
+            ),
+        };
+
+    /// <summary>The bot's own managed role in <paramref name="layout" />.</summary>
+    [Pure]
+    public static Option<RoleSnapshot> BotRoleOf(GuildLayout layout) =>
+        layout.Roles.Find(role => role.IsBotRole && layout.Bot.Roles.Exists(id => id == role.Id));
+
+    /// <summary>For an embed or a reply in <paramref name="layout" />, naming the bot's role.</summary>
+    [Pure]
+    public static TextStyle MarkdownIn(GuildLayout layout) => Markdown.Naming(BotRoleOf(layout));
+
     /// <summary>For an embed or a reply: bold, italics, code and mentions.</summary>
     public static TextStyle Markdown { get; } =
         new(
@@ -198,7 +220,7 @@ public sealed record TextStyle(
     /// </summary>
     [Pure]
     public static TextStyle File(GuildLayout layout, HashMap<UserId, string> names) =>
-        new(
+        new TextStyle(
             text => $"## {text}",
             text => $"**{text}**",
             text => $"*{text}*",
@@ -221,5 +243,5 @@ public sealed record TextStyle(
                     .Roles.Find(found => found.Id == role)
                     .Map(found => MarkdownText.Escape(found.Name))
                     .IfNone(() => role.Value.ToString())
-        );
+        ).Naming(BotRoleOf(layout));
 }

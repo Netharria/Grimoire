@@ -19,8 +19,15 @@ public sealed class CommandEventRulesTests
     [InlineData(2000, false)]
     [InlineData(2001, true)]
     [InlineData(-1, false)]
-    public void ACommand_IsSlow_PastTwoSeconds(long durationMs, bool slow) =>
-        CommandEventRules.IsSlow(durationMs).ShouldBe(slow);
+    public void ACommand_IsSlow_PastItsLimit(long durationMs, bool slow) =>
+        CommandEventRules.IsSlow(durationMs, CommandBoundary.SlowCommandMs).ShouldBe(slow);
+
+    [Fact]
+    public void ACommandWithALongerLimit_IsSlowOnlyPastIt()
+    {
+        CommandEventRules.IsSlow(60_000, 120_000).ShouldBeFalse();
+        CommandEventRules.IsSlow(120_001, 120_000).ShouldBeTrue();
+    }
 
     [Fact]
     public void ASlowCommand_RaisesAWarning_NamingItAndItsTime()

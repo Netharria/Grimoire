@@ -438,8 +438,9 @@ public sealed class BotLacksTests
                 new Remedy.GrantIn(VoiceId, [DiscordPermission.ManageRoles])
             )
             .Message.ShouldBe(
-                $"I can't lock or unlock <#{VoiceId.Value}>: I need **Manage Roles** there. Fix: give my "
-                    + "role **Manage Roles** in this channel's permissions, or remove the deny that takes it away."
+                $"I can't lock or unlock <#{VoiceId.Value}>: I need **Manage Roles** there. Fix: in this "
+                    + "channel, open **Edit Channel > Permissions**, select my role, adding it with **+** if it isn't "
+                    + "listed, and set **Manage Permissions** to allow (**✓**)."
             );
 }
 

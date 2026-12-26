@@ -395,7 +395,7 @@ public static class CommandBoundary<RT>
             );
 
     /// <summary>
-    ///     The "finished" line, and past <see cref="CommandBoundary.SlowCommandMs" /> a warning and an alert with the
+    ///     The "finished" line, and past the invocation's <see cref="Invocation.SlowAfterMs" /> a warning and an alert with the
     ///     trace id, inside the root span so the logs carry its trace. Timed from Discord's timestamp to now, the reply
     ///     included. A failure here is only that line lost: never the command's outcome.
     /// </summary>
@@ -414,7 +414,7 @@ public static class CommandBoundary<RT>
                     CommandOptions.LogText(invocation.Options)
                 )
                 from __ in Effect.When(
-                    elapsedMs > CommandBoundary.SlowCommandMs,
+                    CommandEventRules.IsSlow(elapsedMs, invocation.SlowAfterMs),
                     Slow(invocation, elapsedMs)
                 )
                 select unit
@@ -596,7 +596,10 @@ public static class CommandBoundary<RT>
 /// <summary>What every command's boundary shares, whatever its runtime.</summary>
 public static class CommandBoundary
 {
-    /// <summary>A command taking longer than this in total, deferred or not, raises a slow-command warning.</summary>
+    /// <summary>
+    ///     A command taking longer than this in total, deferred or not, raises a slow-command warning, unless it
+    ///     carries <see cref="SlowAfterAttribute" />.
+    /// </summary>
     public const long SlowCommandMs = 2000;
 
     /// <summary>What a ported command or interaction whose module is off is refused with. No guild issue.</summary>

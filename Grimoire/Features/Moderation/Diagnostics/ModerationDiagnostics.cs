@@ -72,7 +72,8 @@ public static class ModerationDiagnostics
     public static PartFindings Findings(GuildLayout layout, DiagnosticsResult result) =>
         new(Module.Moderation, result.Problems, result.Automatic)
         {
-            Section = (plan, file) => ModerationDiagnostics.ModuleSection(result, plan, file),
+            Section = (plan, file) =>
+                ModerationDiagnostics.ModuleSection(layout, result, plan, file),
             Still = (still, style) => ModerationDiagnostics.Section(result, still, style),
         };
 
@@ -374,13 +375,14 @@ public static class ModerationDiagnostics
             && !scope.IgnoredMembers.Contains(user)
             && entry.Value.Allowed.HasAnyPermission(set)
             && !entry.Value.Denied.HasPermission(DiscordPermission.ViewChannel)
-                ? Some(user)
+                ? Some((user, entry.Value.Allowed & set))
                 : None
         );
+        var allowing = roles.Map(role => (role, Allowed(channel, role.Id) & set));
         return (
                 roles.IsEmpty
                     ? []
-                    : [new ChannelFinding.RolesLeak(channel.Channel, affects, roles, remedy)]
+                    : [new ChannelFinding.RolesLeak(channel.Channel, affects, allowing, remedy)]
             )
             + (
                 members.IsEmpty
@@ -390,6 +392,14 @@ public static class ModerationDiagnostics
                     )
             );
     }
+
+    /// <summary>What the role's overwrite in the channel allows, or nothing without one.</summary>
+    [Pure]
+    private static DiscordPermissions Allowed(ChannelLayout channel, RoleId role) =>
+        channel
+            .Overwrites.Find(entry => entry.Target == new OverwriteTarget.Role(role))
+            .Map(entry => entry.Value.Allowed)
+            .IfNone(DiscordPermissions.None);
 
     /// <summary>
     ///     <c>/Lock</c>'s own rule for the channel and its threads, then whether the bot could still reply once the
@@ -558,7 +568,10 @@ public static class ModerationDiagnostics
             .Distinct();
     }
 
-    /// <summary>The places Fix can't change, by what the moderators must grant first.</summary>
+    /// <summary>
+    ///     The places Fix can't change, by what the moderators must grant first: the fix line, then each channel with
+    ///     the bot's role and the permissions under it.
+    /// </summary>
     [Pure]
     private static string BlockedSection(FixPlan plan, TextStyle style)
     {
@@ -568,22 +581,19 @@ public static class ModerationDiagnostics
         var text = new StringBuilder(DiagnosticsEmbeds.Heading("Fix can't change these channels"));
         foreach (var byRemedy in plan.Blocked.GroupBy(blocked => FixKey(blocked.Remedy)))
         {
-            var blocked = toSeq(byRemedy);
-            var grant = blocked
-                .Head.Map(entry =>
-                    entry.Remedy is Remedy.GrantIn(_, var permissions)
-                        ? Grant(permissions)
-                        : FixKey(entry.Remedy)
-                )
+            var blocked = toSeq(
+                toSeq(byRemedy).GroupBy(entry => entry.FixedAt).SelectMany(group => group)
+            );
+            var line = blocked
+                .Head.Map(entry => GrantLine(entry.Remedy, style))
                 .IfNone(string.Empty);
-            text.Append(style.Bold(char.ToUpperInvariant(grant[0]) + grant[1..])).Append("\n\n");
+            text.Append(line).Append("\n\n");
             text.Append(
-                    MarkdownText.Table(
-                        blocked
-                            .GroupBy(entry => entry.FixedAt)
-                            .SelectMany(group => group.Select(entry => entry.Channel))
-                            .Select(channel => DiagnosticsEmbeds.Named(channel, style)),
-                        3
+                    ManualSteps.Nested(
+                        blocked.Map(entry => new NestedChannel(
+                            SyncedWhere(entry.Channel, Some(entry.FixedAt), style),
+                            BotTargets(entry.Remedy, style)
+                        ))
                     )
                 )
                 .Append('\n');
@@ -630,9 +640,9 @@ public static class ModerationDiagnostics
         {
             ChannelFinding.MuteRoleNotDenied => string.Empty,
             ChannelFinding.RolesLeak(_, _, var roles, _) =>
-                $": {string.Join(", ", roles.Map(style.Role))}",
+                $": {string.Join(", ", roles.Map(entry => style.Role(entry.Role)))}",
             ChannelFinding.MembersLeak(_, _, var members, _) =>
-                $": {string.Join(", ", members.Map(style.Member))}",
+                $": {string.Join(", ", members.Map(entry => style.Member(entry.Member)))}",
             ChannelFinding.BotCannotLock(_, var missing, _) =>
                 $": needs {PermissionNames.Of(missing)}",
             ChannelFinding.BotCannotLockThreads(_, var missing, _) =>
@@ -670,12 +680,21 @@ public static class ModerationDiagnostics
     }
 
     /// <summary>
-    ///     The channels of a group: a list item each when they carry details (roles, members, a permission), otherwise
-    ///     a table three wide. A channel fixed at its category says so.
+    ///     The channels of a group. Fixed by hand: a list item each, with its roles or members under it and their
+    ///     permissions under those. Otherwise a list item each when they carry details (a permission), or a table three
+    ///     wide. A channel fixed at its category says so.
     /// </summary>
     [Pure]
     private static string Entries(Seq<ChannelFinding> findings, TextStyle style)
     {
+        if (findings.Exists(finding => finding.Remedy is not Remedy.Automatic))
+            return ManualSteps.Nested(
+                findings.Map(finding => new NestedChannel(
+                    SyncedWhere(finding.Channel, FixedAtOf(finding.Remedy), style),
+                    Targets(finding, style)
+                ))
+            );
+
         var entries = findings.Map(finding =>
             (Name: Where(finding, style), Detail: Detail(finding, style))
         );
@@ -684,13 +703,63 @@ public static class ModerationDiagnostics
             : MarkdownText.Table(entries.Map(entry => entry.Name), 3);
     }
 
+    /// <summary>The roles or members a by-hand finding changes, each with its permissions; the bot's role otherwise.</summary>
+    [Pure]
+    private static Seq<NestedTarget> Targets(ChannelFinding finding, TextStyle style) =>
+        finding switch
+        {
+            ChannelFinding.RolesLeak(_, _, var roles, _) => roles.Map(entry => new NestedTarget(
+                style.Role(entry.Role),
+                PermissionNames.In(entry.Allows)
+            )),
+            ChannelFinding.MembersLeak(_, _, var members, _) => members.Map(
+                entry => new NestedTarget(
+                    style.Member(entry.Member),
+                    PermissionNames.In(entry.Allows)
+                )
+            ),
+            ChannelFinding.MuteRoleNotDenied
+            or ChannelFinding.BotCannotLock
+            or ChannelFinding.BotCannotLockThreads
+            or ChannelFinding.CannotReplyWhenLocked => BotTargets(finding.Remedy, style),
+        };
+
+    /// <summary>The bot's role with what it must be given, for a fix that grants it something.</summary>
+    [Pure]
+    private static Seq<NestedTarget> BotTargets(Remedy remedy, TextStyle style) =>
+        remedy switch
+        {
+            Remedy.GrantIn(_, var permissions) => [new NestedTarget(style.MyRole, permissions)],
+            Remedy.GrantInServer(_, var permission) =>
+            [
+                new NestedTarget(style.MyRole, [permission]),
+            ],
+            Remedy.Automatic
+            or Remedy.AllowOrIgnore
+            or Remedy.ChooseAnotherChannel
+            or Remedy.MoveBotAbove
+            or Remedy.RemoveReward => [],
+        };
+
+    /// <summary>"#event-chat (synced: change it in #Events)" for a channel changed at its category, else its name.</summary>
+    [Pure]
+    private static string SyncedWhere(
+        ChannelSnapshot channel,
+        Option<ChannelId> fixedAt,
+        TextStyle style
+    ) =>
+        DiagnosticsEmbeds.Named(channel, style)
+        + fixedAt
+            .Filter(where => where != channel.Id)
+            .Match(where => $" (synced: change it in {style.Channel(where)})", () => string.Empty);
+
     /// <summary>What a group of findings shares in its fix: automatic, a permission to grant, or an allow to remove.</summary>
     [Pure]
     private static string FixKey(Remedy remedy) =>
         remedy switch
         {
             Remedy.Automatic => "automatic",
-            Remedy.GrantIn(_, var permissions) => $"grant {string.Join(",", permissions)}",
+            Remedy.GrantIn => "grant",
             Remedy.GrantInServer(_, var permission) => $"server {permission}",
             Remedy.AllowOrIgnore => "allow",
             Remedy.ChooseAnotherChannel or Remedy.MoveBotAbove or Remedy.RemoveReward =>
@@ -703,21 +772,45 @@ public static class ModerationDiagnostics
         remedy switch
         {
             Remedy.Automatic =>
-                $"{style.Italic("Fix (automatic):")} run {style.Code("/Diagnostics Fix")}.",
-            Remedy.GrantIn(_, var permissions) =>
-                $"{style.Italic("Fix (by hand):")} {Grant(permissions)}.",
-            Remedy.GrantInServer(_, var permission) =>
-                $"{style.Italic("Fix (by hand):")} give my role {style.Bold(PermissionNames.Of(permission))} in Server "
-                    + $"Settings > Roles, which covers every channel; or give my role {style.Bold("Manage Permissions")} in the "
-                    + "channel's permissions.",
+                $"{style.Italic("Fix automatically:")} run {style.Code("/Diagnostics Fix")}.",
+            Remedy.GrantIn or Remedy.GrantInServer => GrantLine(remedy, style),
             Remedy.AllowOrIgnore => kind
                 is FindingKind.MembersLeakWhenMuted
                     or FindingKind.MembersLeakWhenLocked
-                ? $"{style.Italic("Fix (by hand):")} remove their overwrite in the channel, or ignore them."
-                : $"{style.Italic("Fix (by hand):")} remove the allow for those roles in the channel, or ignore the roles if "
-                    + "that's intended.",
+                ? $"{style.Italic("Fix by hand:")} {ManualSteps.Clear("each channel listed", "each member named", style)}. "
+                    + $"If a member should keep posting {When(kind)}, ignore them instead with "
+                    + $"{style.Code("/Diagnostics Ignore")}."
+                : $"{style.Italic("Fix by hand:")} {ManualSteps.Clear("each channel listed", "each role named", style)}. "
+                    + $"If a role should keep posting {When(kind)}, ignore it instead with "
+                    + $"{style.Code("/Diagnostics Ignore")}.",
             Remedy.ChooseAnotherChannel or Remedy.MoveBotAbove or Remedy.RemoveReward =>
                 throw new UnreachableException($"Unhandled remedy {remedy}."),
+        };
+
+    /// <summary>"while muted" or "once the channel is locked".</summary>
+    [Pure]
+    private static string When(FindingKind kind) =>
+        kind is FindingKind.RolesLeakWhenMuted or FindingKind.MembersLeakWhenMuted
+            ? "while muted"
+            : "once the channel is locked";
+
+    /// <summary>The fix line for channels where the bot's role must be given something, worded for every channel listed.</summary>
+    [Pure]
+    private static string GrantLine(Remedy remedy, TextStyle style) =>
+        remedy switch
+        {
+            Remedy.GrantInServer(_, var permission) =>
+                $"{style.Italic("Fix by hand:")} {ManualSteps.InServer([permission], style)}, which covers every "
+                    + $"channel; or {ManualSteps.Grant("each channel listed", [DiscordPermission.ManageRoles], style)}.",
+            Remedy.GrantIn =>
+                $"{style.Italic("Fix by hand:")} {ManualSteps.Grant("each channel listed", "each permission named", style)}.",
+            Remedy.Automatic
+            or Remedy.AllowOrIgnore
+            or Remedy.ChooseAnotherChannel
+            or Remedy.MoveBotAbove
+            or Remedy.RemoveReward => throw new UnreachableException(
+                $"A {remedy.GetType().Name} doesn't grant the bot anything."
+            ),
         };
 
     /// <summary>
@@ -770,30 +863,22 @@ public static class ModerationDiagnostics
         return text.ToString();
     }
 
-    [Pure]
-    private static string Grant(Seq<DiscordPermission> permissions) =>
-        $"give my role {string.Join(" and ", permissions.Map(PermissionNames.Of))} in the channel's permissions, or "
-        + (
-            permissions.Count == 1
-                ? "remove the deny that takes it away"
-                : "remove the denies that take them away"
-        );
-
     /// <summary>The section for the embed and for the file, naming no member but the bot in the file.</summary>
     [Pure]
     public static ModuleDiagnosis ModuleSection(
         GuildLayout layout,
         DiagnosticsResult result,
         FixPlan plan
-    ) => ModuleSection(result, plan, TextStyle.File(layout));
+    ) => ModuleSection(layout, result, plan, TextStyle.File(layout));
 
     /// <summary>The section for the embed and for the file, in the file's <paramref name="file" /> style.</summary>
     [Pure]
     public static ModuleDiagnosis ModuleSection(
+        GuildLayout layout,
         DiagnosticsResult result,
         FixPlan plan,
         TextStyle file
-    ) => new(Section(result, plan, TextStyle.Markdown), Section(result, plan, file));
+    ) => new(Section(result, plan, TextStyle.MarkdownIn(layout)), Section(result, plan, file));
 
     /// <summary>What Fix would change, by purpose, each with the places it would change.</summary>
     [Pure]
@@ -870,9 +955,9 @@ public static class ModerationDiagnostics
 
         var text = new StringBuilder(DiagnosticsEmbeds.Heading("Permissions my role is missing"));
         text.Append(
-            $"{style.Italic("Fix (by hand):")} give my role these permissions in Server Settings > Roles, which "
-                + $"covers every channel; or give my role {style.Bold("Manage Permissions")} in each channel's "
-                + "permissions.\n\n"
+            $"{style.Italic("Fix by hand:")} {ManualSteps.InServer("each permission below", style)}, which "
+                + $"covers every channel; or {ManualSteps.Grant("each channel listed", [DiscordPermission.ManageRoles], style)}."
+                + "\n\n"
         );
         foreach (var entry in missing)
         {
@@ -912,9 +997,16 @@ public static class ModerationDiagnostics
         };
 
     [Pure]
-    private static string Where(ChannelFinding finding, TextStyle style)
-    {
-        var fixedAt = finding.Remedy switch
+    private static string Where(ChannelFinding finding, TextStyle style) =>
+        DiagnosticsEmbeds.Named(finding.Channel, style)
+        + FixedAtOf(finding.Remedy)
+            .Filter(where => where != finding.Channel.Id)
+            .Match(where => $" (fixed at {style.Channel(where)})", () => string.Empty);
+
+    /// <summary>Where a by-hand fix is made: the channel, or the category it's synced with.</summary>
+    [Pure]
+    private static Option<ChannelId> FixedAtOf(Remedy remedy) =>
+        remedy switch
         {
             Remedy.GrantIn(var where, _) => Some(where),
             Remedy.GrantInServer(var where, _) => Some(where),
@@ -924,11 +1016,6 @@ public static class ModerationDiagnostics
             or Remedy.MoveBotAbove
             or Remedy.RemoveReward => Option<ChannelId>.None,
         };
-        return DiagnosticsEmbeds.Named(finding.Channel, style)
-            + fixedAt
-                .Filter(where => where != finding.Channel.Id)
-                .Match(where => $" (fixed at {style.Channel(where)})", () => string.Empty);
-    }
 }
 
 /// <summary>

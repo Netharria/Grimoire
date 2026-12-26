@@ -253,7 +253,7 @@ public sealed class DiagnosticsTests(GrimoireCoreFactory database) : IAsyncLifet
 
         report.ShouldStartWith(
             $"### General\n- I can't post the moderation log in <#{this.Guild.ModLog.Id}>: I need "
-                + "**Embed Links** there. *Automatic:* run `/Diagnostics Fix`."
+                + "**Embed Links** there. *Fix automatically:* run `/Diagnostics Fix`."
         );
         report.ShouldContain(
             "### Recent problems\nProblems I ran into in the past week that are still there, newest "

@@ -609,6 +609,21 @@ public sealed class CommandBoundaryTests
     }
 
     [Fact]
+    public async Task ACommandWithALongerLimit_IsNotSlowUnderIt()
+    {
+        var expectedSlow = Slash with
+        {
+            CreatedAt = TestEnv.Start - TimeSpan.FromSeconds(60),
+            SlowAfterMs = 120_000,
+        };
+
+        await this.Run(expectedSlow, Privacy.Public, Valid);
+
+        this._env.Alerts.Sent.ShouldBeEmpty();
+        this._env.Log.Entries.ShouldNotContain(entry => entry.Level == LogLevel.Warning);
+    }
+
+    [Fact]
     public async Task TheRootSpan_CarriesTheOptionTags()
     {
         var invocation = Slash with { Options = CommandOptions.Of([("show", Module.Moderation)]) };

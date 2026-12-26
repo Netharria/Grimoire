@@ -646,7 +646,7 @@ public sealed class FixEmbedsTests
             .Reply(outcome with { Left = Found(1) })
             .Embed.Description.ShouldBe(
                 ModerationDiagnostics.NothingToChange
-                    + "\n\n1 problem needs you. It's in the attached report."
+                    + "\n\n1 problem needs you. See attached report for required manual fixes."
             );
     }
 

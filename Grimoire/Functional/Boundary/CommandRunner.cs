@@ -220,6 +220,7 @@ public sealed partial class CommandRunner(
             Options = CommandOptions.Of(
                 ctx.Arguments.Select(argument => (argument.Key.Name, argument.Value))
             ),
+            SlowAfterMs = SlowAfterAttribute.Of(ctx.Command),
         };
 
     [LoggerMessage(
