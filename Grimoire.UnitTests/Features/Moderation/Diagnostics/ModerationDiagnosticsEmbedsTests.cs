@@ -177,12 +177,16 @@ public sealed class ModerationDiagnosticsEmbedsTests
             .File.Details.ShouldContain(
                 "### What /Diagnostics Fix would change\n\n"
                     + "**Block muted members from posting** (3 channels)\n\n"
-                    + Table("#c200 (category)", "#c201", "#c101")
-                    + "\n"
+                    + "- #c200 (category): Muted: deny **Add Reactions**, **Send Messages**, **Send Text-to-Speech Messages**, "
+                    + "**Connect**, **Speak** and **Send Messages in Threads**\n"
+                    + "  - Synced, same change: #c201\n"
+                    + "- #c101: Muted: deny **Add Reactions**, **Send Messages**, **Send Text-to-Speech Messages** and "
+                    + "**Send Messages in Threads**\n\n"
                     + "In 2 of these, muted members already can't post; the deny keeps it that way if permissions change later.\n\n"
                     + "**Make sure I can lock channels and still reply in them once they're locked** (2 channels)\n\n"
-                    + Table("#c200 (category)", "#c201")
-                    + "\n"
+                    + "- #c200 (category): grimoire (me): allow **Add Reactions**, **View Channel**, **Send Messages**, "
+                    + "**Manage Messages** and **Embed Links**\n"
+                    + "  - Synced, same change: #c201\n\n"
             );
 
     [Fact]

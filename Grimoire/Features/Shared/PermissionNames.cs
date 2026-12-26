@@ -6,6 +6,7 @@
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
 using System.Text.RegularExpressions;
+using LanguageExt;
 
 namespace Grimoire.Features.Shared;
 
@@ -31,4 +32,9 @@ public static class PermissionNames
             DiscordPermission.Speak => "Speak",
             _ => Regex.Replace(permission.ToString(), "(?<=[a-z])(?=[A-Z])", " "),
         };
+
+    /// <summary>Each permission set in <paramref name="permissions" />, in Discord's order.</summary>
+    [Pure]
+    public static Seq<DiscordPermission> In(DiscordPermissions permissions) =>
+        toSeq(Enum.GetValues<DiscordPermission>()).Filter(permissions.HasPermission);
 }

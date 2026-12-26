@@ -52,6 +52,40 @@ public static class MemberName
 }
 
 /// <summary>Which stored names a line showed.</summary>
+public static class MemberNameWithId
+{
+    /// <summary>
+    ///     "Display Name (username, id)"; "Name (id)" when they're equal or only one is stored; "Deleted User (id)" for
+    ///     a deleted account; None with neither. Markdown in names is escaped.
+    /// </summary>
+    [Pure]
+    public static Option<string> Of(
+        Option<string> displayName,
+        Option<string> username,
+        UserId user
+    )
+    {
+        var display = displayName.Filter(name => !string.IsNullOrWhiteSpace(name));
+        var name = username.Filter(stored => !string.IsNullOrWhiteSpace(stored));
+        var id = user.Value;
+
+        if (name.Exists(Username.IsDeleted))
+            return $"{MemberName.Deleted} ({id})";
+
+        return (display.Case, name.Case) switch
+        {
+            (string shown, string stored)
+                when string.Equals(shown, stored, StringComparison.Ordinal) =>
+                $"{MarkdownText.Escape(stored)} ({id})",
+            (string shown, string stored) =>
+                $"{MarkdownText.Escape(shown)} ({MarkdownText.Escape(stored)}, {id})",
+            (string shown, _) => $"{MarkdownText.Escape(shown)} ({id})",
+            (_, string stored) => $"{MarkdownText.Escape(stored)} ({id})",
+            _ => None,
+        };
+    }
+}
+
 public enum MemberNameKind
 {
     DisplayAndUsername,

@@ -33,7 +33,7 @@ public static class SettingsDiagnosticsEmbeds
         var anything = state.References.Exists(reference => reference.Module == module);
         return new ModuleDiagnosis(
             Section(module, mine, anything, TextStyle.Markdown),
-            Section(module, mine, anything, TextStyle.File(state.Layout))
+            Section(module, mine, anything, state.FileStyle(state.Layout))
         );
     }
 

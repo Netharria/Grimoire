@@ -367,6 +367,30 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     ///     mute overwrite. With <paramref name="configureMuteRole" /> false the role and overwrites are left out, for
     ///     <c>/Mutes Create</c> to make.
     /// </summary>
+    /// <summary>
+    ///     The report names a member whose own overwrite lets them post by the name the host stored and their id, and
+    ///     lists the overwrite Fix would write in each channel.
+    /// </summary>
+    [Fact]
+    public async Task Check_NamesMembers_AndListsEachChannelsChange()
+    {
+        await this.StartMutedGuildAsync(
+            guild => guild.SetOverwrite(guild.General.Id, guild.User1.Id, 1, SendMessages, 0),
+            unmuted: guild => [guild.ModLog]
+        );
+
+        var report = (await this.CheckAsync(this.Guild.Admin)).Report;
+
+        Findings(report, MutesSection, this.Guild.General)
+            .ShouldContain(finding =>
+                finding.EndsWith($": user1 ({this.Guild.User1.Id})", StringComparison.Ordinal)
+            );
+        report.ShouldContain(
+            "- #modlog: Muted: deny **Add Reactions**, **Send Messages**, **Send Text-to-Speech Messages** and "
+                + "**Send Messages in Threads**\n"
+        );
+    }
+
     private async Task StartMutedGuildAsync(
         Action<FakeGuild>? configureGuild = null,
         Func<FakeGuild, FakeChannel[]>? unmuted = null,

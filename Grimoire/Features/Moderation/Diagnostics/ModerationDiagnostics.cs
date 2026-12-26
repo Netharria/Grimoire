@@ -72,7 +72,7 @@ public static class ModerationDiagnostics
     public static PartFindings Findings(GuildLayout layout, DiagnosticsResult result) =>
         new(Module.Moderation, result.Problems, result.Automatic)
         {
-            Section = plan => ModerationDiagnostics.ModuleSection(layout, result, plan),
+            Section = (plan, file) => ModerationDiagnostics.ModuleSection(result, plan, file),
             Still = (still, style) => ModerationDiagnostics.Section(result, still, style),
         };
 
@@ -779,17 +779,21 @@ public static class ModerationDiagnostics
                 : "remove the denies that take them away"
         );
 
-    /// <summary>The section for the embed and for the file.</summary>
+    /// <summary>The section for the embed and for the file, naming no member but the bot in the file.</summary>
     [Pure]
     public static ModuleDiagnosis ModuleSection(
         GuildLayout layout,
         DiagnosticsResult result,
         FixPlan plan
-    ) =>
-        new(
-            Section(result, plan, TextStyle.Markdown),
-            Section(result, plan, TextStyle.File(layout))
-        );
+    ) => ModuleSection(result, plan, TextStyle.File(layout));
+
+    /// <summary>The section for the embed and for the file, in the file's <paramref name="file" /> style.</summary>
+    [Pure]
+    public static ModuleDiagnosis ModuleSection(
+        DiagnosticsResult result,
+        FixPlan plan,
+        TextStyle file
+    ) => new(Section(result, plan, TextStyle.Markdown), Section(result, plan, file));
 
     /// <summary>What Fix would change, by purpose, each with the places it would change.</summary>
     [Pure]
@@ -812,18 +816,7 @@ public static class ModerationDiagnostics
             text.Append(
                 $"{style.Bold(purpose.Heading)} ({DiagnosticsEmbeds.Count(plan.ChannelsFor(purpose), "channel")})\n\n"
             );
-            text.Append(
-                    MarkdownText.Table(
-                        edits
-                            .GroupBy(edit => edit.FixedAt)
-                            .SelectMany(group =>
-                                group.Select(edit => edit.Channel).DistinctBy(channel => channel.Id)
-                            )
-                            .Select(channel => DiagnosticsEmbeds.Named(channel, style)),
-                        3
-                    )
-                )
-                .Append('\n');
+            text.Append(DiagnosticsEmbeds.Lines(edits, style)).Append('\n');
             var preventive = ModerationDiagnostics.Preventive(plan, result);
             if (purpose == ModerationFixReasons.MuteRoleDeny && preventive > 0)
                 text.Append(

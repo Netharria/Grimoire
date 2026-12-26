@@ -435,6 +435,13 @@ in the server or through its role's allow on the category (D-3); nothing on a vo
   class nested in `DiagnosticsCommands`, and a partial class can't span namespaces.
 - `FakeGuild.OverwriteRefusal` checks only the bits a write changes. Real Discord wasn't checked for a write that
   carries an unchanged bit the bot doesn't hold.
+- The attached files name members from the history tables (`MemberNames<RT>`), not Discord: one read per report, and
+  it names members who left. The ids read are every member overwrite in the layout and the ignored members, so the
+  read happens before the modules scan. A failed read shows ids instead of failing Check or Fix, which run most when
+  something else is wrong. The embeds keep mentions, which Discord already shows as names.
+- A channel's line in the file lists only the bits an edit adds (`PlannedEdit.Allowed`/`Denied`), in Discord's bit
+  order. An edit that serves several purposes shows its whole change under each, since `FixPlan` merges the bits
+  before writing. Synced channels with the category's change are folded into one line under it.
 
 ## Features: other modules
 

@@ -104,7 +104,7 @@ public sealed class DiagnosticsFixTests(GrimoireCoreFactory database) : IAsyncLi
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
 
-    /// <summary>An existing mute overwrite gets the missing denies and keeps its other bits.</summary>
+    /// <summary>An existing mute overwrite gets the missing denies and keeps its other bits; the report lists only those added.</summary>
     [Fact]
     public async Task Fix_FixesExistingOverwrites_AndKeepsUnrelatedBits()
     {
@@ -112,13 +112,20 @@ public sealed class DiagnosticsFixTests(GrimoireCoreFactory database) : IAsyncLi
             guild.SetOverwrite(guild.General.Id, this._muteRoleId, 0, AttachFiles, SendMessages)
         );
 
-        await this.FixAsync();
+        var report = await this.FixAsync();
 
         this.Guild.OverwriteOf(this.Guild.General.Id, this._muteRoleId)
             .ShouldBe((AttachFiles, TextLock));
+        report.ShouldContain(
+            "- #general: Muted: deny **Add Reactions**, **Send Text-to-Speech Messages** and "
+                + "**Send Messages in Threads**\n"
+        );
     }
 
-    /// <summary>A category and the channels synced with it get the same values, category first, so they stay synced.</summary>
+    /// <summary>
+    ///     A category and the channels synced with it get the same values, category first, so they stay synced; the
+    ///     report lists the synced channels under the category's change.
+    /// </summary>
     [Fact]
     public async Task Fix_ChangesACategoryAndItsSyncedChannelsAlike_SoTheyStaySynced()
     {
@@ -129,7 +136,13 @@ public sealed class DiagnosticsFixTests(GrimoireCoreFactory database) : IAsyncLi
         });
         FakeChannel[] synced = [this.Guild.General, this.Guild.ModLog];
 
-        await this.FixAsync();
+        var report = await this.FixAsync();
+
+        report.ShouldContain(
+            $"- #{this.Guild.Category.Name} (category): Muted: deny **Add Reactions**, **Send Messages**, "
+                + "**Send Text-to-Speech Messages**, **Connect**, **Speak** and **Send Messages in Threads**\n"
+                + "  - Synced, same change: #general, #modlog\n"
+        );
 
         var order = this
             ._bot.Rest.Requests.Where(request =>

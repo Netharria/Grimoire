@@ -105,34 +105,121 @@ public static class DiagnosticsEmbeds
             : text;
 
     /// <summary>
-    ///     For each purpose in turn, a bold heading with its channel count and a table of the distinct channels written
-    ///     for it. A purpose without a channel is left out.
+    ///     For each purpose in turn, a bold heading with its channel count and a line per channel with the change made
+    ///     there. A purpose without a channel is left out.
     /// </summary>
     [Pure]
-    public static string ByPurpose(
-        Seq<FixReason> purposes,
-        Seq<(Set<FixReason> Purposes, ChannelSnapshot Channel)> writes,
-        TextStyle style
-    )
+    public static string ByPurpose(Seq<FixReason> purposes, Seq<PlannedEdit> edits, TextStyle style)
     {
         var text = new StringBuilder();
         foreach (var purpose in purposes)
         {
-            var channels = toSeq(
-                writes
-                    .Filter(write => write.Purposes.Contains(purpose))
-                    .Map(write => write.Channel)
-                    .DistinctBy(channel => channel.Id)
-            );
-            if (channels.IsEmpty)
+            var mine = edits.Filter(edit => edit.Purposes.Contains(purpose));
+            if (mine.IsEmpty)
                 continue;
 
-            text.Append($"{style.Bold(purpose.Heading)} ({Count(channels.Count, "channel")})\n\n");
-            text.Append(MarkdownText.Table(channels.Map(channel => Named(channel, style)), 3))
-                .Append('\n');
+            var channels = mine.Map(edit => edit.Channel.Id).Distinct().Count;
+            text.Append($"{style.Bold(purpose.Heading)} ({Count(channels, "channel")})\n\n");
+            text.Append(Lines(mine, style)).Append('\n');
         }
 
         return text.ToString();
+    }
+
+    /// <summary>
+    ///     A line per place a change is made, "- #general: Muted: deny **Send Messages**", each category followed by its
+    ///     synced channels: those with the same change on one line, any other on a line of its own.
+    /// </summary>
+    [Pure]
+    public static string Lines(Seq<PlannedEdit> edits, TextStyle style) =>
+        string.Concat(
+            edits.GroupBy(edit => edit.FixedAt).Select(group => GroupLines(toSeq(group), style))
+        );
+
+    [Pure]
+    private static string GroupLines(Seq<PlannedEdit> group, TextStyle style)
+    {
+        var channels = toSeq(
+            group
+                .GroupBy(edit => edit.Channel.Id)
+                .Select(edits => (edits.First().Channel, Change: Changes(toSeq(edits), style)))
+        );
+        var fixedAt = group.Head.Map(edit => edit.FixedAt);
+        return channels
+            .Find(channel => fixedAt == Some(channel.Channel.Id))
+            .Match(
+                head =>
+                    $"- {Named(head.Channel, style)}: {head.Change}\n"
+                    + Synced(
+                        channels.Filter(channel => channel.Channel.Id != head.Channel.Id),
+                        head.Change,
+                        style
+                    ),
+                () =>
+                    string.Concat(
+                        channels.Map(channel =>
+                            $"- {Named(channel.Channel, style)}: {channel.Change}\n"
+                        )
+                    )
+            );
+    }
+
+    /// <summary>The synced channels under their category's line: "Synced, same change: #a, #b", then the others.</summary>
+    [Pure]
+    private static string Synced(
+        Seq<(ChannelSnapshot Channel, string Change)> synced,
+        string change,
+        TextStyle style
+    )
+    {
+        var same = synced.Filter(channel => channel.Change == change);
+        var other = synced.Filter(channel => channel.Change != change);
+        return (
+                same.IsEmpty
+                    ? string.Empty
+                    : $"  - Synced, same change: {string.Join(", ", same.Map(channel => Named(channel.Channel, style)))}\n"
+            )
+            + string.Concat(
+                other.Map(channel => $"  - {Named(channel.Channel, style)}: {channel.Change}\n")
+            );
+    }
+
+    /// <summary>The changes to one channel's overwrites, one per target: "Muted: deny **Send Messages**; Grimoire (me): allow …".</summary>
+    [Pure]
+    public static string Changes(Seq<PlannedEdit> edits, TextStyle style) =>
+        string.Join("; ", edits.Map(edit => Change(edit.Target, edit.Allowed, edit.Denied, style)));
+
+    /// <summary>
+    ///     "Muted: deny **Send Messages** and **Add Reactions**", "Grimoire (me): allow **View Channel**"; "no new
+    ///     permissions" when the edit adds none.
+    /// </summary>
+    [Pure]
+    public static string Change(
+        OverwriteTarget target,
+        DiscordPermissions allowed,
+        DiscordPermissions denied,
+        TextStyle style
+    )
+    {
+        var bits = Seq(Bits("allow", allowed, style), Bits("deny", denied, style)).Somes();
+        return $"{Target(target, style)}: "
+            + (bits.IsEmpty ? "no new permissions" : string.Join("; ", bits));
+    }
+
+    /// <summary>A role by its name, a member as the style names them.</summary>
+    [Pure]
+    public static string Target(OverwriteTarget target, TextStyle style) =>
+        target switch
+        {
+            OverwriteTarget.Role(var role) => style.RoleById(role),
+            OverwriteTarget.Member(var member) => style.Member(member),
+        };
+
+    [Pure]
+    private static Option<string> Bits(string verb, DiscordPermissions bits, TextStyle style)
+    {
+        var permissions = PermissionNames.In(bits);
+        return permissions.IsEmpty ? None : Some($"{verb} {Remedies.Names(permissions, style)}");
     }
 
     /// <summary>The channel as the report names it, a category marked as one.</summary>

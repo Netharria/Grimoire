@@ -109,8 +109,11 @@ public sealed record FixReport(
             embed.IsEmpty
                 ? string.Empty
                 : "**Still to do by hand:**\n" + string.Join("\n", embed.Map(line => $"- {line}")),
-            File(settingsAfter, problemsAfter, modules, parts, TextStyle.File(outcome.After))
-        );
+            File(settingsAfter, problemsAfter, modules, parts, state.FileStyle(outcome.After))
+        )
+        {
+            Names = state.Names,
+        };
         return new FixReport(settingsBefore, settingsAfter, problemsBefore, problemsAfter, extras);
     }
 

@@ -281,7 +281,14 @@ public sealed record PlannedEdit(
     Overwrite Before,
     Overwrite After,
     Set<FixReason> Purposes
-);
+)
+{
+    /// <summary>The bits the edit allows that weren't allowed before.</summary>
+    public DiscordPermissions Allowed => this.After.Allowed & ~this.Before.Allowed;
+
+    /// <summary>The bits the edit denies that weren't denied before.</summary>
+    public DiscordPermissions Denied => this.After.Denied & ~this.Before.Denied;
+}
 
 /// <summary>
 ///     One overwrite change a module needs in a channel: what to allow and deny for one target, and why. A module

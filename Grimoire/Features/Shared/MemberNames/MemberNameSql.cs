@@ -5,6 +5,10 @@
 // All rights reserved.
 // Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
 
+using Grimoire.Data.Dapper;
+using Grimoire.Functional.Data;
+using LanguageExt;
+
 namespace Grimoire.Features.Shared.MemberNames;
 
 /// <summary>
@@ -28,4 +32,21 @@ public static class MemberNameSql
                            WHERE h."UserId" = {user}
                            ORDER BY h."Timestamp" DESC LIMIT 1) names_user ON true
         """;
+
+    public const string OfName = "MemberNames.Of";
+
+    /// <summary>Each of <paramref name="users" /> with their newest display name in the guild and newest username.</summary>
+    public static Sql Of(GuildId guild, Seq<UserId> users) =>
+        Sql.Read(
+            OfName,
+            $"""
+            SELECT u.id AS "User", {Columns}
+            FROM unnest(@Users) AS u(id)
+            {Joins("u.id", "@Guild")}
+            """,
+            new { Guild = guild, Users = DatabaseColumns.Ids(users) }
+        );
+
+    /// <summary>One row of <see cref="Of" />.</summary>
+    public sealed record Named(UserId User, string? DisplayName, string? Username);
 }
