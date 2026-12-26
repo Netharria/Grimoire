@@ -446,6 +446,11 @@ in the server or through its role's allow on the category (D-3); nothing on a vo
   before writing. Synced channels with the category's change are folded into one line under it.
 - A leak lists the target's own allow within the blocked set (`Allowed & set`): a lock denies only on @everyone, and a
   role's or member's channel allow beats both that and the mute role's deny, so the allow is always the cause.
+- `AdminOnlyChannels` only lists; the checks still run in those channels. It judges each role on its own (with
+  @everyone): role allows beat role denies, which beat @everyone's overwrite, which beats server permissions, so a member
+  with several roles sees a channel only if one of them alone would. Any member overwrite allowing View Channel counts
+  except the bot's: an overwrite holds only an id, so whether that member is an admin isn't known. Ignored roles and
+  the mute role count as everyone else.
 - By-hand steps come from `ManualSteps` (click paths with no final period, so callers join them), naming the bot's role
   through `TextStyle.MyRole`. Channel settings call Manage Roles "Manage Permissions" (`PermissionNames.InChannel`), so
   the channel steps use that name. Guild issue texts use the plain Markdown style: they're kept as text and posted
