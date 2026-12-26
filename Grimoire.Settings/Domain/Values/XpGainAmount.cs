@@ -1,0 +1,38 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license.See LICENSE file in the project root for full license information.
+
+using System.Globalization;
+
+namespace Grimoire.Settings.Domain.Values;
+
+public readonly record struct XpGainAmount
+{
+    private const int MaxValue = 100;
+    private const int MinValue = 1;
+    public static readonly XpGainAmount Default = new(5);
+
+    private XpGainAmount(int value)
+    {
+        this.Value = value;
+    }
+
+    public int Value { get; }
+
+    public override string ToString() => this.Value.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    ///     Wraps a stored value without checking today's limits. A missing value is the default, which the settings
+    ///     document decides, not this.
+    /// </summary>
+    internal static XpGainAmount FromDatabase(int value) => new(value);
+
+    /// <summary>A new value, which must be within today's limits.</summary>
+    public static Validation<Error, XpGainAmount> Create(int input) =>
+        input is >= MinValue and <= MaxValue
+            ? Success<Error, XpGainAmount>(new XpGainAmount(input))
+            : new Invalid("Xp gain amount must be a value between 1 and 100.");
+}

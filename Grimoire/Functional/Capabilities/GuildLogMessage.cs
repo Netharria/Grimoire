@@ -1,0 +1,82 @@
+﻿// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+using Grimoire.Settings.Enums;
+
+namespace Grimoire.Functional.Capabilities;
+
+/// <summary>
+///     One guild log post. <see cref="At" /> is when the event happened, never when the post goes out.
+/// </summary>
+/// <remarks>
+///     The builder is mutable. It's built once by a factory and never changed after.
+/// </remarks>
+public sealed record GuildLogMessage(
+    GuildId Guild,
+    GuildLogType Type,
+    DateTimeOffset At,
+    DiscordMessageBuilder Message
+)
+{
+    /// <summary>The usual log post: one embed with a description, and optionally a colour, a title and a footer.</summary>
+    [Pure]
+    public static GuildLogMessage Text(
+        GuildId guild,
+        GuildLogType type,
+        DateTimeOffset at,
+        string description,
+        DiscordColor? color = null,
+        string title = "",
+        string footer = ""
+    ) =>
+        Embed(
+            guild,
+            type,
+            at,
+            new DiscordEmbedBuilder()
+                .WithAuthor(title)
+                .WithDescription(description)
+                .WithFooter(footer)
+                .WithTimestamp(at)
+                .WithColor(color ?? GrimoireColor.Purple)
+                .Build()
+        );
+
+    /// <summary>One embed. Without a timestamp of its own, it gets <paramref name="at" />.</summary>
+    [Pure]
+    public static GuildLogMessage Embed(
+        GuildId guild,
+        GuildLogType type,
+        DateTimeOffset at,
+        DiscordEmbed embed
+    ) => new(guild, type, at, new DiscordMessageBuilder().AddEmbed(Stamped(embed, at)));
+
+    /// <summary>
+    ///     A whole message, for logs with files or several embeds. Each embed without a timestamp gets
+    ///     <paramref name="at" />; the builder is changed in place, so pass a new one.
+    /// </summary>
+    public static GuildLogMessage Of(
+        GuildId guild,
+        GuildLogType type,
+        DateTimeOffset at,
+        DiscordMessageBuilder message
+    )
+    {
+        if (message.Embeds.Any(embed => embed.Timestamp is null))
+        {
+            var stamped = message.Embeds.Select(embed => Stamped(embed, at)).ToList();
+            message.ClearEmbeds();
+            message.AddEmbeds(stamped);
+        }
+
+        return new GuildLogMessage(guild, type, at, message);
+    }
+
+    [Pure]
+    private static DiscordEmbed Stamped(DiscordEmbed embed, DateTimeOffset at) =>
+        embed.Timestamp is null ? new DiscordEmbedBuilder(embed).WithTimestamp(at).Build() : embed;
+}

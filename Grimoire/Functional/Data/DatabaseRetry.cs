@@ -1,0 +1,25 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+using LanguageExt;
+
+namespace Grimoire.Functional.Data;
+
+/// <summary>When a read is tried again. Writes, transactions and streams never are.</summary>
+public static class DatabaseRetry
+{
+    /// <summary>Three retries, about 100, 200 and 400 ms with jitter: under a second in all.</summary>
+    public static readonly Schedule Reads = Schedule
+        .jitter(0.1)
+        .Apply(Schedule.exponential(new LanguageExt.Duration(100)).Take(3));
+
+    /// <summary>Only an <see cref="Unavailable" /> whose cause Npgsql or Postgres marks transient. Pure.</summary>
+    public static bool IsTransient(Error error) =>
+        error is Unavailable unavailable
+        && unavailable.Inner.Bind(inner => inner.Exception).Case
+            is DatabaseException { IsTransient: true };
+}

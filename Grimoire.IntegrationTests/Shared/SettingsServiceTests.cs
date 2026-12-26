@@ -1,0 +1,90 @@
+// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+using Grimoire.Features.Shared.SettingsHistory;
+using Grimoire.Functional.Effects;
+using Grimoire.Functional.Runtime;
+using Grimoire.IntegrationTests.FakeDiscord;
+using LanguageExt;
+using Microsoft.Extensions.DependencyInjection;
+using Option = Grimoire.Features.Leveling.Settings.LevelSettingsOptions;
+
+namespace Grimoire.IntegrationTests.Shared;
+
+/// <summary><c>/settings history</c> and the one settings cache, in the real host.</summary>
+[Collection(TestCollections.SharedSettings)]
+public sealed class SettingsServiceTests(GrimoireCoreFactory database) : IAsyncLifetime
+{
+    private GrimoireTestBot _bot = null!;
+
+    private FakeGuild Guild => this._bot.Guild;
+    private GuildId GuildId => new(this.Guild.Id);
+
+    public async ValueTask InitializeAsync()
+    {
+        await database.ResetDatabase();
+        this._bot = await GrimoireTestBot.StartAsync(database);
+    }
+
+    public async ValueTask DisposeAsync() => await this._bot.DisposeAsync();
+
+    private async Task<Fin<A>> RunEffect<A>(Eff<GrimoireRuntime, A> effect)
+    {
+        using var linked = LinkedEnvIO.To(TestContext.Current.CancellationToken);
+        return await effect.RunAsync(
+            new GrimoireRuntime(this._bot.Services.GetRequiredService<GrimoireEnv>()),
+            linked.Env
+        );
+    }
+
+    [Fact]
+    public async Task History_ShowsEachChange_ByWhoMadeIt_NewestFirst_Privately()
+    {
+        await this._bot.SetModuleAsync(Module.Leveling, true);
+        foreach (var (setting, value) in new[] { (Option.Amount, 10), (Option.Amount, 12) })
+            await this._bot.RunSlashCommandAndWaitAsync(
+                "level_settings",
+                this.Guild.Admin,
+                SlashOption.Subcommand(
+                    "set",
+                    SlashOption.Enum("setting", setting),
+                    SlashOption.Integer("value", value)
+                )
+            );
+
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "settings",
+            this.Guild.Admin,
+            SlashOption.Subcommand(
+                "history",
+                SlashOption.Enum("setting", SettingsHistoryChoice.Leveling)
+            )
+        );
+
+        reply.IsEphemeral.ShouldBeTrue();
+        var page = reply.Description.ShouldNotBeNull();
+        page.IndexOf("**v2**", StringComparison.Ordinal)
+            .ShouldBeLessThan(page.IndexOf("**v1**", StringComparison.Ordinal));
+        page.ShouldContain("XP per message: 10 → 12");
+        page.ShouldContain($"<@{this.Guild.Admin.Id}>");
+    }
+
+    [Fact]
+    public async Task History_OfAnUntouchedDocument_SaysNothingChanged()
+    {
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "settings",
+            this.Guild.Admin,
+            SlashOption.Subcommand(
+                "history",
+                SlashOption.Enum("setting", SettingsHistoryChoice.Rewards)
+            )
+        );
+
+        reply.Description.ShouldBe("Nothing has been changed in the reward settings yet.");
+    }
+}

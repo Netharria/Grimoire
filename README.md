@@ -22,14 +22,16 @@ A: Grimoire will purge all message data 30 days after the original message was s
 
 Q: **How do I invite Grimoire to my server?**
 A: You can find an invite
-link [here.](https://discord.com/api/oauth2/authorize?client_id=885624963866959963&permissions=1512197975231&scope=applications.commands%20bot)
+link [here.](https://discord.com/api/oauth2/authorize?client_id=885624963866959963&permissions=1512201125119&scope=applications.commands%20bot)
+It asks for Administrator and, besides it, every permission Grimoire uses. You can untick Administrator when you
+invite it: Grimoire works with the others, and `/Diagnostics Check` tells you if one is missing.
 
 Q: **Can I run my own copy of Grimoire?**
 A: You sure can. The requirements to run are listed in the [Requirements Section](#Requirements)
 
 # Requirements
 
-Grimoire runs using [.NET 8](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) and
+Grimoire runs using [.NET 11](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) and
 a [PostgreSQL database](https://www.postgresql.org/download/). Optionally you can run Grimoire in
 a [docker container](https://www.docker.com/get-started/).
 
@@ -50,12 +52,23 @@ file where you can set the configuration. The following properties are available
 * `ConnectionProperties.DbName` The name of the database.
 * `ConnectionProperties.Username` The Username to connect to the database with.
 * `ConnectionProperties.Password` The password for the database user.
-* `channelId` *(Optional)* The channel that Grimoire will post error logs to.
-* `guildId` *(Optional)* The server Id that will be allowed to use experimental commands.
+* `validImageExtensions` A comma-separated list of image file extensions. Required: image embeds fail without it.
+* `channelId` *(Optional)* The channel that Grimoire posts urgent alerts (errors) to.
+* `warningChannelId` *(Optional)* The channel for warning alerts and the daily warning report.
+* `warningReportTimeUtc` *(Optional)* The time of day (UTC) the daily warning report is posted.
+* `pluralkitToken`, `pluralkitUserAgent`, `pluralkitApiEndpoint` *(Optional)* PluralKit lookups, used to log proxied
+  messages under the member behind them. Lookups are off unless all three are set (the endpoint as an absolute URL,
+  for example `https://api.pluralkit.me/v2/`); a startup warning names any that are missing.
 * `Serilog.\*` Sets the configuration for logs. Reasonable defaults have been set but you can customize them here.
 
-You can also set these properties using environmental variables which will override the settings set in the
-`appsettings.json` file. Use `__` (double underscore) as a seperator between levels. If you plan on running Grimoire in
+* `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` *(Optional, environment variables)* Where to send
+  OpenTelemetry traces, metrics and logs over OTLP/HTTP, and the auth header for it. Without the endpoint nothing is
+  exported. `telemetryTraceUrl` *(Optional)* adds a "View trace" link to urgent alerts. See
+  [`docs/operations/telemetry.md`](docs/operations/telemetry.md).
+
+You can also set these properties using environment variables, which override the settings in the
+`appsettings.json` file. Keep secrets such as the token and the database password in environment variables rather
+than in the file. Use `__` (double underscore) as a seperator between levels. If you plan on running Grimoire in
 a docker container, you can set the configuration in the `docker-compose.yml` file.
 
 # Running
@@ -77,10 +90,10 @@ enter server location `host.docker.internal:5432` and use the credentials in the
 
 ## Manually
 
-* Install the [.NET 8 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/8.0)
+* Install the [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)
 * Clone this repository: `git clone https://github.com/Netharria/Grimoire`
 * Set the [configuration](#configuration) in the `appsettings.json`
-* Change director to Grimoire
+* Change directory to Grimoire
 * Run the bot: dotnet run
 
 ```

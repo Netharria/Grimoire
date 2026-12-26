@@ -7,11 +7,38 @@
 
 namespace Grimoire.Domain;
 
-public sealed record Invite
+public readonly record struct InviteCode
 {
-    public string Code { get; init; } = string.Empty;
-    public string Inviter { get; init; } = string.Empty;
-    public int Uses { get; init; }
-    public int MaxUses { get; init; }
-    public string Url { get; init; } = string.Empty;
+    private InviteCode(string value)
+    {
+        this.Value = value;
+    }
+
+    public string Value { get; }
+
+    /// <summary>The value Discord sent, as it is.</summary>
+    public static InviteCode FromDiscord(string value) => new(value);
+
+    /// <summary>Wraps a stored value as it is.</summary>
+    internal static InviteCode FromDatabase(string value) => new(value);
+
+    public override string ToString() => this.Value;
+}
+
+public readonly record struct InviteUrl
+{
+    private InviteUrl(string value)
+    {
+        this.Value = value;
+    }
+
+    public string Value { get; }
+
+    /// <summary>The value Discord sent, as it is.</summary>
+    public static InviteUrl FromDiscord(string value) => new(value);
+
+    /// <summary>Wraps a stored value as it is.</summary>
+    internal static InviteUrl FromDatabase(string value) => new(value);
+
+    public override string ToString() => this.Value;
 }

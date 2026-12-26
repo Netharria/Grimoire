@@ -1,21 +1,20 @@
-#See https://aka.ms/customizecontainer to learn how to customize your debug container and how Visual Studio uses this Dockerfile to build your images for faster debugging.
-
-FROM mcr.microsoft.com/dotnet/runtime:10.0 AS base
+FROM mcr.microsoft.com/dotnet/runtime:11.0 AS base
 WORKDIR /app
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
+COPY ["global.json", "Directory.Build.props", "Directory.Packages.props", "./"]
 COPY ["Grimoire/Grimoire.csproj", "Grimoire/"]
 COPY ["Grimoire.Domain/Grimoire.Domain.csproj", "Grimoire.Domain/"]
-RUN dotnet restore "Grimoire/Grimoire.csproj"
+COPY ["Grimoire.Settings/Grimoire.Settings.csproj", "Grimoire.Settings/"]
+COPY ["Grimoire.Data/Grimoire.Data.csproj", "Grimoire.Data/"]
+COPY ["Grimoire.Migrations/Grimoire.Migrations.csproj", "Grimoire.Migrations/"]
+RUN dotnet restore "Grimoire/Grimoire.csproj" -r linux-x64
 COPY . .
-WORKDIR "/src/Grimoire"
-RUN dotnet build "Grimoire.csproj" -c Release -o /app/build
-
-FROM build AS publish
-RUN dotnet publish "Grimoire.csproj" -c Release -o /app/publish /p:UseAppHost=false
+RUN dotnet publish "Grimoire/Grimoire.csproj" -c Release -r linux-x64 --self-contained false --no-restore -p:UseAppHost=false \
+    -o /app/publish
 
 FROM base AS final
-WORKDIR /app
-COPY --from=publish /app/publish .
+COPY --from=build /app/publish .
+USER $APP_UID
 ENTRYPOINT ["dotnet", "Grimoire.dll"]

@@ -1,0 +1,63 @@
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 400
+    spike_limit_mib: 100
+
+  tail_sampling:
+    decision_wait: 30s
+    num_traces: 50000
+    policies:
+      - name: drop-idle-worker-ticks
+        type: drop
+        drop:
+          drop_sub_policy:
+            - name: idle-successful-tick
+              type: ottl_condition
+              ottl_condition:
+                error_mode: ignore
+                span:
+                  - 'attributes["grimoire.worker.items"] == 0 and attributes["grimoire.outcome"] == "Success"'
+      - name: drop-quiet-messages
+        type: drop
+        drop:
+          drop_sub_policy:
+            - name: kept-successful-message
+              type: ottl_condition
+              ottl_condition:
+                error_mode: ignore
+                span:
+                  - 'attributes["grimoire.handler"] == "MessageCreated" and attributes["grimoire.outcome"] == "Success" and attributes["grimoire.message.fate"] == "kept" and attributes["grimoire.xp.outcome"] != "level_up" and attributes["grimoire.xp.rewards"] == nil and (attributes["grimoire.message.command"] == nil or attributes["grimoire.message.command"] == "unknown" or attributes["grimoire.message.command"] == "empty")'
+      - name: drop-quiet-edits
+        type: drop
+        drop:
+          drop_sub_policy:
+            - name: unrecorded-successful-edit
+              type: ottl_condition
+              ottl_condition:
+                error_mode: ignore
+                span:
+                  - 'attributes["grimoire.handler"] == "MessageUpdated" and attributes["grimoire.outcome"] == "Success" and (attributes["grimoire.message.logged"] == "unchanged" or attributes["grimoire.message.logged"] == "unsaved")'
+      - name: drop-quiet-member-updates
+        type: drop
+        drop:
+          drop_sub_policy:
+            - name: unchanged-successful-member-update
+              type: ottl_condition
+              ottl_condition:
+                error_mode: ignore
+                span:
+                  - 'attributes["grimoire.handler"] == "GuildMemberUpdated" and attributes["grimoire.outcome"] == "Success" and attributes["grimoire.user.changes"] == "none"'
+      - name: drop-quiet-reactions
+        type: drop
+        drop:
+          drop_sub_policy:
+            - name: unposted-successful-reaction
+              type: ottl_condition
+              ottl_condition:
+                error_mode: ignore
+                span:
+                  - '(attributes["grimoire.handler"] == "MessageReactionAdded" or attributes["grimoire.handler"] == "MessageReactionRemoved") and attributes["grimoire.outcome"] == "Success" and attributes["grimoire.reaction.outcome"] != "quick"'
+                  - '(attributes["grimoire.handler"] == "MessageReactionRemovedEmoji" or attributes["grimoire.handler"] == "MessageReactionsCleared") and attributes["grimoire.outcome"] == "Success"'
+      - name: keep-everything-else
+        type: always_sample

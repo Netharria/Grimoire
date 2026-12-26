@@ -1,0 +1,42 @@
+﻿// This file is part of the Grimoire Project.
+//
+// Copyright (c) Netharia 2021-Present.
+//
+// All rights reserved.
+// Licensed under the AGPL-3.0 license. See LICENSE file in the project root for full license information.
+
+using Grimoire.Functional.Boundary;
+using Grimoire.Functional.Discord;
+using LanguageExt;
+using Unit = LanguageExt.Unit;
+
+namespace Grimoire.Features.Moderation;
+
+public static class ModerationRank
+{
+    /// <summary>
+    ///     Whether the invoker may act on <paramref name="target" />. The bot refuses, with its own message, the owner
+    ///     and anyone at or above its top role. The invoker is refused for anyone ranked at or above them, unless they
+    ///     own the server. The mute role doesn't count towards the target's rank. Acting on yourself isn't checked
+    ///     here.
+    /// </summary>
+    /// <param name="action">The verb, lower case: "ban", "kick".</param>
+    [Pure]
+    public static Fin<Unit> Check(
+        ActingMembers acting,
+        MemberSnapshot target,
+        Option<RoleId> muteRole,
+        string action
+    )
+    {
+        if (target.User.Id == acting.Owner || acting.Bot.TopRolePosition <= target.TopRolePosition)
+            return new Forbidden($"I do not have permissions to {action} that user.");
+
+        if (acting.Invoker.User.Id == acting.Owner)
+            return unit;
+
+        return acting.Invoker.TopRolePosition <= target.Rank(muteRole)
+            ? new Forbidden($"You can't {action} someone ranked at or above you.")
+            : unit;
+    }
+}

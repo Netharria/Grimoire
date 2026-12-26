@@ -18,6 +18,7 @@ services:
       CONNECTIONPROPERTIES__DBNAME: Grimoire #The name of the database.
       CONNECTIONPROPERTIES__USERNAME: Grimoire #The Database User
       CONNECTIONPROPERTIES__PASSWORD: #The Database User Password
+      CONNECTIONPROPERTIES__CACERTIFICATE: #The database CA certificate (PEM). Empty: encrypted but not verified, with a warning.
   db:
     image: postgres:latest
     restart: unless-stopped
