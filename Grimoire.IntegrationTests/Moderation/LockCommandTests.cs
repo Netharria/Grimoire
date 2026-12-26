@@ -236,7 +236,7 @@ public sealed class LockCommandTests(GrimoireCoreFactory database) : IAsyncLifet
         await this.GrantBotRoleInVoiceAsync(Connect);
         (
             await this.LockAsync(this.Guild.General, "2m", this.Guild.Voice)
-        ).Description!.ShouldContain("in Server Settings > Roles, which covers every channel");
+        ).Description!.ShouldContain("and turn on **Connect**, which covers every channel");
 
         await this.GrantBotRoleInVoiceAsync(Connect | FakeGuild.ManageRolesPermission);
         Author((await this.LockAsync(this.Guild.General, "2m", this.Guild.Voice)).Embed!)

@@ -112,8 +112,11 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
             .Description!.Split('\n')
             .Where(line => line.StartsWith("- ", StringComparison.Ordinal))
             .ShouldBe([
-                "- I don't have Manage Roles, so I can't mute, unmute or lock. *By hand:* give my role Manage Roles.",
-                "- I don't have Manage Channels, so `/Lock` refuses. *By hand:* give my role Manage Channels.",
+                "- I don't have Manage Roles, so I can't mute, unmute or lock. *Fix by hand:* in **Server Settings > "
+                    + $"Roles**, open **<@&{this.Guild.BotRoleId}>** (my role), then **Permissions**, and turn on "
+                    + "**Manage Roles**.",
+                "- I don't have Manage Channels, so `/Lock` refuses. *Fix by hand:* in **Server Settings > Roles**, open "
+                    + $"**<@&{this.Guild.BotRoleId}>** (my role), then **Permissions**, and turn on **Manage Channels**.",
             ]);
         this._bot.Logs.Errors.ShouldBeEmpty();
     }
@@ -135,7 +138,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         var (_, first) = await this.CheckAsync(this.Guild.Admin);
         var (_, other) = await this.CheckAsync(this.Guild.Admin, second.General);
 
-        first.ShouldContain("Ignored roles: Moderator");
+        first.ShouldContain("**Ignored roles:** Moderator");
         first.ShouldNotContain("No mute role is set.");
         other.ShouldContain("No mute role is set.");
         other.ShouldNotContain("Ignored roles");
@@ -163,6 +166,36 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
         );
         Findings(report, MutesSection, this.Guild.General)
             .ShouldBe(["Roles can still post while muted: Moderator"]);
+    }
+
+    /// <summary>
+    ///     A role that leaks is listed under its channel with the permissions its own allow grants, and the fix line
+    ///     says where to click to clear them.
+    /// </summary>
+    [Fact]
+    public async Task Check_ListsALeakingRolesAllowsUnderItsChannel_WithTheClickPath()
+    {
+        await this.StartMutedGuildAsync();
+        this.Guild.SetOverwrite(
+            this.Guild.General.Id,
+            this.Guild.ModeratorRoleId,
+            0,
+            SendMessages,
+            0
+        );
+        this._bot.Gateway.Dispatch("CHANNEL_UPDATE", this.Guild.ChannelJson(this.Guild.General));
+
+        var report = await GrimoireTestBot.EventuallyAsync(
+            async () => (await this.CheckAsync(this.Guild.Admin)).Report,
+            text => Findings(text, MutesSection, this.Guild.General).Count > 0
+        );
+
+        report.ShouldContain(
+            "*Fix by hand:* in each channel listed, open **Edit Channel > Permissions**, select each role named, "
+                + "and set each permission named to neutral (**/**). If a role should keep posting while muted, "
+                + "ignore it instead with `/Diagnostics Ignore`.\n\n"
+                + $"- #{this.Guild.General.Name}\n  - Moderator\n    - Send Messages\n\n"
+        );
     }
 
     /// <summary>
@@ -244,7 +277,7 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
 
         var report = (await this.CheckAsync(this.Guild.Admin)).Report;
 
-        report.ShouldContain("Bot roles (excluded): Grimoire");
+        report.ShouldContain("**Bot roles (excluded):** Grimoire");
         Findings(report, MutesSection, this.Guild.ModLog).ShouldBeEmpty();
         Findings(report, LocksSection, this.Guild.ModLog)
             .ShouldNotContain(finding =>
@@ -451,13 +484,16 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
     /// <summary>
     ///     The issues listed for <paramref name="channel" /> in one section of the Markdown report, as "issue" or "issue:
     ///     detail". The file groups by issue (a bold line), then lists the channels under each fix: a list item each
-    ///     with a detail, or a table without.
+    ///     with a detail, a list item each with its roles or members nested under it (the detail names them, comma
+    ///     separated), or a table without.
     /// </summary>
     internal static List<string> Findings(string report, string section, FakeChannel channel)
     {
         List<string> found = [];
         var inSection = false;
+        var inChannel = false;
         string? issue = null;
+        List<string> targets = [];
         foreach (var line in report.Split('\n'))
             if (line.StartsWith("### ", StringComparison.Ordinal))
             {
@@ -465,26 +501,51 @@ public sealed class DiagnosticsFindingsTests(GrimoireCoreFactory database) : IAs
                     break;
                 inSection = line[4..] == section;
             }
-            else if (!inSection || line.Length == 0) { }
-            else if (line.StartsWith("**", StringComparison.Ordinal))
-                issue = Regex.Match(line, @"^\*\*(.+?)\*\*").Groups[1].Value;
-            else if (line.StartsWith("- ", StringComparison.Ordinal))
+            else if (!inSection) { }
+            else if (line.StartsWith("  - ", StringComparison.Ordinal))
             {
-                var entry = line[2..];
-                var colon = entry.IndexOf(": ", StringComparison.Ordinal);
-                if (IsChannel(colon < 0 ? entry : entry[..colon], channel))
-                    found.Add(colon < 0 ? issue! : $"{issue}{entry[colon..]}");
+                if (inChannel)
+                    targets.Add(line[4..]);
             }
-            else if (
-                line.StartsWith("| #", StringComparison.Ordinal)
-                && line.Trim('|')
-                    .Split('|')
-                    .Select(cell => cell.Trim())
-                    .Any(cell => IsChannel(cell, channel))
-            )
-                found.Add(issue!);
+            else if (line.StartsWith("    - ", StringComparison.Ordinal)) { }
+            else
+            {
+                if (inChannel)
+                    found.Add($"{issue}: {string.Join(", ", targets)}");
+                inChannel = false;
+                targets = [];
+                if (line.Length == 0) { }
+                else if (line.StartsWith("**", StringComparison.Ordinal))
+                    issue = Regex.Match(line, @"^\*\*(.+?)\*\*").Groups[1].Value;
+                else if (line.StartsWith("- ", StringComparison.Ordinal))
+                    inChannel = Listed(line[2..], channel, issue!, found);
+                else if (
+                    line.StartsWith("| #", StringComparison.Ordinal)
+                    && line.Trim('|')
+                        .Split('|')
+                        .Select(cell => cell.Trim())
+                        .Any(cell => IsChannel(cell, channel))
+                )
+                    found.Add(issue!);
+            }
 
+        if (inChannel)
+            found.Add($"{issue}: {string.Join(", ", targets)}");
         return found;
+    }
+
+    /// <summary>
+    ///     A channel's list item: "#channel: detail" is added to <paramref name="found" /> now; a bare "#channel" is
+    ///     the channel of the nested items that follow, so it returns true.
+    /// </summary>
+    private static bool Listed(string entry, FakeChannel channel, string issue, List<string> found)
+    {
+        var colon = entry.IndexOf(": ", StringComparison.Ordinal);
+        if (!IsChannel(colon < 0 ? entry : entry[..colon], channel))
+            return false;
+        if (colon >= 0)
+            found.Add($"{issue}{entry[colon..]}");
+        return colon < 0;
     }
 
     private static bool IsChannel(string name, FakeChannel channel) =>

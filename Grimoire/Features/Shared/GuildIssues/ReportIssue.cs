@@ -255,7 +255,7 @@ public static class ReportIssue
             IssueFix.DiagnosticsFix =>
                 "**Fix:** run `/Diagnostics Fix`, which can likely do this for you. If it can't, it'll say what's left, "
                     + $"or do it by hand: {Uncapitalised(issue.SuggestedFix)}",
-            IssueFix.ByHand => $"**Fix (by hand):** {issue.SuggestedFix}",
+            IssueFix.ByHand => $"**Fix by hand:** {issue.SuggestedFix}",
             _ => throw new UnreachableException($"Unhandled issue fix {issue.Fix}."),
         };
 

@@ -31,6 +31,9 @@ public sealed record Invocation(
     /// <summary>The command's arguments, as the "finished" line and the root span's tags show them.</summary>
     public Seq<CommandOption> Options { get; init; } = [];
 
+    /// <summary>How long the command may take, in milliseconds, before it counts as slow.</summary>
+    public long SlowAfterMs { get; init; } = CommandBoundary.SlowCommandMs;
+
     /// <summary>The usual test for "moderator" across the bot: Manage Messages in the guild.</summary>
     public bool IsModerator => this.Permissions.HasPermission(DiscordPermission.ManageMessages);
 }

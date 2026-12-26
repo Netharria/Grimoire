@@ -30,6 +30,7 @@ internal sealed partial class DiagnosticsCommands(CommandRunner runner)
     [Command("Check")]
     [Description("Checks whether the bot can do its job in this server: mutes, locks and more.")]
     [PrivateReply]
+    [SlowAfter(120)]
     public Task CheckAsync(CommandContext ctx) =>
         runner.Run(
             ctx,
@@ -104,8 +105,8 @@ public static class CheckDiagnostics
         var fix = style.Code("/Diagnostics Fix");
         var rest =
             byHand == 0 ? "The attached report lists every channel."
-            : automatic > 0 ? $"The other {byHand} need you: see the attached report."
-            : "They need you: see the attached report.";
+            : automatic > 0 ? $"The other {byHand} need you. {DiagnosticsEmbeds.SeeReport}"
+            : DiagnosticsEmbeds.SeeReport;
         if (changes.IsEmpty)
             return rest;
 

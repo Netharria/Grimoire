@@ -32,7 +32,7 @@ public static class SettingsDiagnosticsEmbeds
         var mine = settings.For(module);
         var anything = state.References.Exists(reference => reference.Module == module);
         return new ModuleDiagnosis(
-            Section(module, mine, anything, TextStyle.Markdown),
+            Section(module, mine, anything, TextStyle.MarkdownIn(state.Layout)),
             Section(module, mine, anything, state.FileStyle(state.Layout))
         );
     }
@@ -87,12 +87,12 @@ public static class SettingsDiagnosticsEmbeds
         finding switch
         {
             SettingsSetupFinding.LevelingBotMissingManageRoles =>
-                $"I don't have {style.Bold("Manage Roles")}, so I can't give the level rewards. {style.Italic("By hand:")} "
-                    + $"give my role {style.Bold("Manage Roles")} in Server Settings > Roles.",
+                $"I don't have {style.Bold("Manage Roles")}, so I can't give the level rewards. {style.Italic("Fix by hand:")} "
+                    + $"{ManualSteps.InServer([DiscordPermission.ManageRoles], style)}.",
             _ => throw new UnreachableException($"Unhandled setup finding {finding}."),
         };
 
-    /// <summary>The problem, then "*Automatic:* run `/Diagnostics Fix`." or "*By hand:*" and the fix.</summary>
+    /// <summary>The problem, then "*Fix automatically:* run `/Diagnostics Fix`." or "*Fix by hand:*" and the fix.</summary>
     [Pure]
     public static string Line(SettingFinding finding, TextStyle style)
     {
@@ -116,10 +116,10 @@ public static class SettingsDiagnosticsEmbeds
         var fix = finding switch
         {
             { Remedy: Remedy.Automatic } =>
-                $"{style.Italic("Automatic:")} run {style.Code("/Diagnostics Fix")}.",
+                $"{style.Italic("Fix automatically:")} run {style.Code("/Diagnostics Fix")}.",
             SettingFinding.RewardRoleAboveBot(_, var role) =>
-                $"{style.Italic("By hand:")} in Server Settings > Roles, drag my role above {style.Role(role)}.",
-            _ => $"{style.Italic("By hand:")} {Remedies.Text(finding.Remedy, None, style)}",
+                $"{style.Italic("Fix by hand:")} {ManualSteps.RoleOrder(style.Bold(style.Role(role)), style)}.",
+            _ => $"{style.Italic("Fix by hand:")} {Remedies.Text(finding.Remedy, None, style)}",
         };
         return $"{problem} {fix}";
     }

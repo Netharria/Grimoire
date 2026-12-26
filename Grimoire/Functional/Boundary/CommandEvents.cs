@@ -165,7 +165,7 @@ public static partial class CommandEvents
             guildId,
             ArgumentLine(context)
         );
-        if (CommandEventRules.IsSlow(durationMs))
+        if (CommandEventRules.IsSlow(durationMs, SlowAfterAttribute.Of(context.Command)))
         {
             LogSlowCommand(sender.Logger, command, durationMs, guildId);
             ErrorAlerts.Raise(

@@ -159,7 +159,7 @@ public static class GuildDiagnostics
             ? section
             : new ModuleDiagnosis(
                 section.Embed.Append(
-                    SettingsDiagnosticsEmbeds.Part(module, mine, TextStyle.Markdown)
+                    SettingsDiagnosticsEmbeds.Part(module, mine, TextStyle.MarkdownIn(state.Layout))
                 ),
                 section.File.Append(
                     SettingsDiagnosticsEmbeds.Part(module, mine, state.FileStyle(state.Layout))

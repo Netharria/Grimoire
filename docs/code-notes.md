@@ -155,6 +155,8 @@ rounds away, and these times are part of a key compared with what Postgres store
   processor isn't a step of `HandleMessage`, so the lock's own step can't stop the reply. A failed lock or permission
   lookup runs the command as usual: an outage there mustn't stop every command, and the lock still deletes the
   message. Channel locks aren't checked: a member they apply to can't post, so their commands never arrive.
+- `[SlowAfter]` raises one command's slow-command limit (`Invocation.SlowAfterMs`): `/Diagnostics Check` and `Fix` read
+  every channel and their slow alerts were noise. Past the longer limit they still alert, so a hang is reported.
 - `Outcome.Classify`: some language-ext errors (`Errors.None` among them) iterate as nothing at all; they are still a
   defect.
 
@@ -442,6 +444,12 @@ in the server or through its role's allow on the category (D-3); nothing on a vo
 - A channel's line in the file lists only the bits an edit adds (`PlannedEdit.Allowed`/`Denied`), in Discord's bit
   order. An edit that serves several purposes shows its whole change under each, since `FixPlan` merges the bits
   before writing. Synced channels with the category's change are folded into one line under it.
+- A leak lists the target's own allow within the blocked set (`Allowed & set`): a lock denies only on @everyone, and a
+  role's or member's channel allow beats both that and the mute role's deny, so the allow is always the cause.
+- By-hand steps come from `ManualSteps` (click paths with no final period, so callers join them), naming the bot's role
+  through `TextStyle.MyRole`. Channel settings call Manage Roles "Manage Permissions" (`PermissionNames.InChannel`), so
+  the channel steps use that name. Guild issue texts use the plain Markdown style: they're kept as text and posted
+  later, without a layout, so they say "my role".
 
 ## Features: other modules
 

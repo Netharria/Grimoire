@@ -207,6 +207,8 @@ public static class FixEmbeds
         var parts = Seq(stopped, couldNot, hand).Somes();
         if (parts.IsEmpty)
             return string.Empty;
+        if (stopped.IsNone && couldNot.IsNone)
+            return $"{others}. {DiagnosticsEmbeds.SeeReport}";
 
         var where =
             parts.Count > 1

@@ -890,7 +890,7 @@ public sealed class RecentProblemsWordingTests
         DiagnosticsEmbeds
             .RecentLine(Problem(true), TextStyle.Markdown, false)
             .ShouldBe(
-                "I can't post the delete log in <#300>. *Automatic:* run `/Diagnostics Fix`. — last seen "
+                "I can't post the delete log in <#300>. *Fix automatically:* run `/Diagnostics Fix`. — last seen "
                     + "<t:1797170700:R>, 4 times."
             );
 
@@ -899,7 +899,7 @@ public sealed class RecentProblemsWordingTests
         DiagnosticsEmbeds
             .RecentLine(Problem(false, 1), TextStyle.Markdown, true)
             .ShouldBe(
-                "I can't post the delete log in <#300>. *By hand:* give my role **Manage Messages**. — last "
+                "I can't post the delete log in <#300>. *Fix by hand:* give my role **Manage Messages**. — last "
                     + "seen 2026-12-13 14:05 UTC."
             );
 
@@ -968,8 +968,9 @@ public sealed class SettingsDiagnosticsWordingTests
                 TextStyle.Markdown
             )
             .ShouldBe(
-                "I can't post the bulk delete log in <#300>: I need **Attach Files** there. *By hand:* give my "
-                    + "role **Attach Files** in <#300>'s permissions, or remove the deny that takes it away."
+                "I can't post the bulk delete log in <#300>: I need **Attach Files** there. *Fix by hand:* in <#300>, "
+                    + "open **Edit Channel > Permissions**, select my role, adding it with **+** if it isn't listed, and "
+                    + "set **Attach Files** to allow (**✓**)."
             );
 
     [Fact]
@@ -986,7 +987,7 @@ public sealed class SettingsDiagnosticsWordingTests
             )
             .ShouldBe(
                 "I can't post the delete log in <#300>: I need **Embed Links** and **Attach Files** there. "
-                    + "*Automatic:* run `/Diagnostics Fix`."
+                    + "*Fix automatically:* run `/Diagnostics Fix`."
             );
 
     [Fact]
@@ -1000,7 +1001,7 @@ public sealed class SettingsDiagnosticsWordingTests
                 TextStyle.Markdown
             )
             .ShouldBe(
-                "The level-up log's channel no longer exists. *By hand:* choose another channel with "
+                "The level-up log's channel no longer exists. *Fix by hand:* choose another channel with "
                     + "`/LevelSettings LogSet`, or turn the setting off."
             );
         SettingsDiagnosticsEmbeds
@@ -1011,7 +1012,7 @@ public sealed class SettingsDiagnosticsWordingTests
                 TextStyle.Markdown
             )
             .ShouldBe(
-                "The user command channel no longer exists. *By hand:* choose another channel with "
+                "The user command channel no longer exists. *Fix by hand:* choose another channel with "
                     + "`/GeneralSettings UserCommands`, or turn the setting off."
             );
     }
@@ -1025,13 +1026,13 @@ public sealed class SettingsDiagnosticsWordingTests
         SettingsDiagnosticsEmbeds
             .Line(new SettingFinding.RewardRoleAboveBot(reward, veteran), TextStyle.Markdown)
             .ShouldBe(
-                "I can't give <@&60> (the level 20 reward): it's at or above my highest role. *By hand:* in Server "
-                    + "Settings > Roles, drag my role above <@&60>."
+                "I can't give <@&60> (the level 20 reward): it's at or above my highest role. *Fix by hand:* in **Server "
+                    + "Settings > Roles**, drag my role above **<@&60>**."
             );
         SettingsDiagnosticsEmbeds
             .Line(new SettingFinding.RewardRoleManaged(reward, veteran), TextStyle.Markdown)
             .ShouldBe(
-                "<@&60> (the level 20 reward) is managed by an integration, so nobody can give it. *By hand:* "
+                "<@&60> (the level 20 reward) is managed by an integration, so nobody can give it. *Fix by hand:* "
                     + "remove the reward with `/Rewards Remove`."
             );
     }
@@ -1154,7 +1155,7 @@ public sealed class SettingsReportTests
 
         section.Summary.ShouldBe(
             "- <@&61> (the level 10 reward) is managed by an integration, so nobody can give it. "
-                + "*By hand:* remove the reward with `/Rewards Remove`.\n"
+                + "*Fix by hand:* remove the reward with `/Rewards Remove`.\n"
                 + "- 1 setting names a channel or role that no longer exists: 1 reward. It does nothing."
         );
         section.Details.ShouldBe(
@@ -1204,8 +1205,8 @@ public sealed class SettingsReportTests
                 TextStyle.Markdown
             )
             .ShouldBe([
-                "I don't have **Manage Roles**, so I can't give the level rewards. *By hand:* give my role "
-                    + "**Manage Roles** in Server Settings > Roles.",
+                "I don't have **Manage Roles**, so I can't give the level rewards. *Fix by hand:* in "
+                    + "**Server Settings > Roles**, open my role, then **Permissions**, and turn on **Manage Roles**.",
             ]);
 
     [Theory]
@@ -1227,7 +1228,7 @@ public sealed class SettingsReportTests
                 TextStyle.Markdown
             )
             .ShouldStartWith(
-                $"The delete log is set to <#300>, a {kind}, which can't hold messages. *By hand:* choose "
+                $"The delete log is set to <#300>, a {kind}, which can't hold messages. *Fix by hand:* choose "
                     + "another channel with "
             );
 

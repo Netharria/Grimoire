@@ -33,6 +33,14 @@ public static class PermissionNames
             _ => Regex.Replace(permission.ToString(), "(?<=[a-z])(?=[A-Z])", " "),
         };
 
+    /// <summary>
+    ///     A permission's name as a channel's or category's permission settings show it: Manage Roles is "Manage
+    ///     Permissions" there.
+    /// </summary>
+    [Pure]
+    public static string InChannel(DiscordPermission permission) =>
+        permission is DiscordPermission.ManageRoles ? "Manage Permissions" : Of(permission);
+
     /// <summary>Each permission set in <paramref name="permissions" />, in Discord's order.</summary>
     [Pure]
     public static Seq<DiscordPermission> In(DiscordPermissions permissions) =>

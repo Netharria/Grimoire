@@ -25,6 +25,7 @@ internal sealed partial class DiagnosticsCommands
         "Updates channel permissions so mutes, locks and the logs work wherever the bot can change them."
     )]
     [PrivateReply]
+    [SlowAfter(120)]
     public Task FixAsync(CommandContext ctx) =>
         runner.Run(
             ctx,
@@ -92,7 +93,10 @@ public sealed record FixReport(
         var lines = modules.Map(module =>
             (
                 Module: module,
-                Lines: FixDiagnostics.ByHand(settingsAfter.For(module), TextStyle.Markdown)
+                Lines: FixDiagnostics.ByHand(
+                    settingsAfter.For(module),
+                    TextStyle.MarkdownIn(outcome.After)
+                )
             )
         );
         var embed =

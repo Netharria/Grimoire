@@ -102,8 +102,9 @@ public sealed class RemediesTests
                 TextStyle.Markdown
             )
             .ShouldBe(
-                "give my role **Speak** in Server Settings > Roles, which covers every channel; or give my role "
-                    + "**Manage Permissions** in this channel's permissions."
+                "in **Server Settings > Roles**, open my role, then **Permissions**, and turn on **Speak**, which covers every "
+                    + "channel; or in this channel, open **Edit Channel > Permissions**, select my role, adding it with **+** "
+                    + "if it isn't listed, and set **Manage Permissions** to allow (**✓**)."
             );
         Remedies
             .Text(
@@ -112,8 +113,9 @@ public sealed class RemediesTests
                 TextStyle.Markdown
             )
             .ShouldBe(
-                "give my role **Speak** in Server Settings > Roles, which covers every channel; or give my role "
-                    + "**Manage Permissions** in <#200>'s permissions. This channel is synced with it."
+                "in **Server Settings > Roles**, open my role, then **Permissions**, and turn on **Speak**, which covers every "
+                    + "channel; or in <#200>, open **Edit Channel > Permissions**, select my role, adding it with **+** "
+                    + "if it isn't listed, and set **Manage Permissions** to allow (**✓**). This channel is synced with it."
             );
     }
 
@@ -131,7 +133,8 @@ public sealed class RemediesTests
                 TextStyle.Markdown
             )
             .ShouldBe(
-                "give my role **Manage Roles** in this channel's permissions, or remove the deny that takes it away."
+                "in this channel, open **Edit Channel > Permissions**, select my role, adding it with **+** if it "
+                    + "isn't listed, and set **Manage Permissions** to allow (**✓**)."
             );
         Remedies
             .Text(
@@ -140,8 +143,8 @@ public sealed class RemediesTests
                 TextStyle.Markdown
             )
             .ShouldBe(
-                "give my role **View Channel** in <#200>'s permissions, or remove the deny that takes it away. "
-                    + "This channel is synced with it."
+                "in <#200>, open **Edit Channel > Permissions**, select my role, adding it with **+** if it isn't "
+                    + "listed, and set **View Channel** to allow (**✓**). This channel is synced with it."
             );
         Remedies
             .Text(
@@ -153,12 +156,16 @@ public sealed class RemediesTests
         Remedies
             .Text(new Remedy.AllowOrIgnore(_inside.Id), subject, TextStyle.Markdown)
             .ShouldBe(
-                "remove the allow for those roles in this channel, or ignore the roles if that is intended."
+                "in this channel, open **Edit Channel > Permissions**, select each role named, and set each "
+                    + "permission named to neutral (**/**). If a role should keep posting, ignore it instead with "
+                    + "`/Diagnostics Ignore`."
             );
         Remedies
             .Text(new Remedy.AllowOrIgnore(_category), subject, TextStyle.Markdown, LeakOf.Members)
             .ShouldBe(
-                "remove their overwrite in <#200>, or ignore them. This channel is synced with it."
+                "in <#200>, open **Edit Channel > Permissions**, select each member named, and set each permission "
+                    + "named to neutral (**/**). If they should keep posting, ignore them instead with "
+                    + "`/Diagnostics Ignore`. This channel is synced with it."
             );
     }
 }
@@ -252,7 +259,7 @@ public sealed class DiagnosticsEmbedsTests
                 + "update 15 channels so mutes and locks keep working:\n"
                 + "- block muted members from posting in 7 channels\n"
                 + "- make sure I can lock all 15 channels and still reply in them once they're locked\n"
-                + "\nThe other 2 need you: see the attached report."
+                + "\nThe other 2 need you. See attached report for required manual fixes."
         );
     }
 
@@ -276,7 +283,7 @@ public sealed class DiagnosticsEmbedsTests
         CheckDiagnostics
             .Summary(Of(Section(2, 0, "lines")))
             .Description.ShouldBe(
-                "### Moderation\nlines\n\nThey need you: see the attached report."
+                "### Moderation\nlines\n\nSee attached report for required manual fixes."
             );
 
     [Fact]
@@ -304,7 +311,7 @@ public sealed class DiagnosticsEmbedsTests
             .ShouldBe(
                 new ReplyFile(
                     "server-diagnostics.md",
-                    "# Server diagnostics\n\n## Moderation\nlines\n\nThey need you: see the attached report.\n\nDetails\n"
+                    "# Server diagnostics\n\n## Moderation\nlines\n\nSee attached report for required manual fixes.\n\nDetails\n"
                 )
             );
 

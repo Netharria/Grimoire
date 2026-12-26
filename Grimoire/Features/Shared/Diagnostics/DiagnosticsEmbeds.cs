@@ -81,14 +81,14 @@ public static class DiagnosticsEmbeds
             );
     }
 
-    /// <summary>"I can't post the delete log in #x. *Automatic:* run `/Diagnostics Fix`. — last seen &lt;t:…:R&gt;, 4 times."</summary>
+    /// <summary>"I can't post the delete log in #x. *Fix automatically:* run `/Diagnostics Fix`. — last seen &lt;t:…:R&gt;, 4 times."</summary>
     [Pure]
     public static string RecentLine(RecentProblem problem, TextStyle style, bool file)
     {
         var issue = problem.Issue;
         var fix = problem.Automatic
-            ? $"{style.Italic("Automatic:")} run {style.Code("/Diagnostics Fix")}."
-            : $"{style.Italic("By hand:")} {Uncapitalised(issue.SuggestedFix)}";
+            ? $"{style.Italic("Fix automatically:")} run {style.Code("/Diagnostics Fix")}."
+            : $"{style.Italic("Fix by hand:")} {Uncapitalised(issue.SuggestedFix)}";
         var seen = file
             ? issue.LastSeen.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
                 + " UTC"
@@ -227,6 +227,9 @@ public static class DiagnosticsEmbeds
     public static string Named(ChannelSnapshot channel, TextStyle style) =>
         style.Channel(channel.Id)
         + (channel.Type is DiscordChannelType.Category ? " (category)" : string.Empty);
+
+    /// <summary>The reply's closing sentence when problems are left to people.</summary>
+    public const string SeeReport = "See attached report for required manual fixes.";
 
     /// <summary>"1 channel", "12 channels".</summary>
     [Pure]

@@ -297,9 +297,9 @@ public sealed class GuildIssueCatalogTests
         issue.Code.ShouldBe("log.cannot-post:MessageDeleted");
         issue.Summary.ShouldBe("I can't post the delete log in <#7>.");
         issue.SuggestedFix.ShouldBe(
-            "Give my role **View Channel**, **Send Messages**, **Embed Links** and "
-                + "**Attach Files** in that channel, and check its permission overwrites; or "
-                + "choose another channel with `/Log Message Set`."
+            "In that channel, open **Edit Channel > Permissions**, select my role, adding it with **+** if it "
+                + "isn't listed, and set **View Channel**, **Send Messages**, **Embed Links** and **Attach Files** to "
+                + "allow (**✓**); or choose another channel with `/Log Message Set`."
         );
     }
 
@@ -350,8 +350,8 @@ public sealed class GuildIssueCatalogTests
         );
         issue.SuggestedFix.ShouldBe(
             "Remove <@&5> with `/Rewards Remove`. "
-                + "Drag my role above <@&6> in Server Settings > Roles. "
-                + "Drag my role above <@&7> in Server Settings > Roles."
+                + "In **Server Settings > Roles**, drag my role above <@&6>. "
+                + "In **Server Settings > Roles**, drag my role above <@&7>."
         );
     }
 
@@ -366,7 +366,9 @@ public sealed class GuildIssueCatalogTests
             ]
         );
 
-        issue.SuggestedFix.ShouldBe("Give my role **Manage Roles**.");
+        issue.SuggestedFix.ShouldBe(
+            "In **Server Settings > Roles**, open my role, then **Permissions**, and turn on **Manage Roles**."
+        );
         issue.Summary.ShouldContain("<@&6>: I don't have **Manage Roles**.");
     }
 
@@ -407,14 +409,18 @@ public sealed class GuildIssuePostTests
             .FixLine(GuildIssueCatalog.CannotDeleteSpam(_guild, new ChannelId(7)))
             .ShouldBe(
                 "**Fix:** run `/Diagnostics Fix`, which can likely do this for you. If it can't, it'll say "
-                    + "what's left, or do it by hand: give my role **Manage Messages** in that channel."
+                    + "what's left, or do it by hand: in that channel, open **Edit Channel > Permissions**, select my "
+                    + "role, adding it with **+** if it isn't listed, and set **Manage Messages** to allow (**✓**)."
             );
 
     [Fact]
     public void An_issue_only_a_person_can_fix_says_so() =>
         ReportIssue
             .FixLine(GuildIssueCatalog.CannotReadAuditLog(_guild))
-            .ShouldBe("**Fix (by hand):** Give my role the **View Audit Log** permission.");
+            .ShouldBe(
+                "**Fix by hand:** In **Server Settings > Roles**, open my role, then **Permissions**, and turn on "
+                    + "**View Audit Log**."
+            );
 
     [Fact]
     public void The_footer_points_at_check_and_fix() =>

@@ -37,7 +37,7 @@ public sealed class ModerationDiagnosticsTests
             )
             .Filter(finding => finding.Affects is Affects.Mutes)
             .ShouldHaveSingleItem()
-            .Roles.Map(role => role.Id)
+            .Roles.Map(entry => entry.Role.Id)
             .ShouldBe([MemberRole]);
 
     [Fact]
@@ -91,7 +91,9 @@ public sealed class ModerationDiagnosticsTests
         );
 
         leaks.Map(finding => finding.Affects).ShouldBe([Affects.Mutes, Affects.Locks]);
-        leaks.ForAll(finding => finding.Members == Seq(new UserId(999))).ShouldBeTrue();
+        leaks
+            .Bind(finding => finding.Members)
+            .ShouldBe([(new UserId(999), Speak), (new UserId(999), Speak)]);
     }
 
     [Fact]
@@ -104,7 +106,9 @@ public sealed class ModerationDiagnosticsTests
 
         var leaks = Of<ChannelFinding.MembersLeak>(result);
         leaks.Map(finding => finding.Affects).ShouldBe([Affects.Mutes, Affects.Locks]);
-        leaks.ForAll(finding => finding.Members == Seq(new UserId(888))).ShouldBeTrue();
+        leaks
+            .ForAll(finding => finding.Members.Map(entry => entry.Member) == Seq(new UserId(888)))
+            .ShouldBeTrue();
         result.IgnoredMembers.ShouldBe([new UserId(999)]);
     }
 
@@ -151,8 +155,12 @@ public sealed class ModerationDiagnosticsTests
                     ])
                 )
             )
-            .Map(finding => (finding.Affects, finding.Roles.Map(role => role.Id).Single()))
-            .ShouldBe([(Affects.Mutes, ModeratorRole), (Affects.Locks, ModeratorRole)]);
+            .Map(finding => (finding.Affects, finding.Roles.Single()))
+            .Map(entry => (entry.Affects, entry.Item2.Role.Id, entry.Item2.Allows))
+            .ShouldBe([
+                (Affects.Mutes, ModeratorRole, Speak),
+                (Affects.Locks, ModeratorRole, Speak),
+            ]);
 
     [Fact]
     public void Member_overwrite_that_hides_the_channel_is_not_reported() =>
