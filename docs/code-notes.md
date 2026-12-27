@@ -376,6 +376,12 @@ cache first. Reading the cache directly misses anything not cached, so each exce
 - `ModerationRank`: the bot's own rank is checked first because Discord refuses the bot for the owner and anyone at
   or above its top role, and the bot's message is clearer. The mute role doesn't count towards the target's rank: it
   often sits high and shouldn't protect the muted.
+- `InvokerRank` (`Features/Shared/InvokerRank.cs`): a setting that names a role the bot later gives out (a level
+  reward, the mute role) checks the invoker with `InvokerRank.CanGive` as well as the bot. The bot gives the role on
+  the invoker's behalf, so without it a member with Manage Server could give themselves any role below the bot,
+  Administrator included. The rule is Discord's for giving a role by hand: the owner may choose any role; anyone else
+  needs Manage Roles or Administrator, and the role must be below their highest role, since Administrator doesn't skip
+  the hierarchy. A setting saved before the check isn't rechecked.
 - `/Warn` is channel-level on purpose so channel-only moderators can warn: never add a guild-wide gate.
 - No DM is tried for a bot: bots can't receive DMs from bots.
 - The moderation DM goes before the reply, so the reply can say how it went.

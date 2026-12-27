@@ -113,23 +113,29 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         this._bot.Rest.Requests.Count(this._bot.IsModLogPost).ShouldBe(modLogPosts);
     }
 
+    /// <summary>Run by the owner, whom only the bot's rank stops.</summary>
     [Fact]
     public async Task Add_ARoleAboveTheBot_IsRefused()
     {
-        (await this.AddAsync(this.Guild.HigherRoleId, 3, null)).Description.ShouldBe(
+        (
+            await this.AddAsync(this.Guild.HigherRoleId, 3, null, this.Guild.Owner)
+        ).Description.ShouldBe(
             "Grimoire will not be able to apply this reward role because the role has the same or a higher rank than it does."
         );
 
         (await this.RewardsAsync()).ShouldBeEmpty();
     }
 
-    /// <summary>A role level with the bot's top role is refused: the bot's top role must be strictly above it.</summary>
+    /// <summary>
+    ///     A role level with the bot's top role is refused: the bot's top role must be strictly above it. Run by the
+    ///     owner, whom only the bot's rank stops.
+    /// </summary>
     [Fact]
     public async Task Add_ARoleLevelWithTheBot_IsRefused()
     {
         var level = this._bot.Rest.CreateRole("Level", 0, FakeGuild.RoleAboveTheBot - 1);
 
-        (await this.AddAsync(level, 3, null)).Description.ShouldBe(
+        (await this.AddAsync(level, 3, null, this.Guild.Owner)).Description.ShouldBe(
             "Grimoire will not be able to apply this reward role because the role has the same or a higher rank than it does."
         );
 
@@ -206,6 +212,33 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
                 )
             )
         ).Description.ShouldBe("You do not have the required permissions to use this command.");
+
+    /// <summary>A member with Manage Server but not Manage Roles can't make a role above them a reward.</summary>
+    [Fact]
+    public async Task Add_ByAMemberWithoutManageRoles_IsRefused()
+    {
+        this.Guild.SetRoles(this.Guild.User1, this.Guild.ManagerRoleId);
+
+        var reply = await this.AddAsync(this.Guild.AdminRoleId, 1, null, this.Guild.User1);
+
+        reply.Description.ShouldBe(
+            $"You need **Manage Roles** to choose a role I give out, such as <@&{this.Guild.AdminRoleId}>."
+        );
+        reply.IsEphemeral.ShouldBeTrue();
+        (await this.RewardsAsync()).ShouldBeEmpty();
+    }
+
+    /// <summary>An administrator can't make their own top role, or one above it, a reward.</summary>
+    [Fact]
+    public async Task Add_ARoleAtTheInvokersTopRole_IsRefused()
+    {
+        var reply = await this.AddAsync(this.Guild.AdminRoleId, 1, null);
+
+        reply.Description.ShouldBe(
+            $"<@&{this.Guild.AdminRoleId}> is at or above your highest role, so you can't choose it."
+        );
+        (await this.RewardsAsync()).ShouldBeEmpty();
+    }
 
     [Fact]
     public async Task Remove_ByAMemberWithoutManageGuild_IsRefused()
@@ -413,14 +446,28 @@ public sealed class RewardCommandsTests(GrimoireCoreFactory database) : IAsyncLi
         this._bot.AddRewardAsync(roleId, level, message);
 
     private Task<FakeReply> RewardsCommandAsync(string subcommand, params SlashOption[] options) =>
+        this.RewardsCommandAsync(this.Guild.Admin, subcommand, options);
+
+    private Task<FakeReply> RewardsCommandAsync(
+        FakeUser invoker,
+        string subcommand,
+        params SlashOption[] options
+    ) =>
         this._bot.RunSlashCommandAndWaitAsync(
             "rewards",
-            this.Guild.Admin,
+            invoker,
             SlashOption.Subcommand(subcommand, options)
         );
 
-    private Task<FakeReply> AddAsync(ulong roleId, int level, string? message) =>
+    /// <summary>As <see cref="FakeGuild.Admin" />, or <paramref name="invoker" />.</summary>
+    private Task<FakeReply> AddAsync(
+        ulong roleId,
+        int level,
+        string? message,
+        FakeUser? invoker = null
+    ) =>
         this.RewardsCommandAsync(
+            invoker ?? this.Guild.Admin,
             "add",
             [
                 SlashOption.Role("role", roleId),

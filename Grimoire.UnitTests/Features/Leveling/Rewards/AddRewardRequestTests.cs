@@ -26,18 +26,27 @@ public sealed class AddRewardRequestTests
 
     private readonly TestEnv _env = new();
 
-    private static ModeratorCallInput CallWith(MemberSnapshot bot) =>
-        new(new ActingMembers(TheModerator, bot, Owner), GuildName);
+    /// <summary>The moderator at 20, with Manage Roles.</summary>
+    private static MemberSnapshot RoleManager => TheModerator with { Permissions = ManageRoles };
+
+    private static ModeratorCallInput CallWith(MemberSnapshot invoker, MemberSnapshot bot) =>
+        new(new ActingMembers(invoker, bot, Owner), GuildName);
 
     private static Validation<Error, AddRewardRequest> Request(
         RoleSnapshot? role = null,
         int level = 5,
         string? message = null,
-        MemberSnapshot? bot = null
+        MemberSnapshot? bot = null,
+        MemberSnapshot? invoker = null
     ) =>
         AddRewardRequest.Validate(
             Slash("Rewards Add"),
-            new AddRewardInput(CallWith(bot ?? Bot), role ?? _bronze, level, message)
+            new AddRewardInput(
+                CallWith(invoker ?? RoleManager, bot ?? Bot),
+                role ?? _bronze,
+                level,
+                message
+            )
         );
 
     private static Seq<string> Refusals(Validation<Error, AddRewardRequest> request) =>
@@ -71,8 +80,28 @@ public sealed class AddRewardRequestTests
 
     [Fact]
     public void ARoleAtOrAboveTheBot_IsRefused() =>
+        Refusals(Request(Roles.Single(role => role.Id == Above), invoker: TheOwner))
+            .ShouldBe([
+                "someone will not be able to apply this reward role because the role has the same or a higher rank than it does.",
+            ]);
+
+    [Fact]
+    public void AnInvokerWithoutManageRoles_IsRefused() =>
+        Refusals(Request(invoker: TheModerator))
+            .ShouldBe([
+                $"You need **Manage Roles** to choose a role I give out, such as <@&{Bronze}>.",
+            ]);
+
+    [Fact]
+    public void ARoleAtOrAboveTheInvoker_IsRefused() =>
+        Refusals(Request(invoker: RoleManager with { TopRolePosition = 10 }))
+            .ShouldBe([$"<@&{Bronze}> is at or above your highest role, so you can't choose it."]);
+
+    [Fact]
+    public void ARoleAboveTheInvokerAndTheBot_GivesBothRefusals() =>
         Refusals(Request(Roles.Single(role => role.Id == Above)))
             .ShouldBe([
+                $"<@&{Above}> is at or above your highest role, so you can't choose it.",
                 "someone will not be able to apply this reward role because the role has the same or a higher rank than it does.",
             ]);
 

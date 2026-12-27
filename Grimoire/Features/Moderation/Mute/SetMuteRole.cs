@@ -57,7 +57,7 @@ public sealed record SetMuteRoleRequest
     public ModeratorCall Call { get; }
     public RoleSnapshot Role { get; }
 
-    /// <summary>Pure: the call, then the role checked against the bot in it.</summary>
+    /// <summary>Pure: the call, then the role checked against the invoker and the bot in it, applicatively.</summary>
     [Pure]
     public static Validation<Error, SetMuteRoleRequest> Validate(
         Invocation invocation,
@@ -66,7 +66,9 @@ public sealed record SetMuteRoleRequest
         ModeratorCall
             .Of(invocation, input.Call)
             .Bind(call =>
-                MuteRoleCheck.Of(input.Role, call).Map(role => new SetMuteRoleRequest(call, role))
+                (InvokerRank.CanGive(call.Acting, input.Role), MuteRoleCheck.Of(input.Role, call))
+                    .Apply((_, role) => new SetMuteRoleRequest(call, role))
+                    .As()
             );
 }
 

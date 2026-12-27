@@ -92,8 +92,9 @@ public sealed class FakeGuild(ulong idOffset = 0)
     public const ulong SendMessagesPermission = 1UL << 11;
     public const ulong EmbedLinksPermission = 1UL << 14;
 
-    private const int BotRolePosition = 2;
-    private const int HigherRolePosition = 3;
+    private const int AdminRolePosition = 2;
+    private const int BotRolePosition = 3;
+    private const int HigherRolePosition = 4;
 
     public const ulong ConnectPermission = 1UL << 20;
 
@@ -498,7 +499,7 @@ public sealed class FakeGuild(ulong idOffset = 0)
             (this.BannerRoleId, "Banner", 1, BanMembersPermission),
             (this.KickerRoleId, "Kicker", 1, KickMembersPermission),
             (this.ModeratorRoleId, "Moderator", 1, ManageMessagesPermission),
-            (this.AdminRoleId, "Admin", 1, AdministratorPermission),
+            (this.AdminRoleId, "Admin", AdminRolePosition, AdministratorPermission),
             (this.ManagerRoleId, "Manager", 1, ManageGuildPermission),
         ];
 
@@ -623,6 +624,8 @@ public sealed class FakeGuild(ulong idOffset = 0)
             return HigherRolePosition;
         if (roleId == this.BotRoleId)
             return BotRolePosition;
+        if (roleId == this.AdminRoleId)
+            return AdminRolePosition;
         lock (this._addedRoles)
             return this._addedRoles.TryGetValue(roleId, out var role) ? role.Position : 1;
     }
