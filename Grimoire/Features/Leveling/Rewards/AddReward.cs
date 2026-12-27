@@ -84,8 +84,8 @@ public sealed record AddRewardRequest
     public RewardEntry Reward { get; }
 
     /// <summary>
-    ///     Pure and applicative once the call is read: the level, the message, and a role the bot can give (not
-    ///     @everyone, with Manage Roles, not managed, below the bot's highest role).
+    ///     Pure and applicative once the call is read: the level, the message, a role the invoker could give by hand,
+    ///     and a role the bot can give (not @everyone, with Manage Roles, not managed, below the bot's highest role).
     /// </summary>
     public static Validation<Error, AddRewardRequest> Validate(
         Invocation invocation,
@@ -95,12 +95,13 @@ public sealed record AddRewardRequest
             .Of(invocation, input.Call)
             .Bind(call =>
                 (
+                    InvokerRank.CanGive(call.Acting, input.Role),
                     Grantable(call.Acting.Bot, input.Role),
                     RewardMessage
                         .CreateIfNotNull(input.Message)
                         .Bind(message => RewardEntry.Create(input.Role.Id, input.Level, message))
                 )
-                    .Apply((role, reward) => new AddRewardRequest(call, role, reward))
+                    .Apply((_, role, reward) => new AddRewardRequest(call, role, reward))
                     .As()
             );
 

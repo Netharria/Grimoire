@@ -39,14 +39,58 @@ public sealed class MuteAdminTests
     private static RoleSnapshot Role(RoleId id, int position = 10, bool managed = false) =>
         new(id, Guild, "Muted", position, DiscordPermissions.None, managed);
 
-    private Task<Fin<Reply>> Set(RoleSnapshot role) =>
-        this._env.Run(
-            SetMuteRole<GrimoireRuntime>.Run(
-                SetMuteRoleRequest
-                    .Validate(Slash("Mutes Set"), new SetMuteRoleInput(Call(), role))
-                    .ShouldSucceed()
-            )
+    /// <summary>The moderator at 20, with Manage Roles.</summary>
+    private static MemberSnapshot RoleManager =>
+        TheModerator with
+        {
+            Permissions = new DiscordPermissions(DiscordPermission.ManageRoles),
+        };
+
+    private static Validation<Error, SetMuteRoleRequest> Validate(
+        RoleSnapshot role,
+        MemberSnapshot? invoker = null
+    ) =>
+        SetMuteRoleRequest.Validate(
+            Slash("Mutes Set"),
+            new SetMuteRoleInput(Call(invoker ?? RoleManager), role)
         );
+
+    private Task<Fin<Reply>> Set(RoleSnapshot role) =>
+        this._env.Run(SetMuteRole<GrimoireRuntime>.Run(Validate(role).ShouldSucceed()));
+
+    [Fact]
+    public void AnInvokerWithoutManageRoles_IsRefused() =>
+        Validate(Role(_muted), TheModerator)
+            .ShouldFail()
+            .Message.ShouldBe(
+                $"You need **Manage Roles** to choose a role I give out, such as <@&{_muted}>."
+            );
+
+    [Theory]
+    [InlineData(20)]
+    [InlineData(21)]
+    public void ARoleAtOrAboveTheInvoker_IsRefused(int position) =>
+        Validate(Role(_muted, position))
+            .ShouldFail()
+            .Message.ShouldBe(
+                $"<@&{_muted}> is at or above your highest role, so you can't choose it."
+            );
+
+    [Fact]
+    public void ARoleAboveTheInvokerAndTheBot_GivesBothRefusals() =>
+        Validate(Role(_muted, 50))
+            .ShouldFail()
+            .AsIterable()
+            .Map(error => error.Message)
+            .ToSeq()
+            .ShouldBe([
+                $"<@&{_muted}> is at or above your highest role, so you can't choose it.",
+                $"<@&{_muted}> is at or above my highest role, so I couldn't give it to anyone.",
+            ]);
+
+    [Fact]
+    public void TheOwner_MaySetARoleAboveTheirRoles() =>
+        Validate(Role(_muted, 49), TheOwner).IsSuccess.ShouldBeTrue();
 
     [Fact]
     public void Everyone_IsRefused() =>

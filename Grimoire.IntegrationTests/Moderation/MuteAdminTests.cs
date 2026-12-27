@@ -210,7 +210,7 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
         );
     }
 
-    /// <summary>A role the bot can't give to anyone is refused.</summary>
+    /// <summary>A role the bot can't give to anyone is refused. Run by the owner, whom only the bot's checks stop.</summary>
     [Theory]
     [InlineData("everyone", "@everyone can't be the mute role.")]
     [InlineData("higher", null)]
@@ -220,13 +220,32 @@ public sealed class MuteAdminTests(GrimoireCoreFactory database) : IAsyncLifetim
 
         var reply = await this._bot.RunSlashCommandAndWaitAsync(
             "mutes",
-            this.Guild.Admin,
+            this.Guild.Owner,
             SlashOption.Subcommand("set", SlashOption.Role("role", roleId))
         );
 
         reply.Description.ShouldBe(
             expected
                 ?? $"<@&{roleId}> is at or above my highest role, so I couldn't give it to anyone."
+        );
+        reply.IsEphemeral.ShouldBeTrue();
+        (await this._bot.MuteRoleAsync()).ShouldBeNull();
+    }
+
+    /// <summary>A member with Manage Server but not Manage Roles can't make a role above them the mute role.</summary>
+    [Fact]
+    public async Task Set_ByAMemberWithoutManageRoles_IsRefused()
+    {
+        this.Guild.SetRoles(this.Guild.User1, this.Guild.ManagerRoleId);
+
+        var reply = await this._bot.RunSlashCommandAndWaitAsync(
+            "mutes",
+            this.Guild.User1,
+            SlashOption.Subcommand("set", SlashOption.Role("role", this.Guild.AdminRoleId))
+        );
+
+        reply.Description.ShouldBe(
+            $"You need **Manage Roles** to choose a role I give out, such as <@&{this.Guild.AdminRoleId}>."
         );
         reply.IsEphemeral.ShouldBeTrue();
         (await this._bot.MuteRoleAsync()).ShouldBeNull();
